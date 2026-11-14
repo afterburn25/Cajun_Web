@@ -621,6 +621,7 @@ function setup_expected_files(): array { return [
     'includes/foundation/invitations/IssuedInvitation.php'=>'f91a7e5ae461744ac189784debd107f7bc6b05618c0a2e2a32e13e84f1a34ccb',
     'includes/foundation/invitations/StaffInvitationStore.php'=>'71b43312f2257be1952705c1bbde557019e55be39b549fdc331eb90767197ec4',
     'includes/foundation/mail-compose/DraftContent.php'=>'3add9f1a12197aaca3589de701796bddbe5424cb902a2cb2971c70306b73cb3b',
+    'includes/foundation/mail-receiving/AttachmentIndex.php'=>'22fb791f4e8e9eedddf408cdf51eb26eb375204f2924b8dc842e935faaaa33dc',
     'includes/foundation/mail-receiving/BodyDecoder.php'=>'72264f89821d291ecb7c61a95aaf33a2a9dfb14acb4aa5f3ebb7548c8229992c',
     'includes/foundation/mail-receiving/BodyHtml.php'=>'701a2b49d87a9b73781499d7775bf401fb133a27d1b2c06ff6aaf355062bd286',
     'includes/foundation/mail-receiving/BoundedTokenizer.php'=>'25399e4edc2ad7d4fd51be9f221b5a942d0360a3b5586b053f940d21bdf45494',
