@@ -2,9 +2,9 @@ name: Mail receiving checks
 on:
   push:
     branches: [main]
-    paths: ['foundation/mail-receiving/**', 'tests/mail-receiving/**', 'tools/check_mail_vendor.py', '.github/workflows/mail-receiving.yml', 'foundation/mail-transport/**', 'site/includes/foundation/mail-receiving/**']
+    paths: ['foundation/mail-receiving/**', 'tests/mail-receiving/**', 'foundation/mail-compose/**', 'tests/mail-compose/**', 'tools/check_mail_vendor.py', '.github/workflows/mail-receiving.yml', 'foundation/mail-transport/**', 'site/includes/foundation/mail-receiving/**', 'site/includes/foundation/mail-compose/**']
   pull_request:
-    paths: ['foundation/mail-receiving/**', 'tests/mail-receiving/**', 'tools/check_mail_vendor.py', '.github/workflows/mail-receiving.yml', 'foundation/mail-transport/**', 'site/includes/foundation/mail-receiving/**']
+    paths: ['foundation/mail-receiving/**', 'tests/mail-receiving/**', 'foundation/mail-compose/**', 'tests/mail-compose/**', 'tools/check_mail_vendor.py', '.github/workflows/mail-receiving.yml', 'foundation/mail-transport/**', 'site/includes/foundation/mail-receiving/**', 'site/includes/foundation/mail-compose/**']
     branches: [main]
   workflow_dispatch:
 permissions:
@@ -43,6 +43,14 @@ jobs:
           php tests/mail-receiving/attachment_security_test.php > qa/mail-message-attachment-security-results.json
           php -n tests/mail-receiving/attachment_test.php > qa/mail-message-attachment-no-ini-results.json
           php -n tests/mail-receiving/attachment_security_test.php > qa/mail-message-attachment-security-no-ini-results.json
+          php tests/mail-compose/origin.php > qa/mail-compose-origin-results.json
+          php tests/mail-compose/reply.php > qa/mail-compose-reply-results.json
+          php tests/mail-compose/reply_all.php > qa/mail-compose-reply-all-results.json
+          php tests/mail-compose/thread.php > qa/mail-compose-thread-results.json
+          php -n -d extension=mbstring -d extension=iconv -d extension=ctype tests/mail-compose/origin.php > qa/mail-compose-origin-no-ini-results.json
+          php -n -d extension=mbstring -d extension=iconv -d extension=ctype tests/mail-compose/reply.php > qa/mail-compose-reply-no-ini-results.json
+          php -n -d extension=mbstring -d extension=iconv -d extension=ctype tests/mail-compose/reply_all.php > qa/mail-compose-reply-all-no-ini-results.json
+          php -n -d extension=mbstring -d extension=iconv -d extension=ctype tests/mail-compose/thread.php > qa/mail-compose-thread-no-ini-results.json
           php tests/mail-receiving/message_session_test.php > qa/mail-message-session-results.json
           php -n -d extension=mbstring -d extension=iconv -d extension=ctype tests/mail-receiving/no_dom_test.php > qa/mail-message-no-dom-results.json
           python3 -m venv .ci-venv
@@ -50,9 +58,10 @@ jobs:
           .ci-venv/bin/python tests/mail-receiving/tls_test.py
           .ci-venv/bin/python tests/mail-receiving/message_tls_test.py
           git diff --exit-code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: mail-receiving-${{ matrix.php }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: qa/mail-*
           if-no-files-found: error
+          retention-days: 14
