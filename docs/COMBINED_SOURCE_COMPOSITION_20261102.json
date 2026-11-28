@@ -20,8 +20,8 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "a3e6d27ae186ea1a10abe893b13aff058292979904084c358dae854876affd48",
-  "regression_sha256": "45dba2e6dcb51e83c95fd429b43e9c1ab65a0ef39b9234949752a3466148d49d",
+  "verifier_sha256": "cf1e232d654f6f31b08a398bfc9ffdee85637a69ba96c834ad25412215ac6a9e",
+  "regression_sha256": "8884a20fb2fe0f5a8103daba6c452e781aa4a6556f2fd39ce3683c29f7e913a1",
   "adapters": {
     "tests/tickets_integration_contract.py": {
       "component": "account",
@@ -2463,8 +2463,8 @@
     },
     "docs/DIAGNOSTIC_ACCEPTANCE.md": {
       "source_sha256": "2a456813d05799febff04c3adcaf8c4d1b8ab38a3ff6647d91aaebcf8d7c3593",
-      "current_sha256": "3b8780eb819816e55d729642bdcd4ea11b06e78d9879307151115af631134a04",
-      "delta_sha256": "f8d85adc615ec23963083f2250aa234d7910d1a32dbee92baffa302fb647069a",
+      "current_sha256": "b7cd6da17171ab8b6d3a4824062bbee9076103435b30a4c675ea5b353a7b3952",
+      "delta_sha256": "96345b3a4eac45fe8818e3e8a0912effb658474aff606fa4ccf0b1f75f2a82e5",
       "mode": "100644"
     },
     "tests/diagnostic_acceptance.py": {
@@ -2475,14 +2475,14 @@
     },
     "tests/diagnostic_acceptance_test.py": {
       "source_sha256": "ce14b1ac0e172b163cb20ba192bb3f302ec063f4c134151360eebf420f738655",
-      "current_sha256": "2c95149c78aff9dbdf9a7fc15bc1505cdbefda9364e19592190bb253c12f50c2",
-      "delta_sha256": "3fb2893048ae7a4be8dfb2b83ad7b6143df8c795ea98546d4e4d84582d5ac0f3",
+      "current_sha256": "2dc1f8e1418269d0c87d38710d9d6b81afd737bf8c851de1fd3ee46e6ab5239c",
+      "delta_sha256": "596b6f75224b3fa147567063d7d925e9cb66329e5823e87c517e40be1cbe5746",
       "mode": "100644"
     },
     "tests/diagnostic_registry.py": {
       "source_sha256": "1188ef031448d3a56e100ed18f3d357d8f75380b6b6087848c97032e2e93be34",
-      "current_sha256": "8a1626fb36db0d051bab5d5de98329a306cdf2c01edd4d339efa4a4bf4ee5592",
-      "delta_sha256": "0a38133b55b7b3040042aba333787530867aa6c855aa1844425f6b752152e955",
+      "current_sha256": "85f47397d1c4e6d001f791f99db7c5004481b82a9c9f82f782d02ce44cff2972",
+      "delta_sha256": "ea06789933fd9680b12c61ea6f9d351fd1955cadbcba266ba8c326906a2795a2",
       "mode": "100644"
     },
     "tests/diagnostic_report.py": {
