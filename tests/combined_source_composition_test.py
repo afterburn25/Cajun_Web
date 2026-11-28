@@ -3305,6 +3305,24 @@ def run(root=ROOT):
             refuses('Refuses a substituted resulting-main diagnostic ' + label,
                     lambda attribute=attribute: altered_resulting_main_diagnostic_identity(attribute))
 
+        def altered_resulting_main_project_progress_diagnostic_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * 40)
+                proof.validate_resulting_main_diagnostic_project_progress_source(fixture)
+            finally:
+                setattr(proof, attribute, original)
+
+        for attribute, label in (
+            ('RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE', 'base'),
+            ('RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE_TREE', 'base tree'),
+            ('RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE', 'source'),
+            ('RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Refuses a substituted resulting-main project-progress diagnostic ' + label,
+                    lambda attribute=attribute:
+                    altered_resulting_main_project_progress_diagnostic_identity(attribute))
+
         database_addition = 'tests/database_schema_registry_policy.php'
         for path in sorted(proof.DATABASE_WORKFLOW_ADDITIONS):
             refuses('Refuses changed exact database workflow addition ' + path,
