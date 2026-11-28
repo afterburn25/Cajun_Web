@@ -29,14 +29,17 @@ def main():
     strict = reg.discover_strict_modules()
     registry = [m[1] for m in reg.MODULES]
     ok('Registry lists every strict *_cases module in order', registry == strict)
-    ok('Registry covers all 61 current strict modules', len(registry) == 61)
+    ok('Registry covers all 62 current strict modules', len(registry) == 62)
     reply = next(m for m in reg.MODULES if m[1] == 'mail_reply_cases')
     ok('Reply/Forward diagnostics retain the message and submission preparation chains',
        reply == ('mail-reply', 'mail_reply_cases', 'run_browser', 'mail',
                  ['mail-message', 'mail-submissions']))
-    ok('Late finance/contact/identity modules cannot be omitted', registry[-4:] == [
+    project = next(m for m in reg.MODULES if m[1] == 'project_progress_cases')
+    ok('Project progress diagnostics retain their self-contained portal boundary',
+       project == ('project-progress', 'project_progress_cases', 'run_browser', 'portal', []))
+    ok('Late finance/contact/identity/project modules cannot be omitted', registry[-5:] == [
         'software_commerce_cases', 'license_financing_cases', 'contacts_cases',
-        'client_identity_cases'])
+        'client_identity_cases', 'project_progress_cases'])
 
     keys = [m[0] for m in reg.MODULES]
     ok('Module keys are unique', len(set(keys)) == len(keys))
@@ -56,7 +59,7 @@ def main():
     ok('Every group has a repair assignment', all(g in reg.ASSIGNMENTS for g in reg.GROUPS))
     required_groups = {'website', 'installer', 'portal', 'billing', 'mail', 'stackcp', 'security'}
     ok('Required categories are covered', required_groups <= set(reg.GROUPS))
-    expected_counts = {'website': 2, 'installer': 2, 'portal': 4, 'billing': 9, 'mail': 10,
+    expected_counts = {'website': 2, 'installer': 2, 'portal': 5, 'billing': 9, 'mail': 10,
                        'twentyi-inventory': 9, 'twentyi-domains': 9,
                        'twentyi-packages': 10, 'stackcp': 2, 'security': 4}
     ok('Exact current group partition is retained',

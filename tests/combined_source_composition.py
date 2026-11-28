@@ -2088,6 +2088,12 @@ DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_registry.py']['delta'] = '0a38133b5
 # END GENERATED DATABASE WORKFLOW DIAGNOSTIC IDENTITIES
 DIAGNOSTIC_ADDITION_SHA256['.github/workflows/diagnostic-tests.yml']['current'] = '26243783910e73df36b0efe90137b56d37d8832f2df7191796ee9fb21c21248c'
 DIAGNOSTIC_ADDITION_SHA256['.github/workflows/diagnostic-tests.yml']['delta'] = '334c53286ccf214c8c9ddd210bd53e5105e2508e4b1311bfffe6890ffd3d2fbd'
+DIAGNOSTIC_ADDITION_SHA256['docs/DIAGNOSTIC_ACCEPTANCE.md']['current'] = 'b7cd6da17171ab8b6d3a4824062bbee9076103435b30a4c675ea5b353a7b3952'
+DIAGNOSTIC_ADDITION_SHA256['docs/DIAGNOSTIC_ACCEPTANCE.md']['delta'] = '96345b3a4eac45fe8818e3e8a0912effb658474aff606fa4ccf0b1f75f2a82e5'
+DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_acceptance_test.py']['current'] = '2dc1f8e1418269d0c87d38710d9d6b81afd737bf8c851de1fd3ee46e6ab5239c'
+DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_acceptance_test.py']['delta'] = '596b6f75224b3fa147567063d7d925e9cb66329e5823e87c517e40be1cbe5746'
+DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_registry.py']['current'] = '85f47397d1c4e6d001f791f99db7c5004481b82a9c9f82f782d02ce44cff2972'
+DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_registry.py']['delta'] = 'ea06789933fd9680b12c61ea6f9d351fd1955cadbcba266ba8c326906a2795a2'
 RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_BASE = '59da2c9a0d4e6fd1be6ba854163e16db279c628b'
 RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_BASE_TREE = '3d47557c772b3c4b3f7f5b00d323d172528a16bb'
 RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_SOURCE = 'd2d6ca2be90974e0afc2c9efcba4c5ed2a8e069f'
@@ -2103,6 +2109,26 @@ RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_SHA256 = {
     'tests/combined_source_composition_test.py': '84c5139bcd6c00754ad279e211ba95a51eb840d9c0f6712558de69a6593dc98e',
     'tests/diagnostic_acceptance_test.py': '2c95149c78aff9dbdf9a7fc15bc1505cdbefda9364e19592190bb253c12f50c2',
     'tests/diagnostic_registry.py': '8a1626fb36db0d051bab5d5de98329a306cdf2c01edd4d339efa4a4bf4ee5592',
+}
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE = 'ab593dd226149e36d8a35bca8fb4225fc5c8eae4'
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE_TREE = '5e1e034ade5d65437a4f01becffb1925401ee9ff'
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE = '0815d916b0817084827b43bf7a77c4d76827212b'
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE_TREE = '806dbbb1d8bdff0b5c802b220af91f53a6b87770'
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED = frozenset((
+    'docs/DIAGNOSTIC_ACCEPTANCE.md',
+    'tests/combined_source_composition_test.py',
+    'tests/diagnostic_acceptance_test.py',
+    'tests/diagnostic_registry.py',
+))
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROOF_PATHS = frozenset((
+    RECEIPT,
+    VERIFIER,
+))
+RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SHA256 = {
+    'docs/DIAGNOSTIC_ACCEPTANCE.md': 'b7cd6da17171ab8b6d3a4824062bbee9076103435b30a4c675ea5b353a7b3952',
+    'tests/combined_source_composition_test.py': '8884a20fb2fe0f5a8103daba6c452e781aa4a6556f2fd39ce3683c29f7e913a1',
+    'tests/diagnostic_acceptance_test.py': '2dc1f8e1418269d0c87d38710d9d6b81afd737bf8c851de1fd3ee46e6ab5239c',
+    'tests/diagnostic_registry.py': '85f47397d1c4e6d001f791f99db7c5004481b82a9c9f82f782d02ce44cff2972',
 }
 DATABASE_WORKFLOW_BASE = '8d31de5e125ece6ad999dab4bb9e483dd8b70822'
 DATABASE_WORKFLOW_BASE_TREE = 'a73a70b6bbe05fdc1e773cf078e1a642fb9a6816'
@@ -2615,8 +2641,8 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '45dba2e6dcb51e83c95fd429b43e9c1ab65a0ef39b9234949752a3466148d49d'
-RECEIPT_CONTENT_SHA256 = 'c98b6138afa9a3f9753a5c62b14eea0d83380a4cd60e198fd979e09ae896df75'
+REGRESSION_SHA256 = '8884a20fb2fe0f5a8103daba6c452e781aa4a6556f2fd39ce3683c29f7e913a1'
+RECEIPT_CONTENT_SHA256 = 'de150caeb4557b63ce8d4afe98233454b0d58b8b68d930bdf95f334e2ff7e43f'
 # END GENERATED COMPOSITION IDENTITIES
 
 # BEGIN GENERATED INTEGRATION REPAIR IDENTITIES
@@ -2726,6 +2752,8 @@ _PROJECT_WORKFLOW_PROJECTION_DEPTH = 0
 _PROJECT_WORKFLOW_WORKTREE_OIDS = {}
 _MAIL_SCHEMA_COUNT_FIX_PROJECTION_DEPTH = 0
 _MAIL_SCHEMA_COUNT_FIX_WORKTREE_OIDS = {}
+_RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH = 0
+_RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS = {}
 _CLOUD_INIT_TERMINAL_PROJECTION_DEPTH = 0
 _CLOUD_INIT_TERMINAL_WORKTREE_OIDS = {}
 _NOTIFICATION_ACCEPTANCE_PROJECTION_DEPTH = 0
@@ -3096,6 +3124,22 @@ def ordinary(root, path):
                 'Current 1.27 release source changed before historical projection: ' + path)
         return git(root, 'cat-file', 'blob', REL127_BASE + ':' + path)
     return current
+
+
+def project_resulting_main_diagnostic_project_progress_source(root, path, current):
+    """Restore PR #408 resulting-main bytes for inherited exact-source proofs."""
+    if (path not in RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED
+            or path == REGRESSION):
+        return current
+    source = git(root, 'cat-file', 'blob',
+                 RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE + ':' + path)
+    require(current == source
+            and digest(current)
+            == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SHA256[path],
+            'Current project-progress diagnostic raw bytes changed before projection: '
+            + path)
+    return git(root, 'cat-file', 'blob',
+               RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE + ':' + path)
 
 
 def mail_schema_count_fix_projected_bytes(root, path, current):
@@ -3773,7 +3817,9 @@ def validate_ux09_diagnostic_registry_source(root):
     base_entries = entries(root, UX09_DIAGNOSTIC_REGISTRY_BASE)
     source_entries = entries(root, UX09_DIAGNOSTIC_REGISTRY_SOURCE)
     for path in sorted(UX09_DIAGNOSTIC_REGISTRY_MODIFIED):
-        current = project_resulting_main_diagnostic_mail_reply_source(root, path, ordinary(root, path))
+        current = project_resulting_main_diagnostic_project_progress_source(
+            root, path, ordinary(root, path))
+        current = project_resulting_main_diagnostic_mail_reply_source(root, path, current)
         require(current == git(root, 'cat-file', 'blob',
                                UX09_DIAGNOSTIC_REGISTRY_SOURCE + ':' + path)
                 and digest(current) == UX09_DIAGNOSTIC_REGISTRY_SHA256[path]
@@ -3810,8 +3856,10 @@ def validate_resulting_main_diagnostic_mail_reply_source(root):
     base_entries = entries(root, RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_BASE)
     source_entries = entries(root, RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_SOURCE)
     for path in sorted(RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_MODIFIED):
-        current = project_diagnostic_artifact_batch_source(
+        current = project_resulting_main_diagnostic_project_progress_source(
             root, path, ordinary(root, path))
+        current = project_diagnostic_artifact_batch_source(
+            root, path, current)
         require(current == git(root, 'cat-file', 'blob',
                                RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_SOURCE + ':' + path)
                 and digest(current) == RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_SHA256[path]
@@ -3828,6 +3876,116 @@ def project_resulting_main_diagnostic_mail_reply_source(root, path, current):
             'Current resulting-main diagnostic mail-reply source changed before predecessor projection: '
             + path)
     return git(root, 'cat-file', 'blob', RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_BASE + ':' + path)
+
+
+def validate_resulting_main_diagnostic_project_progress_source(root):
+    """Bind the exact PR #408 resulting-main diagnostic successor and proof."""
+    require(git(root, 'rev-parse',
+                RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE + '^{tree}')
+            .decode().strip() == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE_TREE
+            and git(root, 'rev-parse',
+                    RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE + '^{tree}')
+            .decode().strip() == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE_TREE,
+            'Project-progress diagnostic base or source identity changed')
+    require(git(root, 'show', '-s', '--format=%P',
+                RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE)
+            .decode().strip().split()
+            == [RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE],
+            'Project-progress diagnostic source parent changed')
+    git(root, 'merge-base', '--is-ancestor',
+        RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE, 'HEAD')
+    changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE,
+        RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE).decode().splitlines()
+    require(changes == ['M\t' + path for path in sorted(
+                RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED)],
+            'Project-progress diagnostic source changed another path or status set')
+
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P',
+                           checkout_head).decode().strip().split()
+    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
+    if checkout_head == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE:
+        require(checkout_parents
+                == [RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE],
+                'Project-progress diagnostic local proof source history changed')
+        proof_head = checkout_head
+        proof_changes = git(
+            root, 'diff', '--name-status', '--no-renames',
+            RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE,
+            '--').decode().splitlines()
+    elif len(checkout_parents) == 1:
+        require(checkout_parents
+                == [RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE],
+                'Project-progress diagnostic proof is not the direct source successor')
+        proof_head = checkout_head
+        proof_changes = git(
+            root, 'diff', '--name-status', '--no-renames',
+            RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE,
+            proof_head).decode().splitlines()
+    else:
+        require(len(checkout_parents) == 2
+                and checkout_parents[0]
+                == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE,
+                'Project-progress diagnostic merge has a different base or parent count')
+        proof_head = checkout_parents[1]
+        require(git(root, 'show', '-s', '--format=%P', proof_head)
+                .decode().strip().split()
+                == [RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE]
+                and git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+                == checkout_tree,
+                'Project-progress diagnostic merge is not exact and tree-identical')
+        proof_changes = git(
+            root, 'diff', '--name-status', '--no-renames',
+            RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE,
+            proof_head).decode().splitlines()
+    require(sorted(proof_changes) == ['M\t' + path for path in sorted(
+                RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROOF_PATHS)]
+            and not (RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROOF_PATHS
+                     & RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED),
+            'Project-progress diagnostic proof changed application or source files')
+
+    base_entries = entries(root, RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE)
+    source_entries = entries(root, RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE)
+    live_index_entries = current_index_entries(root)
+    live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    worktree_oids = {}
+    for path in sorted(RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED):
+        current = actual_ordinary(root, path)
+        source = git(root, 'cat-file', 'blob',
+                     RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE + ':' + path)
+        require(current == source
+                and digest(current)
+                == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SHA256[path]
+                and live_index_entries.get(path) == source_entries[path]
+                and mode(root, path, live_index_modes) == base_entries[path][0]
+                == source_entries[path][0] == '100644',
+                'Project-progress diagnostic source bytes, mode or index changed: '
+                + path)
+        worktree_oids[path] = source_entries[path][1]
+    return worktree_oids
+
+
+def resulting_main_diagnostic_project_progress_predecessor_head(root):
+    """Expose PR #408 resulting main to inherited checkout-history gates."""
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE, head],
+        cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify project-progress diagnostic checkout ancestry')
+    if ancestry.returncode == 1:
+        return head
+    if _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH:
+        require(set(_RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS)
+                == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED,
+                'Project-progress diagnostic checkout projection is not authenticated')
+    else:
+        validate_resulting_main_diagnostic_project_progress_source(root)
+    return RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_BASE
 
 
 def validate_ux09_migration_preservation_source(root):
@@ -12899,7 +13057,9 @@ def _verify_current(root):
             and DATABASE_WORKFLOW_ADDITIONS <= set(database_source_entries),
             'Database workflow addition did not originate in its exact source range')
     for path in sorted(DATABASE_WORKFLOW_SOURCE_PATHS):
-        value = project_resulting_main_diagnostic_mail_reply_source(root, path, ordinary(root, path))
+        value = project_resulting_main_diagnostic_project_progress_source(
+            root, path, ordinary(root, path))
+        value = project_resulting_main_diagnostic_mail_reply_source(root, path, value)
         value = project_ux09_diagnostic_registry(root, path, value)
         value = project_ux09_fixture_receipt(root, path, value)
         value = project_ux09_identity_snapshot(root, path, value)
@@ -13729,7 +13889,7 @@ def validate_component_fast_path_source(root):
 
 def notification_acceptance_checkout_head(root):
     """Project only an authenticated component-proof successor to its exact base."""
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = resulting_main_diagnostic_project_progress_predecessor_head(root)
     project_ancestry = subprocess.run(
         ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
          PROJECT_WORKFLOW_SOURCE, checkout_head],
@@ -14222,7 +14382,7 @@ def validate_mail_schema_count_fix_source(root):
             == ['M\t' + path for path in sorted(ACTIVITY_INVENTORY_MODIFIED)]
             and not ACTIVITY_INVENTORY_MODIFIED & MAIL_SCHEMA_COUNT_FIX_PROOF_PATHS,
             'Activity inventory correction changed another path or status set')
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = resulting_main_diagnostic_project_progress_predecessor_head(root)
     checkout_parents = git(root, 'show', '-s', '--format=%P',
                            checkout_head).decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -14576,6 +14736,35 @@ def validate_project_progress_source(root):
 
 
 @contextmanager
+def resulting_main_diagnostic_project_progress_projection(root):
+    """Project the exact project-progress diagnostic successor to PR #408 main."""
+    global _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH
+    global _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH == 0
+            and not _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS,
+            'Nested project-progress diagnostic projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS = (
+            validate_resulting_main_diagnostic_project_progress_source(root))
+        _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        require(validate_resulting_main_diagnostic_project_progress_source(root)
+                == _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS,
+                'Project-progress diagnostic source changed during projection')
+    finally:
+        _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH = 0
+        _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS = {}
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def mail_schema_count_fix_projection(root):
     """Project only the exact mail, loader, and activity corrections."""
     global _MAIL_SCHEMA_COUNT_FIX_PROJECTION_DEPTH
@@ -14735,14 +14924,17 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with mail_schema_count_fix_projection(root):
-                with project_workflow_projection(root):
-                    with notification_acceptance_projection(root):
-                        with cloud_init_terminal_projection(root):
-                            with project_progress_projection(root):
-                                with release_127_projection(root):
-                                    checks = _verify_current(root)
+            with resulting_main_diagnostic_project_progress_projection(root):
+                with mail_schema_count_fix_projection(root):
+                    with project_workflow_projection(root):
+                        with notification_acceptance_projection(root):
+                            with cloud_init_terminal_projection(root):
+                                with project_progress_projection(root):
+                                    with release_127_projection(root):
+                                        checks = _verify_current(root)
     return [
+        {'name': 'Exact PR #408 resulting-main diagnostic successor binds project-progress metadata and proof topology',
+         'passed': True},
         {'name': 'Exact current-source chain binds six mail counts, one loader, two activity paths, the exact-count review correction, and the regenerated activity inventory',
          'passed': True},
         {'name': 'Current-source correction proof changes only the exact three proof files',

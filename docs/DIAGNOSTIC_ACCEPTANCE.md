@@ -18,7 +18,7 @@ release evidence; a red one is never reportable as success.
   `public` routes/guards/estimator, `admin-flow` HTTP flows/uploads/invoices,
   `installer` (native fresh install), `release` (upgrade + fixture seeding via
   `release_cases.run_http`), `browser` (Chromium session, captures, motion).
-- **61 feature modules** — every `*_cases.run_browser` call in the strict
+- **62 feature modules** — every `*_cases.run_browser` call in the strict
   runner's actual non-focused branch, in the same order. The registry parses
   that branch with Python's AST and attaches finite metadata; a missing,
   duplicated, stale, or newly unclassified module fails the contract test.
@@ -52,7 +52,7 @@ mutable database or browser session:
 |---|---|---|
 | website | 2 | portfolio, reviews (+ public/browser stages) |
 | installer | 2 | release-browser, database-updates (+ installer/release stages) |
-| portal | 4 | staff, appointments, contacts, client-identity (+ admin-flow stage) |
+| portal | 5 | staff, appointments, contacts, client-identity, project-progress (+ admin-flow stage) |
 | billing | 9 | catalog, payments, attempts, ledger, delivery, recurring-billing, license-release, software-commerce, license-financing |
 | mail | 10 | notifications, mail-templates, mail-accounts, mail-connections, mail-inbox, mail-message, mail-notices, mail-drafts, mail-submissions, mail-reply |
 | twentyi-inventory | 9 | catalog-import, provider-settings/operations, service-observations, service-plan, cloud-providers, reset-template, cloud-assignment, provider-schedule |
@@ -61,7 +61,7 @@ mutable database or browser session:
 | stackcp | 2 | stackcp-prerequisites, stackcp-access (in-group dependency) |
 | security | 4 | support, backups, activity, client-authority (+ server-log) |
 
-All 61 modules can execute behind the shared bootstrap. Verified module→module
+All 62 modules can execute behind the shared bootstrap. Verified module→module
 edges (from controllers and `*_ready()` gates): `staff` roots the
 admin-readiness chain (`catalog`, `payments`, `support`, `portfolio`);
 `payments` also creates the shared `request-staff` account consumed by 34
@@ -74,7 +74,9 @@ gates `cloud-sites`; the mail chain runs
 `mail-reply`; `stackcp-access` →
 `stackcp-prerequisites`; `backups` requires `staff`; `license-financing`
 requires `software-commerce`; and `contacts` requires the current recurring,
-registration-draft, software-commerce, and financing preparation chains. Each
+registration-draft, software-commerce, and financing preparation chains.
+`project-progress` self-creates its synthetic clients, staff member, projects
+and reviews, and applies its own required schema. Each
 group job replays its transitive closure as
 `preparation` units so it is self-sufficient on a fresh `ci_` schema.
 **Supported workers: up to 10 concurrent group jobs** (one per group), plus

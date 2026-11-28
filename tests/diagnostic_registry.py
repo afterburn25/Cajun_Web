@@ -150,6 +150,7 @@ MODULE_SPECS = {
     'license_financing_cases': ('license-financing', 'billing', ['software-commerce']),
     'contacts_cases': ('contacts', 'portal', ['recurring-billing', 'registration-drafts', 'software-commerce', 'license-financing', 'database-updates']),
     'client_identity_cases': ('client-identity', 'portal', ['contacts']),
+    'project_progress_cases': ('project-progress', 'portal', []),
 }
 
 STRICT_MODULES = discover_strict_modules()
