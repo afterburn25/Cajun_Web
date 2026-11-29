@@ -47,6 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 4
           persist-credentials: false
       - name: Run the unchanged full source-composition proof
         id: composition
@@ -76,19 +77,41 @@ jobs:
           import subprocess
           from pathlib import Path
           result_path = Path('qa/combined-source-composition-results.json')
+          ci_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          source_sha = os.environ['CWP_SOURCE_SHA']
+          event_name = os.environ['GITHUB_EVENT_NAME']
+          event_ref = os.environ['GITHUB_REF']
+          if event_name == 'pull_request':
+              parents = subprocess.check_output(
+                  ['git', 'show', '-s', '--format=%P', ci_sha], text=True).strip().split()
+              if len(parents) != 2 or parents[1] != source_sha:
+                  raise SystemExit('Pull-request merge/head relationship changed')
+              event = {'name': event_name, 'ref': event_ref,
+                       'pr_head_sha': source_sha, 'pr_merge_sha': ci_sha}
+          elif event_name in {'push', 'workflow_dispatch'} and source_sha == ci_sha:
+              event = {'name': event_name, 'ref': event_ref,
+                       'pr_head_sha': '', 'pr_merge_sha': ''}
+          else:
+              raise SystemExit('Unsupported source event identity')
+          digest = lambda name: __import__('hashlib').sha256(Path(name).read_bytes()).hexdigest()
           Path('qa/composition-source.json').write_text(json.dumps({
-              'ci_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
-              'source_sha': os.environ['CWP_SOURCE_SHA'],
+              'ci_sha': ci_sha,
+              'source_sha': source_sha,
               'source_tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip(),
               'run_id': os.environ['CWP_RUN_ID'],
               'run_attempt': os.environ['CWP_RUN_ATTEMPT'],
+              'event': event,
+              'workflow_sha256': digest('.github/workflows/application-tests.yml'),
+              'helper_sha256': digest('tools/acceptance_artifacts.py'),
+              'reports_sha256': digest('tools/acceptance-reports.json'),
+              'contract_sha256': digest('tools/acceptance-contract.json'),
               'command': 'python3 -B tests/combined_source_composition_test.py',
-              'result_sha256': __import__('hashlib').sha256(result_path.read_bytes()).hexdigest(),
+              'result_sha256': digest(result_path),
           }, sort_keys=True) + '\n', encoding='utf-8')
           PY
       - name: Preserve exact full-composition evidence
         id: composition_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-composition-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -112,14 +135,37 @@ jobs:
     timeout-minutes: 360
     outputs:
       artifact_id: ${{ steps.partition_upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.partition_upload.outputs.artifact-digest }}
       sha256: ${{ steps.seal.outputs.sha256 }}
       inputs_id: ${{ steps.input_upload.outputs.artifact-id }}
+      inputs_artifact_digest: ${{ steps.input_upload.outputs.artifact-digest }}
       input_sha256: ${{ steps.inputs.outputs.sha256 }}
+      bootstrap_id: ${{ steps.bootstrap_upload.outputs.artifact-id }}
+      bootstrap_artifact_digest: ${{ steps.bootstrap_upload.outputs.artifact-digest }}
+      bootstrap_sha256: ${{ steps.bootstrap.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 4
           persist-credentials: false
+      - name: Create exact-source acceptance bootstrap
+        id: bootstrap
+        run: python3 tools/acceptance_artifacts.py create-bootstrap
+      - name: Upload immutable acceptance bootstrap
+        id: bootstrap_upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: application-bootstrap
+          path: |
+            .acceptance/bootstrap/bootstrap.json
+            .acceptance/bootstrap/.github/workflows/application-tests.yml
+            .acceptance/bootstrap/tools/acceptance_artifacts.py
+            .acceptance/bootstrap/tools/acceptance-reports.json
+            .acceptance/bootstrap/tools/acceptance-contract.json
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
       - name: Prepare isolated runtime and evidence directory
         id: setup
         run: |
@@ -191,12 +237,17 @@ jobs:
             printf 'Historical fixture preparation attempt %s failed; retrying after bounded delay.\n' "$attempt" | tee -a qa/legacy-preparation.txt
             sleep "$((attempt * 10))"
           done
+      - name: Reverify protected bootstrap source after build
+        id: bootstrap_guard
+        env:
+          CWP_BOOTSTRAP_SHA256: ${{ steps.bootstrap.outputs.sha256 }}
+        run: python3 tools/acceptance_artifacts.py guard-bootstrap
       - name: Seal exact build and public inputs
         id: inputs
         run: python3 tools/acceptance_artifacts.py pack-inputs
       - name: Upload immutable build inputs
         id: input_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-inputs-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -214,12 +265,12 @@ jobs:
         id: seal
         env:
           CWP_STEP_OUTCOMES: >-
-            {"setup": "${{ steps.setup.outcome }}", "helpers": "${{ steps.helpers.outcome }}", "build": "${{ steps.build.outcome }}", "fixtures": "${{ steps.fixtures.outcome }}", "inputs": "${{ steps.inputs.outcome }}", "mutation": "${{ steps.mutation.outcome }}"}
+            {"setup": "${{ steps.setup.outcome }}", "helpers": "${{ steps.helpers.outcome }}", "build": "${{ steps.build.outcome }}", "fixtures": "${{ steps.fixtures.outcome }}", "bootstrap_guard": "${{ steps.bootstrap_guard.outcome }}", "inputs": "${{ steps.inputs.outcome }}", "mutation": "${{ steps.mutation.outcome }}"}
         run: python3 tools/acceptance_artifacts.py seal --lane build
       - name: Upload immutable evidence partition
         if: always() && steps.seal.outcome == 'success'
         id: partition_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-partition-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -237,6 +288,7 @@ jobs:
     timeout-minutes: 240
     outputs:
       artifact_id: ${{ steps.partition_upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.partition_upload.outputs.artifact-digest }}
       sha256: ${{ steps.seal.outputs.sha256 }}
       checkpoint_id: ${{ steps.checkpoint_upload.outputs.artifact-id }}
       checkpoint_digest: ${{ steps.checkpoint_upload.outputs.artifact-digest }}
@@ -282,6 +334,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 4
           persist-credentials: false
       - name: Prepare isolated runtime and evidence directory
         id: setup
@@ -342,7 +395,7 @@ jobs:
       - name: Download this attempt's immutable build input
         id: download
         if: needs.build.outputs.inputs_id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.build.outputs.inputs_id }}
           merge-multiple: true
@@ -551,7 +604,7 @@ jobs:
       - name: Upload immutable evidence partition
         if: always() && steps.seal.outcome == 'success'
         id: partition_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-partition-native-browser-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -563,7 +616,7 @@ jobs:
       - name: Preserve browser checkpoint independently of other jobs
         if: always()
         id: checkpoint_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-browser-checkpoint-${{ github.sha }}${{ github.run_attempt != 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: ${{ steps.seal.outcome == 'success' && '.acceptance/checkpoint/qa/' || 'qa/' }}
@@ -576,6 +629,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       artifact_id: ${{ steps.partition_upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.partition_upload.outputs.artifact-digest }}
       sha256: ${{ steps.seal.outputs.sha256 }}
     env:
       CWP_TEST_DATABASE: cwp_test
@@ -584,6 +638,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 4
           persist-credentials: false
       - name: Prepare isolated runtime and evidence directory
         id: setup
@@ -633,7 +688,7 @@ jobs:
       - name: Download this attempt's immutable build input
         id: download
         if: needs.build.outputs.inputs_id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.build.outputs.inputs_id }}
           merge-multiple: true
@@ -658,7 +713,7 @@ jobs:
       - name: Upload immutable evidence partition
         if: always() && steps.seal.outcome == 'success'
         id: partition_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-partition-recovery-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -674,6 +729,7 @@ jobs:
     timeout-minutes: 105
     outputs:
       artifact_id: ${{ steps.partition_upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.partition_upload.outputs.artifact-digest }}
       sha256: ${{ steps.seal.outputs.sha256 }}
     services:
       mariadb:
@@ -701,6 +757,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 4
           persist-credentials: false
       - name: Prepare isolated runtime and evidence directory
         id: setup
@@ -760,7 +817,7 @@ jobs:
       - name: Download this attempt's immutable build input
         id: download
         if: needs.build.outputs.inputs_id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.build.outputs.inputs_id }}
           merge-multiple: true
@@ -791,7 +848,7 @@ jobs:
       - name: Upload immutable evidence partition
         if: always() && steps.seal.outcome == 'success'
         id: partition_upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-partition-apache-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -806,57 +863,612 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download exact bootstrap by immutable artifact ID
+        id: bootstrap_download
+        if: always() && needs.build.outputs.bootstrap_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
+          artifact-ids: ${{ needs.build.outputs.bootstrap_id }}
+          path: .acceptance/bootstrap-download
+      - name: Authenticate bootstrap before partition downloads
+        id: bootstrap_verify
+        if: always()
+        env:
+          CWP_BOOTSTRAP_ID: ${{ needs.build.outputs.bootstrap_id }}
+          CWP_BOOTSTRAP_ARTIFACT_DIGEST: ${{ needs.build.outputs.bootstrap_artifact_digest }}
+          CWP_BOOTSTRAP_SHA256: ${{ needs.build.outputs.bootstrap_sha256 }}
+        run: |
+          /usr/bin/python3 -I -B -S <<'PY'
+          # CWP_BOOTSTRAP_VERIFIER_BEGIN
+          import hashlib
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import stat
+
+          FILES = ('.github/workflows/application-tests.yml', 'tools/acceptance_artifacts.py',
+                   'tools/acceptance-reports.json', 'tools/acceptance-contract.json')
+          FILE_LIMIT = 2 * 1024**2
+          TOTAL_LIMIT = 4 * 1024**2
+          MANIFEST_LIMIT = 64 * 1024
+
+          def require(condition, reason):
+              if not condition:
+                  raise ValueError(reason)
+
+          def canonical(value):
+              return (json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True,
+                                 allow_nan=False) + '\n').encode()
+
+          def safe_name(name):
+              require(isinstance(name, str) and name and len(name) < 1024, 'invalid member name')
+              path = PurePosixPath(name)
+              require(not path.is_absolute() and str(path) == name
+                      and all(part not in ('', '.', '..') for part in name.split('/'))
+                      and not any(char in name for char in ('\\', ':', '\x00'))
+                      and all(ord(char) >= 32 for char in name), 'unsafe member path')
+              return path
+
+          def secure_read(root, name, limit=FILE_LIMIT):
+              relative = safe_name(name)
+              require(root.is_dir() and not root.is_symlink(), 'nonordinary bootstrap root')
+              parent_facts = []
+              current = root
+              for part in relative.parts[:-1]:
+                  current = current / part
+                  before = os.lstat(current)
+                  require(stat.S_ISDIR(before.st_mode) and not stat.S_ISLNK(before.st_mode),
+                          'nonordinary bootstrap parent')
+                  parent_facts.append((current, before.st_dev, before.st_ino,
+                                       before.st_mtime_ns, before.st_ctime_ns))
+              path = root / relative
+              leaf = os.lstat(path)
+              require(stat.S_ISREG(leaf.st_mode) and not stat.S_ISLNK(leaf.st_mode)
+                      and leaf.st_nlink == 1 and 0 <= leaf.st_size <= limit,
+                      'nonordinary or oversized bootstrap file')
+              descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+              try:
+                  before = os.fstat(descriptor)
+                  require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
+                          and (before.st_dev, before.st_ino) == (leaf.st_dev, leaf.st_ino)
+                          and 0 <= before.st_size <= limit, 'bootstrap changed before read')
+                  chunks = []
+                  remaining = limit + 1
+                  while remaining:
+                      chunk = os.read(descriptor, min(1024 * 1024, remaining))
+                      if not chunk:
+                          break
+                      chunks.append(chunk)
+                      remaining -= len(chunk)
+                  data = b''.join(chunks)
+                  require(len(data) <= limit, 'bootstrap file exceeds bound')
+                  after = os.fstat(descriptor)
+              finally:
+                  os.close(descriptor)
+              current_leaf = os.lstat(path)
+              def fingerprint(item):
+                  common = (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns)
+                  return common if os.name == 'nt' else common + (item.st_mode, item.st_nlink,
+                                                                  item.st_ctime_ns)
+              require(fingerprint(before) == fingerprint(after) == fingerprint(current_leaf)
+                      and len(data) == after.st_size, 'bootstrap changed while reading')
+              for parent, device, inode, modified, changed in parent_facts:
+                  current_parent = os.lstat(parent)
+                  require(stat.S_ISDIR(current_parent.st_mode) and not stat.S_ISLNK(current_parent.st_mode)
+                          and (current_parent.st_dev, current_parent.st_ino,
+                               current_parent.st_mtime_ns, current_parent.st_ctime_ns)
+                          == (device, inode, modified, changed),
+                          'bootstrap parent changed while reading')
+              return data
+
+          def verify():
+              artifact_id = os.environ.get('CWP_BOOTSTRAP_ID', '')
+              artifact_digest = os.environ.get('CWP_BOOTSTRAP_ARTIFACT_DIGEST', '')
+              expected_digest = os.environ.get('CWP_BOOTSTRAP_SHA256', '')
+              require(re.fullmatch('[1-9][0-9]*', artifact_id), 'invalid bootstrap artifact ID')
+              require(re.fullmatch('[0-9a-f]{64}', artifact_digest), 'invalid bootstrap artifact digest')
+              require(re.fullmatch('[0-9a-f]{64}', expected_digest), 'invalid bootstrap manifest digest')
+              root = Path(os.environ['GITHUB_WORKSPACE']) / '.acceptance/bootstrap-download/application-bootstrap'
+              require(root.is_dir() and not root.is_symlink(), 'missing ordinary bootstrap root')
+              expected_files = {'bootstrap.json', *FILES}
+              expected_dirs = {'.github', '.github/workflows', 'tools'}
+              found_files = set()
+              found_dirs = set()
+              stack = [(root, '')]
+              while stack:
+                  folder, prefix = stack.pop()
+                  for entry in os.scandir(folder):
+                      relative = entry.name if not prefix else prefix + '/' + entry.name
+                      safe_name(relative)
+                      metadata = entry.stat(follow_symlinks=False)
+                      require(not stat.S_ISLNK(metadata.st_mode), 'bootstrap symlink refused')
+                      if stat.S_ISDIR(metadata.st_mode):
+                          found_dirs.add(relative)
+                          stack.append((Path(entry.path), relative))
+                      elif stat.S_ISREG(metadata.st_mode):
+                          found_files.add(relative)
+                      else:
+                          raise ValueError('bootstrap special file refused')
+              require(found_files == expected_files and found_dirs == expected_dirs,
+                      'bootstrap has missing or extra entries')
+              require(len(found_files | found_dirs)
+                      == len({name.casefold() for name in found_files | found_dirs}),
+                      'bootstrap has case-colliding entries')
+              manifest_bytes = secure_read(root, 'bootstrap.json', MANIFEST_LIMIT)
+              require(hashlib.sha256(manifest_bytes).hexdigest() == expected_digest,
+                      'bootstrap manifest digest mismatch')
+              require(not manifest_bytes.startswith(b'\xef\xbb\xbf'), 'bootstrap JSON BOM refused')
+              def unique(pairs):
+                  result = {}
+                  for key, value in pairs:
+                      require(isinstance(key, str) and key not in result, 'duplicate JSON key')
+                      result[key] = value
+                  return result
+              manifest = json.loads(manifest_bytes.decode('utf-8', errors='strict'),
+                                    object_pairs_hook=unique,
+                                    parse_constant=lambda value: require(False, 'non-finite JSON value'))
+              require(canonical(manifest) == manifest_bytes, 'noncanonical bootstrap JSON')
+              require(isinstance(manifest, dict) and set(manifest) == {'kind', 'identity', 'files'}
+                      and manifest['kind'] == 'application-acceptance-bootstrap-v1',
+                      'unexpected bootstrap envelope')
+              identity = manifest['identity']
+              require(isinstance(identity, dict) and set(identity) == {
+                  'schema', 'environment', 'repository', 'run_id', 'attempt', 'ci_sha',
+                  'source_sha', 'tree', 'event', 'workflow_sha256', 'helper_sha256',
+                  'reports_sha256', 'contract_sha256'} and type(identity['schema']) is int
+                  and identity['schema'] == 2, 'unexpected identity schema')
+              environment = identity['environment']
+              require(isinstance(environment, dict) and set(environment) == {'php', 'database'}
+                      and environment['php'] in {'8.2', '8.3', '8.4'}
+                      and environment['database'] in {'mariadb-10.11', 'mysql-8.4'},
+                      'invalid bootstrap environment')
+              require(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', identity['repository'])
+                      and all(re.fullmatch('[1-9][0-9]*', identity[key])
+                              for key in ('run_id', 'attempt'))
+                      and all(re.fullmatch('[0-9a-f]{40}', identity[key])
+                              for key in ('ci_sha', 'source_sha', 'tree'))
+                      and all(re.fullmatch('[0-9a-f]{64}', identity[key])
+                              for key in ('workflow_sha256', 'helper_sha256',
+                                          'reports_sha256', 'contract_sha256')),
+                      'invalid bootstrap identity values')
+              event = identity['event']
+              require(isinstance(event, dict) and set(event) == {
+                  'name', 'ref', 'pr_head_sha', 'pr_merge_sha'}
+                  and event['name'] in {'push', 'pull_request', 'workflow_dispatch'}
+                  and isinstance(event['ref'], str) and len(event['ref']) <= 255
+                  and re.fullmatch(r'refs/[A-Za-z0-9._/-]+', event['ref'])
+                  and '..' not in event['ref'] and '//' not in event['ref'],
+                  'invalid bootstrap event')
+              if event['name'] == 'pull_request':
+                  require(re.fullmatch(r'refs/pull/[1-9][0-9]*/merge', event['ref'])
+                          and event['pr_head_sha'] == identity['source_sha']
+                          and event['pr_merge_sha'] == identity['ci_sha'],
+                          'invalid pull-request binding')
+              else:
+                  require(event['ref'].startswith('refs/heads/') and event['pr_head_sha'] == ''
+                          and event['pr_merge_sha'] == ''
+                          and identity['source_sha'] == identity['ci_sha'],
+                          'invalid push/dispatch binding')
+              runtime = {
+                  'repository': os.environ.get('GITHUB_REPOSITORY', ''),
+                  'run_id': os.environ.get('GITHUB_RUN_ID', ''),
+                  'attempt': os.environ.get('GITHUB_RUN_ATTEMPT', ''),
+                  'ci_sha': os.environ.get('GITHUB_SHA', ''),
+                  'source_sha': os.environ.get('CWP_SOURCE_SHA', ''),
+                  'environment': {'php': os.environ.get('CWP_PHP_VERSION', ''),
+                                  'database': os.environ.get('CWP_DATABASE', '')},
+                  'event': {'name': os.environ.get('GITHUB_EVENT_NAME', ''),
+                            'ref': os.environ.get('GITHUB_REF', ''),
+                            'pr_head_sha': (os.environ.get('CWP_SOURCE_SHA', '')
+                                            if os.environ.get('GITHUB_EVENT_NAME') == 'pull_request' else ''),
+                            'pr_merge_sha': (os.environ.get('GITHUB_SHA', '')
+                                             if os.environ.get('GITHUB_EVENT_NAME') == 'pull_request' else '')},
+              }
+              require(all(identity[key] == value for key, value in runtime.items()),
+                      'bootstrap runtime identity mismatch')
+              files = manifest['files']
+              require(isinstance(files, dict) and set(files) == set(FILES)
+                      and len(files) == len({name.casefold() for name in files}),
+                      'unexpected bootstrap file manifest')
+              payloads = {}
+              total = 0
+              for name in FILES:
+                  facts = files[name]
+                  require(isinstance(facts, dict) and set(facts) == {'size', 'sha256'}
+                          and type(facts['size']) is int and 0 <= facts['size'] <= FILE_LIMIT
+                          and re.fullmatch('[0-9a-f]{64}', facts['sha256']),
+                          'invalid bootstrap file facts')
+                  data = secure_read(root, name)
+                  require(len(data) == facts['size']
+                          and hashlib.sha256(data).hexdigest() == facts['sha256'],
+                          'bootstrap file content changed')
+                  payloads[name] = data
+                  total += len(data)
+              require(total <= TOTAL_LIMIT, 'bootstrap exceeds total bound')
+              hash_fields = {
+                  '.github/workflows/application-tests.yml': 'workflow_sha256',
+                  'tools/acceptance_artifacts.py': 'helper_sha256',
+                  'tools/acceptance-reports.json': 'reports_sha256',
+                  'tools/acceptance-contract.json': 'contract_sha256',
+              }
+              require(all(files[name]['sha256'] == identity[field]
+                          for name, field in hash_fields.items()),
+                      'bootstrap protected-file identity changed')
+              return {'identity': identity, 'manifest_sha256': expected_digest,
+                      'files': files, 'payloads': payloads}
+          # CWP_BOOTSTRAP_VERIFIER_END
+
+          try:
+              authority = verify()
+              output_path = Path(os.environ['GITHUB_OUTPUT'])
+              with output_path.open('a', encoding='utf-8') as stream:
+                  stream.write('verified_manifest_sha256=' + authority['manifest_sha256'] + '\n')
+          except Exception as error:
+              qa = Path(os.environ['GITHUB_WORKSPACE']) / 'qa'
+              qa.mkdir(exist_ok=True)
+              bounded = lambda name, pattern: (os.environ.get(name, '')
+                                                if re.fullmatch(pattern, os.environ.get(name, '')) else 'invalid')
+              receipt = {
+                  'complete': False,
+                  'full_partition_checks_passed': False,
+                  'scope': 'Bootstrap authenticity was not established; no partition was downloaded and no helper was executed.',
+                  'repository': bounded('GITHUB_REPOSITORY', r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'),
+                  'run_id': bounded('GITHUB_RUN_ID', r'[1-9][0-9]*'),
+                  'attempt': bounded('GITHUB_RUN_ATTEMPT', r'[1-9][0-9]*'),
+                  'ci_sha': bounded('GITHUB_SHA', r'[0-9a-f]{40}'),
+                  'source_sha': bounded('CWP_SOURCE_SHA', r'[0-9a-f]{40}'),
+                  'event_name': bounded('GITHUB_EVENT_NAME', r'push|pull_request|workflow_dispatch'),
+                  'ref': bounded('GITHUB_REF', r'refs/[A-Za-z0-9._/-]+'),
+                  'bootstrap_id': bounded('CWP_BOOTSTRAP_ID', r'[1-9][0-9]*'),
+                  'bootstrap_artifact_digest': bounded('CWP_BOOTSTRAP_ARTIFACT_DIGEST', r'[0-9a-f]{64}'),
+                  'bootstrap_manifest_sha256': bounded('CWP_BOOTSTRAP_SHA256', r'[0-9a-f]{64}'),
+                  'failure': type(error).__name__,
+                  'reason': str(error)[:240],
+              }
+              (qa / 'bootstrap-verification-failure.json').write_bytes(canonical(receipt))
+              raise
+          PY
       - name: Download exact build evidence
-        if: always() && needs.build.outputs.artifact_id != ''
-        uses: actions/download-artifact@v4
+        if: always() && steps.bootstrap_verify.outcome == 'success' && needs.build.outputs.artifact_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
           path: .acceptance/incoming/build
       - name: Download exact full-composition evidence
-        if: always() && needs.composition.outputs.artifact_id != ''
-        uses: actions/download-artifact@v4
+        if: always() && steps.bootstrap_verify.outcome == 'success' && needs.composition.outputs.artifact_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.composition.outputs.artifact_id }}
           merge-multiple: true
           path: .acceptance/incoming/composition
       - name: Download exact native-browser evidence
-        if: always() && needs.native-and-browser.outputs.artifact_id != ''
-        uses: actions/download-artifact@v4
+        if: always() && steps.bootstrap_verify.outcome == 'success' && needs.native-and-browser.outputs.artifact_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.native-and-browser.outputs.artifact_id }}
           merge-multiple: true
           path: .acceptance/incoming/native-browser
       - name: Download exact recovery evidence
-        if: always() && needs.recovery.outputs.artifact_id != ''
-        uses: actions/download-artifact@v4
+        if: always() && steps.bootstrap_verify.outcome == 'success' && needs.recovery.outputs.artifact_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.recovery.outputs.artifact_id }}
           merge-multiple: true
           path: .acceptance/incoming/recovery
       - name: Download exact apache evidence
-        if: always() && needs.apache.outputs.artifact_id != ''
-        uses: actions/download-artifact@v4
+        if: always() && steps.bootstrap_verify.outcome == 'success' && needs.apache.outputs.artifact_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.apache.outputs.artifact_id }}
           merge-multiple: true
           path: .acceptance/incoming/apache
-      - name: Verify partitions and assemble honest final evidence
-        if: always()
+      - name: Reauthenticate bootstrap and assemble honest final evidence
+        if: always() && steps.bootstrap_verify.outcome == 'success'
         env:
           CWP_CHECKPOINT_ONLY: ${{ inputs.checkpoint_only && 'true' || 'false' }}
-          CWP_JOB_BINDINGS: >-
-            {"composition": {"result": "${{ needs.composition.result }}", "artifact_id": "${{ needs.composition.outputs.artifact_id }}", "artifact_digest": "${{ needs.composition.outputs.artifact_digest }}"}, "build": {"result": "${{ needs.build.result }}", "artifact_id": "${{ needs.build.outputs.artifact_id }}", "sha256": "${{ needs.build.outputs.sha256 }}", "input_sha256": "${{ needs.build.outputs.input_sha256 }}"}, "native-browser": {"result": "${{ needs.native-and-browser.result }}", "artifact_id": "${{ needs.native-and-browser.outputs.artifact_id }}", "sha256": "${{ needs.native-and-browser.outputs.sha256 }}", "checkpoint_id": "${{ needs.native-and-browser.outputs.checkpoint_id }}", "checkpoint_digest": "${{ needs.native-and-browser.outputs.checkpoint_digest }}"}, "recovery": {"result": "${{ needs.recovery.result }}", "artifact_id": "${{ needs.recovery.outputs.artifact_id }}", "sha256": "${{ needs.recovery.outputs.sha256 }}"}, "apache": {"result": "${{ needs.apache.result }}", "artifact_id": "${{ needs.apache.outputs.artifact_id }}", "sha256": "${{ needs.apache.outputs.sha256 }}"}}
+          CWP_BOOTSTRAP_VERIFIED_SHA256: ${{ steps.bootstrap_verify.outputs.verified_manifest_sha256 }}
+          CWP_BOOTSTRAP_ID: ${{ needs.build.outputs.bootstrap_id }}
+          CWP_BOOTSTRAP_ARTIFACT_DIGEST: ${{ needs.build.outputs.bootstrap_artifact_digest }}
+          CWP_BOOTSTRAP_SHA256: ${{ needs.build.outputs.bootstrap_sha256 }}
+          CWP_COMPOSITION_RESULT: ${{ needs.composition.result }}
+          CWP_COMPOSITION_ID: ${{ needs.composition.outputs.artifact_id }}
+          CWP_COMPOSITION_ARTIFACT_DIGEST: ${{ needs.composition.outputs.artifact_digest }}
+          CWP_BUILD_RESULT: ${{ needs.build.result }}
+          CWP_BUILD_ID: ${{ needs.build.outputs.artifact_id }}
+          CWP_BUILD_ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+          CWP_BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
+          CWP_INPUT_SHA256: ${{ needs.build.outputs.input_sha256 }}
+          CWP_INPUTS_ID: ${{ needs.build.outputs.inputs_id }}
+          CWP_INPUTS_ARTIFACT_DIGEST: ${{ needs.build.outputs.inputs_artifact_digest }}
+          CWP_NATIVE_RESULT: ${{ needs.native-and-browser.result }}
+          CWP_NATIVE_ID: ${{ needs.native-and-browser.outputs.artifact_id }}
+          CWP_NATIVE_ARTIFACT_DIGEST: ${{ needs.native-and-browser.outputs.artifact_digest }}
+          CWP_NATIVE_SHA256: ${{ needs.native-and-browser.outputs.sha256 }}
+          CWP_CHECKPOINT_ID: ${{ needs.native-and-browser.outputs.checkpoint_id }}
+          CWP_CHECKPOINT_DIGEST: ${{ needs.native-and-browser.outputs.checkpoint_digest }}
+          CWP_RECOVERY_RESULT: ${{ needs.recovery.result }}
+          CWP_RECOVERY_ID: ${{ needs.recovery.outputs.artifact_id }}
+          CWP_RECOVERY_ARTIFACT_DIGEST: ${{ needs.recovery.outputs.artifact_digest }}
+          CWP_RECOVERY_SHA256: ${{ needs.recovery.outputs.sha256 }}
+          CWP_APACHE_RESULT: ${{ needs.apache.result }}
+          CWP_APACHE_ID: ${{ needs.apache.outputs.artifact_id }}
+          CWP_APACHE_ARTIFACT_DIGEST: ${{ needs.apache.outputs.artifact_digest }}
+          CWP_APACHE_SHA256: ${{ needs.apache.outputs.sha256 }}
         run: |
-          mkdir -p qa
-          python3 tools/acceptance_artifacts.py aggregate
+          /usr/bin/python3 -I -B -S <<'PY'
+          # CWP_BOOTSTRAP_VERIFIER_BEGIN
+          import hashlib
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import stat
+
+          FILES = ('.github/workflows/application-tests.yml', 'tools/acceptance_artifacts.py',
+                   'tools/acceptance-reports.json', 'tools/acceptance-contract.json')
+          FILE_LIMIT = 2 * 1024**2
+          TOTAL_LIMIT = 4 * 1024**2
+          MANIFEST_LIMIT = 64 * 1024
+
+          def require(condition, reason):
+              if not condition:
+                  raise ValueError(reason)
+
+          def canonical(value):
+              return (json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True,
+                                 allow_nan=False) + '\n').encode()
+
+          def safe_name(name):
+              require(isinstance(name, str) and name and len(name) < 1024, 'invalid member name')
+              path = PurePosixPath(name)
+              require(not path.is_absolute() and str(path) == name
+                      and all(part not in ('', '.', '..') for part in name.split('/'))
+                      and not any(char in name for char in ('\\', ':', '\x00'))
+                      and all(ord(char) >= 32 for char in name), 'unsafe member path')
+              return path
+
+          def secure_read(root, name, limit=FILE_LIMIT):
+              relative = safe_name(name)
+              require(root.is_dir() and not root.is_symlink(), 'nonordinary bootstrap root')
+              parent_facts = []
+              current = root
+              for part in relative.parts[:-1]:
+                  current = current / part
+                  before = os.lstat(current)
+                  require(stat.S_ISDIR(before.st_mode) and not stat.S_ISLNK(before.st_mode),
+                          'nonordinary bootstrap parent')
+                  parent_facts.append((current, before.st_dev, before.st_ino,
+                                       before.st_mtime_ns, before.st_ctime_ns))
+              path = root / relative
+              leaf = os.lstat(path)
+              require(stat.S_ISREG(leaf.st_mode) and not stat.S_ISLNK(leaf.st_mode)
+                      and leaf.st_nlink == 1 and 0 <= leaf.st_size <= limit,
+                      'nonordinary or oversized bootstrap file')
+              descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+              try:
+                  before = os.fstat(descriptor)
+                  require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
+                          and (before.st_dev, before.st_ino) == (leaf.st_dev, leaf.st_ino)
+                          and 0 <= before.st_size <= limit, 'bootstrap changed before read')
+                  chunks = []
+                  remaining = limit + 1
+                  while remaining:
+                      chunk = os.read(descriptor, min(1024 * 1024, remaining))
+                      if not chunk:
+                          break
+                      chunks.append(chunk)
+                      remaining -= len(chunk)
+                  data = b''.join(chunks)
+                  require(len(data) <= limit, 'bootstrap file exceeds bound')
+                  after = os.fstat(descriptor)
+              finally:
+                  os.close(descriptor)
+              current_leaf = os.lstat(path)
+              def fingerprint(item):
+                  common = (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns)
+                  return common if os.name == 'nt' else common + (item.st_mode, item.st_nlink,
+                                                                  item.st_ctime_ns)
+              require(fingerprint(before) == fingerprint(after) == fingerprint(current_leaf)
+                      and len(data) == after.st_size, 'bootstrap changed while reading')
+              for parent, device, inode, modified, changed in parent_facts:
+                  current_parent = os.lstat(parent)
+                  require(stat.S_ISDIR(current_parent.st_mode) and not stat.S_ISLNK(current_parent.st_mode)
+                          and (current_parent.st_dev, current_parent.st_ino,
+                               current_parent.st_mtime_ns, current_parent.st_ctime_ns)
+                          == (device, inode, modified, changed),
+                          'bootstrap parent changed while reading')
+              return data
+
+          def verify():
+              artifact_id = os.environ.get('CWP_BOOTSTRAP_ID', '')
+              artifact_digest = os.environ.get('CWP_BOOTSTRAP_ARTIFACT_DIGEST', '')
+              expected_digest = os.environ.get('CWP_BOOTSTRAP_SHA256', '')
+              require(re.fullmatch('[1-9][0-9]*', artifact_id), 'invalid bootstrap artifact ID')
+              require(re.fullmatch('[0-9a-f]{64}', artifact_digest), 'invalid bootstrap artifact digest')
+              require(re.fullmatch('[0-9a-f]{64}', expected_digest), 'invalid bootstrap manifest digest')
+              root = Path(os.environ['GITHUB_WORKSPACE']) / '.acceptance/bootstrap-download/application-bootstrap'
+              require(root.is_dir() and not root.is_symlink(), 'missing ordinary bootstrap root')
+              expected_files = {'bootstrap.json', *FILES}
+              expected_dirs = {'.github', '.github/workflows', 'tools'}
+              found_files = set()
+              found_dirs = set()
+              stack = [(root, '')]
+              while stack:
+                  folder, prefix = stack.pop()
+                  for entry in os.scandir(folder):
+                      relative = entry.name if not prefix else prefix + '/' + entry.name
+                      safe_name(relative)
+                      metadata = entry.stat(follow_symlinks=False)
+                      require(not stat.S_ISLNK(metadata.st_mode), 'bootstrap symlink refused')
+                      if stat.S_ISDIR(metadata.st_mode):
+                          found_dirs.add(relative)
+                          stack.append((Path(entry.path), relative))
+                      elif stat.S_ISREG(metadata.st_mode):
+                          found_files.add(relative)
+                      else:
+                          raise ValueError('bootstrap special file refused')
+              require(found_files == expected_files and found_dirs == expected_dirs,
+                      'bootstrap has missing or extra entries')
+              require(len(found_files | found_dirs)
+                      == len({name.casefold() for name in found_files | found_dirs}),
+                      'bootstrap has case-colliding entries')
+              manifest_bytes = secure_read(root, 'bootstrap.json', MANIFEST_LIMIT)
+              require(hashlib.sha256(manifest_bytes).hexdigest() == expected_digest,
+                      'bootstrap manifest digest mismatch')
+              require(not manifest_bytes.startswith(b'\xef\xbb\xbf'), 'bootstrap JSON BOM refused')
+              def unique(pairs):
+                  result = {}
+                  for key, value in pairs:
+                      require(isinstance(key, str) and key not in result, 'duplicate JSON key')
+                      result[key] = value
+                  return result
+              manifest = json.loads(manifest_bytes.decode('utf-8', errors='strict'),
+                                    object_pairs_hook=unique,
+                                    parse_constant=lambda value: require(False, 'non-finite JSON value'))
+              require(canonical(manifest) == manifest_bytes, 'noncanonical bootstrap JSON')
+              require(isinstance(manifest, dict) and set(manifest) == {'kind', 'identity', 'files'}
+                      and manifest['kind'] == 'application-acceptance-bootstrap-v1',
+                      'unexpected bootstrap envelope')
+              identity = manifest['identity']
+              require(isinstance(identity, dict) and set(identity) == {
+                  'schema', 'environment', 'repository', 'run_id', 'attempt', 'ci_sha',
+                  'source_sha', 'tree', 'event', 'workflow_sha256', 'helper_sha256',
+                  'reports_sha256', 'contract_sha256'} and type(identity['schema']) is int
+                  and identity['schema'] == 2, 'unexpected identity schema')
+              environment = identity['environment']
+              require(isinstance(environment, dict) and set(environment) == {'php', 'database'}
+                      and environment['php'] in {'8.2', '8.3', '8.4'}
+                      and environment['database'] in {'mariadb-10.11', 'mysql-8.4'},
+                      'invalid bootstrap environment')
+              require(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', identity['repository'])
+                      and all(re.fullmatch('[1-9][0-9]*', identity[key])
+                              for key in ('run_id', 'attempt'))
+                      and all(re.fullmatch('[0-9a-f]{40}', identity[key])
+                              for key in ('ci_sha', 'source_sha', 'tree'))
+                      and all(re.fullmatch('[0-9a-f]{64}', identity[key])
+                              for key in ('workflow_sha256', 'helper_sha256',
+                                          'reports_sha256', 'contract_sha256')),
+                      'invalid bootstrap identity values')
+              event = identity['event']
+              require(isinstance(event, dict) and set(event) == {
+                  'name', 'ref', 'pr_head_sha', 'pr_merge_sha'}
+                  and event['name'] in {'push', 'pull_request', 'workflow_dispatch'}
+                  and isinstance(event['ref'], str) and len(event['ref']) <= 255
+                  and re.fullmatch(r'refs/[A-Za-z0-9._/-]+', event['ref'])
+                  and '..' not in event['ref'] and '//' not in event['ref'],
+                  'invalid bootstrap event')
+              if event['name'] == 'pull_request':
+                  require(re.fullmatch(r'refs/pull/[1-9][0-9]*/merge', event['ref'])
+                          and event['pr_head_sha'] == identity['source_sha']
+                          and event['pr_merge_sha'] == identity['ci_sha'],
+                          'invalid pull-request binding')
+              else:
+                  require(event['ref'].startswith('refs/heads/') and event['pr_head_sha'] == ''
+                          and event['pr_merge_sha'] == ''
+                          and identity['source_sha'] == identity['ci_sha'],
+                          'invalid push/dispatch binding')
+              runtime = {
+                  'repository': os.environ.get('GITHUB_REPOSITORY', ''),
+                  'run_id': os.environ.get('GITHUB_RUN_ID', ''),
+                  'attempt': os.environ.get('GITHUB_RUN_ATTEMPT', ''),
+                  'ci_sha': os.environ.get('GITHUB_SHA', ''),
+                  'source_sha': os.environ.get('CWP_SOURCE_SHA', ''),
+                  'environment': {'php': os.environ.get('CWP_PHP_VERSION', ''),
+                                  'database': os.environ.get('CWP_DATABASE', '')},
+                  'event': {'name': os.environ.get('GITHUB_EVENT_NAME', ''),
+                            'ref': os.environ.get('GITHUB_REF', ''),
+                            'pr_head_sha': (os.environ.get('CWP_SOURCE_SHA', '')
+                                            if os.environ.get('GITHUB_EVENT_NAME') == 'pull_request' else ''),
+                            'pr_merge_sha': (os.environ.get('GITHUB_SHA', '')
+                                             if os.environ.get('GITHUB_EVENT_NAME') == 'pull_request' else '')},
+              }
+              require(all(identity[key] == value for key, value in runtime.items()),
+                      'bootstrap runtime identity mismatch')
+              files = manifest['files']
+              require(isinstance(files, dict) and set(files) == set(FILES)
+                      and len(files) == len({name.casefold() for name in files}),
+                      'unexpected bootstrap file manifest')
+              payloads = {}
+              total = 0
+              for name in FILES:
+                  facts = files[name]
+                  require(isinstance(facts, dict) and set(facts) == {'size', 'sha256'}
+                          and type(facts['size']) is int and 0 <= facts['size'] <= FILE_LIMIT
+                          and re.fullmatch('[0-9a-f]{64}', facts['sha256']),
+                          'invalid bootstrap file facts')
+                  data = secure_read(root, name)
+                  require(len(data) == facts['size']
+                          and hashlib.sha256(data).hexdigest() == facts['sha256'],
+                          'bootstrap file content changed')
+                  payloads[name] = data
+                  total += len(data)
+              require(total <= TOTAL_LIMIT, 'bootstrap exceeds total bound')
+              hash_fields = {
+                  '.github/workflows/application-tests.yml': 'workflow_sha256',
+                  'tools/acceptance_artifacts.py': 'helper_sha256',
+                  'tools/acceptance-reports.json': 'reports_sha256',
+                  'tools/acceptance-contract.json': 'contract_sha256',
+              }
+              require(all(files[name]['sha256'] == identity[field]
+                          for name, field in hash_fields.items()),
+                      'bootstrap protected-file identity changed')
+              return {'identity': identity, 'manifest_sha256': expected_digest,
+                      'files': files, 'payloads': payloads}
+          # CWP_BOOTSTRAP_VERIFIER_END
+
+          helper_execution_started = False
+          try:
+              authority = verify()
+              require(authority['manifest_sha256']
+                      == os.environ.get('CWP_BOOTSTRAP_VERIFIED_SHA256', ''),
+                      'bootstrap differs from pre-download authentication')
+              helper_name = 'tools/acceptance_artifacts.py'
+              helper = authority['payloads'][helper_name]
+              helper_path = (Path(os.environ['GITHUB_WORKSPACE'])
+                             / '.acceptance/bootstrap-download/application-bootstrap' / helper_name)
+              namespace = {'__name__': '__main__', '__file__': str(helper_path),
+                           'CWP_AUTHENTICATED_BOOTSTRAP': authority}
+              __import__('sys').argv = [str(helper_path), 'aggregate']
+              helper_execution_started = True
+              exec(compile(helper, str(helper_path), 'exec'), namespace, namespace)
+          except Exception as error:
+              qa = Path(os.environ['GITHUB_WORKSPACE']) / 'qa'
+              qa.mkdir(exist_ok=True)
+              bounded = lambda name, pattern: (os.environ.get(name, '')
+                                                if re.fullmatch(pattern, os.environ.get(name, '')) else 'invalid')
+              receipt = {
+                  'complete': False,
+                  'full_partition_checks_passed': False,
+                  'scope': ('Post-download bootstrap authentication failed; partitions may have been downloaded, '
+                            'the helper was not executed, and no aggregate was accepted.'
+                            if not helper_execution_started else
+                            'The authenticated helper failed during post-download aggregation; partitions may have '
+                            'been downloaded and no complete aggregate was accepted.'),
+                  'phase': 'post-download-reauthentication',
+                  'partitions_may_have_downloaded': True,
+                  'helper_execution_started': helper_execution_started,
+                  'repository': bounded('GITHUB_REPOSITORY', r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'),
+                  'run_id': bounded('GITHUB_RUN_ID', r'[1-9][0-9]*'),
+                  'attempt': bounded('GITHUB_RUN_ATTEMPT', r'[1-9][0-9]*'),
+                  'ci_sha': bounded('GITHUB_SHA', r'[0-9a-f]{40}'),
+                  'source_sha': bounded('CWP_SOURCE_SHA', r'[0-9a-f]{40}'),
+                  'event_name': bounded('GITHUB_EVENT_NAME', r'push|pull_request|workflow_dispatch'),
+                  'ref': bounded('GITHUB_REF', r'refs/[A-Za-z0-9._/-]+'),
+                  'bootstrap_id': bounded('CWP_BOOTSTRAP_ID', r'[1-9][0-9]*'),
+                  'bootstrap_artifact_digest': bounded('CWP_BOOTSTRAP_ARTIFACT_DIGEST', r'[0-9a-f]{64}'),
+                  'bootstrap_manifest_sha256': bounded('CWP_BOOTSTRAP_SHA256', r'[0-9a-f]{64}'),
+                  'pre_download_manifest_sha256': bounded('CWP_BOOTSTRAP_VERIFIED_SHA256', r'[0-9a-f]{64}'),
+                  'failure': type(error).__name__,
+                  'reason': str(error)[:240],
+              }
+              (qa / 'bootstrap-verification-failure.json').write_bytes(canonical(receipt))
+              raise
+          PY
       - name: Preserve final or deliberately limited checkpoint evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: application-${{ inputs.checkpoint_only && 'checkpoint' || 'acceptance' }}-${{ github.sha }}${{ github.run_attempt != 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
