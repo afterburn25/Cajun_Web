@@ -20,8 +20,8 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "24e466e114a2884907a08d2e91477de447858a6681db6952193b59ac004236b4",
-  "regression_sha256": "35a645950fca7cb912fe652af4ecad2f55d5da4e1eeebd1329fa406038dcfe44",
+  "verifier_sha256": "e88ec5cde4a72fcfc313e717acc38bfa3e0737aec08c3354acf320cf0525bd9e",
+  "regression_sha256": "da671a506f0cd1a76f0186952b941e71a75d38335f5cd6aa4009189e84b326c9",
   "adapters": {
     "tests/tickets_integration_contract.py": {
       "component": "account",
@@ -2457,8 +2457,8 @@
   "diagnostic_additions": {
     ".github/workflows/diagnostic-tests.yml": {
       "source_sha256": "4a2aa7e221a93a55f8b8ecd9fe5af4545f23736722485e9f0e0085b7c37d5b9c",
-      "current_sha256": "26243783910e73df36b0efe90137b56d37d8832f2df7191796ee9fb21c21248c",
-      "delta_sha256": "334c53286ccf214c8c9ddd210bd53e5105e2508e4b1311bfffe6890ffd3d2fbd",
+      "current_sha256": "6b81b56726e95fadbfa0847f93c42b1ab8f6d0a0b504839e8c408914e6309c8e",
+      "delta_sha256": "e279a07b58f3fef6d52b6224e3cad20fe1d0d873ad0e92580687a85adfff2fc9",
       "mode": "100644"
     },
     "docs/DIAGNOSTIC_ACCEPTANCE.md": {
