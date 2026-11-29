@@ -2130,6 +2130,30 @@ RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SHA256 = {
     'tests/diagnostic_acceptance_test.py': '2dc1f8e1418269d0c87d38710d9d6b81afd737bf8c851de1fd3ee46e6ab5239c',
     'tests/diagnostic_registry.py': '85f47397d1c4e6d001f791f99db7c5004481b82a9c9f82f782d02ce44cff2972',
 }
+APPLICATION_BOOTSTRAP_BASE = 'b30a99b85aff649d36358ffb9dcea128c4a873c5'
+APPLICATION_BOOTSTRAP_BASE_TREE = 'f596363767c29ea4c7073e00f2b16e5d8b001add'
+APPLICATION_BOOTSTRAP_SOURCE = 'f0243a17b37da9aaa8a580a4cc098e4ebcc80948'
+APPLICATION_BOOTSTRAP_SOURCE_TREE = '658fa13193ae78ad4f796d1e068466169b0f9620'
+APPLICATION_BOOTSTRAP_MODIFIED = frozenset((
+    '.github/workflows/application-tests.yml',
+    'tests/acceptance_artifacts_test.py',
+    'tests/delivery_evidence_cases.py',
+    'tools/acceptance-contract.json',
+    'tools/acceptance_artifacts.py',
+))
+APPLICATION_BOOTSTRAP_PROOF_PATHS = frozenset((
+    RECEIPT,
+    VERIFIER,
+    REGRESSION,
+    'tests/account_notification_workflow_contract.py',
+))
+APPLICATION_BOOTSTRAP_SOURCE_SHA256 = {
+    '.github/workflows/application-tests.yml': 'b3b734fd7725a9942f4956bf4d45ab8e5e86c60c3d0b9c768d592a08149b2082',
+    'tests/acceptance_artifacts_test.py': '12a85dc3ccea614c1f42e489d6819d12ab07a8751f4f7103e643777b6f62d1e2',
+    'tests/delivery_evidence_cases.py': '8047086bacf4bb00d0ce9fcbe557e504f63f563633c57d455a2120b2ba8b6049',
+    'tools/acceptance-contract.json': '277acafcc79d4f62b0baf483e7d4077eac63fcc18d026ff3b48ff15386a678f9',
+    'tools/acceptance_artifacts.py': '1e5ad571da09b88bc327e1f07704b8a9e31e036d555480d8977028764df2a862',
+}
 DATABASE_WORKFLOW_BASE = '8d31de5e125ece6ad999dab4bb9e483dd8b70822'
 DATABASE_WORKFLOW_BASE_TREE = 'a73a70b6bbe05fdc1e773cf078e1a642fb9a6816'
 DATABASE_WORKFLOW_SOURCE = 'aeeea87e4d0d31dcfc187daed1a29cb9946d907c'
@@ -2641,7 +2665,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '8884a20fb2fe0f5a8103daba6c452e781aa4a6556f2fd39ce3683c29f7e913a1'
+REGRESSION_SHA256 = '35a645950fca7cb912fe652af4ecad2f55d5da4e1eeebd1329fa406038dcfe44'
 RECEIPT_CONTENT_SHA256 = 'de150caeb4557b63ce8d4afe98233454b0d58b8b68d930bdf95f334e2ff7e43f'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -2754,6 +2778,12 @@ _MAIL_SCHEMA_COUNT_FIX_PROJECTION_DEPTH = 0
 _MAIL_SCHEMA_COUNT_FIX_WORKTREE_OIDS = {}
 _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH = 0
 _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_WORKTREE_OIDS = {}
+_APPLICATION_BOOTSTRAP_PROJECTION_DEPTH = 0
+_APPLICATION_BOOTSTRAP_WORKTREE_OIDS = {}
+_APPLICATION_BOOTSTRAP_PROOF_HEAD = ''
+_APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY = ''
+_APPLICATION_BOOTSTRAP_AUTHORITY_CACHE = OrderedDict()
+_APPLICATION_BOOTSTRAP_AUTHORITY_CACHE_LIMIT = 4
 _CLOUD_INIT_TERMINAL_PROJECTION_DEPTH = 0
 _CLOUD_INIT_TERMINAL_WORKTREE_OIDS = {}
 _NOTIFICATION_ACCEPTANCE_PROJECTION_DEPTH = 0
@@ -3102,6 +3132,7 @@ def worktree_blob_oids(root, paths):
 
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    current = application_bootstrap_projected_bytes(root, path, current)
     current = mail_schema_count_fix_projected_bytes(root, path, current)
     current = workflow_projected_bytes(root, path, current)
     current = notification_acceptance_projected_bytes(root, path, current)
@@ -3123,6 +3154,34 @@ def ordinary(root, path):
         require(_REL127_WORKTREE_OIDS.get(path) == entries(root, REL127_SOURCE)[path][1],
                 'Current 1.27 release source changed before historical projection: ' + path)
         return git(root, 'cat-file', 'blob', REL127_BASE + ':' + path)
+    return current
+
+
+def application_bootstrap_projected_bytes(root, path, current):
+    """Restore qualified main bytes only after authenticating the exact successor."""
+    contract = 'tests/account_notification_workflow_contract.py'
+    if path not in APPLICATION_BOOTSTRAP_MODIFIED and path != contract:
+        return current
+    worktree_oids, proof_head = application_bootstrap_authentication(root)
+    if not proof_head:
+        return current
+    if path in APPLICATION_BOOTSTRAP_MODIFIED:
+        require(worktree_oids.get(path)
+                == entries(root, APPLICATION_BOOTSTRAP_SOURCE)[path][1],
+                'Application bootstrap source changed before predecessor projection: '
+                + path)
+        source = git(root, 'cat-file', 'blob', APPLICATION_BOOTSTRAP_SOURCE + ':' + path)
+        require(current == source,
+                'Application bootstrap raw bytes changed before predecessor projection: '
+                + path)
+        return git(root, 'cat-file', 'blob', APPLICATION_BOOTSTRAP_BASE + ':' + path)
+    if path == contract:
+        proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
+        require(worktree_oids.get(path)
+                == entries(root, proof_head)[path][1]
+                and current == proof,
+                'Application bootstrap workflow-contract proof changed before projection')
+        return git(root, 'cat-file', 'blob', APPLICATION_BOOTSTRAP_SOURCE + ':' + path)
     return current
 
 
@@ -3253,6 +3312,37 @@ def current_index_entries(root):
                 'Nonordinary or conflicted current Git index entry: ' + path)
         index_entries[path] = (permission, oid)
     return index_entries
+
+
+def selected_index_entries(root, paths):
+    """Read exact stage-zero entries for a finite authenticated path set."""
+    ordered = sorted(paths)
+    require(ordered and all('\n' not in path and '\r' not in path for path in ordered),
+            'Unsafe or empty selected Git index path set')
+    result = subprocess.run(
+        ['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *ordered],
+        cwd=root, capture_output=True)
+    require(result.returncode == 0 and not result.stderr,
+            'Could not read selected Git index entries')
+    selected = {}
+    for row in result.stdout.split(b'\0'):
+        if not row:
+            continue
+        try:
+            metadata, raw_path = row.split(b'\t', 1)
+            permission, oid, stage = metadata.decode().split(' ')
+            path = raw_path.decode('utf-8')
+        except (UnicodeDecodeError, ValueError) as error:
+            raise AssertionError('Malformed selected Git index entry') from error
+        require(stage == '0' and permission in {'100644', '100755'}
+                and re.fullmatch(r'[0-9a-f]{40}', oid) is not None
+                and path in paths and path not in selected,
+                'Nonordinary, conflicted or unexpected selected Git index entry: '
+                + path)
+        selected[path] = (permission, oid)
+    require(set(selected) == set(ordered),
+            'Selected Git index path set is incomplete')
+    return selected
 
 
 def current_index_modes(root):
@@ -3878,6 +3968,174 @@ def project_resulting_main_diagnostic_mail_reply_source(root, path, current):
     return git(root, 'cat-file', 'blob', RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_BASE + ':' + path)
 
 
+def validate_application_bootstrap_source(root):
+    """Bind the exact no-checkout Application aggregator and proof successor."""
+    require(git(root, 'rev-parse', APPLICATION_BOOTSTRAP_BASE + '^{tree}')
+            .decode().strip() == APPLICATION_BOOTSTRAP_BASE_TREE
+            and git(root, 'rev-parse', APPLICATION_BOOTSTRAP_SOURCE + '^{tree}')
+            .decode().strip() == APPLICATION_BOOTSTRAP_SOURCE_TREE,
+            'Application bootstrap base or source tree changed')
+    require(git(root, 'show', '-s', '--format=%P', APPLICATION_BOOTSTRAP_SOURCE)
+            .decode().strip().split() == [APPLICATION_BOOTSTRAP_BASE],
+            'Application bootstrap source parent changed')
+    git(root, 'merge-base', '--is-ancestor', APPLICATION_BOOTSTRAP_SOURCE, 'HEAD')
+    source_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_SOURCE).decode().splitlines()
+    require(source_changes == ['M\t' + path
+                               for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED)],
+            'Application bootstrap source changed another path or status set')
+    require(not APPLICATION_BOOTSTRAP_MODIFIED & APPLICATION_BOOTSTRAP_PROOF_PATHS,
+            'Application bootstrap implementation overlaps its proof successor')
+
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    checkout_parents = checkout_parents.decode().strip().split()
+    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
+    if len(checkout_parents) == 1:
+        require(checkout_parents == [APPLICATION_BOOTSTRAP_SOURCE],
+                'Application bootstrap proof is not the direct source successor')
+        proof_head = checkout_head
+    else:
+        require(len(checkout_parents) == 2
+                and checkout_parents[0] == APPLICATION_BOOTSTRAP_BASE,
+                'Application bootstrap merge has a different base or parent count')
+        proof_head = checkout_parents[1]
+        require(git(root, 'show', '-s', '--format=%P', proof_head)
+                .decode().strip().split() == [APPLICATION_BOOTSTRAP_SOURCE]
+                and git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+                == checkout_tree,
+                'Application bootstrap merge is not exact and tree-identical')
+    proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        APPLICATION_BOOTSTRAP_SOURCE, proof_head).decode().splitlines()
+    require(proof_changes == ['M\t' + path
+                              for path in sorted(APPLICATION_BOOTSTRAP_PROOF_PATHS)],
+            'Application bootstrap proof changed application or unrelated source')
+
+    base_entries = entries(root, APPLICATION_BOOTSTRAP_BASE)
+    source_entries = entries(root, APPLICATION_BOOTSTRAP_SOURCE)
+    proof_entries = entries(root, proof_head)
+    live_index_entries = current_index_entries(root)
+    live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    worktree_oids = {}
+    for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED):
+        current = actual_ordinary(root, path)
+        source = git(root, 'cat-file', 'blob', APPLICATION_BOOTSTRAP_SOURCE + ':' + path)
+        require(current == source
+                and digest(current) == APPLICATION_BOOTSTRAP_SOURCE_SHA256[path]
+                and live_index_entries.get(path) == source_entries[path]
+                and mode(root, path, live_index_modes) == base_entries[path][0]
+                == source_entries[path][0] == '100644',
+                'Application bootstrap source bytes, mode or index changed: ' + path)
+        worktree_oids[path] = source_entries[path][1]
+    contract = 'tests/account_notification_workflow_contract.py'
+    require(actual_ordinary(root, contract)
+            == git(root, 'cat-file', 'blob', proof_head + ':' + contract)
+            and live_index_entries.get(contract) == proof_entries[contract]
+            and mode(root, contract, live_index_modes)
+            == source_entries[contract][0] == proof_entries[contract][0] == '100644',
+            'Application bootstrap workflow-contract proof bytes, mode or index changed')
+    worktree_oids[contract] = proof_entries[contract][1]
+    for path in (RECEIPT, VERIFIER, REGRESSION):
+        require(actual_ordinary(root, path)
+                == git(root, 'cat-file', 'blob', proof_head + ':' + path)
+                and live_index_entries.get(path) == proof_entries[path]
+                and mode(root, path, live_index_modes)
+                == source_entries[path][0] == proof_entries[path][0] == '100644',
+                'Application bootstrap canonical proof bytes, mode or index changed: '
+                + path)
+    return worktree_oids, proof_head
+
+
+def application_bootstrap_predecessor_head(root):
+    """Expose qualified main to inherited checkout-topology validators."""
+    worktree_oids, proof_head = application_bootstrap_authentication(root)
+    return APPLICATION_BOOTSTRAP_BASE if proof_head else git(
+        root, 'rev-parse', 'HEAD').decode().strip()
+
+
+def application_bootstrap_cache_signature(root):
+    """Fingerprint every mutable input used by direct bootstrap authentication."""
+    root = Path(root)
+    implementation = tuple(sorted(APPLICATION_BOOTSTRAP_MODIFIED))
+    proof_paths = tuple(sorted(APPLICATION_BOOTSTRAP_PROOF_PATHS))
+    paths = tuple(sorted(set(implementation) | set(proof_paths)))
+    selected = selected_index_entries(root, paths)
+    rows = []
+    for path in paths:
+        target = root / path
+        before = target.stat()
+        current = actual_ordinary(root, path)
+        after = target.stat()
+        before_identity = (before.st_dev, before.st_ino, before.st_size,
+                           before.st_mtime_ns, stat.S_IMODE(before.st_mode))
+        after_identity = (after.st_dev, after.st_ino, after.st_size,
+                          after.st_mtime_ns, stat.S_IMODE(after.st_mode))
+        require(before_identity == after_identity,
+                'Application bootstrap authenticated file raced its signature: '
+                + path)
+        rows.append((path, selected[path], after_identity, digest(current)))
+    return (root_key(root), git(root, 'rev-parse', 'HEAD').decode().strip(),
+            implementation, proof_paths, tuple(rows))
+
+
+def cache_application_bootstrap_authority(root, signature, authority):
+    """Keep only a small LRU of fully validated direct-check authorities."""
+    key = root_key(root)
+    _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.pop(key, None)
+    _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE[key] = (
+        signature, dict(authority[0]), authority[1])
+    while (len(_APPLICATION_BOOTSTRAP_AUTHORITY_CACHE)
+           > _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE_LIMIT):
+        _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.popitem(last=False)
+
+
+def application_bootstrap_authentication(root):
+    """Return exact successor authority for outer and direct inherited checks."""
+    root = Path(root)
+    if _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH:
+        require(root_key(root) == _APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
+                and set(_APPLICATION_BOOTSTRAP_WORKTREE_OIDS)
+                == APPLICATION_BOOTSTRAP_MODIFIED
+                   | {'tests/account_notification_workflow_contract.py'}
+                and _APPLICATION_BOOTSTRAP_PROOF_HEAD,
+                'Application bootstrap checkout projection is not authenticated')
+        return _APPLICATION_BOOTSTRAP_WORKTREE_OIDS, _APPLICATION_BOOTSTRAP_PROOF_HEAD
+    if not (root / '.git').exists():
+        return {}, ''
+    cache_key = root_key(root)
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         APPLICATION_BOOTSTRAP_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify Application bootstrap checkout ancestry')
+    if ancestry.returncode != 0:
+        _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.pop(cache_key, None)
+        return {}, ''
+    try:
+        before = application_bootstrap_cache_signature(root)
+        cached = _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.get(cache_key)
+        if cached is not None and cached[0] == before:
+            after = application_bootstrap_cache_signature(root)
+            require(after == before,
+                    'Application bootstrap source changed during cached authentication')
+            _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.move_to_end(cache_key)
+            return dict(cached[1]), cached[2]
+        _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.pop(cache_key, None)
+        authority = validate_application_bootstrap_source(root)
+        after = application_bootstrap_cache_signature(root)
+        require(after == before,
+                'Application bootstrap source changed during direct authentication')
+        cache_application_bootstrap_authority(root, after, authority)
+        return dict(authority[0]), authority[1]
+    except Exception:
+        _APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.pop(cache_key, None)
+        raise
+
+
 def validate_resulting_main_diagnostic_project_progress_source(root):
     """Bind the exact PR #408 resulting-main diagnostic successor and proof."""
     require(git(root, 'rev-parse',
@@ -3902,7 +4160,7 @@ def validate_resulting_main_diagnostic_project_progress_source(root):
                 RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED)],
             'Project-progress diagnostic source changed another path or status set')
 
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = application_bootstrap_predecessor_head(root)
     checkout_parents = git(root, 'show', '-s', '--format=%P',
                            checkout_head).decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -3950,15 +4208,26 @@ def validate_resulting_main_diagnostic_project_progress_source(root):
     source_entries = entries(root, RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    application_oids, application_proof_head = application_bootstrap_authentication(root)
     worktree_oids = {}
     for path in sorted(RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_MODIFIED):
         current = actual_ordinary(root, path)
         source = git(root, 'cat-file', 'blob',
                      RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE + ':' + path)
+        expected_index = source_entries[path]
+        if application_proof_head and path == REGRESSION:
+            proof_entries = entries(root, application_proof_head)
+            require(current == git(root, 'cat-file', 'blob',
+                                   application_proof_head + ':' + path)
+                    and application_oids
+                    and live_index_entries.get(path) == proof_entries[path],
+                    'Current Application bootstrap regression is not authenticated')
+            current = source
+            expected_index = proof_entries[path]
         require(current == source
                 and digest(current)
                 == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SHA256[path]
-                and live_index_entries.get(path) == source_entries[path]
+                and live_index_entries.get(path) == expected_index
                 and mode(root, path, live_index_modes) == base_entries[path][0]
                 == source_entries[path][0] == '100644',
                 'Project-progress diagnostic source bytes, mode or index changed: '
@@ -3969,7 +4238,7 @@ def validate_resulting_main_diagnostic_project_progress_source(root):
 
 def resulting_main_diagnostic_project_progress_predecessor_head(root):
     """Expose PR #408 resulting main to inherited checkout-history gates."""
-    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    head = application_bootstrap_predecessor_head(root)
     ancestry = subprocess.run(
         ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
          RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE, head],
@@ -11923,19 +12192,20 @@ def project_ux08_storefront_repair_input(root, path, current):
     return current
 
 
-def reconstruct_repair(data, path, current):
+def reconstruct_repair(data, path, current, root=None):
     """Admit exact current tests; restore old bytes only for source comparison."""
     require(path in REPAIRS, 'Unknown integration repair')
+    root = (Path(__file__).resolve().parents[1] if root is None else Path(root))
     current = project_hosting_inbox_reload_budget_source(
-        Path(__file__).resolve().parents[1], path, current)
+        root, path, current)
     current = project_application_fixture_successors(
-        Path(__file__).resolve().parents[1], path, current)
+        root, path, current)
     current = project_mail_artifact_projection_fix(
-        Path(__file__).resolve().parents[1], path, current)
+        root, path, current)
     current = project_mail_backup_projection_fix(
-        Path(__file__).resolve().parents[1], path, current)
-    current = project_ux08_payment(Path(__file__).resolve().parents[1], path, current)
-    current = project_ux08_storefront_repair_input(Path(__file__).resolve().parents[1], path, current)
+        root, path, current)
+    current = project_ux08_payment(root, path, current)
+    current = project_ux08_storefront_repair_input(root, path, current)
     row = data['integration_repairs'][path]
     require(digest(current) == row['current_sha256'] == REPAIR_SHA256[path],
             'Current integration repair changed: ' + path)
@@ -13117,7 +13387,7 @@ def _verify_current(root):
                     'Software onboarding modified source identity changed: ' + path)
             value = before
         if path in REPAIRS:
-            value = reconstruct_repair(data, path, value)
+            value = reconstruct_repair(data, path, value, root=root)
             require(value == git(root, 'cat-file', 'blob', REPAIR_BASE + ':' + path),
                     'Integration repair no longer retains its exact failed-checkpoint source: ' + path)
         blob = hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
@@ -14035,13 +14305,27 @@ def validate_notification_acceptance_source(root):
     source_entries = entries(root, NOTIFICATION_ACCEPTANCE_SOURCE)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    application_oids, application_proof_head = application_bootstrap_authentication(root)
     worktree_oids = {}
     for path in sorted(NOTIFICATION_ACCEPTANCE_MODIFIED):
         current = actual_ordinary(root, path)
-        require(current == git(root, 'cat-file', 'blob',
-                               NOTIFICATION_ACCEPTANCE_SOURCE + ':' + path)
+        source = git(root, 'cat-file', 'blob',
+                     NOTIFICATION_ACCEPTANCE_SOURCE + ':' + path)
+        expected_index = source_entries[path]
+        if (application_proof_head
+                and path == 'tests/account_notification_workflow_contract.py'):
+            proof_entries = entries(root, application_proof_head)
+            require(current == git(root, 'cat-file', 'blob',
+                                   application_proof_head + ':' + path)
+                    and application_oids.get(path)
+                    == proof_entries[path][1]
+                    and live_index_entries.get(path) == proof_entries[path],
+                    'Current Application bootstrap workflow contract is not authenticated')
+            current = source
+            expected_index = proof_entries[path]
+        require(current == source
                 and digest(current) == NOTIFICATION_ACCEPTANCE_SHA256[path]
-                and live_index_entries.get(path) == source_entries[path]
+                and live_index_entries.get(path) == expected_index
                 and mode(root, path, live_index_modes) == base_entries[path][0]
                 == source_entries[path][0] == '100644',
                 'Current notification acceptance source identity changed: ' + path)
@@ -14070,6 +14354,17 @@ def notification_acceptance_projected_bytes(root, path, current):
             + path)
     source = git(root, 'cat-file', 'blob', NOTIFICATION_ACCEPTANCE_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', NOTIFICATION_ACCEPTANCE_BASE + ':' + path)
+    application_oids, application_proof_head = application_bootstrap_authentication(root)
+    if (application_proof_head
+            and path == 'tests/account_notification_workflow_contract.py'
+            and current == actual_ordinary(root, path)):
+        proof = git(root, 'cat-file', 'blob',
+                    application_proof_head + ':' + path)
+        require(current == proof
+                and application_oids.get(path)
+                == entries(root, application_proof_head)[path][1],
+                'Current Application bootstrap workflow contract is not authenticated')
+        current = source
     if current == source:
         return base
     if current == base or current != actual_ordinary(root, path):
@@ -14176,6 +14471,7 @@ def validate_cloud_init_terminal_source(root):
     source_entries = entries(root, CLOUD_INIT_DISABLED_STAGE_CORRECTION_SOURCE)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    application_oids, application_proof_head = application_bootstrap_authentication(root)
     worktree_oids = {}
     for path in sorted(CLOUD_INIT_TERMINAL_MODIFIED):
         current = notification_acceptance_projected_bytes(
@@ -14184,6 +14480,9 @@ def validate_cloud_init_terminal_source(root):
                          if (_NOTIFICATION_ACCEPTANCE_PROJECTION_DEPTH
                              and path in NOTIFICATION_ACCEPTANCE_MODIFIED)
                          else source_entries[path])
+        if (application_proof_head
+                and path == 'tests/account_notification_workflow_contract.py'):
+            expected_live = entries(root, application_proof_head)[path]
         require(current
                 == git(root, 'cat-file', 'blob',
                        CLOUD_INIT_DISABLED_STAGE_CORRECTION_SOURCE + ':' + path),
@@ -14736,6 +15035,44 @@ def validate_project_progress_source(root):
 
 
 @contextmanager
+def application_bootstrap_projection(root):
+    """Project only the authenticated aggregator successor to qualified main."""
+    global _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH
+    global _APPLICATION_BOOTSTRAP_WORKTREE_OIDS
+    global _APPLICATION_BOOTSTRAP_PROOF_HEAD
+    global _APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_APPLICATION_BOOTSTRAP_PROJECTION_DEPTH == 0
+            and not _APPLICATION_BOOTSTRAP_WORKTREE_OIDS
+            and not _APPLICATION_BOOTSTRAP_PROOF_HEAD
+            and not _APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY,
+            'Nested Application bootstrap projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        worktree_oids, proof_head = validate_application_bootstrap_source(root)
+        _APPLICATION_BOOTSTRAP_WORKTREE_OIDS = worktree_oids
+        _APPLICATION_BOOTSTRAP_PROOF_HEAD = proof_head
+        _APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY = root_key(root)
+        _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        current_oids, current_proof_head = validate_application_bootstrap_source(root)
+        require(current_oids == _APPLICATION_BOOTSTRAP_WORKTREE_OIDS
+                and current_proof_head == _APPLICATION_BOOTSTRAP_PROOF_HEAD,
+                'Application bootstrap source changed during projection')
+    finally:
+        _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH = 0
+        _APPLICATION_BOOTSTRAP_WORKTREE_OIDS = {}
+        _APPLICATION_BOOTSTRAP_PROOF_HEAD = ''
+        _APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY = ''
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def resulting_main_diagnostic_project_progress_projection(root):
     """Project the exact project-progress diagnostic successor to PR #408 main."""
     global _RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_PROJECTION_DEPTH
@@ -14924,15 +15261,18 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with resulting_main_diagnostic_project_progress_projection(root):
-                with mail_schema_count_fix_projection(root):
-                    with project_workflow_projection(root):
-                        with notification_acceptance_projection(root):
-                            with cloud_init_terminal_projection(root):
-                                with project_progress_projection(root):
-                                    with release_127_projection(root):
-                                        checks = _verify_current(root)
+            with application_bootstrap_projection(root):
+                with resulting_main_diagnostic_project_progress_projection(root):
+                    with mail_schema_count_fix_projection(root):
+                        with project_workflow_projection(root):
+                            with notification_acceptance_projection(root):
+                                with cloud_init_terminal_projection(root):
+                                    with project_progress_projection(root):
+                                        with release_127_projection(root):
+                                            checks = _verify_current(root)
     return [
+        {'name': 'Exact Application no-checkout bootstrap successor binds five implementation paths and four proof-only paths',
+         'passed': True},
         {'name': 'Exact PR #408 resulting-main diagnostic successor binds project-progress metadata and proof topology',
          'passed': True},
         {'name': 'Exact current-source chain binds six mail counts, one loader, two activity paths, the exact-count review correction, and the regenerated activity inventory',
@@ -15085,7 +15425,7 @@ def account_call(root, module, method, *, path=None, value=None, side=None):
             # that already-validated finite receipt; runtime keeps current bytes.
             require(value == ordinary(root, path), 'Unreviewed current core comparison input: ' + path)
             data, proof_files = current_proof_receipt(root)
-            value = reconstruct_repair(data, path, value)
+            value = reconstruct_repair(data, path, value, root=root)
             require(value == git(root, 'cat-file', 'blob', COMPONENTS['account']['commit'] + ':' + path),
                     'Core comparison repair does not retain the exact account component: ' + path)
             require(all(mode(root, proof_path) == '100644'
