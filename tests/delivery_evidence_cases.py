@@ -48,8 +48,24 @@ def run(a, root, tmp, check, deny, context, fixtures, outcomes, package_source_r
              lambda: a.evidence_allowed('qa/client-website-extracted/index.html', 'native-browser'))
 
     ctx = context(); source = tmp/'source'; fixtures(source, ctx)
+    hash_fields = {
+        '.github/workflows/application-tests.yml': 'workflow_sha256',
+        'tools/acceptance_artifacts.py': 'helper_sha256',
+        'tools/acceptance-reports.json': 'reports_sha256',
+        'tools/acceptance-contract.json': 'contract_sha256',
+    }
+    bootstrap = {'identity': ctx, 'manifest_sha256': '2'*64,
+                 'files': {name: {'size': 1, 'sha256': ctx[field]}
+                           for name, field in hash_fields.items()}}
+    a.write(source/'qa/bootstrap-source-guard.json', {
+        'complete': True, 'identity': ctx,
+        'manifest_sha256': bootstrap['manifest_sha256'],
+        'files': bootstrap['files'], 'git_guard': True})
     input_dir = tmp/'inputs'; input_sha = a.create_inputs(source, ctx, input_dir)
-    incoming = tmp/'partitions'; bindings = {}; roots = {}
+    incoming = tmp/'partitions'; bindings = {
+        'bootstrap': {'artifact_id': '90', 'artifact_digest': '3'*64,
+                      'manifest_sha256': bootstrap['manifest_sha256']}}
+    roots = {}
     composition = incoming/'composition'; composition.mkdir(parents=True)
     result = {'passed': True, 'count': 1,
               'checks': [{'name': 'Synthetic delivery full composition', 'passed': True}]}
@@ -57,6 +73,11 @@ def run(a, root, tmp, check, deny, context, fixtures, outcomes, package_source_r
     a.write(composition/'composition-source.json', {
         'ci_sha': ctx['ci_sha'], 'source_sha': ctx['source_sha'], 'source_tree': ctx['tree'],
         'run_id': ctx['run_id'], 'run_attempt': ctx['attempt'],
+        'event': ctx['event'],
+        'workflow_sha256': ctx['workflow_sha256'],
+        'helper_sha256': ctx['helper_sha256'],
+        'reports_sha256': ctx['reports_sha256'],
+        'contract_sha256': ctx['contract_sha256'],
         'command': 'python3 -B tests/combined_source_composition_test.py',
         'result_sha256': a.digest(composition/'combined-source-composition-results.json'),
     })
@@ -74,8 +95,10 @@ def run(a, root, tmp, check, deny, context, fixtures, outcomes, package_source_r
                 path = target/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
         package_source_receipts(target, lane)
         digest = a.seal(target, ctx, incoming/lane, lane, outcomes(lane), input_sha)
-        bindings[lane] = {'result': 'success', 'artifact_id': str(i+1), 'sha256': digest,
-                          **({'input_sha256': input_sha} if lane == 'build' else {}),
+        bindings[lane] = {'result': 'success', 'artifact_id': str(i+1),
+                          'artifact_digest': '4'*64, 'sha256': digest,
+                          **({'input_sha256': input_sha, 'inputs_id': '8',
+                              'inputs_artifact_digest': '5'*64} if lane == 'build' else {}),
                           **({'checkpoint_id': '9', 'checkpoint_digest': '6'*64} if lane == 'native-browser' else {})}
     sealed = a.verify_bundle(incoming/'native-browser', 'partition', ctx, bindings['native-browser']['sha256'])
     check('Actual seal records all three exact member digests',
@@ -84,7 +107,8 @@ def run(a, root, tmp, check, deny, context, fixtures, outcomes, package_source_r
           all((roots['native-browser']/'.acceptance/checkpoint'/n).read_bytes() == b for n, b in content.items()))
     expected = {'browser': ['build-guards-results.json', 'parallel-helper-tests.json', 'http-results.json', 'build-environment-results.json'],
                 'final': ['build-guards-results.json', 'parallel-helper-tests.json', 'http-results.json', 'structure-results.json', 'apache-results.json', 'build-environment-results.json']}
-    final = tmp/'final'; result = a.aggregate(final, ctx, incoming, bindings, expected)
+    final = tmp/'final'; result = a.aggregate(final, ctx, incoming, bindings, expected,
+                                              bootstrap_evidence=bootstrap)
     check('Actual four-lane aggregation retains exact public delivery bytes and named reports',
           result['complete'] and result['full_partition_checks_passed']
           and set(result['reports']) == set(expected['final'])

@@ -1110,7 +1110,11 @@ def run(root=ROOT):
                         'tools/acceptance-contract.json'}):
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(proof.ordinary(root, path))
+            live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
+                                      | {'tests/account_notification_workflow_contract.py'})
+            target.write_bytes(proof.actual_ordinary(root, path)
+                               if path in live_application_paths
+                               else proof.ordinary(root, path))
             target.chmod(0o644)
         proof.verify_current(fixture)
         passed('Disposable actual-filesystem fixture begins with the same validated composition')
@@ -2232,6 +2236,195 @@ def run(root=ROOT):
             finally:
                 target.chmod(permission)
 
+        def altered_application_bootstrap_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * 40)
+                proof.validate_application_bootstrap_source(fixture)
+            finally:
+                setattr(proof, attribute, original)
+
+        for attribute, label in (
+            ('APPLICATION_BOOTSTRAP_BASE', 'base'),
+            ('APPLICATION_BOOTSTRAP_BASE_TREE', 'base tree'),
+            ('APPLICATION_BOOTSTRAP_SOURCE', 'source'),
+            ('APPLICATION_BOOTSTRAP_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Application bootstrap proof refuses a substituted ' + label,
+                    lambda attribute=attribute:
+                    altered_application_bootstrap_identity(attribute))
+
+        original_application_paths = proof.APPLICATION_BOOTSTRAP_MODIFIED
+        try:
+            proof.APPLICATION_BOOTSTRAP_MODIFIED = (
+                original_application_paths | {'README.md'})
+            refuses('Application bootstrap proof refuses an expanded implementation path set',
+                    lambda: proof.validate_application_bootstrap_source(fixture))
+        finally:
+            proof.APPLICATION_BOOTSTRAP_MODIFIED = original_application_paths
+
+        original_proof_paths = proof.APPLICATION_BOOTSTRAP_PROOF_PATHS
+        try:
+            proof.APPLICATION_BOOTSTRAP_PROOF_PATHS = original_proof_paths | {'README.md'}
+            refuses('Application bootstrap proof refuses an expanded proof path set',
+                    lambda: proof.validate_application_bootstrap_source(fixture))
+        finally:
+            proof.APPLICATION_BOOTSTRAP_PROOF_PATHS = original_proof_paths
+
+        for label, path, marker in (
+            ('unpinned artifact action', '.github/workflows/application-tests.yml',
+             b'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'),
+            ('final checkout', '.github/workflows/application-tests.yml',
+             b'      - name: Download exact bootstrap by immutable artifact ID'),
+            ('bootstrap name download', '.github/workflows/application-tests.yml',
+             b'          artifact-ids: ${{ needs.build.outputs.bootstrap_id }}'),
+            ('post-authentication execution boundary', '.github/workflows/application-tests.yml',
+             b'          exec(compile(helper, str(helper_path), \'exec\'), namespace, namespace)'),
+            ('mandatory composition binding', '.github/workflows/application-tests.yml',
+             b'CWP_COMPOSITION_ARTIFACT_DIGEST:'),
+            ('full-attempt gate helper', 'tools/acceptance_artifacts.py',
+             b"if not checkpoint_only and context.get('attempt') != '1':"),
+            ('checkpoint/full distinction', 'tools/acceptance_artifacts.py',
+             b"'full_partition_checks_passed': not errors and not checkpoint_only"),
+            ('delivery evidence binding', 'tests/delivery_evidence_cases.py',
+             b'bootstrap-source-guard.json'),
+            ('bootstrap negative suite', 'tests/acceptance_artifacts_test.py',
+             b'bootstrap'),
+            ('acceptance contract helper identity', 'tools/acceptance-contract.json',
+             b'1e5ad571da09b88bc327e1f07704b8a9e31e036d555480d8977028764df2a862'),
+            ('workflow-contract proof projection',
+             'tests/account_notification_workflow_contract.py',
+             b'APPLICATION_BOOTSTRAP_SOURCE'),
+        ):
+            refuses('Application bootstrap proof refuses changed ' + label,
+                    lambda path=path, marker=marker: modified(
+                        path,
+                        lambda target, marker=marker: target.write_bytes(
+                            target.read_bytes().replace(marker, marker + b'-changed', 1))))
+
+        refuses('Application bootstrap proof refuses executable implementation mode',
+                lambda: executable_mode(
+                    '.github/workflows/application-tests.yml',
+                    lambda: proof.validate_application_bootstrap_source(fixture)))
+        refuses('Application bootstrap proof refuses executable workflow-contract mode',
+                lambda: executable_mode(
+                    'tests/account_notification_workflow_contract.py',
+                    lambda: proof.validate_application_bootstrap_source(fixture)))
+
+        proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+        original_application_validator = proof.validate_application_bootstrap_source
+        application_validation_calls = []
+
+        def counted_application_validator(root_value):
+            application_validation_calls.append(proof.root_key(root_value))
+            return original_application_validator(root_value)
+
+        proof.validate_application_bootstrap_source = counted_application_validator
+        try:
+            first_authority = proof.application_bootstrap_authentication(fixture)
+            second_authority = proof.application_bootstrap_authentication(fixture)
+        finally:
+            proof.validate_application_bootstrap_source = original_application_validator
+        assert (first_authority == second_authority
+                and len(application_validation_calls) == 1
+                and len(proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE) == 1)
+        passed('Direct Application bootstrap authentication reuses only an exact authenticated signature')
+
+        contract_path = 'tests/account_notification_workflow_contract.py'
+        contract_target = fixture / contract_path
+        contract_bytes = contract_target.read_bytes()
+        try:
+            contract_target.write_bytes(contract_bytes + b'\n# synthetic cache mutation\n')
+            refuses('Application bootstrap authority cache refuses changed authenticated bytes',
+                    lambda: proof.application_bootstrap_authentication(fixture))
+        finally:
+            contract_target.write_bytes(contract_bytes)
+            proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+
+        proof.application_bootstrap_authentication(fixture)
+        refuses('Application bootstrap authority cache refuses changed authenticated index mode',
+                lambda: executable_mode(
+                    contract_path,
+                    lambda: proof.application_bootstrap_authentication(fixture)))
+        proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+
+        proof.application_bootstrap_authentication(fixture)
+        original_signature = proof.application_bootstrap_cache_signature
+        signature_calls = []
+
+        def raced_application_signature(root_value):
+            signature = original_signature(root_value)
+            signature_calls.append(signature)
+            return signature if len(signature_calls) == 1 else signature + ('raced',)
+
+        proof.application_bootstrap_cache_signature = raced_application_signature
+        try:
+            refuses('Application bootstrap cached authentication brackets signature races',
+                    lambda: proof.application_bootstrap_authentication(fixture))
+        finally:
+            proof.application_bootstrap_cache_signature = original_signature
+            proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+
+        original_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
+        proof.application_bootstrap_authentication(fixture)
+        subprocess.run(
+            ['git', '-c', 'user.name=Composition Test',
+             '-c', 'user.email=composition@example.invalid',
+             'commit', '--quiet', '--allow-empty', '-m', 'Synthetic cache ref move'],
+            cwd=fixture, check=True)
+        try:
+            refuses('Application bootstrap authority cache refuses a moved checkout ref',
+                    lambda: proof.application_bootstrap_authentication(fixture))
+        finally:
+            subprocess.run(['git', 'checkout', '--quiet', '--detach', original_head],
+                           cwd=fixture, check=True)
+            proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+
+        for cache_index in range(proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE_LIMIT + 2):
+            proof.cache_application_bootstrap_authority(
+                fixture / ('synthetic-cache-' + str(cache_index)),
+                ('signature', cache_index), ({}, 'head-' + str(cache_index)))
+        assert (len(proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE)
+                == proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE_LIMIT == 4)
+        proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+        passed('Application bootstrap direct-authentication cache has a strict four-root LRU bound')
+
+        def nested_application_bootstrap_projection():
+            with proof.application_bootstrap_projection(fixture):
+                with proof.application_bootstrap_projection(fixture):
+                    pass
+
+        refuses('Application bootstrap projection refuses nested projection state',
+                nested_application_bootstrap_projection)
+        assert (proof._APPLICATION_BOOTSTRAP_PROJECTION_DEPTH == 0
+                and not proof._APPLICATION_BOOTSTRAP_WORKTREE_OIDS
+                and not proof._APPLICATION_BOOTSTRAP_PROOF_HEAD
+                and not proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY)
+        passed('Application bootstrap projection clears authenticated state after refusal')
+
+        foreign_root = fixture.parent / 'foreign-application-root'
+        foreign_root.mkdir()
+        with proof.application_bootstrap_projection(fixture):
+            refuses('Application bootstrap projection refuses authority for a foreign root',
+                    lambda: proof.application_bootstrap_authentication(foreign_root))
+            assert (proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
+                    == proof.root_key(fixture))
+        assert not proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
+        passed('Application bootstrap projection binds and clears its exact root identity')
+
+        caller_refused = False
+        try:
+            with proof.application_bootstrap_projection(fixture):
+                raise RuntimeError('Synthetic Application bootstrap caller refusal')
+        except RuntimeError:
+            caller_refused = True
+        assert (caller_refused
+                and proof._APPLICATION_BOOTSTRAP_PROJECTION_DEPTH == 0
+                and not proof._APPLICATION_BOOTSTRAP_WORKTREE_OIDS
+                and not proof._APPLICATION_BOOTSTRAP_PROOF_HEAD
+                and not proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY)
+        passed('Application bootstrap projection clears authenticated state after caller failure')
+
         early_path = 'site/app/billing/software_client.php'
         original_validator = proof.validate_application_reply_folder_route
         reached_historical_validation = []
@@ -2910,7 +3103,8 @@ def run(root=ROOT):
 
         refuses('REL-01 direct projection refuses unreviewed live source bytes',
                 tampered_release_projection)
-        proof.validate_ux09_source(fixture)
+        with proof.application_bootstrap_projection(fixture):
+            proof.validate_ux09_source(fixture)
         passed('Direct UX-09 source validation accepts the exact REL-01 successor')
 
         for path in (
@@ -3527,7 +3721,11 @@ def shallow_acceptance(root=ROOT):
                         'tools/acceptance-contract.json'}):
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(proof.ordinary(root, path))
+            live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
+                                      | {'tests/account_notification_workflow_contract.py'})
+            target.write_bytes(proof.actual_ordinary(root, path)
+                               if path in live_application_paths
+                               else proof.ordinary(root, path))
             target.chmod(0o644)
         before = proof.history_state(fixture)
         check('Fixture is an actual depth-one Git clone before the unchanged helper runs',

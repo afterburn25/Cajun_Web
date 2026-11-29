@@ -22,6 +22,20 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = '.github/workflows/account-notifications-acceptance.yml'
 LEGACY = '.github/workflows/account-notifications-combined.yml'
 PROTECTED = '.github/workflows/application-tests.yml'
+APPLICATION_BOOTSTRAP_BASE = 'b30a99b85aff649d36358ffb9dcea128c4a873c5'
+APPLICATION_BOOTSTRAP_BASE_TREE = 'f596363767c29ea4c7073e00f2b16e5d8b001add'
+APPLICATION_BOOTSTRAP_SOURCE = 'f0243a17b37da9aaa8a580a4cc098e4ebcc80948'
+APPLICATION_BOOTSTRAP_SOURCE_TREE = '658fa13193ae78ad4f796d1e068466169b0f9620'
+APPLICATION_BOOTSTRAP_MODIFIED = (
+    '.github/workflows/application-tests.yml',
+    'tests/acceptance_artifacts_test.py',
+    'tests/delivery_evidence_cases.py',
+    'tools/acceptance-contract.json',
+    'tools/acceptance_artifacts.py',
+)
+APPLICATION_BOOTSTRAP_WORKFLOW_SHA256 = 'b3b734fd7725a9942f4956bf4d45ab8e5e86c60c3d0b9c768d592a08149b2082'
+UPLOAD_ARTIFACT_PIN = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
+DOWNLOAD_ARTIFACT_PIN = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
 APT_PREPARATION_SCRIPT = '.github/scripts/prepare_ubuntu_apt.py'
 APT_PREPARATION_SHA256 = '561ea255e303e9c75cd7afd79fdeded77b672352b9443908bbf2a0dbf258a86b'
 LEGACY_SHA256 = '978f1d4d2f6e9ef26436d0b21b5c3136440544fe179c1a890370a144d621cde8'
@@ -694,6 +708,133 @@ def project_protected_composition_split(source):
     return projected
 
 
+def git_text(*arguments):
+    result = subprocess.run(
+        ['git', '--no-replace-objects', *arguments], cwd=ROOT,
+        capture_output=True, text=True)
+    require(result.returncode == 0 and not result.stderr,
+            'Could not authenticate Application bootstrap source: '
+            + result.stderr[-1000:])
+    return result.stdout
+
+
+def project_application_bootstrap_successor(protected):
+    """Authenticate the exact five-path successor and restore qualified main."""
+    require(git_text('rev-parse', APPLICATION_BOOTSTRAP_BASE + '^{tree}').strip()
+            == APPLICATION_BOOTSTRAP_BASE_TREE
+            and git_text('rev-parse', APPLICATION_BOOTSTRAP_SOURCE + '^{tree}').strip()
+            == APPLICATION_BOOTSTRAP_SOURCE_TREE,
+            'Application bootstrap base or source tree changed')
+    require(git_text('show', '-s', '--format=%P', APPLICATION_BOOTSTRAP_SOURCE)
+            .strip().split() == [APPLICATION_BOOTSTRAP_BASE],
+            'Application bootstrap source parent changed')
+    changes = git_text(
+        'diff', '--name-status', '--no-renames',
+        APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_SOURCE).splitlines()
+    require(changes == ['M\t' + path for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED)],
+            'Application bootstrap changed another path or status set')
+    source = git_text('show', APPLICATION_BOOTSTRAP_SOURCE + ':' + PROTECTED)
+    require(protected == source
+            and digest(protected) == APPLICATION_BOOTSTRAP_WORKFLOW_SHA256,
+            'Application bootstrap workflow differs from its exact source commit')
+    return git_text('show', APPLICATION_BOOTSTRAP_BASE + ':' + PROTECTED)
+
+
+def validate_application_bootstrap_workflow(source, check):
+    """Prove the final job authenticates before downloads and executes sealed bytes."""
+    acceptance = source.split('\n  acceptance:\n', 1)
+    check('Application bootstrap source contains one final acceptance job',
+          len(acceptance) == 2 and '\n  acceptance:\n' not in acceptance[1])
+    final = acceptance[1]
+    check('Final Application aggregation has no repository checkout',
+          'actions/checkout@' not in final)
+    check('Every artifact transfer uses reviewed immutable action commits',
+          source.count(UPLOAD_ARTIFACT_PIN) == 9
+          and source.count(DOWNLOAD_ARTIFACT_PIN) == 9
+          and 'actions/upload-artifact@v4' not in source
+          and 'actions/download-artifact@v4' not in source)
+    check('Every protected checkout includes the exact bounded proof ancestry depth',
+          source.count('          fetch-depth: 4\n') == 5
+          and source.count('          ref: ${{ github.sha }}\n') == 5
+          and source.count('          persist-credentials: false\n') == 5)
+    bootstrap_upload = source.split(
+        '      - name: Upload immutable acceptance bootstrap\n', 1)[1].split(
+        '      - name: Prepare isolated runtime and evidence directory\n', 1)[0]
+    check('Build uploads exactly the fixed hidden bootstrap source set',
+          bootstrap_upload.count('          name: application-bootstrap\n') == 1
+          and all(bootstrap_upload.count('            ' + path + '\n') == 1 for path in (
+              '.acceptance/bootstrap/bootstrap.json',
+              '.acceptance/bootstrap/.github/workflows/application-tests.yml',
+              '.acceptance/bootstrap/tools/acceptance_artifacts.py',
+              '.acceptance/bootstrap/tools/acceptance-reports.json',
+              '.acceptance/bootstrap/tools/acceptance-contract.json'))
+          and '          include-hidden-files: true\n' in bootstrap_upload
+          and '          if-no-files-found: error\n' in bootstrap_upload)
+    check('Build authenticates protected source again after package construction',
+          source.count('      - name: Reverify protected bootstrap source after build\n') == 1
+          and source.count('        run: python3 tools/acceptance_artifacts.py guard-bootstrap\n') == 1
+          and source.count('"bootstrap_guard": "${{ steps.bootstrap_guard.outcome }}"') == 1)
+    bootstrap_download = final.split(
+        '      - name: Download exact bootstrap by immutable artifact ID\n', 1)[1].split(
+        '      - name: Authenticate bootstrap before partition downloads\n', 1)[0]
+    check('Final aggregation acquires bootstrap only by this run immutable artifact ID',
+          '          artifact-ids: ${{ needs.build.outputs.bootstrap_id }}\n' in bootstrap_download
+          and '          path: .acceptance/bootstrap-download\n' in bootstrap_download
+          and all(('          ' + forbidden + ':') not in bootstrap_download
+                  for forbidden in ('name', 'pattern', 'repository', 'run-id', 'github-token',
+                                    'merge-multiple')))
+    verifier_bodies = re.findall(
+        r'          # CWP_BOOTSTRAP_VERIFIER_BEGIN\n(.*?)'
+        r'          # CWP_BOOTSTRAP_VERIFIER_END\n', final, re.S)
+    check('Pre-download and post-download bootstrap verifiers are byte-identical',
+          len(verifier_bodies) == 2 and verifier_bodies[0] == verifier_bodies[1])
+    first = final.index('      - name: Authenticate bootstrap before partition downloads\n')
+    build = final.index('      - name: Download exact build evidence\n')
+    composition = final.index('      - name: Download exact full-composition evidence\n')
+    native = final.index('      - name: Download exact native-browser evidence\n')
+    recovery = final.index('      - name: Download exact recovery evidence\n')
+    apache = final.index('      - name: Download exact apache evidence\n')
+    reauthenticate = final.index(
+        '      - name: Reauthenticate bootstrap and assemble honest final evidence\n')
+    preserve = final.index(
+        '      - name: Preserve final or deliberately limited checkpoint evidence\n')
+    check('Bootstrap authentication precedes every partition and reauthentication immediately follows them',
+          first < build < composition < native < recovery < apache < reauthenticate < preserve
+          and '      - name:' not in final[apache + 1:reauthenticate])
+    second_step = final[reauthenticate:preserve]
+    check('Post-download authentication executes already-hashed helper bytes in one isolated process',
+          second_step.count("          /usr/bin/python3 -I -B -S <<'PY'\n") == 1
+          and second_step.count("          helper = authority['payloads'][helper_name]\n") == 1
+          and second_step.count("          exec(compile(helper, str(helper_path), 'exec'), namespace, namespace)\n") == 1
+          and 'python3 tools/acceptance_artifacts.py aggregate' not in second_step)
+    check('Partition transfer is conditional on authenticated bootstrap authority',
+          final.count("if: always() && steps.bootstrap_verify.outcome == 'success' && needs.") == 5
+          and "if: always() && steps.bootstrap_verify.outcome == 'success'\n" in second_step)
+    check('Final bindings are separate scalars with artifact IDs and service digests',
+          'CWP_JOB_BINDINGS' not in source
+          and all(name in second_step for name in (
+              'CWP_BOOTSTRAP_VERIFIED_SHA256:', 'CWP_COMPOSITION_ARTIFACT_DIGEST:',
+              'CWP_BUILD_ARTIFACT_DIGEST:', 'CWP_INPUTS_ARTIFACT_DIGEST:',
+              'CWP_NATIVE_ARTIFACT_DIGEST:', 'CWP_RECOVERY_ARTIFACT_DIGEST:',
+              'CWP_APACHE_ARTIFACT_DIGEST:')))
+    check('Composition evidence cross-binds event and protected source hashes',
+          all(source.count(marker) >= 1 for marker in (
+              "'event': event,", "'workflow_sha256':", "'helper_sha256':",
+              "'reports_sha256':", "'contract_sha256':",
+              "'pr_head_sha': source_sha", "'pr_merge_sha': ci_sha")))
+    check('Invalid bootstrap writes bounded truthful evidence and executes no helper',
+          final.count("'full_partition_checks_passed': False,") == 2
+          and final.count('no partition was downloaded and no helper was executed.') == 1
+          and final.count("'reason': str(error)[:240],") == 2
+          and second_step.count("'phase': 'post-download-reauthentication',") == 1
+          and second_step.count("'partitions_may_have_downloaded': True,") == 1
+          and second_step.count("'helper_execution_started': helper_execution_started,") == 1
+          and second_step.count('the helper was not executed, and no aggregate was accepted.') == 1)
+    check('Full and checkpoint evidence remain explicitly distinct',
+          'CWP_CHECKPOINT_ONLY: ${{ inputs.checkpoint_only' in second_step
+          and "name: application-${{ inputs.checkpoint_only && 'checkpoint' || 'acceptance' }}" in final)
+
+
 def validate(workflow, legacy, protected, apt_script):
     checks = []
 
@@ -716,6 +857,9 @@ def validate(workflow, legacy, protected, apt_script):
     check('APT preparation script retains ordinary Git mode', len(indexed) >= 4 and indexed[0] == '100644')
     check('Reviewed APT preparation script remains byte-identical',
           digest(apt_script) == APT_PREPARATION_SHA256)
+    bootstrap_workflow = protected
+    validate_application_bootstrap_workflow(bootstrap_workflow, check)
+    protected = project_application_bootstrap_successor(bootstrap_workflow)
     check('Protected Application runs one unchanged full composition proof in a separate required exact-source job',
           protected.count('  composition:\n') == 1
           and protected.count('    timeout-minutes: 360\n') == 2
@@ -976,6 +1120,32 @@ def self_test(root=ROOT):
         ('lost bounded application mirror retry', protected.replace(
             PROTECTED_APT_CALL_SUCCESSOR, PROTECTED_APT_CALL_PREDECESSOR, 1)),
         ('extra bounded application mirror retry', protected + PROTECTED_APT_CALL_SUCCESSOR + '\n'),
+        ('unpinned Application artifact upload', protected.replace(
+            UPLOAD_ARTIFACT_PIN, 'actions/upload-artifact@v4', 1)),
+        ('unpinned Application artifact download', protected.replace(
+            DOWNLOAD_ARTIFACT_PIN, 'actions/download-artifact@v4', 1)),
+        ('lost bounded Application proof ancestry', protected.replace(
+            '          fetch-depth: 4\n', '', 1)),
+        ('reintroduced final checkout', protected.replace(
+            '      - name: Download exact bootstrap by immutable artifact ID\n',
+            '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n'
+            '      - name: Download exact bootstrap by immutable artifact ID\n', 1)),
+        ('named bootstrap download', protected.replace(
+            '          artifact-ids: ${{ needs.build.outputs.bootstrap_id }}\n',
+            '          name: application-bootstrap\n', 1)),
+        ('intervening post-download action', protected.replace(
+            '      - name: Reauthenticate bootstrap and assemble honest final evidence\n',
+            '      - name: Unreviewed intervening action\n'
+            '        run: true\n'
+            '      - name: Reauthenticate bootstrap and assemble honest final evidence\n', 1)),
+        ('removed mandatory composition digest', protected.replace(
+            '          CWP_COMPOSITION_ARTIFACT_DIGEST: ${{ needs.composition.outputs.artifact_digest }}\n',
+            '', 1)),
+        ('reintroduced JSON job binding', protected.replace(
+            '          CWP_COMPOSITION_RESULT: ${{ needs.composition.result }}\n',
+            '          CWP_JOB_BINDINGS: "{}"\n', 1)),
+        ('weakened invalid-bootstrap evidence', protected.replace(
+            "                  'full_partition_checks_passed': False,\n", '', 1)),
         ('extra protected workflow command', protected.replace(
             PROTECTED_ADDITIONS[1], PROTECTED_ADDITIONS[1] + '          true # unreviewed command\n', 1)),
     ):

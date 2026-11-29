@@ -20,8 +20,8 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "cf1e232d654f6f31b08a398bfc9ffdee85637a69ba96c834ad25412215ac6a9e",
-  "regression_sha256": "8884a20fb2fe0f5a8103daba6c452e781aa4a6556f2fd39ce3683c29f7e913a1",
+  "verifier_sha256": "24e466e114a2884907a08d2e91477de447858a6681db6952193b59ac004236b4",
+  "regression_sha256": "35a645950fca7cb912fe652af4ecad2f55d5da4e1eeebd1329fa406038dcfe44",
   "adapters": {
     "tests/tickets_integration_contract.py": {
       "component": "account",

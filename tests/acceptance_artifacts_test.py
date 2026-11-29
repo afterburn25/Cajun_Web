@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shlex
 from pathlib import Path
@@ -12,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from unittest.mock import patch
 import zipfile
 import combined_source_composition as composition
@@ -254,8 +256,10 @@ def blob(path, data=b'public synthetic bytes'):
 
 
 def context():
-    return {'schema': 1, 'environment': {'php':'8.3','database':'mariadb-10.11'}, 'repository': 'synthetic/repository', 'run_id': '123', 'attempt': '1',
+    return {'schema': 2, 'environment': {'php':'8.3','database':'mariadb-10.11'}, 'repository': 'synthetic/repository', 'run_id': '123', 'attempt': '1',
             'ci_sha': 'a' * 40, 'source_sha': 'b' * 40, 'tree': 'c' * 40,
+            'event': {'name': 'pull_request', 'ref': 'refs/pull/7/merge',
+                      'pr_head_sha': 'b' * 40, 'pr_merge_sha': 'a' * 40},
             'workflow_sha256': 'd' * 64, 'helper_sha256': 'e' * 64, 'reports_sha256': 'f' * 64, 'contract_sha256': '1' * 64}
 
 
@@ -267,11 +271,252 @@ def composition_evidence(root, ctx, artifact_id='91'):
     a.write(root / 'composition-source.json', {
         'ci_sha': ctx['ci_sha'], 'source_sha': ctx['source_sha'], 'source_tree': ctx['tree'],
         'run_id': ctx['run_id'], 'run_attempt': ctx['attempt'],
+        'event': ctx['event'],
+        'workflow_sha256': ctx['workflow_sha256'],
+        'helper_sha256': ctx['helper_sha256'],
+        'reports_sha256': ctx['reports_sha256'],
+        'contract_sha256': ctx['contract_sha256'],
         'command': 'python3 -B tests/combined_source_composition_test.py',
         'result_sha256': a.digest(root / 'combined-source-composition-results.json'),
     })
     return {'result': 'success', 'artifact_id': artifact_id,
             'artifact_digest': '7' * 64}
+
+
+def synthetic_bootstrap(ctx, artifact_id='90'):
+    hash_fields = {
+        '.github/workflows/application-tests.yml': 'workflow_sha256',
+        'tools/acceptance_artifacts.py': 'helper_sha256',
+        'tools/acceptance-reports.json': 'reports_sha256',
+        'tools/acceptance-contract.json': 'contract_sha256',
+    }
+    evidence = {'identity': ctx, 'manifest_sha256': '2' * 64,
+                'files': {name: {'size': 1, 'sha256': ctx[field]}
+                          for name, field in hash_fields.items()}}
+    binding = {'artifact_id': artifact_id, 'artifact_digest': '3' * 64,
+               'manifest_sha256': evidence['manifest_sha256']}
+    return evidence, binding
+
+
+def bootstrap_guard_receipt(root, ctx, evidence):
+    a.write(root / 'qa/bootstrap-source-guard.json', {
+        'complete': True, 'identity': ctx,
+        'manifest_sha256': evidence['manifest_sha256'],
+        'files': evidence['files'], 'git_guard': True})
+
+
+def protected_source(root, ctx):
+    hash_fields = {
+        '.github/workflows/application-tests.yml': 'workflow_sha256',
+        'tools/acceptance_artifacts.py': 'helper_sha256',
+        'tools/acceptance-reports.json': 'reports_sha256',
+        'tools/acceptance-contract.json': 'contract_sha256',
+    }
+    for name, field in hash_fields.items():
+        data = (ROOT / name).read_bytes()
+        blob(root / name, data)
+        ctx[field] = hashlib.sha256(data).hexdigest()
+
+
+def partition_binding(result, artifact_id, sha256, **extra):
+    return {'result': result, 'artifact_id': artifact_id,
+            'artifact_digest': '4' * 64, 'sha256': sha256, **extra}
+
+
+def workflow_bootstrap_verifier_checks(tmp, bootstrap_dir, ctx, bootstrap_sha):
+    """Execute the actual reviewed inline verifier, including hostile artifact trees."""
+    workflow = (ROOT / '.github/workflows/application-tests.yml').read_text()
+    blocks = re.findall(
+        r'          # CWP_BOOTSTRAP_VERIFIER_BEGIN\n(.*?)'
+        r'          # CWP_BOOTSTRAP_VERIFIER_END', workflow, re.S)
+    check('Both inline authentication phases use one byte-identical verifier body',
+          len(blocks) == 2 and blocks[0] == blocks[1])
+    first = workflow.split(
+        '      - name: Authenticate bootstrap before partition downloads\n', 1)[1].split(
+            '      - name: Download exact build evidence\n', 1)[0]
+    script = first.split("          /usr/bin/python3 -I -B -S <<'PY'\n", 1)[1].rsplit(
+        '\n          PY', 1)[0]
+    script = textwrap.dedent(script)
+    compile(script, 'application-bootstrap-inline-verifier', 'exec')
+    second = workflow.split(
+        '      - name: Reauthenticate bootstrap and assemble honest final evidence\n', 1)[1].split(
+            '      - name: Preserve final or deliberately limited checkpoint evidence\n', 1)[0]
+    second_script = second.split("          /usr/bin/python3 -I -B -S <<'PY'\n", 1)[1].rsplit(
+        '\n          PY', 1)[0]
+    second_script = textwrap.dedent(second_script)
+    compile(second_script, 'application-bootstrap-inline-reauthenticator', 'exec')
+
+    base_environment = {
+        **os.environ,
+        'GITHUB_REPOSITORY': ctx['repository'],
+        'GITHUB_RUN_ID': ctx['run_id'],
+        'GITHUB_RUN_ATTEMPT': ctx['attempt'],
+        'GITHUB_SHA': ctx['ci_sha'],
+        'CWP_SOURCE_SHA': ctx['source_sha'],
+        'CWP_PHP_VERSION': ctx['environment']['php'],
+        'CWP_DATABASE': ctx['environment']['database'],
+        'GITHUB_EVENT_NAME': ctx['event']['name'],
+        'GITHUB_REF': ctx['event']['ref'],
+        'CWP_BOOTSTRAP_ID': '90',
+        'CWP_BOOTSTRAP_ARTIFACT_DIGEST': '3' * 64,
+        'CWP_BOOTSTRAP_SHA256': bootstrap_sha,
+    }
+
+    counter = 0
+    def execute(label, mutate=None, success=False, environment=None):
+        nonlocal counter
+        counter += 1
+        workspace = tmp / ('inline-' + str(counter))
+        target = workspace / '.acceptance/bootstrap-download/application-bootstrap'
+        target.parent.mkdir(parents=True)
+        shutil.copytree(bootstrap_dir, target)
+        expected = bootstrap_sha
+        if mutate is not None:
+            replacement = mutate(target)
+            if isinstance(replacement, str):
+                expected = replacement
+        output = workspace / 'github-output'
+        env = {**base_environment, 'GITHUB_WORKSPACE': str(workspace),
+               'GITHUB_OUTPUT': str(output), 'CWP_BOOTSTRAP_SHA256': expected,
+               **(environment or {})}
+        completed = subprocess.run([sys.executable, '-I', '-B', '-S', '-c', script],
+                                   env=env, capture_output=True, timeout=30)
+        check('Actual inline verifier ' + label,
+              (completed.returncode == 0) is success
+              and ((output.read_text() == 'verified_manifest_sha256=' + expected + '\n')
+                   if success else (workspace / 'qa/bootstrap-verification-failure.json').is_file()))
+        return workspace
+
+    execute('accepts the exact five-file bootstrap', success=True)
+    execute('refuses a changed helper',
+            lambda root: (root / 'tools/acceptance_artifacts.py').write_bytes(b'changed helper'))
+    execute('refuses an extra file', lambda root: blob(root / 'extra.txt'))
+    execute('refuses a missing file', lambda root: (root / 'tools/acceptance-contract.json').unlink())
+
+    def rewrite_manifest(root, transform, update_expected=False):
+        path = root / 'bootstrap.json'
+        raw = path.read_bytes()
+        replacement = transform(raw)
+        path.write_bytes(replacement)
+        return hashlib.sha256(replacement).hexdigest() if update_expected else None
+
+    execute('refuses duplicate JSON keys', lambda root: rewrite_manifest(
+        root, lambda raw: raw.replace(b'{"files":', b'{"files":{},"files":', 1), True))
+    execute('refuses noncanonical JSON', lambda root: rewrite_manifest(
+        root, lambda raw: json.dumps(json.loads(raw), indent=2).encode() + b'\n', True))
+    execute('refuses a JSON BOM', lambda root: rewrite_manifest(
+        root, lambda raw: b'\xef\xbb\xbf' + raw, True))
+    execute('refuses trailing JSON bytes', lambda root: rewrite_manifest(
+        root, lambda raw: raw + b'\n', True))
+    execute('refuses NaN JSON', lambda root: rewrite_manifest(
+        root, lambda raw: raw[:-2] + b',"not_finite":NaN}\n', True))
+    execute('refuses Infinity JSON', lambda root: rewrite_manifest(
+        root, lambda raw: raw[:-2] + b',"not_finite":Infinity}\n', True))
+
+    def wrong_runtime_identity(root):
+        path = root / 'bootstrap.json'; value = json.loads(path.read_bytes())
+        value['identity']['repository'] = 'foreign/repository'
+        path.write_bytes(a.canonical(value))
+        return a.digest(path)
+    execute('refuses a coherently sealed foreign runtime identity', wrong_runtime_identity)
+
+    def coherent_stale_reseal(root):
+        sentinel = root.parent.parent.parent / 'helper-side-effect'
+        helper = root / 'tools/acceptance_artifacts.py'
+        helper.write_text("from pathlib import Path\nPath(" + repr(str(sentinel)) + ").write_text('executed')\n")
+        path = root / 'bootstrap.json'; value = json.loads(path.read_bytes())
+        data = helper.read_bytes(); facts = {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        value['files']['tools/acceptance_artifacts.py'] = facts
+        value['identity']['helper_sha256'] = facts['sha256']
+        path.write_bytes(a.canonical(value))
+    workspace = execute('refuses a coherently resealed stale manifest without executing its helper',
+                        coherent_stale_reseal)
+    check('Invalid inline bootstrap never executes helper side effects',
+          not (workspace / 'helper-side-effect').exists())
+
+    post_workspace = tmp / 'post-download-mutation'
+    post_target = post_workspace / '.acceptance/bootstrap-download/application-bootstrap'
+    post_target.parent.mkdir(parents=True)
+    shutil.copytree(bootstrap_dir, post_target)
+    post_sentinel = post_workspace / 'post-download-helper-side-effect'
+    (post_target / 'tools/acceptance_artifacts.py').write_text(
+        "from pathlib import Path\nPath(" + repr(str(post_sentinel)) + ").write_text('executed')\n")
+    post_environment = {
+        **base_environment,
+        'GITHUB_WORKSPACE': str(post_workspace),
+        'CWP_BOOTSTRAP_VERIFIED_SHA256': bootstrap_sha,
+    }
+    post_completed = subprocess.run(
+        [sys.executable, '-I', '-B', '-S', '-c', second_script],
+        env=post_environment, capture_output=True, timeout=30)
+    post_receipt_path = post_workspace / 'qa/bootstrap-verification-failure.json'
+    post_receipt = json.loads(post_receipt_path.read_bytes()) if post_receipt_path.is_file() else {}
+    check('Post-download bootstrap mutation fails with bounded reauthentication evidence',
+          post_completed.returncode != 0
+          and post_receipt.get('complete') is False
+          and post_receipt.get('full_partition_checks_passed') is False
+          and post_receipt.get('phase') == 'post-download-reauthentication'
+          and post_receipt.get('partitions_may_have_downloaded') is True
+          and post_receipt.get('helper_execution_started') is False
+          and 'helper was not executed' in post_receipt.get('scope', ''))
+    check('Post-download bootstrap mutation executes no helper side effects',
+          not post_sentinel.exists())
+
+    execute('refuses output injection in an artifact ID', environment={'CWP_BOOTSTRAP_ID': '90\ninjected=yes'})
+    for name, value in (
+        ('repository', {'GITHUB_REPOSITORY': 'foreign/repository'}),
+        ('run', {'GITHUB_RUN_ID': '124'}),
+        ('attempt', {'GITHUB_RUN_ATTEMPT': '2'}),
+        ('CI SHA', {'GITHUB_SHA': '0' * 40}),
+        ('source SHA', {'CWP_SOURCE_SHA': '0' * 40}),
+        ('event', {'GITHUB_EVENT_NAME': 'workflow_dispatch'}),
+        ('ref', {'GITHUB_REF': 'refs/pull/8/merge'}),
+        ('PHP environment', {'CWP_PHP_VERSION': '8.2'}),
+        ('database environment', {'CWP_DATABASE': 'mysql-8.4'}),
+    ):
+        execute('refuses wrong ' + name, environment=value)
+
+    if os.name != 'nt':
+        execute('refuses a case-colliding file',
+                lambda root: blob(root / 'TOOLS/acceptance_artifacts.py'))
+        def leaf_symlink(root):
+            path = root / 'tools/acceptance_artifacts.py'; path.unlink()
+            path.symlink_to(root / 'tools/acceptance-reports.json')
+        execute('refuses a symlink leaf', leaf_symlink)
+        def parent_symlink(root):
+            original = root / 'real-tools'; (root / 'tools').rename(original)
+            (root / 'tools').symlink_to(original, target_is_directory=True)
+        execute('refuses a symlink parent', parent_symlink)
+        def special_file(root):
+            path = root / 'tools/acceptance-contract.json'; path.unlink(); os.mkfifo(path)
+        execute('refuses a special file', special_file)
+    else:
+        check('POSIX inline symlink/special-file mutations remain hosted-Linux coverage', True)
+
+    acceptance_job = workflow.split('  acceptance:\n', 1)[1]
+    bootstrap_download = acceptance_job.split(
+        '      - name: Authenticate bootstrap before partition downloads\n', 1)[0]
+    check('Final Application job has no checkout and downloads bootstrap first by one ID',
+          'actions/checkout@' not in acceptance_job
+          and 'artifact-ids: ${{ needs.build.outputs.bootstrap_id }}' in bootstrap_download
+          and 'merge-multiple:' not in bootstrap_download
+          and not any(token in bootstrap_download for token in (
+              '\n          repository:', '\n          run-id:', '\n          github-token:',
+              '\n          pattern:', '\n          name: application-bootstrap')))
+    check('All protected artifact actions use reviewed immutable commit pins',
+          'actions/upload-artifact@v4' not in workflow
+          and 'actions/download-artifact@v4' not in workflow
+          and workflow.count('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02') == 9
+          and workflow.count('actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093') == 9)
+    check('Every protected checkout fetches exact merge, proof, implementation and base depth',
+          workflow.count('          fetch-depth: 4\n') == 5
+          and workflow.count('          ref: ${{ github.sha }}\n') == 5
+          and workflow.count('          persist-credentials: false\n') == 5)
+    check('Final bindings are separate scalars and helper bytes execute in the reverify process',
+          'CWP_JOB_BINDINGS' not in workflow
+          and workflow.count("exec(compile(helper, str(helper_path), 'exec'), namespace, namespace)") == 1
+          and workflow.index('      - name: Reauthenticate bootstrap and assemble honest final evidence\n')
+              > workflow.index('      - name: Download exact apache evidence\n'))
 
 
 def packages(root, ctx):
@@ -506,6 +751,7 @@ def software_authority_report_checks(tmp):
           and len(report['checks']) == len({item['name'] for item in report['checks']}) == 194
           and all(item['passed'] is True for item in report['checks']))
     ctx = context(); ctx['reports_sha256'] = a.digest(ROOT / 'tools/acceptance-reports.json')
+    bootstrap, bootstrap_binding = synthetic_bootstrap(ctx)
     expected = {'browser': ['http-results.json', name],
                 'final': ['http-results.json', 'structure-results.json', 'apache-results.json', name]}
     check('Authority protocol fixture uses only actual required report names',
@@ -513,6 +759,7 @@ def software_authority_report_checks(tmp):
     input_sha = '7' * 64
     for scenario in ('complete', 'missing', 'failed assertion', 'failed summary', 'renamed', 'extra', 'malformed assertion', 'browser failure'):
         case = tmp / scenario.replace(' ', '-'); incoming = case / 'incoming'; bindings = {}
+        bindings['bootstrap'] = copy.deepcopy(bootstrap_binding)
         bindings['composition'] = composition_evidence(incoming / 'composition', ctx)
         data = copy.deepcopy(report)
         if scenario == 'failed assertion': data['checks'][0]['passed'] = False
@@ -520,7 +767,9 @@ def software_authority_report_checks(tmp):
         if scenario == 'malformed assertion': data['checks'][0]['passed'] = 'true'
         for index, lane in enumerate(a.LANES):
             root = case / lane; root.mkdir(parents=True)
-            if lane == 'build': packages(root, ctx)
+            if lane == 'build':
+                packages(root, ctx)
+                bootstrap_guard_receipt(root, ctx, bootstrap)
             elif lane == 'native-browser':
                 named(root / 'qa/http-results.json', scenario != 'browser failure')
                 if scenario != 'missing':
@@ -531,15 +780,21 @@ def software_authority_report_checks(tmp):
             else: named(root / 'qa/apache-results.json')
             package_source_receipts(root, lane)
             sealed = a.seal(root, ctx, incoming / lane, lane, outcomes(lane), input_sha)
-            bindings[lane] = {'result': 'success', 'artifact_id': str(index + 1), 'sha256': sealed,
-                             **({'input_sha256': input_sha} if lane == 'build' else {}),
-                             **({'checkpoint_id': '9', 'checkpoint_digest': '6' * 64} if lane == 'native-browser' else {})}
+            bindings[lane] = partition_binding(
+                'success', str(index + 1), sealed,
+                **({'input_sha256': input_sha, 'inputs_id': '8',
+                    'inputs_artifact_digest': '5' * 64} if lane == 'build' else {}),
+                **({'checkpoint_id': '9', 'checkpoint_digest': '6' * 64}
+                   if lane == 'native-browser' else {}))
         for checkpoint in (False, True):
             mode = 'checkpoint' if checkpoint else 'full'; current_bindings = copy.deepcopy(bindings)
             if checkpoint:
-                for lane in ('recovery', 'apache'): current_bindings[lane] = {'result': 'skipped', 'artifact_id': '', 'sha256': ''}
+                for lane in ('recovery', 'apache'):
+                    current_bindings[lane] = {'result': 'skipped', 'artifact_id': '',
+                                              'artifact_digest': '', 'sha256': ''}
             target = case / mode
-            result = a.aggregate(target, ctx, incoming, current_bindings, expected, checkpoint)
+            result = a.aggregate(target, ctx, incoming, current_bindings, expected,
+                                 checkpoint, bootstrap)
             check('Authority report ' + scenario + ' retains strict ' + mode + ' acceptance',
                   result['complete'] is (scenario == 'complete') and result['full_partition_checks_passed'] is (scenario == 'complete' and not checkpoint))
             if scenario == 'complete':
@@ -567,15 +822,36 @@ def run(tmp):
         resolved=path.resolve();require_parent=tmp.resolve()
         assert resolved.is_relative_to(require_parent) and resolved.name=='native-browser'
         shutil.rmtree(resolved)
-    ctx = context(); source = tmp / 'source'; fixtures(source, ctx)
+    ctx = context(); source = tmp / 'source'; fixtures(source, ctx); protected_source(source, ctx)
+    bootstrap_sha = a.create_bootstrap(source, ctx, tmp / 'bootstrap')
+    bootstrap = a.verify_bootstrap(tmp / 'bootstrap', bootstrap_sha, expected_context=ctx)
+    bootstrap_binding = {'artifact_id': '90', 'artifact_digest': '3' * 64,
+                         'manifest_sha256': bootstrap_sha}
+    bootstrap_guard_receipt(source, ctx, bootstrap)
+    workflow_bootstrap_verifier_checks(tmp / 'workflow-verifier', tmp / 'bootstrap',
+                                       ctx, bootstrap_sha)
+    original_secure_read = a.secure_read
+    reads = {}
+    def racing_read(root, name, limit=a.BOOTSTRAP_FILE_LIMIT):
+        data = original_secure_read(root, name, limit)
+        reads[name] = reads.get(name, 0) + 1
+        return data + b'changed-during-snapshot' if (name == a.BOOTSTRAP_FILES[0]
+                                                      and reads[name] > 1) else data
+    with patch.object(a, 'secure_read', side_effect=racing_read):
+        deny('Bootstrap creation rejects a protected-source race',
+             lambda: a.create_bootstrap(source, ctx, tmp / 'racing-bootstrap'))
     software_authority_report_checks(tmp / 'software-authority-report')
     orchestration_evidence_checks(tmp, ctx)
     # Exercise the actual entry points and GitHub output file, including the
     # numeric suffix used by both immutable artifact-manifest outputs.
-    cli_root=tmp/'cli-source';fixtures(cli_root,ctx);job_output=tmp/'github-output'
+    cli_root=tmp/'cli-source';fixtures(cli_root,ctx);protected_source(cli_root,ctx);job_output=tmp/'github-output'
     with patch.object(a,'ROOT',cli_root),patch.object(a,'identity',return_value=ctx),patch.dict(a.os.environ,{'GITHUB_OUTPUT':str(job_output),'CWP_STEP_OUTCOMES':json.dumps(outcomes('build')),'CWP_INPUT_SHA256':''}):
+        with patch.object(sys,'argv',['acceptance_artifacts.py','create-bootstrap']):a.main()
+        expected='sha256='+a.digest(cli_root/'.acceptance/bootstrap/bootstrap.json')+'\n'
+        check('Actual create-bootstrap entry point writes its manifest digest to GitHub output',
+              job_output.read_text()==expected)
         with patch.object(sys,'argv',['acceptance_artifacts.py','pack-inputs']):a.main()
-        expected='sha256='+a.digest(cli_root/'.acceptance/inputs/inputs.json')+'\n'
+        expected+='sha256='+a.digest(cli_root/'.acceptance/inputs/inputs.json')+'\n'
         check('Actual pack-inputs entry point writes its sha256 manifest digest to GitHub output',job_output.read_text()==expected)
         package_source_receipts(cli_root, 'build')
         with patch.object(sys,'argv',['acceptance_artifacts.py','seal','--lane','build']):a.main()
@@ -586,6 +862,37 @@ def run(tmp):
         for label,value in [('line feed','a\ninjected=yes'),('carriage return','a\rinjected=yes')]:
             deny('Job output refuses '+label+' injection',lambda v=value:a.output('sha256',v))
         check('Rejected output fields never append to the GitHub output file',job_output.read_text()==expected)
+    binding_environment = {
+        'CWP_BOOTSTRAP_ID': '90', 'CWP_BOOTSTRAP_ARTIFACT_DIGEST': '3'*64,
+        'CWP_BOOTSTRAP_SHA256': bootstrap_sha,
+        'CWP_COMPOSITION_RESULT': 'success', 'CWP_COMPOSITION_ID': '91',
+        'CWP_COMPOSITION_ARTIFACT_DIGEST': '7'*64,
+        'CWP_BUILD_RESULT': 'success', 'CWP_BUILD_ID': '1',
+        'CWP_BUILD_ARTIFACT_DIGEST': '4'*64, 'CWP_BUILD_SHA256': '5'*64,
+        'CWP_INPUT_SHA256': '6'*64, 'CWP_INPUTS_ID': '8',
+        'CWP_INPUTS_ARTIFACT_DIGEST': '9'*64,
+        'CWP_NATIVE_RESULT': 'success', 'CWP_NATIVE_ID': '2',
+        'CWP_NATIVE_ARTIFACT_DIGEST': 'a'*64, 'CWP_NATIVE_SHA256': 'b'*64,
+        'CWP_CHECKPOINT_ID': '9', 'CWP_CHECKPOINT_DIGEST': 'c'*64,
+        'CWP_RECOVERY_RESULT': 'success', 'CWP_RECOVERY_ID': '3',
+        'CWP_RECOVERY_ARTIFACT_DIGEST': 'd'*64, 'CWP_RECOVERY_SHA256': 'e'*64,
+        'CWP_APACHE_RESULT': 'success', 'CWP_APACHE_ID': '4',
+        'CWP_APACHE_ARTIFACT_DIGEST': 'f'*64, 'CWP_APACHE_SHA256': '0'*64,
+    }
+    with patch.dict(a.os.environ, binding_environment, clear=False):
+        parsed, binding_errors = a.bindings_from_environment()
+    check('Separate scalar job bindings construct one exact bounded object',
+          not binding_errors and parsed['bootstrap']['artifact_id']=='90'
+          and parsed['native-browser']['checkpoint_id']=='9')
+    for name, value, owner, key in (
+        ('CWP_BUILD_ID','0','build','artifact_id'),
+        ('CWP_BUILD_SHA256','sha256:'+'5'*64,'build','sha256'),
+        ('CWP_BUILD_RESULT','successful','build','result'),
+        ('CWP_APACHE_ID','4\ninjected=yes','apache','artifact_id')):
+        with patch.dict(a.os.environ,{**binding_environment,name:value},clear=False):
+            parsed, binding_errors=a.bindings_from_environment()
+        check('Separate scalar binding refuses '+name,
+              binding_errors and parsed[owner][key]=='')
     transfer = tmp / 'input'; input_sha = a.create_inputs(source, ctx, transfer)
     obj = a.verify_bundle(transfer, 'inputs', ctx, input_sha)
     check('Input binds all27 public fixture trees plus exact package/checksum files', len(a.FIXTURES - {'released-1.25.0'}) == 27 and 'dist/SHA256SUMS.txt' in obj['files'])
@@ -649,7 +956,7 @@ def run(tmp):
                     z.writestr(info, b'x'); files[n] = {'size': 1, 'sha256': hashlib.sha256(b'x').hexdigest()}
         deny('ZIP refuses ' + title + ' independently of envelope hash', lambda p=p,f=files: a.inspect_archive(p, f))
     # A complete four-partition synthetic run exercises the real seal and aggregate paths.
-    incoming = tmp / 'partitions'; bindings = {}; lane_roots = {}
+    incoming = tmp / 'partitions'; bindings = {'bootstrap': bootstrap_binding}; lane_roots = {}
     bindings['composition'] = composition_evidence(incoming / 'composition', ctx)
     for i,lane in enumerate(a.LANES):
         root = tmp / ('job-' + lane); root.mkdir(); lane_roots[lane] = root
@@ -659,14 +966,19 @@ def run(tmp):
         else: named(root / 'qa/apache-results.json')
         package_source_receipts(root, lane)
         d = a.seal(root,ctx,incoming/lane,lane,outcomes(lane),input_sha)
-        bindings[lane] = {'result':'success','artifact_id':str(i+1),'sha256':d,**({'input_sha256':input_sha} if lane=='build' else {}),**({'checkpoint_id':'9','checkpoint_digest':'6'*64} if lane=='native-browser' else {})}
+        bindings[lane] = partition_binding(
+            'success', str(i+1), d,
+            **({'input_sha256': input_sha, 'inputs_id': '8',
+                'inputs_artifact_digest': '5' * 64} if lane == 'build' else {}),
+            **({'checkpoint_id': '9', 'checkpoint_digest': '6' * 64}
+               if lane == 'native-browser' else {}))
     expected = {'browser':['build-guards-results.json','parallel-helper-tests.json','http-results.json','build-environment-results.json'],
                 'final':['build-guards-results.json','parallel-helper-tests.json','http-results.json','structure-results.json','apache-results.json','build-environment-results.json']}
     count = 0
     def combined(b=bindings, inc=incoming, cp=False, exp=expected):
         nonlocal count
         count += 1; root = tmp / ('aggregate-' + str(count)); root.mkdir()
-        result = a.aggregate(root,ctx,inc,b,exp,cp)
+        result = a.aggregate(root,ctx,inc,b,exp,cp,bootstrap)
         return result, root
     result, target = combined()
     check('Complete exact four-partition run assembles all named reports', result['complete'] and result['full_partition_checks_passed'] and set(result['reports']) == set(expected['final']))
@@ -681,7 +993,8 @@ def run(tmp):
     check('Final packages remain exact original build', all(a.digest(p)==a.digest(target/'dist'/p.name) for p in (source/'dist').iterdir()))
     check('Final records every immutable partition ID and digest', all(result['partitions'][n]['artifact_id']==bindings[n]['artifact_id'] and result['partitions'][n]['manifest_sha256']==bindings[n]['sha256'] for n in a.LANES))
     b=copy.deepcopy(bindings)
-    for lane in ['recovery','apache']:b[lane]={'result':'skipped','artifact_id':'','sha256':''}
+    for lane in ['recovery','apache']:
+        b[lane]={'result':'skipped','artifact_id':'','artifact_digest':'','sha256':''}
     result,_=combined(b,cp=True)
     check('Deliberate checkpoint has complete limited evidence, never full acceptance', result['complete'] and not result['full_partition_checks_passed'] and result['mode']=='checkpoint' and result['composition_evidence'])
     b['apache']['result']='cancelled';result,_=combined(b,cp=True)
@@ -717,6 +1030,21 @@ def run(tmp):
     check('Duplicate artifact IDs never masquerade as independent jobs', not result['complete'])
     b=copy.deepcopy(bindings);b['composition']['artifact_id']=b['build']['artifact_id'];result,_=combined(b)
     check('Composition artifact ID cannot duplicate a partition artifact', not result['complete'])
+    b=copy.deepcopy(bindings);b['bootstrap']['artifact_id']=b['build']['artifact_id'];result,_=combined(b)
+    check('Bootstrap artifact ID cannot duplicate a partition artifact', not result['complete'])
+    b=copy.deepcopy(bindings);b['build']['inputs_id']=b['bootstrap']['artifact_id'];result,_=combined(b)
+    check('Build input artifact ID cannot duplicate bootstrap evidence', not result['complete'])
+    b=copy.deepcopy(bindings);b['native-browser']['checkpoint_id']=b['recovery']['artifact_id'];result,_=combined(b)
+    check('Browser checkpoint ID cannot duplicate another partition', not result['complete'])
+    b=copy.deepcopy(bindings);b['apache']['artifact_digest']='sha256:'+'4'*64;result,_=combined(b)
+    check('Malformed partition artifact digest cannot become acceptance',
+          not result['complete'] and 'apache' not in result['partitions'])
+    changed_context={**ctx,'attempt':'2'}
+    first_attempt_root=tmp/'aggregate-attempt-two';first_attempt_root.mkdir()
+    first_attempt=a.aggregate(first_attempt_root,changed_context,incoming,bindings,expected,
+                              bootstrap_evidence=bootstrap)
+    check('Full acceptance explicitly rejects a later workflow attempt',
+          'Full acceptance requires first workflow attempt' in first_attempt['errors'])
     b=copy.deepcopy(bindings);b['native-browser']['checkpoint_id']='';result,_=combined(b)
     check('Missing checkpoint upload cannot pass final acceptance', not result['complete'] and 'native-browser' in result['partitions'])
     for title, change in [('cross-attempt',lambda o:o['identity'].update(attempt='2')),('missing steps',lambda o:o.update(steps={})),('wrong lane',lambda o:o.update(lane='build'))]:
@@ -1116,7 +1444,7 @@ def run(tmp):
           len(directory_additions)==len(set(directory_additions))==8 and native_commands[directory_position:directory_position+8]==directory_additions
           and all(native_commands.count(command)==1 for command in directory_additions))
     check('Public fixture preparation command remains singular in the build job', workflow.count('python3 tests/prepare_legacy.py')==1)
-    fixture=workflow.split('      - name: Prepare only pristine public historical fixtures\n',1)[1].split('      - name: Seal exact build and public inputs\n',1)[0]
+    fixture=workflow.split('      - name: Prepare only pristine public historical fixtures\n',1)[1].split('      - name: Reverify protected bootstrap source after build\n',1)[0]
     diagnostic=(ROOT/'.github/workflows/diagnostic-tests.yml').read_text()
     diagnostic_fixture=diagnostic.split('      - name: Prepare only pristine public historical fixtures\n',1)[1].split('      - name: Seal exact build and public inputs\n',1)[0]
     check('Application fixture preparation reuses the accepted bounded diagnostic retry',
