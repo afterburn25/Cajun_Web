@@ -35,6 +35,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          # Bound the accepted Application bootstrap chain for the immediate
+          # diagnostic job. The verifier still hydrates exact immutable HEAD
+          # ancestry and fails closed for later descendants beyond this depth.
+          fetch-depth: 6
       - name: Bind exact diagnostic source identity
         id: identity
         run: |
@@ -166,6 +170,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 6
       - name: Resolve requested groups against the registry
         id: plan
         env:
@@ -211,6 +216,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 6
       - name: Prepare isolated runtime and evidence directory
         id: setup
         env:
@@ -328,6 +334,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 6
       - name: Download all group diagnostic results
         id: collect
         continue-on-error: true
