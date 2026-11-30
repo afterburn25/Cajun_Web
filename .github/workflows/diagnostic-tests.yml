@@ -44,6 +44,9 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           printf 'tree=%s\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: Create exact-source diagnostic bootstrap
+        id: bootstrap
+        run: python3 tools/acceptance_artifacts.py create-bootstrap
       - name: Prepare isolated runtime and evidence directory
         id: setup
         env:
@@ -137,7 +140,11 @@ jobs:
           done
       - name: Seal exact build and public inputs
         id: inputs
-        run: python3 tools/acceptance_artifacts.py pack-inputs
+        env:
+          CWP_BOOTSTRAP_SHA256: ${{ steps.bootstrap.outputs.sha256 }}
+        run: |
+          python3 tools/acceptance_artifacts.py guard-bootstrap
+          python3 tools/acceptance_artifacts.py pack-inputs
       - name: Upload immutable build inputs
         id: input_upload
         uses: actions/upload-artifact@v4
