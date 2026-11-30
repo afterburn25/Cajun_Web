@@ -2249,6 +2249,15 @@ def run(root=ROOT):
             ('APPLICATION_BOOTSTRAP_BASE_TREE', 'base tree'),
             ('APPLICATION_BOOTSTRAP_SOURCE', 'source'),
             ('APPLICATION_BOOTSTRAP_SOURCE_TREE', 'source tree'),
+            ('APPLICATION_BOOTSTRAP_PROOF', 'accepted proof'),
+            ('APPLICATION_BOOTSTRAP_PROOF_TREE', 'accepted proof tree'),
+            ('APPLICATION_BOOTSTRAP_RESULTING_MAIN', 'accepted resulting main'),
+            ('APPLICATION_BOOTSTRAP_RESULTING_MAIN_TREE', 'accepted resulting-main tree'),
+            ('APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR', 'retention predecessor'),
+            ('APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR_TREE',
+             'retention predecessor tree'),
+            ('APPLICATION_BOOTSTRAP_RETENTION_SOURCE', 'retention source'),
+            ('APPLICATION_BOOTSTRAP_RETENTION_SOURCE_TREE', 'retention source tree'),
         ):
             refuses('Application bootstrap proof refuses a substituted ' + label,
                     lambda attribute=attribute:
@@ -2295,6 +2304,16 @@ def run(root=ROOT):
             ('workflow-contract proof projection',
              'tests/account_notification_workflow_contract.py',
              b'APPLICATION_BOOTSTRAP_SOURCE'),
+            ('bounded Diagnostic checkout ancestry',
+             '.github/workflows/diagnostic-tests.yml',
+             b'fetch-depth: 6'),
+            ('Diagnostic exact bootstrap creation',
+             '.github/workflows/diagnostic-tests.yml',
+             b'run: python3 tools/acceptance_artifacts.py create-bootstrap'),
+            ('Diagnostic atomic bootstrap guard and input seal',
+             '.github/workflows/diagnostic-tests.yml',
+             b'run: |\n          python3 tools/acceptance_artifacts.py guard-bootstrap\n'
+             b'          python3 tools/acceptance_artifacts.py pack-inputs'),
         ):
             refuses('Application bootstrap proof refuses changed ' + label,
                     lambda path=path, marker=marker: modified(
@@ -2366,14 +2385,39 @@ def run(root=ROOT):
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
         original_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
-        proof.application_bootstrap_authentication(fixture)
+        original_authority = proof.application_bootstrap_authentication(fixture)
+        reviewed_proof_head = proof.application_bootstrap_retention_proof_head(
+            fixture, original_head)
+        subprocess.run(['git', 'checkout', '--quiet', '--detach',
+                        proof.APPLICATION_BOOTSTRAP_RESULTING_MAIN],
+                       cwd=fixture, check=True)
+        subprocess.run(
+            ['git', '-c', 'user.name=Composition Test',
+             '-c', 'user.email=composition@example.invalid', 'merge', '--quiet', '--no-ff',
+             '-m', 'Synthetic accepted retention merge', reviewed_proof_head],
+            cwd=fixture, check=True)
+        accepted_merge = subprocess.run(
+            ['git', 'rev-parse', 'HEAD'], cwd=fixture, capture_output=True,
+            check=True, text=True).stdout.strip()
         subprocess.run(
             ['git', '-c', 'user.name=Composition Test',
              '-c', 'user.email=composition@example.invalid',
-             'commit', '--quiet', '--allow-empty', '-m', 'Synthetic cache ref move'],
+             'commit', '--quiet', '--allow-empty', '-m', 'Unrelated later descendant'],
             cwd=fixture, check=True)
         try:
-            refuses('Application bootstrap authority cache refuses a moved checkout ref',
+            assert proof.application_bootstrap_authentication(fixture) == original_authority
+            passed('Application bootstrap authority admits a later descendant of the exact accepted merge')
+            workflow = '.github/workflows/diagnostic-tests.yml'
+            target = fixture / workflow
+            target.write_bytes(target.read_bytes() + b'\n# protected HEAD mutation\n')
+            subprocess.run(['git', 'add', '--', workflow], cwd=fixture, check=True)
+            subprocess.run(
+                ['git', '-c', 'user.name=Composition Test',
+                 '-c', 'user.email=composition@example.invalid', 'commit', '--quiet',
+                 '-m', 'Protected retained path mutation'], cwd=fixture, check=True)
+            subprocess.run(['git', 'checkout', accepted_merge, '--', workflow],
+                           cwd=fixture, check=True)
+            refuses('Application bootstrap authority checks HEAD tree even when index and worktree are restored',
                     lambda: proof.application_bootstrap_authentication(fixture))
         finally:
             subprocess.run(['git', 'checkout', '--quiet', '--detach', original_head],
@@ -2411,6 +2455,21 @@ def run(root=ROOT):
                     == proof.root_key(fixture))
         assert not proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
         passed('Application bootstrap projection binds and clears its exact root identity')
+
+        retention_path = '.github/workflows/diagnostic-tests.yml'
+        retained_source = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.APPLICATION_BOOTSTRAP_RETENTION_SOURCE + ':' + retention_path)
+        retained_predecessor = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + retention_path)
+        assert proof.ordinary(fixture, retention_path) == retained_source
+        with proof.application_bootstrap_projection(fixture):
+            assert (proof.actual_ordinary(fixture, retention_path) == retained_source
+                    and proof.ordinary(fixture, retention_path) == retained_predecessor
+                    and proof.digest(proof.diagnostic_delta(fixture, retention_path))
+                    == proof.DIAGNOSTIC_ADDITION_SHA256[retention_path]['delta'])
+        passed('Application bootstrap projection restores exact predecessor Diagnostic bytes')
 
         caller_refused = False
         try:
@@ -3712,6 +3771,11 @@ def shallow_acceptance(root=ROOT):
     output = root / 'qa/combined-composition/shallow-corrected'
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='cwp-composition-shallow-') as directory:
+        literal_escape_path = (Path(directory) / 'literal%20-origin').resolve()
+        parsed_literal_escape = proof.urlparse(literal_escape_path.as_uri())
+        check('Local hydration origin paths decode each literal percent escape exactly once',
+              Path(proof.url2pathname(parsed_literal_escape.path)).resolve()
+              == literal_escape_path)
         fixture = Path(directory) / 'source'
         subprocess.run(['git', 'clone', '--quiet', '--depth', '1', '--no-tags', root.as_uri(), str(fixture)], check=True)
         for path in (proof.ADAPTERS | proof.REPAIRS | proof.ADDITIONS | proof.TICKET_ADDITIONS
@@ -3786,6 +3850,24 @@ def shallow_acceptance(root=ROOT):
               and proof.git(fixture, 'rev-parse', proof.CLOUD_INTAKE_SOURCE + '^{tree}').decode().strip()
               == proof.CLOUD_INTAKE_SOURCE_TREE)
         check('A later source check performs no duplicate history fetch', proof.ensure_history(fixture) == {'performed': False})
+
+        raw_fixture = Path(directory) / 'raw-hydration'
+        subprocess.run(['git', 'clone', '--quiet', '--depth', '1', '--no-tags',
+                        root.as_uri(), str(raw_fixture)], check=True)
+        original_ordinary = proof.ordinary
+
+        def projected_read_forbidden(*_arguments, **_keywords):
+            raise AssertionError('Projected source read recursed into raw history hydration')
+
+        proof.ordinary = projected_read_forbidden
+        try:
+            raw_result = proof.ensure_application_bootstrap_history(raw_fixture)
+        finally:
+            proof.ordinary = original_ordinary
+        check('Application bootstrap history hydration never enters projected source authentication',
+              raw_result.get('performed') is True
+              and proof.git(raw_fixture, 'rev-parse', '--is-shallow-repository').strip()
+              == b'false')
 
         # A second genuine shallow clone proves the local test transport is not
         # an arbitrary upstream or environment bypass.
