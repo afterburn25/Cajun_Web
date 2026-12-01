@@ -49,6 +49,8 @@ REVISION_HISTORY_REJECTED_PROOF = 'a4f61f3f92b193cfda4b8fd691a7e2f04e580595'
 REVISION_HISTORY_REJECTED_PROOF_TREE = '2d550d120d3397436a69d74e3fe9a769faae3dfc'
 REVISION_HISTORY_ORDERING_PROOF = '58ca5ca99cb43d170118071cd152234999f8ecfb'
 REVISION_HISTORY_ORDERING_PROOF_TREE = '131b83e65427a3910ad0100006d316886c41ac4b'
+REVISION_HISTORY_APPLICATION_PROOF = '4f33c3a27dccec6ace12a832d17680038a6380ae'
+REVISION_HISTORY_APPLICATION_PROOF_TREE = '4c848d5120002f9d22490b7e03ce59b68d1570fc'
 REVISION_HISTORY_MODIFIED = frozenset((
     '.github/workflows/revisions.yml',
     'foundation/revisions/RevisionDiff.php',
@@ -4511,6 +4513,18 @@ def application_bootstrap_authentication(root):
         return _APPLICATION_BOOTSTRAP_WORKTREE_OIDS, _APPLICATION_BOOTSTRAP_PROOF_HEAD
     if not (root / '.git').exists():
         return {}, ''
+    if not _REVISION_HISTORY_PROJECTION_DEPTH:
+        ensure_history(root)
+        current_head = application_bootstrap_raw_head(root)
+        revision_ancestry = subprocess.run(
+            ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+             REVISION_HISTORY_SOURCE, current_head], cwd=root, capture_output=True)
+        require(revision_ancestry.returncode in {0, 1}
+                and not revision_ancestry.stdout and not revision_ancestry.stderr,
+                'Could not classify revision-history checkout ancestry for Application')
+        if revision_ancestry.returncode == 0:
+            with revision_history_projection(root):
+                return application_bootstrap_authentication(root)
     cache_key = root_key(root)
     ensure_application_bootstrap_history(root)
     head = application_bootstrap_raw_head(root)
@@ -15706,14 +15720,14 @@ def validate_revision_history_checkout_history(
                     for parents in (checkout_parents, proof_parents)),
             'Malformed revision-history checkout history')
     if len(checkout_parents) == 1:
-        require(checkout_parents == [REVISION_HISTORY_ORDERING_PROOF]
+        require(checkout_parents == [REVISION_HISTORY_APPLICATION_PROOF]
                 and proof_head == checkout_head
                 and proof_parents == checkout_parents
                 and proof_tree == checkout_tree,
                 'Revision-history correction proof is not the exact direct successor')
     else:
         require(checkout_parents == [REVISION_HISTORY_BASE, proof_head]
-                and proof_parents == [REVISION_HISTORY_ORDERING_PROOF]
+                and proof_parents == [REVISION_HISTORY_APPLICATION_PROOF]
                 and checkout_tree == proof_tree,
                 'Revision-history correction merge is not exact and tree-identical')
     return proof_head
@@ -15728,6 +15742,7 @@ def validate_revision_history_source(root):
         (REVISION_HISTORY_SOURCE, REVISION_HISTORY_SOURCE_TREE),
         (REVISION_HISTORY_REJECTED_PROOF, REVISION_HISTORY_REJECTED_PROOF_TREE),
         (REVISION_HISTORY_ORDERING_PROOF, REVISION_HISTORY_ORDERING_PROOF_TREE),
+        (REVISION_HISTORY_APPLICATION_PROOF, REVISION_HISTORY_APPLICATION_PROOF_TREE),
     )
     require(all(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
                 for commit, tree in identities),
@@ -15742,7 +15757,9 @@ def validate_revision_history_source(root):
             and git(root, 'show', '-s', '--format=%P', REVISION_HISTORY_REJECTED_PROOF)
             .decode().strip().split() == [REVISION_HISTORY_SOURCE]
             and git(root, 'show', '-s', '--format=%P', REVISION_HISTORY_ORDERING_PROOF)
-            .decode().strip().split() == [REVISION_HISTORY_REJECTED_PROOF],
+            .decode().strip().split() == [REVISION_HISTORY_REJECTED_PROOF]
+            and git(root, 'show', '-s', '--format=%P', REVISION_HISTORY_APPLICATION_PROOF)
+            .decode().strip().split() == [REVISION_HISTORY_ORDERING_PROOF],
             'Revision-history implementation or correction ancestry changed')
     predecessor_changes = git(
         root, 'diff', '--name-status', '--no-renames',
@@ -15797,12 +15814,18 @@ def validate_revision_history_source(root):
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_REJECTED_PROOF,
         REVISION_HISTORY_ORDERING_PROOF).decode().splitlines()
+    application_proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        REVISION_HISTORY_ORDERING_PROOF,
+        REVISION_HISTORY_APPLICATION_PROOF).decode().splitlines()
     proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
-        REVISION_HISTORY_ORDERING_PROOF, proof_head).decode().splitlines()
+        REVISION_HISTORY_APPLICATION_PROOF, proof_head).decode().splitlines()
     require(sorted(rejected_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(ordering_proof_changes)
+            == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
+            and sorted(application_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)],
