@@ -342,6 +342,32 @@ CLOUD_INIT_TERMINAL_SCRIPT_SHA256 = (
     '561ea255e303e9c75cd7afd79fdeded77b672352b9443908bbf2a0dbf258a86b')
 CLOUD_INIT_TERMINAL_CONTRACT_SHA256 = (
     'b122b75ce03d2efac2fc6842a3f72fcf2db4a7bfc9740e33be419d8bd33f6630')
+CLOUD_INIT_DIAGNOSTIC_BASE = '564c3d0396143ecf6faff9da694fb575e9e1a416'
+CLOUD_INIT_DIAGNOSTIC_BASE_TREE = '8228f9b749d2815c7f3ba8239c671063c0ad49b8'
+CLOUD_INIT_DIAGNOSTIC_PREDECESSOR = 'b1c81cf0487351f3057d59a33a409b1ceb3b6a2c'
+CLOUD_INIT_DIAGNOSTIC_PREDECESSOR_TREE = 'd152448b6043e2f491e119adef814ee88cc8d67b'
+CLOUD_INIT_DIAGNOSTIC_SOURCE = 'f82651e14a6fb5de75ab60e96db397d86eec4dc2'
+CLOUD_INIT_DIAGNOSTIC_SOURCE_TREE = 'e7bd20a9fd1ad1a2df01ac4fee0ac4d7ea382bd2'
+CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF = '1e150a8015f5021fdd3f01242b7a22e4b28ef7df'
+CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF_TREE = 'bf00f9e2a7cd99a57aa42366933a068763a76a09'
+CLOUD_INIT_DIAGNOSTIC_MODIFIED = frozenset((
+    '.github/scripts/prepare_ubuntu_apt.py',
+    'tests/account_notification_workflow_contract.py',
+))
+CLOUD_INIT_DIAGNOSTIC_ADDITIONS = frozenset((
+    'docs/agent-handoffs/2026-12-01-codex-cloud-init-diagnostic-successor.md',
+))
+CLOUD_INIT_DIAGNOSTIC_PATHS = (
+    CLOUD_INIT_DIAGNOSTIC_MODIFIED | CLOUD_INIT_DIAGNOSTIC_ADDITIONS)
+CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS = REL127_PROOF_PATHS
+CLOUD_INIT_DIAGNOSTIC_SOURCE_SHA256 = {
+    '.github/scripts/prepare_ubuntu_apt.py':
+        '955cc7617a274c2922d12ee37aaeff845f4299b12d676bf43ba4a021147bf9df',
+    'tests/account_notification_workflow_contract.py':
+        '7bb5b768cac9795032b22c29187b6ff2a4e3a59cfcce0cb5c201ed6386ebea01',
+    'docs/agent-handoffs/2026-12-01-codex-cloud-init-diagnostic-successor.md':
+        'f6568020d7290b621e3b2ddc636ea301a814258d952e221e65adfe9311447ea5',
+}
 NOTIFICATION_ACCEPTANCE_BASE = '2f9b630afc46aa7ea15eaa3f515265026619cbaa'
 NOTIFICATION_ACCEPTANCE_BASE_TREE = '32b8d9515b477759ad26cf4449ffdbd086f8138d'
 NOTIFICATION_ACCEPTANCE_MERGE = '5ec30f67cc601f053546f1db9ed1e0533c319c65'
@@ -2688,7 +2714,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '182f31e7c50d9d4d9ff4ed325f34f3711b487fe46e6582600b8f4526e2b183d9'
+REGRESSION_SHA256 = 'dcdb985e46ce8872863361defdc774149c25753975d46ddf3da56e6a228c89eb'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -2811,6 +2837,10 @@ _CLOUD_INIT_TERMINAL_PROJECTION_DEPTH = 0
 _CLOUD_INIT_TERMINAL_WORKTREE_OIDS = {}
 _NOTIFICATION_ACCEPTANCE_PROJECTION_DEPTH = 0
 _NOTIFICATION_ACCEPTANCE_WORKTREE_OIDS = {}
+_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH = 0
+_CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS = {}
+_CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD = ''
+_CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY = ''
 _CURRENT_INDEX_MODES = {}
 UPSTREAM = 'https://github.com/afterburn25/Cajun_Web.git'
 
@@ -3153,8 +3183,36 @@ def worktree_blob_oids(root, paths):
     return dict(zip(ordered, oids))
 
 
+def cloud_init_diagnostic_projected_bytes(root, path, current):
+    """Restore qualified-main bytes after authenticating diagnostic source."""
+    if (not _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
+            or path not in CLOUD_INIT_DIAGNOSTIC_MODIFIED):
+        return current
+    source_entries = entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE)
+    require(_CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS.get(path)
+            == source_entries[path][1],
+            'Current cloud-init diagnostic source changed before projection: '
+            + path)
+    source = git(root, 'cat-file', 'blob',
+                 CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
+    base = git(root, 'cat-file', 'blob',
+               CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path)
+    if current == source:
+        require(actual_ordinary(root, path) == source,
+                'Current cloud-init diagnostic raw bytes changed before projection: '
+                + path)
+        return base
+    if current == base or current != actual_ordinary(root, path):
+        return current
+    require(current == source,
+            'Current cloud-init diagnostic source changed before projection: '
+            + path)
+    return base
+
+
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    current = cloud_init_diagnostic_projected_bytes(root, path, current)
     current = application_bootstrap_projected_bytes(root, path, current)
     current = mail_schema_count_fix_projected_bytes(root, path, current)
     current = workflow_projected_bytes(root, path, current)
@@ -3216,6 +3274,18 @@ def application_bootstrap_projected_bytes(root, path, current):
                 + path)
         return git(root, 'cat-file', 'blob', APPLICATION_BOOTSTRAP_BASE + ':' + path)
     if path == contract:
+        diagnostic_source = git(
+            root, 'cat-file', 'blob', CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
+        if current == diagnostic_source:
+            diagnostic_oids, diagnostic_proof = (
+                cloud_init_diagnostic_authentication(root))
+            require(diagnostic_proof
+                    and diagnostic_oids.get(path)
+                    == entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE)[path][1],
+                    'Cloud-init diagnostic contract is not authenticated before '
+                    'Application projection')
+            current = git(root, 'cat-file', 'blob',
+                          CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path)
         proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
         require(worktree_oids.get(path)
                 == entries(root, proof_head)[path][1]
@@ -4210,16 +4280,35 @@ def validate_application_bootstrap_source(root):
     head_entries = entries(root, checkout_head)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    diagnostic_oids, diagnostic_proof_head = (
+        cloud_init_diagnostic_authentication(root))
     protected_oids = {}
     for path, reference in sorted(expected_refs.items()):
         reference_entries = entries(root, reference)
         expected = reference_entries.get(path)
+        live_expected = expected
         current = actual_ordinary(root, path)
+        comparison = git(root, 'cat-file', 'blob', reference + ':' + path)
+        if (diagnostic_proof_head
+                and path in CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS):
+            diagnostic_entries = entries(root, diagnostic_proof_head)
+            live_expected = diagnostic_entries.get(path)
+            comparison = git(root, 'cat-file', 'blob',
+                             diagnostic_proof_head + ':' + path)
+        elif (diagnostic_proof_head
+              and path == 'tests/account_notification_workflow_contract.py'):
+            live_expected = entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE).get(path)
+            if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
+                current = cloud_init_diagnostic_projected_bytes(root, path, current)
+            else:
+                comparison = git(root, 'cat-file', 'blob',
+                                 CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
         require(expected is not None and expected[0] == '100644'
-                and head_entries.get(path) == expected
-                and live_index_entries.get(path) == expected
+                and live_expected is not None and live_expected[0] == '100644'
+                and head_entries.get(path) == live_expected
+                and live_index_entries.get(path) == live_expected
                 and mode(root, path, live_index_modes) == '100644'
-                and current == git(root, 'cat-file', 'blob', reference + ':' + path),
+                and current == comparison,
                 'Application bootstrap retained HEAD, index, mode or bytes changed: '
                 + path)
         protected_oids[path] = expected[1]
@@ -4413,15 +4502,29 @@ def validate_resulting_main_diagnostic_project_progress_source(root):
         source = git(root, 'cat-file', 'blob',
                      RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SOURCE + ':' + path)
         expected_index = source_entries[path]
+        if (_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH and path == REGRESSION):
+            diagnostic_entries = entries(root, _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD)
+            require(current == git(root, 'cat-file', 'blob',
+                                   _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD + ':' + path)
+                    and _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS.get(path)
+                    == diagnostic_entries[path][1]
+                    and live_index_entries.get(path) == diagnostic_entries[path],
+                    'Current cloud-init diagnostic regression is not authenticated')
+            current = git(root, 'cat-file', 'blob',
+                          application_proof_head + ':' + path)
+            expected_index = diagnostic_entries[path]
         if application_proof_head and path == REGRESSION:
             proof_entries = entries(root, application_proof_head)
             require(current == git(root, 'cat-file', 'blob',
                                    application_proof_head + ':' + path)
                     and application_oids
-                    and live_index_entries.get(path) == proof_entries[path],
+                    and (live_index_entries.get(path) == proof_entries[path]
+                         or (_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
+                             and live_index_entries.get(path) == expected_index)),
                     'Current Application bootstrap regression is not authenticated')
             current = source
-            expected_index = proof_entries[path]
+            if not _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
+                expected_index = proof_entries[path]
         require(current == source
                 and digest(current)
                 == RESULTING_MAIN_DIAGNOSTIC_PROJECT_PROGRESS_SHA256[path]
@@ -11342,7 +11445,8 @@ def validate_pr391_recovery_successor(root):
                 | PROJECT_PROGRESS_CORRECTION_PATHS
                 | PROJECT_WORKFLOW_PATHS
                 | COMPONENT_FAST_PATH_RECOVERY_PATHS
-                | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED),
+                 | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
+                 | CLOUD_INIT_DIAGNOSTIC_PATHS),
             'Current recovery successor contains an unbound path')
 
 
@@ -12601,6 +12705,8 @@ def actual_paths(root, source_paths):
                     paths.add(target.relative_to(root).as_posix())
     admitted = {path for path in paths - NARRATIVES
                 if path in tracked or not generated_bytecode(root, path, source_paths)}
+    if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
+        admitted -= CLOUD_INIT_DIAGNOSTIC_ADDITIONS
     if _PROJECT_WORKFLOW_PROJECTION_DEPTH:
         admitted -= PROJECT_WORKFLOW_ADDITIONS
     if _PROJECT_PROGRESS_PROJECTION_DEPTH:
@@ -13917,7 +14023,7 @@ def validate_release_127_source(root):
 def validate_component_fast_path_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree):
-    """Admit only the direct proof head or its exact tree-identical merge."""
+    """Admit only the correction proof head or its exact tree-identical merge."""
     values = (checkout_head, checkout_tree, proof_head, proof_tree)
     require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None for value in values)
             and all(isinstance(parents, list)
@@ -14511,6 +14617,17 @@ def validate_notification_acceptance_source(root):
         source = git(root, 'cat-file', 'blob',
                      NOTIFICATION_ACCEPTANCE_SOURCE + ':' + path)
         expected_index = source_entries[path]
+        if (_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
+                and path == 'tests/account_notification_workflow_contract.py'):
+            diagnostic_entry = entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE)[path]
+            require(current == git(root, 'cat-file', 'blob',
+                                   CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
+                    and _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS.get(path)
+                    == diagnostic_entry[1]
+                    and live_index_entries.get(path) == diagnostic_entry,
+                    'Current cloud-init diagnostic contract is not authenticated')
+            current = cloud_init_diagnostic_projected_bytes(root, path, current)
+            expected_index = diagnostic_entry
         if (application_proof_head
                 and path == 'tests/account_notification_workflow_contract.py'):
             proof_entries = entries(root, application_proof_head)
@@ -14518,10 +14635,13 @@ def validate_notification_acceptance_source(root):
                                    application_proof_head + ':' + path)
                     and application_oids.get(path)
                     == proof_entries[path][1]
-                    and live_index_entries.get(path) == proof_entries[path],
+                    and (live_index_entries.get(path) == proof_entries[path]
+                         or (_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
+                             and live_index_entries.get(path) == expected_index)),
                     'Current Application bootstrap workflow contract is not authenticated')
             current = source
-            expected_index = proof_entries[path]
+            if not _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
+                expected_index = proof_entries[path]
         require(current == source
                 and digest(current) == NOTIFICATION_ACCEPTANCE_SHA256[path]
                 and live_index_entries.get(path) == expected_index
@@ -14673,13 +14793,19 @@ def validate_cloud_init_terminal_source(root):
     application_oids, application_proof_head = application_bootstrap_authentication(root)
     worktree_oids = {}
     for path in sorted(CLOUD_INIT_TERMINAL_MODIFIED):
-        current = notification_acceptance_projected_bytes(
+        current = cloud_init_diagnostic_projected_bytes(
             root, path, actual_ordinary(root, path))
+        current = application_bootstrap_projected_bytes(root, path, current)
+        current = notification_acceptance_projected_bytes(
+            root, path, current)
         expected_live = (entries(root, NOTIFICATION_ACCEPTANCE_SOURCE)[path]
                          if (_NOTIFICATION_ACCEPTANCE_PROJECTION_DEPTH
                              and path in NOTIFICATION_ACCEPTANCE_MODIFIED)
                          else source_entries[path])
-        if (application_proof_head
+        if (_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
+                and path in CLOUD_INIT_DIAGNOSTIC_MODIFIED):
+            expected_live = entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE)[path]
+        elif (application_proof_head
                 and path == 'tests/account_notification_workflow_contract.py'):
             expected_live = entries(root, application_proof_head)[path]
         require(current
@@ -14691,10 +14817,17 @@ def validate_cloud_init_terminal_source(root):
                 == source_entries[path][0] == '100644',
                 'Current cloud-init terminal source identity changed: ' + path)
         worktree_oids[path] = source_entries[path][1]
-    script = actual_ordinary(root, '.github/scripts/prepare_ubuntu_apt.py')
-    contract = notification_acceptance_projected_bytes(
+    script = cloud_init_diagnostic_projected_bytes(
+        root, '.github/scripts/prepare_ubuntu_apt.py',
+        actual_ordinary(root, '.github/scripts/prepare_ubuntu_apt.py'))
+    raw_contract = cloud_init_diagnostic_projected_bytes(
         root, 'tests/account_notification_workflow_contract.py',
         actual_ordinary(root, 'tests/account_notification_workflow_contract.py'))
+    raw_contract = application_bootstrap_projected_bytes(
+        root, 'tests/account_notification_workflow_contract.py', raw_contract)
+    contract = notification_acceptance_projected_bytes(
+        root, 'tests/account_notification_workflow_contract.py',
+        raw_contract)
     require(digest(script) == CLOUD_INIT_TERMINAL_SCRIPT_SHA256
             and digest(contract) == CLOUD_INIT_TERMINAL_CONTRACT_SHA256
             and script.count(b'def cloud_init_state_allowed(returncode, state):') == 1
@@ -15233,6 +15366,208 @@ def validate_project_progress_source(root):
     return worktree_oids
 
 
+def validate_cloud_init_diagnostic_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree):
+    """Admit only the direct proof head or its exact tree-identical merge."""
+    values = (checkout_head, checkout_tree, proof_head, proof_tree)
+    require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
+                for value in values)
+            and all(isinstance(parents, list)
+                    and all(re.fullmatch(r'[0-9a-f]{40}', parent) is not None
+                            for parent in parents)
+                    for parents in (checkout_parents, proof_parents)),
+            'Malformed cloud-init diagnostic checkout history')
+    if len(checkout_parents) == 1:
+        require(checkout_parents == [CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Cloud-init diagnostic correction proof is not the exact direct successor')
+    else:
+        require(checkout_parents == [CLOUD_INIT_DIAGNOSTIC_BASE, proof_head]
+                and proof_parents == [CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF]
+                and checkout_tree == proof_tree,
+                'Cloud-init diagnostic correction merge is not exact and tree-identical')
+    return proof_head
+
+
+def validate_cloud_init_diagnostic_source(root):
+    """Bind the exact diagnostic implementation and proof-only successor."""
+    require(git(root, 'rev-parse', CLOUD_INIT_DIAGNOSTIC_BASE + '^{tree}')
+            .decode().strip() == CLOUD_INIT_DIAGNOSTIC_BASE_TREE
+            and git(root, 'rev-parse',
+                    CLOUD_INIT_DIAGNOSTIC_PREDECESSOR + '^{tree}')
+            .decode().strip() == CLOUD_INIT_DIAGNOSTIC_PREDECESSOR_TREE
+            and git(root, 'rev-parse', CLOUD_INIT_DIAGNOSTIC_SOURCE + '^{tree}')
+            .decode().strip() == CLOUD_INIT_DIAGNOSTIC_SOURCE_TREE
+            and git(root, 'rev-parse',
+                    CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF + '^{tree}')
+            .decode().strip() == CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF_TREE,
+            'Cloud-init diagnostic base, source or rejected proof identity changed')
+    require(git(root, 'show', '-s', '--format=%P',
+                CLOUD_INIT_DIAGNOSTIC_PREDECESSOR).decode().strip().split()
+            == [CLOUD_INIT_DIAGNOSTIC_BASE]
+            and git(root, 'show', '-s', '--format=%P',
+                    CLOUD_INIT_DIAGNOSTIC_SOURCE).decode().strip().split()
+            == [CLOUD_INIT_DIAGNOSTIC_PREDECESSOR]
+            and git(root, 'show', '-s', '--format=%P',
+                    CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF).decode().strip().split()
+            == [CLOUD_INIT_DIAGNOSTIC_SOURCE],
+            'Cloud-init diagnostic source ancestry changed')
+    source_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        CLOUD_INIT_DIAGNOSTIC_BASE,
+        CLOUD_INIT_DIAGNOSTIC_SOURCE).decode().splitlines()
+    expected_source_changes = (
+        ['A\t' + path for path in sorted(CLOUD_INIT_DIAGNOSTIC_ADDITIONS)]
+        + ['M\t' + path for path in sorted(CLOUD_INIT_DIAGNOSTIC_MODIFIED)])
+    predecessor_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        CLOUD_INIT_DIAGNOSTIC_BASE,
+        CLOUD_INIT_DIAGNOSTIC_PREDECESSOR).decode().splitlines()
+    correction_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        CLOUD_INIT_DIAGNOSTIC_PREDECESSOR,
+        CLOUD_INIT_DIAGNOSTIC_SOURCE).decode().splitlines()
+    require(sorted(source_changes) == sorted(expected_source_changes)
+            and sorted(predecessor_changes) == sorted(expected_source_changes)
+            and correction_changes
+            == ['M\ttests/account_notification_workflow_contract.py'],
+            'Cloud-init diagnostic source or correction changed another path')
+
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    checkout_parents = checkout_parents.decode().strip().split()
+    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
+    proof_head = (checkout_parents[1]
+                  if len(checkout_parents) == 2 else checkout_head)
+    proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
+    proof_parents = proof_parents.decode().strip().split()
+    proof_tree = git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+    proof_head = validate_cloud_init_diagnostic_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree)
+    rejected_proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        CLOUD_INIT_DIAGNOSTIC_SOURCE,
+        CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF).decode().splitlines()
+    proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF, proof_head).decode().splitlines()
+    require(sorted(rejected_proof_changes)
+            == ['M\t' + path
+                for path in sorted(CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS)]
+            and sorted(proof_changes)
+            == ['M\t' + path
+                for path in sorted(CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS)],
+            'Cloud-init diagnostic rejected or correction proof changed nonproof source')
+
+    base_entries = entries(root, CLOUD_INIT_DIAGNOSTIC_BASE)
+    source_entries = entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE)
+    proof_entries = entries(root, proof_head)
+    live_index_entries = current_index_entries(root)
+    live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    require(not CLOUD_INIT_DIAGNOSTIC_ADDITIONS & set(base_entries)
+            and CLOUD_INIT_DIAGNOSTIC_ADDITIONS <= set(source_entries)
+            and set(CLOUD_INIT_DIAGNOSTIC_SOURCE_SHA256)
+            == CLOUD_INIT_DIAGNOSTIC_PATHS
+            and not CLOUD_INIT_DIAGNOSTIC_PATHS
+            & CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS,
+            'Cloud-init diagnostic path sets or additions changed')
+    worktree_oids = {}
+    for path in sorted(CLOUD_INIT_DIAGNOSTIC_PATHS):
+        source = git(root, 'cat-file', 'blob',
+                     CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
+        require(actual_ordinary(root, path) == source
+                and digest(source) == CLOUD_INIT_DIAGNOSTIC_SOURCE_SHA256[path]
+                and live_index_entries.get(path) == source_entries[path]
+                and mode(root, path, live_index_modes)
+                == source_entries[path][0] == '100644',
+                'Current cloud-init diagnostic bytes, index or mode changed: '
+                + path)
+        if path in CLOUD_INIT_DIAGNOSTIC_MODIFIED:
+            require(path in base_entries and base_entries[path][0] == '100644',
+                    'Cloud-init diagnostic modified path lacks its exact base: '
+                    + path)
+        worktree_oids[path] = source_entries[path][1]
+    for path in sorted(CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS):
+        proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
+        require(actual_ordinary(root, path) == proof
+                and live_index_entries.get(path) == proof_entries[path]
+                and mode(root, path, live_index_modes)
+                == proof_entries[path][0] == '100644',
+                'Current cloud-init diagnostic proof bytes, index or mode changed: '
+                + path)
+        worktree_oids[path] = proof_entries[path][1]
+    return worktree_oids, proof_head
+
+
+def cloud_init_diagnostic_authentication(root):
+    """Return exact outer diagnostic authority for direct inherited consumers."""
+    root = Path(root)
+    if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
+        require(root_key(root) == _CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY
+                and _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD
+                and set(_CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS)
+                == CLOUD_INIT_DIAGNOSTIC_PATHS | CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS,
+                'Cloud-init diagnostic projection authority is not authenticated')
+        return (_CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS,
+                _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD)
+    if not (root / '.git').exists():
+        return {}, ''
+    ensure_history(root)
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         CLOUD_INIT_DIAGNOSTIC_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify cloud-init diagnostic checkout ancestry')
+    if ancestry.returncode != 0:
+        return {}, ''
+    return validate_cloud_init_diagnostic_source(root)
+
+
+@contextmanager
+def cloud_init_diagnostic_projection(root):
+    """Project the authenticated diagnostic successor to qualified main."""
+    global _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
+    global _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS
+    global _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD
+    global _CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH == 0
+            and not _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS
+            and not _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD
+            and not _CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY,
+            'Nested cloud-init diagnostic projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS,
+         _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD) = (
+            validate_cloud_init_diagnostic_source(root))
+        _CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY = root_key(root)
+        _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        current_oids, current_proof_head = validate_cloud_init_diagnostic_source(root)
+        require(root_key(root) == _CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY
+                and current_oids == _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS
+                and current_proof_head == _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD,
+                'Cloud-init diagnostic source changed during projection')
+    finally:
+        _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH = 0
+        _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS = {}
+        _CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD = ''
+        _CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY = ''
+        _CURRENT_INDEX_MODES = previous_modes
+
+
 @contextmanager
 def application_bootstrap_projection(root):
     """Project only the authenticated aggregator successor to qualified main."""
@@ -15460,16 +15795,21 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with application_bootstrap_projection(root):
-                with resulting_main_diagnostic_project_progress_projection(root):
-                    with mail_schema_count_fix_projection(root):
-                        with project_workflow_projection(root):
-                            with notification_acceptance_projection(root):
-                                with cloud_init_terminal_projection(root):
-                                    with project_progress_projection(root):
-                                        with release_127_projection(root):
-                                            checks = _verify_current(root)
+            with cloud_init_diagnostic_projection(root):
+                with application_bootstrap_projection(root):
+                    with resulting_main_diagnostic_project_progress_projection(root):
+                        with mail_schema_count_fix_projection(root):
+                            with project_workflow_projection(root):
+                                with notification_acceptance_projection(root):
+                                    with cloud_init_terminal_projection(root):
+                                        with project_progress_projection(root):
+                                            with release_127_projection(root):
+                                                checks = _verify_current(root)
     return [
+        {'name': 'Exact cloud-init diagnostic source binds two modified paths and one handoff addition',
+         'passed': True},
+        {'name': 'Cloud-init diagnostic proof successor changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact Application no-checkout bootstrap successor binds five implementation paths and four proof-only paths',
          'passed': True},
         {'name': 'Exact PR #408 resulting-main diagnostic successor binds project-progress metadata and proof topology',

@@ -37,7 +37,7 @@ APPLICATION_BOOTSTRAP_WORKFLOW_SHA256 = 'b3b734fd7725a9942f4956bf4d45ab8e5e86c60
 UPLOAD_ARTIFACT_PIN = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
 DOWNLOAD_ARTIFACT_PIN = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
 APT_PREPARATION_SCRIPT = '.github/scripts/prepare_ubuntu_apt.py'
-APT_PREPARATION_SHA256 = '561ea255e303e9c75cd7afd79fdeded77b672352b9443908bbf2a0dbf258a86b'
+APT_PREPARATION_SHA256 = '955cc7617a274c2922d12ee37aaeff845f4299b12d676bf43ba4a021147bf9df'
 LEGACY_SHA256 = '978f1d4d2f6e9ef26436d0b21b5c3136440544fe179c1a890370a144d621cde8'
 PROTECTED_SHA256 = 'c3a2cf408833a8dcf5ec661a8e5e89b8201bb49019885cb97ddfeb56dc0da185'
 WORKFLOW_SHA256 = '13044f327b3b5f3673ebe227b95db6befb5d151fdb5671012a8947db59d83cb2'
@@ -355,11 +355,62 @@ def cloud_init_terminal_state_cases():
             refused = True
         require(refused, name)
         checks.append({'name': name, 'passed': True})
+    summarize = scope['cloud_init_diagnostic_summary']
+    stage_free = {name: value for name, value in degraded.items() if name != 'stage'}
+    summary = summarize(stage_free)
+    require(summary['object'] is True
+            and summary['stage_present'] is False
+            and summary['stage_is_null'] is True
+            and summary['recoverable_severity_count'] == 1
+            and summary['errors']['count'] == 0
+            and summary['recoverable_severities'][0]['is_warning'] is True
+            and summary['recoverable_severities'][0]['messages']['count'] == 1
+            and summary['recoverable_severities'][0]['messages']['items'][0]
+            ['reviewed_azure_imds_warning'] is True
+            and summary['boot_status_code_matches'] is True
+            and summary['datasource_matches'] is True
+            and summary['detail_matches'] is True
+            and azure_warning not in json.dumps(summary, sort_keys=True),
+            'Structured cloud-init diagnostics did not retain a bounded secret-free summary')
+    checks.append({'name': 'Structured cloud-init diagnostics retain hashes and exact-match counts without raw warnings',
+                   'passed': True})
+    unknown = {**stage_free, 'recoverable_errors': {'WARNING': ['unknown warning']}}
+    unknown_summary = summarize(unknown)
+    require(unknown_summary['recoverable_severities'][0]['messages']['items'][0]
+            ['reviewed_azure_imds_warning'] is False
+            and unknown_summary['recoverable_severities'][0]['messages']['items'][0]
+            ['sha256'] != summary['recoverable_severities'][0]['messages']['items'][0]
+            ['sha256'],
+            'Structured cloud-init diagnostics did not distinguish an unknown warning')
+    checks.append({'name': 'Structured cloud-init diagnostics distinguish unknown warning hashes',
+                   'passed': True})
+    secret = 'secret-marker-never-retained'
+    oversized = {
+        **stage_free,
+        **{secret + str(index): {'nested': [secret] * 100} for index in range(100)},
+        'errors': [secret + str(index) for index in range(200)],
+        'recoverable_errors': {
+            'UNKNOWN-' + secret + str(index): [secret + str(item) for item in range(100)]
+            for index in range(100)
+        },
+    }
+    bounded = summarize(oversized)
+    encoded = json.dumps(bounded, sort_keys=True, separators=(',', ':'))
+    require(len(encoded.encode('ascii')) <= 16384
+            and secret not in encoded
+            and bounded['unknown_field_count'] == 100
+            and bounded['recoverable_severity_count'] == 100
+            and bounded['recoverable_severities_omitted'] == 84,
+            'Structured cloud-init diagnostics were not bounded or secret-free')
+    checks.append({'name': 'Structured cloud-init diagnostics cap unknown fields, severities and messages',
+                   'passed': True})
     return checks
 
 
 def executable_ubuntu_source_guard_fixtures():
     """Execute the actual embedded guard in root-owned disposable POSIX fixtures."""
+    azure_warning = runpy.run_path(
+        str(ROOT / APT_PREPARATION_SCRIPT))['AZURE_IMDS_TRANSIENT_WARNING']
     if os.name != 'posix' or shutil.which('sudo') is None:
         return []
     sudo = subprocess.run(['sudo', '-n', 'true'], capture_output=True)
@@ -409,7 +460,8 @@ def executable_ubuntu_source_guard_fixtures():
 
     def run_case(name, ubuntu_source, mirror_text, expected_profile=None, extra_source=None,
                  hardlink=False, apt_extra='', keyring_directory_mode=0o777,
-                 keyring_mode=0o777, cloud_init_returncode=0, cloud_init_state=None):
+                 keyring_mode=0o777, cloud_init_returncode=0, cloud_init_state=None,
+                 expected_diagnostic=None):
         with tempfile.TemporaryDirectory(prefix='cwp-ubuntu-apt-guard-') as folder:
             root = Path(folder)
             apt = root / 'etc' / 'apt'
@@ -511,6 +563,20 @@ def executable_ubuntu_source_guard_fixtures():
                     receipt = json.loads((qa / 'ubuntu-apt-source-preflight.json').read_text())
                     require(receipt['passed'] is False and receipt.get('failure'),
                             name + ' did not retain a bounded failure receipt')
+                    if expected_diagnostic == 'stage-free-reviewed-warning':
+                        check = receipt['cloud_init_checks'][0]
+                        structured = check['structured_state']
+                        serialized = json.dumps(structured, sort_keys=True)
+                        require(check['returncode'] == 2
+                                and structured['stage_present'] is False
+                                and structured['stage_is_null'] is True
+                                and structured['errors']['count'] == 0
+                                and structured['recoverable_severity_count'] == 1
+                                and structured['recoverable_severities'][0]
+                                ['messages']['items'][0]
+                                ['reviewed_azure_imds_warning'] is True
+                                and azure_warning not in serialized,
+                                name + ' did not retain the exact sanitized diagnostic')
                 else:
                     require(result.returncode == 0, name + ' failed: ' + result.stderr)
                     receipt = json.loads((qa / 'ubuntu-apt-source.json').read_text())
@@ -546,6 +612,15 @@ def executable_ubuntu_source_guard_fixtures():
                                    "Polling IMDS failed attempt 1 with exception: UrlError('404 Client Error: Not Found for url: http://169.254.169.254/metadata/reprovisiondata?api-version=2019-06-01')"]},
                                'boot_status_code': 'enabled-by-generator', 'datasource': 'azure',
                                'detail': 'DataSourceAzure [seed=/dev/sr0]'})
+    run_case('Executable guard rejects and fingerprints stage-free terminal degradation',
+             source('mirror+file:/etc/apt/apt-mirrors.txt'), expected_mirror,
+             cloud_init_returncode=2,
+             cloud_init_state={'status': 'done', 'extended_status': 'degraded done',
+                               'errors': [], 'recoverable_errors': {'WARNING': [
+                                   azure_warning]},
+                               'boot_status_code': 'enabled-by-generator', 'datasource': 'azure',
+                               'detail': 'DataSourceAzure [seed=/dev/sr0]'},
+             expected_diagnostic='stage-free-reviewed-warning')
     run_case('Executable guard accepts clean disabled cloud-init before a stage file exists',
              source('mirror+file:/etc/apt/apt-mirrors.txt'), expected_mirror, 'github-mirror-list',
              cloud_init_state={'status': 'disabled', 'extended_status': 'disabled',
