@@ -409,6 +409,8 @@ def cloud_init_terminal_state_cases():
 
 def executable_ubuntu_source_guard_fixtures():
     """Execute the actual embedded guard in root-owned disposable POSIX fixtures."""
+    azure_warning = runpy.run_path(
+        str(ROOT / APT_PREPARATION_SCRIPT))['AZURE_IMDS_TRANSIENT_WARNING']
     if os.name != 'posix' or shutil.which('sudo') is None:
         return []
     sudo = subprocess.run(['sudo', '-n', 'true'], capture_output=True)
