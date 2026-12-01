@@ -2378,6 +2378,10 @@ def run(root=ROOT):
              'regression-identity proof'),
             ('REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE',
              'regression-identity proof tree'),
+            ('REVISION_HISTORY_RELEASE_PROJECTION_PROOF',
+             'release-projection proof'),
+            ('REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE',
+             'release-projection proof tree'),
         ):
             refuses('Revision-history binding refuses a substituted ' + label,
                     lambda attribute=attribute: altered_revision_identity(attribute))
@@ -3414,16 +3418,18 @@ def run(root=ROOT):
             proof.validate_ux09_source(fixture)
         passed('Direct UX-09 source validation accepts the exact REL-01 successor')
 
-        for path in (
-            *release_overlap_paths,
-            'site/app/staff/accounts.php',
-            'tests/browser_acceptance.py',
-        ):
-            projected = proof.project_mail_reply_forward_source(
-                fixture, path, proof.ordinary(fixture, path))
-            assert projected == proof.git(
-                fixture, 'cat-file', 'blob', proof.MAIL_REPLY_FORWARD_BASE + ':' + path)
-            passed('Reply/Forward shared projection restores exact resulting-main bytes: ' + path)
+        with proof.revision_history_projection(fixture):
+            for path in (
+                *release_overlap_paths,
+                'site/app/staff/accounts.php',
+                'tests/browser_acceptance.py',
+            ):
+                projected = proof.project_mail_reply_forward_source(
+                    fixture, path, proof.ordinary(fixture, path))
+                assert projected == proof.git(
+                    fixture, 'cat-file', 'blob',
+                    proof.MAIL_REPLY_FORWARD_BASE + ':' + path)
+                passed('Reply/Forward shared projection restores exact resulting-main bytes: ' + path)
 
         def altered_receipt(change):
             def rewrite(target):
