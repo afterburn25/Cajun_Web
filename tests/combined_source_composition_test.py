@@ -366,7 +366,7 @@ def run(root=ROOT):
             and union_events[0] == 'index'
             and union_events[-2:] == ['index', 'index'])
     passed('Actual current combined checkout brackets component traversal with the authenticated index')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         assert (proof.notification_acceptance_checkout_head(root)
                 == proof.COMPONENT_FAST_PATH_BASE)
     passed('Authenticated component proof projects notification history to exact verified main')
@@ -420,7 +420,7 @@ def run(root=ROOT):
                           proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF + '^{tree}')
             .decode().strip() == proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF_TREE)
     def validate_component_fast_path_current():
-        with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_component_fast_path_source(root)
 
@@ -635,11 +635,11 @@ def run(root=ROOT):
             and proof.git(root, 'rev-parse', proof.NOTIFICATION_ACCEPTANCE_SOURCE + '^{tree}')
             .decode().strip() == proof.NOTIFICATION_ACCEPTANCE_SOURCE_TREE)
     def validate_notification_acceptance_current():
-        with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_notification_acceptance_source(root)
 
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 for path in proof.NOTIFICATION_ACCEPTANCE_MODIFIED:
@@ -714,7 +714,7 @@ def run(root=ROOT):
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_BASE_TREE
             and proof.git(root, 'rev-parse', proof.CLOUD_INIT_TERMINAL_SOURCE + '^{tree}')
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_SOURCE_TREE)
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 with proof.cloud_init_terminal_projection(root):
@@ -744,7 +744,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * len(original))
             def validate_cloud_init_current():
-                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.notification_acceptance_projection(root):
                             return proof.validate_cloud_init_terminal_source(root)
@@ -851,7 +851,7 @@ def run(root=ROOT):
                 synthetic_proof, [proof.ACTIVITY_INVENTORY_SOURCE],
                 synthetic_tree))
     passed('Current-source history admits only a proof directly after the reviewed inventory correction and its exact tree-identical merge')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         for path in proof.MAIL_SCHEMA_COUNT_FIX_PATHS:
             predecessor = proof.git(
                 root, 'cat-file', 'blob', proof.MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
@@ -904,7 +904,7 @@ def run(root=ROOT):
                 'c' * 40, [proof.PROJECT_WORKFLOW_BASE, synthetic_proof], 'd' * 40,
                 synthetic_proof, [proof.PROJECT_WORKFLOW_DOCS], synthetic_tree))
     passed('Project-workflow history admits only direct proof and exact tree-identical merge')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             for path in proof.PROJECT_WORKFLOW_MODIFIED - proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
                 assert (proof.ordinary(root, path)
@@ -923,7 +923,7 @@ def run(root=ROOT):
             assert (proof.project_workflow_component_checkout_head(root)
                     == proof.PROJECT_WORKFLOW_BASE)
     passed('Project-workflow projection restores exact verified-main runtime and retains bound status documents')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 for path in proof.PROJECT_PROGRESS_MODIFIED:
@@ -941,7 +941,7 @@ def run(root=ROOT):
             == proof.REL127_BASE_TREE
             and proof.git(root, 'rev-parse', proof.REL127_SOURCE + '^{tree}').decode().strip()
             == proof.REL127_SOURCE_TREE)
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 with proof.release_127_projection(root):
@@ -970,7 +970,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_release_current():
-                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.project_progress_projection(root):
                             return proof.validate_release_127_source(root)
@@ -996,7 +996,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_progress_current():
-                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         return proof.validate_project_progress_source(root)
 
@@ -2365,6 +2365,8 @@ def run(root=ROOT):
             ('REVISION_HISTORY_TEST_CORRECTION_TREE', 'test correction tree'),
             ('REVISION_HISTORY_SOURCE', 'source'),
             ('REVISION_HISTORY_SOURCE_TREE', 'source tree'),
+            ('REVISION_HISTORY_REJECTED_PROOF', 'rejected proof'),
+            ('REVISION_HISTORY_REJECTED_PROOF_TREE', 'rejected proof tree'),
         ):
             refuses('Revision-history binding refuses a substituted ' + label,
                     lambda attribute=attribute: altered_revision_identity(attribute))

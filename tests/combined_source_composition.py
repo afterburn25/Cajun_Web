@@ -45,6 +45,8 @@ REVISION_HISTORY_TEST_CORRECTION = '53580c2383652f81bb33c67322231e4441632fc1'
 REVISION_HISTORY_TEST_CORRECTION_TREE = 'a9fb2c162c168a598bff0a7e678818ae488df6aa'
 REVISION_HISTORY_SOURCE = 'cf5aaee4902621cb71e335c1d27fe11792285d21'
 REVISION_HISTORY_SOURCE_TREE = '870acc25d5401e41f80cb286bfb4de11723be4bb'
+REVISION_HISTORY_REJECTED_PROOF = 'a4f61f3f92b193cfda4b8fd691a7e2f04e580595'
+REVISION_HISTORY_REJECTED_PROOF_TREE = '2d550d120d3397436a69d74e3fe9a769faae3dfc'
 REVISION_HISTORY_MODIFIED = frozenset((
     '.github/workflows/revisions.yml',
     'foundation/revisions/RevisionDiff.php',
@@ -2768,7 +2770,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '9ae72d260ec4f11a2e381cdd721e81bcaad3b69fc7327e58a9e50b01ef4a085d'
+REGRESSION_SHA256 = '141a399d1a5666bdd245bd30aafef39de0d78ca0efa95cfe91c9ba762c52cf86'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -15692,7 +15694,7 @@ def validate_cloud_init_diagnostic_source(root):
 def validate_revision_history_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree):
-    """Admit only the direct proof head or its exact tree-identical merge."""
+    """Admit only the correction proof head or its exact tree-identical merge."""
     values = (checkout_head, checkout_tree, proof_head, proof_tree)
     require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
                 for value in values)
@@ -15702,16 +15704,16 @@ def validate_revision_history_checkout_history(
                     for parents in (checkout_parents, proof_parents)),
             'Malformed revision-history checkout history')
     if len(checkout_parents) == 1:
-        require(checkout_parents == [REVISION_HISTORY_SOURCE]
+        require(checkout_parents == [REVISION_HISTORY_REJECTED_PROOF]
                 and proof_head == checkout_head
                 and proof_parents == checkout_parents
                 and proof_tree == checkout_tree,
-                'Revision-history proof is not the exact direct successor')
+                'Revision-history correction proof is not the exact direct successor')
     else:
         require(checkout_parents == [REVISION_HISTORY_BASE, proof_head]
-                and proof_parents == [REVISION_HISTORY_SOURCE]
+                and proof_parents == [REVISION_HISTORY_REJECTED_PROOF]
                 and checkout_tree == proof_tree,
-                'Revision-history merge is not exact and tree-identical')
+                'Revision-history correction merge is not exact and tree-identical')
     return proof_head
 
 
@@ -15722,6 +15724,7 @@ def validate_revision_history_source(root):
         (REVISION_HISTORY_PREDECESSOR, REVISION_HISTORY_PREDECESSOR_TREE),
         (REVISION_HISTORY_TEST_CORRECTION, REVISION_HISTORY_TEST_CORRECTION_TREE),
         (REVISION_HISTORY_SOURCE, REVISION_HISTORY_SOURCE_TREE),
+        (REVISION_HISTORY_REJECTED_PROOF, REVISION_HISTORY_REJECTED_PROOF_TREE),
     )
     require(all(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
                 for commit, tree in identities),
@@ -15732,7 +15735,9 @@ def validate_revision_history_source(root):
                     REVISION_HISTORY_TEST_CORRECTION)
             .decode().strip().split() == [REVISION_HISTORY_PREDECESSOR]
             and git(root, 'show', '-s', '--format=%P', REVISION_HISTORY_SOURCE)
-            .decode().strip().split() == [REVISION_HISTORY_TEST_CORRECTION],
+            .decode().strip().split() == [REVISION_HISTORY_TEST_CORRECTION]
+            and git(root, 'show', '-s', '--format=%P', REVISION_HISTORY_REJECTED_PROOF)
+            .decode().strip().split() == [REVISION_HISTORY_SOURCE],
             'Revision-history implementation or correction ancestry changed')
     predecessor_changes = git(
         root, 'diff', '--name-status', '--no-renames',
@@ -15779,12 +15784,18 @@ def validate_revision_history_source(root):
     proof_head = validate_revision_history_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree)
+    rejected_proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        REVISION_HISTORY_SOURCE,
+        REVISION_HISTORY_REJECTED_PROOF).decode().splitlines()
     proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
-        REVISION_HISTORY_SOURCE, proof_head).decode().splitlines()
-    require(sorted(proof_changes)
+        REVISION_HISTORY_REJECTED_PROOF, proof_head).decode().splitlines()
+    require(sorted(rejected_proof_changes)
+            == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
+            and sorted(proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)],
-            'Revision-history proof changed application or nonproof source')
+            'Revision-history rejected or correction proof changed nonproof source')
     base_entries = entries(root, REVISION_HISTORY_BASE)
     source_entries = entries(root, REVISION_HISTORY_SOURCE)
     proof_entries = entries(root, proof_head)
