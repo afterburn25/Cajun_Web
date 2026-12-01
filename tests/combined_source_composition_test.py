@@ -2382,6 +2382,10 @@ def run(root=ROOT):
              'release-projection proof'),
             ('REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE',
              'release-projection proof tree'),
+            ('REVISION_HISTORY_MAIL_PROJECTION_PROOF',
+             'mail-projection proof'),
+            ('REVISION_HISTORY_MAIL_PROJECTION_PROOF_TREE',
+             'mail-projection proof tree'),
         ):
             refuses('Revision-history binding refuses a substituted ' + label,
                     lambda attribute=attribute: altered_revision_identity(attribute))

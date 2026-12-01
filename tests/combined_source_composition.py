@@ -57,6 +57,8 @@ REVISION_HISTORY_REGRESSION_IDENTITY_PROOF = 'f3f3a043a9a4f8046c5b1677a9e0212bd7
 REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE = 'a05cd11d2bfa6227257c2ef7cfcfd745a8fd4623'
 REVISION_HISTORY_RELEASE_PROJECTION_PROOF = '1040692160ad6f315832396d429d19022aef4eb4'
 REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE = '09724642c03e05e2e4e14fa53ca6b9bcfab5ba7c'
+REVISION_HISTORY_MAIL_PROJECTION_PROOF = '47b0c360e175375278a42ce0a9eabbf574525d46'
+REVISION_HISTORY_MAIL_PROJECTION_PROOF_TREE = '1c6fae36346b5370173dcb5249fb4ad82f38e1ce'
 REVISION_HISTORY_MODIFIED = frozenset((
     '.github/workflows/revisions.yml',
     'foundation/revisions/RevisionDiff.php',
@@ -2780,7 +2782,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '6454836c78dfebf54658cd437f0436769a444bc6416e8a812e9413682acc4394'
+REGRESSION_SHA256 = 'f12d6651125c4396ab165309ee359910339b0df3fc5da51d07ffbd39af5cb6b4'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3987,6 +3989,19 @@ def validate_receipt(data, verifier):
 
 def validate_ux09_source(root):
     """Bind the complete UX-09 base-to-source range and its current bytes."""
+    root = Path(root)
+    if not _REVISION_HISTORY_PROJECTION_DEPTH and (root / '.git').exists():
+        ensure_history(root)
+        current_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+        revision_ancestry = subprocess.run(
+            ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+             REVISION_HISTORY_SOURCE, current_head], cwd=root, capture_output=True)
+        require(revision_ancestry.returncode in {0, 1}
+                and not revision_ancestry.stdout and not revision_ancestry.stderr,
+                'Could not classify revision-history checkout ancestry for UX-09')
+        if revision_ancestry.returncode == 0:
+            with revision_history_projection(root):
+                return validate_ux09_source(root)
     data = json.loads(ordinary(root, UX09_SOURCE_RECEIPT))
     require(isinstance(data, dict) and set(data) == {
         'schema', 'base_commit', 'base_tree', 'source_commit', 'source_tree',
@@ -15726,14 +15741,14 @@ def validate_revision_history_checkout_history(
                     for parents in (checkout_parents, proof_parents)),
             'Malformed revision-history checkout history')
     if len(checkout_parents) == 1:
-        require(checkout_parents == [REVISION_HISTORY_RELEASE_PROJECTION_PROOF]
+        require(checkout_parents == [REVISION_HISTORY_MAIL_PROJECTION_PROOF]
                 and proof_head == checkout_head
                 and proof_parents == checkout_parents
                 and proof_tree == checkout_tree,
                 'Revision-history correction proof is not the exact direct successor')
     else:
         require(checkout_parents == [REVISION_HISTORY_BASE, proof_head]
-                and proof_parents == [REVISION_HISTORY_RELEASE_PROJECTION_PROOF]
+                and proof_parents == [REVISION_HISTORY_MAIL_PROJECTION_PROOF]
                 and checkout_tree == proof_tree,
                 'Revision-history correction merge is not exact and tree-identical')
     return proof_head
@@ -15755,6 +15770,8 @@ def validate_revision_history_source(root):
          REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE),
         (REVISION_HISTORY_RELEASE_PROJECTION_PROOF,
          REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE),
+        (REVISION_HISTORY_MAIL_PROJECTION_PROOF,
+         REVISION_HISTORY_MAIL_PROJECTION_PROOF_TREE),
     )
     require(all(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
                 for commit, tree in identities),
@@ -15780,7 +15797,10 @@ def validate_revision_history_source(root):
             .decode().strip().split() == [REVISION_HISTORY_DIRECT_CONSUMER_PROOF]
             and git(root, 'show', '-s', '--format=%P',
                     REVISION_HISTORY_RELEASE_PROJECTION_PROOF)
-            .decode().strip().split() == [REVISION_HISTORY_REGRESSION_IDENTITY_PROOF],
+            .decode().strip().split() == [REVISION_HISTORY_REGRESSION_IDENTITY_PROOF]
+            and git(root, 'show', '-s', '--format=%P',
+                    REVISION_HISTORY_MAIL_PROJECTION_PROOF)
+            .decode().strip().split() == [REVISION_HISTORY_RELEASE_PROJECTION_PROOF],
             'Revision-history implementation or correction ancestry changed')
     predecessor_changes = git(
         root, 'diff', '--name-status', '--no-renames',
@@ -15851,9 +15871,13 @@ def validate_revision_history_source(root):
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_REGRESSION_IDENTITY_PROOF,
         REVISION_HISTORY_RELEASE_PROJECTION_PROOF).decode().splitlines()
-    proof_changes = git(
+    mail_projection_proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_RELEASE_PROJECTION_PROOF,
+        REVISION_HISTORY_MAIL_PROJECTION_PROOF).decode().splitlines()
+    proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        REVISION_HISTORY_MAIL_PROJECTION_PROOF,
         proof_head).decode().splitlines()
     require(sorted(rejected_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
@@ -15866,6 +15890,8 @@ def validate_revision_history_source(root):
             and sorted(regression_identity_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(release_projection_proof_changes)
+            == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
+            and sorted(mail_projection_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)],
