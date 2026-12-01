@@ -2371,6 +2371,9 @@ def run(root=ROOT):
             ('REVISION_HISTORY_ORDERING_PROOF_TREE', 'ordering proof tree'),
             ('REVISION_HISTORY_APPLICATION_PROOF', 'Application proof'),
             ('REVISION_HISTORY_APPLICATION_PROOF_TREE', 'Application proof tree'),
+            ('REVISION_HISTORY_DIRECT_CONSUMER_PROOF', 'direct-consumer proof'),
+            ('REVISION_HISTORY_DIRECT_CONSUMER_PROOF_TREE',
+             'direct-consumer proof tree'),
         ):
             refuses('Revision-history binding refuses a substituted ' + label,
                     lambda attribute=attribute: altered_revision_identity(attribute))
