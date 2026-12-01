@@ -2251,6 +2251,8 @@ def run(root=ROOT):
             ('CLOUD_INIT_DIAGNOSTIC_PREDECESSOR_TREE', 'predecessor tree'),
             ('CLOUD_INIT_DIAGNOSTIC_SOURCE', 'source'),
             ('CLOUD_INIT_DIAGNOSTIC_SOURCE_TREE', 'source tree'),
+            ('CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF', 'rejected proof'),
+            ('CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF_TREE', 'rejected proof tree'),
         ):
             refuses('Cloud-init diagnostic proof refuses a substituted ' + label,
                     lambda attribute=attribute:
@@ -2282,24 +2284,31 @@ def run(root=ROOT):
         synthetic_proof = 'f' * 40
         synthetic_tree = 'd' * 40
         assert proof.validate_cloud_init_diagnostic_checkout_history(
-            synthetic_proof, [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE],
+            synthetic_proof, [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF],
             synthetic_tree, synthetic_proof,
-            [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree) == synthetic_proof
+            [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF],
+            synthetic_tree) == synthetic_proof
         assert proof.validate_cloud_init_diagnostic_checkout_history(
             'c' * 40, [proof.CLOUD_INIT_DIAGNOSTIC_BASE, synthetic_proof],
             synthetic_tree, synthetic_proof,
-            [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree) == synthetic_proof
+            [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF],
+            synthetic_tree) == synthetic_proof
         passed('Cloud-init diagnostic proof admits direct child and exact tree-identical merge')
+        refuses('Cloud-init diagnostic correction proof refuses the obsolete source parent',
+                lambda: proof.validate_cloud_init_diagnostic_checkout_history(
+                    synthetic_proof, [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE],
+                    synthetic_tree, synthetic_proof,
+                    [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree))
         refuses('Cloud-init diagnostic proof refuses reversed merge parents',
                 lambda: proof.validate_cloud_init_diagnostic_checkout_history(
                     'c' * 40, [synthetic_proof, proof.CLOUD_INIT_DIAGNOSTIC_BASE],
                     synthetic_tree, synthetic_proof,
-                    [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree))
+                    [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF], synthetic_tree))
         refuses('Cloud-init diagnostic proof refuses changed merge tree',
                 lambda: proof.validate_cloud_init_diagnostic_checkout_history(
                     'c' * 40, [proof.CLOUD_INIT_DIAGNOSTIC_BASE, synthetic_proof],
                     'b' * 40, synthetic_proof,
-                    [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree))
+                    [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF], synthetic_tree))
 
         def nested_cloud_init_diagnostic_projection():
             with proof.cloud_init_diagnostic_projection(fixture):
