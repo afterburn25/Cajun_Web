@@ -2367,6 +2367,8 @@ def run(root=ROOT):
             ('REVISION_HISTORY_SOURCE_TREE', 'source tree'),
             ('REVISION_HISTORY_REJECTED_PROOF', 'rejected proof'),
             ('REVISION_HISTORY_REJECTED_PROOF_TREE', 'rejected proof tree'),
+            ('REVISION_HISTORY_ORDERING_PROOF', 'ordering proof'),
+            ('REVISION_HISTORY_ORDERING_PROOF_TREE', 'ordering proof tree'),
         ):
             refuses('Revision-history binding refuses a substituted ' + label,
                     lambda attribute=attribute: altered_revision_identity(attribute))
@@ -2457,11 +2459,19 @@ def run(root=ROOT):
                         & proof.actual_paths(fixture, set()))
         passed('Revision-history projection authenticates its live proof, reconstructs exact base inventory and hides only authenticated additions')
 
+        def current_application_validation():
+            with proof.revision_history_projection(fixture):
+                return proof.validate_application_bootstrap_source(fixture)
+
+        def current_application_authentication():
+            with proof.revision_history_projection(fixture):
+                return proof.application_bootstrap_authentication(fixture)
+
         def altered_application_bootstrap_identity(attribute):
             original = getattr(proof, attribute)
             try:
                 setattr(proof, attribute, '0' * 40)
-                proof.validate_application_bootstrap_source(fixture)
+                current_application_validation()
             finally:
                 setattr(proof, attribute, original)
 
@@ -2489,7 +2499,7 @@ def run(root=ROOT):
             proof.APPLICATION_BOOTSTRAP_MODIFIED = (
                 original_application_paths | {'README.md'})
             refuses('Application bootstrap proof refuses an expanded implementation path set',
-                    lambda: proof.validate_application_bootstrap_source(fixture))
+                    current_application_validation)
         finally:
             proof.APPLICATION_BOOTSTRAP_MODIFIED = original_application_paths
 
@@ -2497,7 +2507,7 @@ def run(root=ROOT):
         try:
             proof.APPLICATION_BOOTSTRAP_PROOF_PATHS = original_proof_paths | {'README.md'}
             refuses('Application bootstrap proof refuses an expanded proof path set',
-                    lambda: proof.validate_application_bootstrap_source(fixture))
+                    current_application_validation)
         finally:
             proof.APPLICATION_BOOTSTRAP_PROOF_PATHS = original_proof_paths
 
@@ -2545,11 +2555,11 @@ def run(root=ROOT):
         refuses('Application bootstrap proof refuses executable implementation mode',
                 lambda: executable_mode(
                     '.github/workflows/application-tests.yml',
-                    lambda: proof.validate_application_bootstrap_source(fixture)))
+                    current_application_validation))
         refuses('Application bootstrap proof refuses executable workflow-contract mode',
                 lambda: executable_mode(
                     'tests/account_notification_workflow_contract.py',
-                    lambda: proof.validate_application_bootstrap_source(fixture)))
+                    current_application_validation))
 
         proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
         original_application_validator = proof.validate_application_bootstrap_source
@@ -2561,8 +2571,8 @@ def run(root=ROOT):
 
         proof.validate_application_bootstrap_source = counted_application_validator
         try:
-            first_authority = proof.application_bootstrap_authentication(fixture)
-            second_authority = proof.application_bootstrap_authentication(fixture)
+            first_authority = current_application_authentication()
+            second_authority = current_application_authentication()
         finally:
             proof.validate_application_bootstrap_source = original_application_validator
         assert (first_authority == second_authority
@@ -2576,19 +2586,19 @@ def run(root=ROOT):
         try:
             contract_target.write_bytes(contract_bytes + b'\n# synthetic cache mutation\n')
             refuses('Application bootstrap authority cache refuses changed authenticated bytes',
-                    lambda: proof.application_bootstrap_authentication(fixture))
+                    current_application_authentication)
         finally:
             contract_target.write_bytes(contract_bytes)
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
-        proof.application_bootstrap_authentication(fixture)
+        current_application_authentication()
         refuses('Application bootstrap authority cache refuses changed authenticated index mode',
                 lambda: executable_mode(
                     contract_path,
-                    lambda: proof.application_bootstrap_authentication(fixture)))
+                    current_application_authentication))
         proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
-        proof.application_bootstrap_authentication(fixture)
+        current_application_authentication()
         original_signature = proof.application_bootstrap_cache_signature
         signature_calls = []
 
@@ -2600,13 +2610,13 @@ def run(root=ROOT):
         proof.application_bootstrap_cache_signature = raced_application_signature
         try:
             refuses('Application bootstrap cached authentication brackets signature races',
-                    lambda: proof.application_bootstrap_authentication(fixture))
+                    current_application_authentication)
         finally:
             proof.application_bootstrap_cache_signature = original_signature
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
         original_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
-        original_authority = proof.application_bootstrap_authentication(fixture)
+        original_authority = current_application_authentication()
         reviewed_proof_head = proof.application_bootstrap_retention_proof_head(
             fixture, original_head)
         subprocess.run(['git', 'checkout', '--quiet', '--detach',
@@ -2655,9 +2665,10 @@ def run(root=ROOT):
         passed('Application bootstrap direct-authentication cache has a strict four-root LRU bound')
 
         def nested_application_bootstrap_projection():
-            with proof.application_bootstrap_projection(fixture):
+            with proof.revision_history_projection(fixture):
                 with proof.application_bootstrap_projection(fixture):
-                    pass
+                    with proof.application_bootstrap_projection(fixture):
+                        pass
 
         refuses('Application bootstrap projection refuses nested projection state',
                 nested_application_bootstrap_projection)
@@ -2669,7 +2680,8 @@ def run(root=ROOT):
 
         foreign_root = fixture.parent / 'foreign-application-root'
         foreign_root.mkdir()
-        with proof.application_bootstrap_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.application_bootstrap_projection(fixture)):
             refuses('Application bootstrap projection refuses authority for a foreign root',
                     lambda: proof.application_bootstrap_authentication(foreign_root))
             assert (proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
@@ -2685,7 +2697,8 @@ def run(root=ROOT):
             fixture, 'cat-file', 'blob',
             proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + retention_path)
         assert proof.ordinary(fixture, retention_path) == retained_source
-        with proof.application_bootstrap_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.application_bootstrap_projection(fixture)):
             assert (proof.actual_ordinary(fixture, retention_path) == retained_source
                     and proof.ordinary(fixture, retention_path) == retained_predecessor
                     and proof.digest(proof.diagnostic_delta(fixture, retention_path))
@@ -2694,7 +2707,8 @@ def run(root=ROOT):
 
         caller_refused = False
         try:
-            with proof.application_bootstrap_projection(fixture):
+            with (proof.revision_history_projection(fixture),
+                  proof.application_bootstrap_projection(fixture)):
                 raise RuntimeError('Synthetic Application bootstrap caller refusal')
         except RuntimeError:
             caller_refused = True
@@ -3383,7 +3397,8 @@ def run(root=ROOT):
 
         refuses('REL-01 direct projection refuses unreviewed live source bytes',
                 tampered_release_projection)
-        with proof.application_bootstrap_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.application_bootstrap_projection(fixture)):
             proof.validate_ux09_source(fixture)
         passed('Direct UX-09 source validation accepts the exact REL-01 successor')
 
