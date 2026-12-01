@@ -2,17 +2,47 @@ name: Revision-history model checks
 
 on:
   pull_request:
-    paths: ['foundation/revisions/**', 'tests/revisions/**', '.github/workflows/revisions.yml']
+    paths:
+      - 'foundation/revisions/**'
+      - 'site/includes/foundation/revisions/**'
+      - 'site/app/settings/revisions.php'
+      - 'site/admin/views/studio/history.php'
+      - 'site/assets/css/admin.css'
+      - 'site/install/inventory.generated.php'
+      - 'docs/agent-handoffs/2026-11-30-codex-revision-history-successor.md'
+      - 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json'
+      - 'tests/revisions/**'
+      - 'tests/combined_source_composition.py'
+      - 'tests/combined_source_composition_test.py'
+      - 'tools/build.py'
+      - '.github/workflows/revisions.yml'
   push:
-    branches: [main, 'devin/non20i-*']
-    paths: ['foundation/revisions/**', 'tests/revisions/**', '.github/workflows/revisions.yml']
+    branches: [main, 'codex/revision-history-*']
+    paths:
+      - 'foundation/revisions/**'
+      - 'site/includes/foundation/revisions/**'
+      - 'site/app/settings/revisions.php'
+      - 'site/admin/views/studio/history.php'
+      - 'site/assets/css/admin.css'
+      - 'site/install/inventory.generated.php'
+      - 'docs/agent-handoffs/2026-11-30-codex-revision-history-successor.md'
+      - 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json'
+      - 'tests/revisions/**'
+      - 'tests/combined_source_composition.py'
+      - 'tests/combined_source_composition_test.py'
+      - 'tools/build.py'
+      - '.github/workflows/revisions.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  CWP_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+
 concurrency:
-  group: revisions-${{ github.ref }}
+  group: revisions-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -23,19 +53,56 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.4']
+        include:
+          - php: '8.2'
+            image: 'php:8.2-cli@sha256:842748bc4526d4c3c56501fd314e2d75d1005e8a45b7a40f9768ee820df0a6d6'
+          - php: '8.4'
+            image: 'php:8.4-cli@sha256:6b13a8678b38ca38e4e3950be57b664ed8c8706131a0586111f68792aede4c58'
     steps:
-      - name: Check out the revision
+      - name: Check out the exact revision
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
           persist-credentials: false
-      - name: Syntax and revision checks using the official PHP image
+      - name: Admit exact clean source and generated shipping inventory
         run: |
-          docker run --rm --network none -v "$PWD:/workspace:ro" -w /workspace "php:${{ matrix.php }}-cli" sh -ec '
-            for source in foundation/revisions/*.php tests/revisions/*.php; do php -l "$source"; done
-            php tests/revisions/run.php
+          set -eu
+          mkdir -p qa/revisions
+          git rev-parse HEAD 'HEAD^{tree}' > qa/revisions/identity.txt
+          git status --porcelain=v1 > qa/revisions/dirty-before.txt
+          test "$(git rev-parse HEAD)" = "$CWP_SOURCE_SHA"
+          test -z "$(git status --porcelain=v1)"
+          python3 -B tests/revisions/workflow_contract.py > qa/revisions/workflow-contract.json 2>&1
+          python3 tools/build.py --refresh > qa/revisions/build-refresh.log 2>&1
+          git diff --exit-code
+          test -z "$(git status --porcelain=v1)"
+      - name: Syntax, model and runtime checks using pinned official PHP images
+        run: |
+          docker pull "${{ matrix.image }}" > qa/revisions/runtime-acquisition-php${{ matrix.php }}.log 2>&1
+          docker image inspect "${{ matrix.image }}" --format '{{json .RepoDigests}}' > qa/revisions/runtime-image-php${{ matrix.php }}.json
+          docker run --rm --pull never --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD:/workspace:ro" -v "$PWD/qa/revisions:/evidence" -w /workspace \
+            "${{ matrix.image }}" sh -ec '
+            php -v > "/evidence/php-${{ matrix.php }}.txt" 2>&1
+            for source in foundation/revisions/*.php site/includes/foundation/revisions/*.php site/app/settings/revisions.php site/admin/views/studio/history.php tests/revisions/*.php; do php -l "$source"; done > "/evidence/lint-php${{ matrix.php }}.log" 2>&1
+            php tests/revisions/run.php > "/evidence/model-php${{ matrix.php }}.log" 2>&1
+            php -n tests/revisions/run.php > "/evidence/model-minimal-php${{ matrix.php }}.log" 2>&1
+            php tests/revisions/integration.php > "/evidence/integration-php${{ matrix.php }}.log" 2>&1
+            php -n tests/revisions/integration.php > "/evidence/integration-minimal-php${{ matrix.php }}.log" 2>&1
           '
+          git diff --exit-code
+          git status --porcelain=v1 > qa/revisions/dirty-after.txt
+          test -z "$(git status --porcelain=v1)"
+      - name: Preserve exact-source revision evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: revision-php${{ matrix.php }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: qa/revisions/**
+          if-no-files-found: error
+          retention-days: 14
       - name: Record verification scope
         if: always()
         run: |
-          echo 'Isolated revision-model checks only. No persistence, permissions, admin UI or application integration is tested by this job.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact-source revision model, deployed mirror, offline adapter and escaped-view contracts only. No SQL, browser, live operation or resulting-main certification. Manual dispatch is diagnostic only.' >> "$GITHUB_STEP_SUMMARY"
