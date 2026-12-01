@@ -31,7 +31,7 @@ The focused workflow uses an exact immutable checkout, read-only permissions, no
 - Touched PHP lint: pass under PHP 8.3.36.
 - Revision model: 35/35 default and 35/35 no-INI, including empty-line multiplicity and Unicode bytes.
 - Offline adapter/mirror/view integration: 16/16 default and 16/16 no-INI, including persisted empty-line and Unicode cases.
-- Focused workflow/build/inventory contract: 72/72, including 25 negative mutations.
+- Focused workflow/build/inventory contract: 76/76, including 25 negative mutations.
 - Canonical refresh: 40 locked packages; 2,188 exact dependency/license files; 2,207 receiving runtime files; six pinned PHPMailer and 15 submission files.
 - All ten application/test paths are byte-identical to the reviewed donor; build, inventory, workflow, handoff, and composition proof are recomposed from current main.
 
