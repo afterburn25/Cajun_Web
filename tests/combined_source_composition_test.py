@@ -2236,11 +2236,25 @@ def run(root=ROOT):
             finally:
                 target.chmod(permission)
 
+        def cloud_init_diagnostic_validation():
+            with proof.revision_history_projection(fixture):
+                return proof.validate_cloud_init_diagnostic_source(fixture)
+
         def altered_cloud_init_diagnostic_identity(attribute):
             original = getattr(proof, attribute)
             try:
                 setattr(proof, attribute, '0' * len(original))
-                proof.validate_cloud_init_diagnostic_source(fixture)
+                cloud_init_diagnostic_validation()
+            finally:
+                setattr(proof, attribute, original)
+
+        revision_validation = lambda: proof.validate_revision_history_source(fixture)
+
+        def altered_revision_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * 40)
+                revision_validation()
             finally:
                 setattr(proof, attribute, original)
 
@@ -2267,7 +2281,7 @@ def run(root=ROOT):
             try:
                 setattr(proof, attribute, original | {'README.md'})
                 refuses('Cloud-init diagnostic proof refuses expanded ' + attribute,
-                        lambda: proof.validate_cloud_init_diagnostic_source(fixture))
+                        cloud_init_diagnostic_validation)
             finally:
                 setattr(proof, attribute, original)
 
@@ -2279,7 +2293,7 @@ def run(root=ROOT):
         refuses('Cloud-init diagnostic proof refuses executable source mode',
                 lambda: executable_mode(
                     '.github/scripts/prepare_ubuntu_apt.py',
-                    lambda: proof.validate_cloud_init_diagnostic_source(fixture)))
+                    cloud_init_diagnostic_validation))
 
         synthetic_proof = 'f' * 40
         synthetic_tree = 'd' * 40
@@ -2311,9 +2325,10 @@ def run(root=ROOT):
                     [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF], synthetic_tree))
 
         def nested_cloud_init_diagnostic_projection():
-            with proof.cloud_init_diagnostic_projection(fixture):
+            with proof.revision_history_projection(fixture):
                 with proof.cloud_init_diagnostic_projection(fixture):
-                    pass
+                    with proof.cloud_init_diagnostic_projection(fixture):
+                        pass
 
         refuses('Cloud-init diagnostic projection refuses nested state',
                 nested_cloud_init_diagnostic_projection)
@@ -2323,7 +2338,8 @@ def run(root=ROOT):
                 and not proof._CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY)
         passed('Cloud-init diagnostic projection resets state after refusal')
 
-        with proof.cloud_init_diagnostic_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.cloud_init_diagnostic_projection(fixture)):
             for path in proof.CLOUD_INIT_DIAGNOSTIC_MODIFIED:
                 base = proof.git(fixture, 'cat-file', 'blob',
                                  proof.CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path)
@@ -2339,6 +2355,105 @@ def run(root=ROOT):
             assert (next(iter(proof.CLOUD_INIT_DIAGNOSTIC_ADDITIONS))
                     not in proof.actual_paths(fixture, set()))
         passed('Cloud-init diagnostic projection restores exact base before inherited projections and hides only its handoff')
+
+        for attribute, label in (
+            ('REVISION_HISTORY_BASE', 'base'),
+            ('REVISION_HISTORY_BASE_TREE', 'base tree'),
+            ('REVISION_HISTORY_PREDECESSOR', 'predecessor'),
+            ('REVISION_HISTORY_PREDECESSOR_TREE', 'predecessor tree'),
+            ('REVISION_HISTORY_TEST_CORRECTION', 'test correction'),
+            ('REVISION_HISTORY_TEST_CORRECTION_TREE', 'test correction tree'),
+            ('REVISION_HISTORY_SOURCE', 'source'),
+            ('REVISION_HISTORY_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Revision-history binding refuses a substituted ' + label,
+                    lambda attribute=attribute: altered_revision_identity(attribute))
+
+        for attribute in ('REVISION_HISTORY_MODIFIED',
+                          'REVISION_HISTORY_ADDITIONS',
+                          'REVISION_HISTORY_PROOF_PATHS'):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, original | {'README.md'})
+                refuses('Revision-history binding refuses expanded ' + attribute,
+                        revision_validation)
+            finally:
+                setattr(proof, attribute, original)
+
+        refuses('Revision-history binding refuses changed modified source',
+                lambda: modified('foundation/revisions/RevisionDiff.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision implementation\n')))
+        refuses('Revision-history binding refuses changed added source',
+                lambda: modified('tests/revisions/integration.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision integration\n')))
+        refuses('Revision-history binding refuses changed inventory bytes',
+                lambda: modified(proof.INVENTORY,
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision inventory\n')))
+        refuses('Revision-history binding refuses changed deployed mirror bytes',
+                lambda: modified('site/includes/foundation/revisions/RevisionDiff.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes().replace(b'\n', b'\r\n'))))
+        refuses('Revision-history binding refuses executable added source',
+                lambda: executable_mode('tests/revisions/integration.php',
+                                        revision_validation))
+
+        def revision_symlink(target):
+            target.unlink()
+            target.symlink_to('run.php')
+
+        refuses('Revision-history binding refuses a symlinked addition',
+                lambda: modified('tests/revisions/integration.php', revision_symlink))
+
+        def revision_projection_race(path):
+            target = fixture / path
+            original = target.read_bytes()
+            try:
+                with proof.revision_history_projection(fixture):
+                    target.write_bytes(original + b'\n# changed during projection\n')
+            finally:
+                target.write_bytes(original)
+
+        refuses('Revision-history projection refuses modified-source drift on exit',
+                lambda: revision_projection_race('foundation/revisions/RevisionDiff.php'))
+        assert (proof._REVISION_HISTORY_PROJECTION_DEPTH == 0
+                and not proof._REVISION_HISTORY_WORKTREE_OIDS
+                and not proof._REVISION_HISTORY_PROOF_HEAD)
+        passed('Revision-history projection resets state after refusal')
+
+        proof_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
+        proof_tree = proof.git(fixture, 'rev-parse', proof_head + '^{tree}').decode().strip()
+        proof_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P', proof_head).decode().strip().split()
+        refuses('Revision-history checkout refuses reversed merge parents',
+                lambda: proof.validate_revision_history_checkout_history(
+                    '1' * 40, [proof_head, proof.REVISION_HISTORY_BASE], proof_tree,
+                    proof_head, proof_parents, proof_tree))
+        refuses('Revision-history checkout refuses a non-tree-identical merge',
+                lambda: proof.validate_revision_history_checkout_history(
+                    '1' * 40, [proof.REVISION_HISTORY_BASE, proof_head], '2' * 40,
+                    proof_head, proof_parents, proof_tree))
+
+        with proof.revision_history_projection(fixture):
+            application_oids, application_proof = (
+                proof.application_bootstrap_authentication(fixture))
+            assert (application_proof
+                    and application_oids
+                    and proof.application_bootstrap_raw_head(fixture) == proof_head)
+            assert proof.ordinary(fixture, proof.INVENTORY) == proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.REVISION_HISTORY_BASE + ':' + proof.INVENTORY)
+            assert proof.canonical_inventory(fixture) == proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.REVISION_HISTORY_BASE + ':' + proof.INVENTORY)
+            assert not (proof.REVISION_HISTORY_ADDITIONS
+                        & proof.actual_paths(fixture, set()))
+        passed('Revision-history projection authenticates its live proof, reconstructs exact base inventory and hides only authenticated additions')
 
         def altered_application_bootstrap_identity(attribute):
             original = getattr(proof, attribute)
