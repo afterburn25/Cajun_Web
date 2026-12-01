@@ -5,6 +5,7 @@ The workflow invokes one bounded phase at a time so GitHub workflow scalar limit
 do not duplicate or truncate the reviewed source. No phase performs live product
 operations.
 """
+import hashlib
 import json
 import sys
 
@@ -58,6 +59,119 @@ def strict_cloud_init_status(value):
 
     return json.loads(value, object_pairs_hook=unique_object,
                       parse_constant=refuse_constant)
+
+
+def cloud_init_diagnostic_summary(state):
+    """Return a bounded, nonrecursive and secret-free structured summary."""
+    fixed = {
+        'status', 'extended_status', 'stage', 'errors', 'recoverable_errors',
+        'boot_status_code', 'datasource', 'detail',
+    }
+
+    def kind(value):
+        if value is None:
+            return 'null'
+        if isinstance(value, bool):
+            return 'boolean'
+        if isinstance(value, str):
+            return 'string'
+        if isinstance(value, list):
+            return 'array'
+        if isinstance(value, dict):
+            return 'object'
+        if isinstance(value, (int, float)):
+            return 'number'
+        return 'unknown'
+
+    def text_fingerprint(value):
+        if not isinstance(value, str):
+            return {'type': kind(value)}
+        encoded = value.encode('utf-8', errors='replace')
+        return {
+            'type': 'string', 'bytes': len(encoded),
+            'sha256': hashlib.sha256(encoded).hexdigest(),
+        }
+
+    def sequence_fingerprints(value, limit):
+        if not isinstance(value, list):
+            return {'type': kind(value)}
+        items = []
+        for item in value[:limit]:
+            row = text_fingerprint(item)
+            if isinstance(item, str):
+                row['reviewed_azure_imds_warning'] = (
+                    item == AZURE_IMDS_TRANSIENT_WARNING)
+            items.append(row)
+        return {
+            'type': 'array', 'count': len(value), 'items': items,
+            'omitted': max(0, len(value) - len(items)),
+        }
+
+    if not isinstance(state, dict):
+        return {'schema': 1, 'object': False, 'type': kind(state)}
+
+    unknown = sorted(name for name in state if name not in fixed)
+    unknown_digest = hashlib.sha256()
+    for name in unknown:
+        encoded = name.encode('utf-8', errors='replace')
+        unknown_digest.update(len(encoded).to_bytes(8, 'big'))
+        unknown_digest.update(encoded)
+
+    recoverable = state.get('recoverable_errors')
+    severity_rows = []
+    message_budget = 32
+    if isinstance(recoverable, dict):
+        for severity in sorted(recoverable)[:16]:
+            messages = recoverable[severity]
+            row = {
+                'severity': text_fingerprint(severity),
+                'is_warning': severity == 'WARNING',
+                'messages': sequence_fingerprints(messages, message_budget),
+            }
+            severity_rows.append(row)
+            if isinstance(messages, list):
+                message_budget -= min(message_budget, len(messages))
+
+    summary = {
+        'schema': 1,
+        'object': True,
+        'field_count': len(state),
+        'fixed_field_presence': {name: name in state for name in sorted(fixed)},
+        'unknown_field_count': len(unknown),
+        'unknown_field_names_sha256': unknown_digest.hexdigest(),
+        'status': text_fingerprint(state.get('status')),
+        'status_matches_done': state.get('status') == 'done',
+        'extended_status': text_fingerprint(state.get('extended_status')),
+        'extended_status_matches_degraded_done': (
+            state.get('extended_status') == 'degraded done'),
+        'stage_present': 'stage' in state,
+        'stage_is_null': state.get('stage') is None,
+        'stage_type': kind(state.get('stage')),
+        'errors': sequence_fingerprints(state.get('errors'), 16),
+        'recoverable_errors_type': kind(recoverable),
+        'recoverable_severity_count': (
+            len(recoverable) if isinstance(recoverable, dict) else None),
+        'recoverable_severities': severity_rows,
+        'recoverable_severities_omitted': (
+            max(0, len(recoverable) - len(severity_rows))
+            if isinstance(recoverable, dict) else None),
+        'boot_status_code': text_fingerprint(state.get('boot_status_code')),
+        'boot_status_code_matches':
+            state.get('boot_status_code') == 'enabled-by-generator',
+        'datasource': text_fingerprint(state.get('datasource')),
+        'datasource_matches': state.get('datasource') == 'azure',
+        'detail': text_fingerprint(state.get('detail')),
+        'detail_matches': state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]',
+    }
+    encoded = json.dumps(summary, sort_keys=True, separators=(',', ':')).encode('ascii')
+    if len(encoded) > 16384:
+        return {
+            'schema': 1, 'object': True, 'bounded_fallback': True,
+            'summary_bytes': len(encoded),
+            'summary_sha256': hashlib.sha256(encoded).hexdigest(),
+        }
+    summary['bounded_fallback'] = False
+    return summary
 
 
 def cloud_init_state_allowed(returncode, state):
@@ -306,6 +420,7 @@ def prepare_ubuntu():
             state = strict_cloud_init_status(completed.stdout)
         except (json.JSONDecodeError, TypeError, ValueError):
             fail('cloud-init returned malformed structured status')
+        summary['structured_state'] = cloud_init_diagnostic_summary(state)
         severity_counts = cloud_init_state_allowed(completed.returncode, state)
         if severity_counts is None:
             fail('cloud-init did not reach an admitted terminal state')

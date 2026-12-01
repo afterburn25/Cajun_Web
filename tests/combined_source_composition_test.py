@@ -366,7 +366,7 @@ def run(root=ROOT):
             and union_events[0] == 'index'
             and union_events[-2:] == ['index', 'index'])
     passed('Actual current combined checkout brackets component traversal with the authenticated index')
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         assert (proof.notification_acceptance_checkout_head(root)
                 == proof.COMPONENT_FAST_PATH_BASE)
     passed('Authenticated component proof projects notification history to exact verified main')
@@ -420,7 +420,7 @@ def run(root=ROOT):
                           proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF + '^{tree}')
             .decode().strip() == proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF_TREE)
     def validate_component_fast_path_current():
-        with proof.mail_schema_count_fix_projection(root):
+        with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_component_fast_path_source(root)
 
@@ -635,11 +635,11 @@ def run(root=ROOT):
             and proof.git(root, 'rev-parse', proof.NOTIFICATION_ACCEPTANCE_SOURCE + '^{tree}')
             .decode().strip() == proof.NOTIFICATION_ACCEPTANCE_SOURCE_TREE)
     def validate_notification_acceptance_current():
-        with proof.mail_schema_count_fix_projection(root):
+        with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_notification_acceptance_source(root)
 
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 for path in proof.NOTIFICATION_ACCEPTANCE_MODIFIED:
@@ -714,7 +714,7 @@ def run(root=ROOT):
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_BASE_TREE
             and proof.git(root, 'rev-parse', proof.CLOUD_INIT_TERMINAL_SOURCE + '^{tree}')
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_SOURCE_TREE)
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 with proof.cloud_init_terminal_projection(root):
@@ -744,7 +744,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * len(original))
             def validate_cloud_init_current():
-                with proof.mail_schema_count_fix_projection(root):
+                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.notification_acceptance_projection(root):
                             return proof.validate_cloud_init_terminal_source(root)
@@ -851,7 +851,7 @@ def run(root=ROOT):
                 synthetic_proof, [proof.ACTIVITY_INVENTORY_SOURCE],
                 synthetic_tree))
     passed('Current-source history admits only a proof directly after the reviewed inventory correction and its exact tree-identical merge')
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         for path in proof.MAIL_SCHEMA_COUNT_FIX_PATHS:
             predecessor = proof.git(
                 root, 'cat-file', 'blob', proof.MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
@@ -904,7 +904,7 @@ def run(root=ROOT):
                 'c' * 40, [proof.PROJECT_WORKFLOW_BASE, synthetic_proof], 'd' * 40,
                 synthetic_proof, [proof.PROJECT_WORKFLOW_DOCS], synthetic_tree))
     passed('Project-workflow history admits only direct proof and exact tree-identical merge')
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             for path in proof.PROJECT_WORKFLOW_MODIFIED - proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
                 assert (proof.ordinary(root, path)
@@ -923,7 +923,7 @@ def run(root=ROOT):
             assert (proof.project_workflow_component_checkout_head(root)
                     == proof.PROJECT_WORKFLOW_BASE)
     passed('Project-workflow projection restores exact verified-main runtime and retains bound status documents')
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 for path in proof.PROJECT_PROGRESS_MODIFIED:
@@ -941,7 +941,7 @@ def run(root=ROOT):
             == proof.REL127_BASE_TREE
             and proof.git(root, 'rev-parse', proof.REL127_SOURCE + '^{tree}').decode().strip()
             == proof.REL127_SOURCE_TREE)
-    with proof.mail_schema_count_fix_projection(root):
+    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 with proof.release_127_projection(root):
@@ -970,7 +970,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_release_current():
-                with proof.mail_schema_count_fix_projection(root):
+                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.project_progress_projection(root):
                             return proof.validate_release_127_source(root)
@@ -996,7 +996,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_progress_current():
-                with proof.mail_schema_count_fix_projection(root):
+                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         return proof.validate_project_progress_source(root)
 
@@ -2235,6 +2235,91 @@ def run(root=ROOT):
                 validation()
             finally:
                 target.chmod(permission)
+
+        def altered_cloud_init_diagnostic_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * len(original))
+                proof.validate_cloud_init_diagnostic_source(fixture)
+            finally:
+                setattr(proof, attribute, original)
+
+        for attribute, label in (
+            ('CLOUD_INIT_DIAGNOSTIC_BASE', 'base'),
+            ('CLOUD_INIT_DIAGNOSTIC_BASE_TREE', 'base tree'),
+            ('CLOUD_INIT_DIAGNOSTIC_SOURCE', 'source'),
+            ('CLOUD_INIT_DIAGNOSTIC_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Cloud-init diagnostic proof refuses a substituted ' + label,
+                    lambda attribute=attribute:
+                    altered_cloud_init_diagnostic_identity(attribute))
+
+        for attribute in (
+            'CLOUD_INIT_DIAGNOSTIC_MODIFIED',
+            'CLOUD_INIT_DIAGNOSTIC_ADDITIONS',
+            'CLOUD_INIT_DIAGNOSTIC_PROOF_PATHS',
+        ):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, original | {'README.md'})
+                refuses('Cloud-init diagnostic proof refuses expanded ' + attribute,
+                        lambda: proof.validate_cloud_init_diagnostic_source(fixture))
+            finally:
+                setattr(proof, attribute, original)
+
+        for path in sorted(proof.CLOUD_INIT_DIAGNOSTIC_PATHS):
+            refuses('Cloud-init diagnostic proof refuses changed source ' + path,
+                    lambda path=path: modified(
+                        path, lambda target: target.write_bytes(
+                            target.read_bytes() + b'\nchanged diagnostic source\n')))
+        refuses('Cloud-init diagnostic proof refuses executable source mode',
+                lambda: executable_mode(
+                    '.github/scripts/prepare_ubuntu_apt.py',
+                    lambda: proof.validate_cloud_init_diagnostic_source(fixture)))
+
+        synthetic_proof = 'f' * 40
+        synthetic_tree = 'd' * 40
+        assert proof.validate_cloud_init_diagnostic_checkout_history(
+            synthetic_proof, [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE],
+            synthetic_tree, synthetic_proof,
+            [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree) == synthetic_proof
+        assert proof.validate_cloud_init_diagnostic_checkout_history(
+            'c' * 40, [proof.CLOUD_INIT_DIAGNOSTIC_BASE, synthetic_proof],
+            synthetic_tree, synthetic_proof,
+            [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree) == synthetic_proof
+        passed('Cloud-init diagnostic proof admits direct child and exact tree-identical merge')
+        refuses('Cloud-init diagnostic proof refuses reversed merge parents',
+                lambda: proof.validate_cloud_init_diagnostic_checkout_history(
+                    'c' * 40, [synthetic_proof, proof.CLOUD_INIT_DIAGNOSTIC_BASE],
+                    synthetic_tree, synthetic_proof,
+                    [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree))
+        refuses('Cloud-init diagnostic proof refuses changed merge tree',
+                lambda: proof.validate_cloud_init_diagnostic_checkout_history(
+                    'c' * 40, [proof.CLOUD_INIT_DIAGNOSTIC_BASE, synthetic_proof],
+                    'b' * 40, synthetic_proof,
+                    [proof.CLOUD_INIT_DIAGNOSTIC_SOURCE], synthetic_tree))
+
+        def nested_cloud_init_diagnostic_projection():
+            with proof.cloud_init_diagnostic_projection(fixture):
+                with proof.cloud_init_diagnostic_projection(fixture):
+                    pass
+
+        refuses('Cloud-init diagnostic projection refuses nested state',
+                nested_cloud_init_diagnostic_projection)
+        assert (proof._CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH == 0
+                and not proof._CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS
+                and not proof._CLOUD_INIT_DIAGNOSTIC_PROOF_HEAD
+                and not proof._CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY)
+        passed('Cloud-init diagnostic projection resets state after refusal')
+
+        with proof.cloud_init_diagnostic_projection(fixture):
+            for path in proof.CLOUD_INIT_DIAGNOSTIC_MODIFIED:
+                assert (proof.ordinary(fixture, path)
+                        == proof.git(fixture, 'cat-file', 'blob',
+                                     proof.CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path))
+            assert (next(iter(proof.CLOUD_INIT_DIAGNOSTIC_ADDITIONS))
+                    not in proof.actual_paths(fixture, set()))
+        passed('Cloud-init diagnostic projection restores exact base and hides only its handoff')
 
         def altered_application_bootstrap_identity(attribute):
             original = getattr(proof, attribute)
