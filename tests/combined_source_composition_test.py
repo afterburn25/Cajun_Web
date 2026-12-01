@@ -2236,6 +2236,110 @@ def run(root=ROOT):
             finally:
                 target.chmod(permission)
 
+        revision_validation = lambda: proof.validate_revision_history_source(fixture)
+
+        def altered_revision_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * 40)
+                revision_validation()
+            finally:
+                setattr(proof, attribute, original)
+
+        for attribute, label in (
+            ('REVISION_HISTORY_BASE', 'base'),
+            ('REVISION_HISTORY_BASE_TREE', 'base tree'),
+            ('REVISION_HISTORY_PREDECESSOR', 'predecessor'),
+            ('REVISION_HISTORY_PREDECESSOR_TREE', 'predecessor tree'),
+            ('REVISION_HISTORY_TEST_CORRECTION', 'test correction'),
+            ('REVISION_HISTORY_TEST_CORRECTION_TREE', 'test correction tree'),
+            ('REVISION_HISTORY_SOURCE', 'source'),
+            ('REVISION_HISTORY_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Revision-history binding refuses a substituted ' + label,
+                    lambda attribute=attribute: altered_revision_identity(attribute))
+
+        for attribute in ('REVISION_HISTORY_MODIFIED',
+                          'REVISION_HISTORY_ADDITIONS',
+                          'REVISION_HISTORY_PROOF_PATHS'):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, original | {'README.md'})
+                refuses('Revision-history binding refuses expanded ' + attribute,
+                        revision_validation)
+            finally:
+                setattr(proof, attribute, original)
+
+        refuses('Revision-history binding refuses changed modified source',
+                lambda: modified('foundation/revisions/RevisionDiff.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision implementation\n')))
+        refuses('Revision-history binding refuses changed added source',
+                lambda: modified('tests/revisions/integration.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision integration\n')))
+        refuses('Revision-history binding refuses changed inventory bytes',
+                lambda: modified(proof.INVENTORY,
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision inventory\n')))
+        refuses('Revision-history binding refuses changed deployed mirror bytes',
+                lambda: modified('site/includes/foundation/revisions/RevisionDiff.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes().replace(b'\n', b'\r\n'))))
+        refuses('Revision-history binding refuses executable added source',
+                lambda: executable_mode('tests/revisions/integration.php',
+                                        revision_validation))
+
+        def revision_symlink(target):
+            target.unlink()
+            target.symlink_to('run.php')
+
+        refuses('Revision-history binding refuses a symlinked addition',
+                lambda: modified('tests/revisions/integration.php', revision_symlink))
+
+        def revision_projection_race(path):
+            target = fixture / path
+            original = target.read_bytes()
+            try:
+                with proof.revision_history_projection(fixture):
+                    target.write_bytes(original + b'\n# changed during projection\n')
+            finally:
+                target.write_bytes(original)
+
+        refuses('Revision-history projection refuses modified-source drift on exit',
+                lambda: revision_projection_race('foundation/revisions/RevisionDiff.php'))
+        assert (proof._REVISION_HISTORY_PROJECTION_DEPTH == 0
+                and not proof._REVISION_HISTORY_WORKTREE_OIDS
+                and not proof._REVISION_HISTORY_PROOF_HEAD)
+        passed('Revision-history projection resets state after refusal')
+
+        proof_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
+        proof_tree = proof.git(fixture, 'rev-parse', proof_head + '^{tree}').decode().strip()
+        proof_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P', proof_head).decode().strip().split()
+        refuses('Revision-history checkout refuses reversed merge parents',
+                lambda: proof.validate_revision_history_checkout_history(
+                    '1' * 40, [proof_head, proof.REVISION_HISTORY_BASE], proof_tree,
+                    proof_head, proof_parents, proof_tree))
+        refuses('Revision-history checkout refuses a non-tree-identical merge',
+                lambda: proof.validate_revision_history_checkout_history(
+                    '1' * 40, [proof.REVISION_HISTORY_BASE, proof_head], '2' * 40,
+                    proof_head, proof_parents, proof_tree))
+
+        with proof.revision_history_projection(fixture):
+            assert proof.ordinary(fixture, proof.INVENTORY) == proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.REVISION_HISTORY_BASE + ':' + proof.INVENTORY)
+            assert proof.canonical_inventory(fixture) == proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.REVISION_HISTORY_BASE + ':' + proof.INVENTORY)
+            assert not (proof.REVISION_HISTORY_ADDITIONS
+                        & proof.actual_paths(fixture, set()))
+        passed('Revision-history projection reconstructs exact base inventory and hides only authenticated additions')
+
         def altered_application_bootstrap_identity(attribute):
             original = getattr(proof, attribute)
             try:
