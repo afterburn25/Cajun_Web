@@ -114,6 +114,16 @@ $numericLines=RevisionDiff::between(
     new ContentRevision('numeric-new','s',2,"0\n1\n1",'a','t')
 );
 check('numeric-looking duplicate lines retain separate occurrence counts',$numericLines->removed===['0']&&$numericLines->added===['1']);
+$emptyLines=RevisionDiff::between(
+    new ContentRevision('empty-old','s',1,"a\n\nb",'a','t'),
+    new ContentRevision('empty-new','s',2,"a\nb",'a','t')
+);
+check('empty-line occurrences retain exact multiplicity',$emptyLines->removed===['']&&$emptyLines->added===[]&&$emptyLines->changedLineCount()===1);
+$unicodeLines=RevisionDiff::between(
+    new ContentRevision('unicode-old','s',1,"café\n雪",'a','t'),
+    new ContentRevision('unicode-new','s',2,"café\n雪\n🔥",'a','t')
+);
+check('Unicode line bytes remain exact occurrences',$unicodeLines->removed===[]&&$unicodeLines->added===['🔥']&&$unicodeLines->changedLineCount()===1);
 rejects('compare unknown revision rejected', fn () => $d->compare('rX', 'r1'));
 
 // --- Approval context -----------------------------------------------------
