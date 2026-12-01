@@ -53,6 +53,8 @@ REVISION_HISTORY_APPLICATION_PROOF = '4f33c3a27dccec6ace12a832d17680038a6380ae'
 REVISION_HISTORY_APPLICATION_PROOF_TREE = '4c848d5120002f9d22490b7e03ce59b68d1570fc'
 REVISION_HISTORY_DIRECT_CONSUMER_PROOF = 'bcb46c1d0c666e4436335f108f7218546f275080'
 REVISION_HISTORY_DIRECT_CONSUMER_PROOF_TREE = '65cd66028e242d218f502e363b0f3496e5807691'
+REVISION_HISTORY_REGRESSION_IDENTITY_PROOF = 'f3f3a043a9a4f8046c5b1677a9e0212bd76265dd'
+REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE = 'a05cd11d2bfa6227257c2ef7cfcfd745a8fd4623'
 REVISION_HISTORY_MODIFIED = frozenset((
     '.github/workflows/revisions.yml',
     'foundation/revisions/RevisionDiff.php',
@@ -2776,7 +2778,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '2c4d9a97cbe162ea42ea4bbd3a07b8be467ebc456296373f286f7e8956c1891b'
+REGRESSION_SHA256 = '5d8dac2d00295b8e9ee338a12a01bbbf17846d933b9109ecf717780c1d142909'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -15722,14 +15724,14 @@ def validate_revision_history_checkout_history(
                     for parents in (checkout_parents, proof_parents)),
             'Malformed revision-history checkout history')
     if len(checkout_parents) == 1:
-        require(checkout_parents == [REVISION_HISTORY_DIRECT_CONSUMER_PROOF]
+        require(checkout_parents == [REVISION_HISTORY_REGRESSION_IDENTITY_PROOF]
                 and proof_head == checkout_head
                 and proof_parents == checkout_parents
                 and proof_tree == checkout_tree,
                 'Revision-history correction proof is not the exact direct successor')
     else:
         require(checkout_parents == [REVISION_HISTORY_BASE, proof_head]
-                and proof_parents == [REVISION_HISTORY_DIRECT_CONSUMER_PROOF]
+                and proof_parents == [REVISION_HISTORY_REGRESSION_IDENTITY_PROOF]
                 and checkout_tree == proof_tree,
                 'Revision-history correction merge is not exact and tree-identical')
     return proof_head
@@ -15747,6 +15749,8 @@ def validate_revision_history_source(root):
         (REVISION_HISTORY_APPLICATION_PROOF, REVISION_HISTORY_APPLICATION_PROOF_TREE),
         (REVISION_HISTORY_DIRECT_CONSUMER_PROOF,
          REVISION_HISTORY_DIRECT_CONSUMER_PROOF_TREE),
+        (REVISION_HISTORY_REGRESSION_IDENTITY_PROOF,
+         REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE),
     )
     require(all(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
                 for commit, tree in identities),
@@ -15766,7 +15770,10 @@ def validate_revision_history_source(root):
             .decode().strip().split() == [REVISION_HISTORY_ORDERING_PROOF]
             and git(root, 'show', '-s', '--format=%P',
                     REVISION_HISTORY_DIRECT_CONSUMER_PROOF)
-            .decode().strip().split() == [REVISION_HISTORY_APPLICATION_PROOF],
+            .decode().strip().split() == [REVISION_HISTORY_APPLICATION_PROOF]
+            and git(root, 'show', '-s', '--format=%P',
+                    REVISION_HISTORY_REGRESSION_IDENTITY_PROOF)
+            .decode().strip().split() == [REVISION_HISTORY_DIRECT_CONSUMER_PROOF],
             'Revision-history implementation or correction ancestry changed')
     predecessor_changes = git(
         root, 'diff', '--name-status', '--no-renames',
@@ -15829,9 +15836,14 @@ def validate_revision_history_source(root):
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_APPLICATION_PROOF,
         REVISION_HISTORY_DIRECT_CONSUMER_PROOF).decode().splitlines()
+    regression_identity_proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        REVISION_HISTORY_DIRECT_CONSUMER_PROOF,
+        REVISION_HISTORY_REGRESSION_IDENTITY_PROOF).decode().splitlines()
     proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
-        REVISION_HISTORY_DIRECT_CONSUMER_PROOF, proof_head).decode().splitlines()
+        REVISION_HISTORY_REGRESSION_IDENTITY_PROOF,
+        proof_head).decode().splitlines()
     require(sorted(rejected_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(ordering_proof_changes)
@@ -15839,6 +15851,8 @@ def validate_revision_history_source(root):
             and sorted(application_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(direct_consumer_proof_changes)
+            == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
+            and sorted(regression_identity_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)],

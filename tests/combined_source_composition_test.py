@@ -2374,6 +2374,10 @@ def run(root=ROOT):
             ('REVISION_HISTORY_DIRECT_CONSUMER_PROOF', 'direct-consumer proof'),
             ('REVISION_HISTORY_DIRECT_CONSUMER_PROOF_TREE',
              'direct-consumer proof tree'),
+            ('REVISION_HISTORY_REGRESSION_IDENTITY_PROOF',
+             'regression-identity proof'),
+            ('REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE',
+             'regression-identity proof tree'),
         ):
             refuses('Revision-history binding refuses a substituted ' + label,
                     lambda attribute=attribute: altered_revision_identity(attribute))
@@ -3374,36 +3378,37 @@ def run(root=ROOT):
 
             refuses('Project-progress direct projection refuses unreviewed live source bytes',
                     tampered_project_progress_projection)
-        release_overlap_paths = (
-            'site/app/settings/database_schemas.php',
-            proof.INVENTORY,
-            'tests/database_schema_registry_policy.php',
-            'tests/database_schema_view_policy.php',
-        )
-        for path in release_overlap_paths:
-            release_source = proof.git(
-                fixture, 'cat-file', 'blob', proof.REL127_SOURCE + ':' + path)
-            release_base = proof.git(
-                fixture, 'cat-file', 'blob', proof.REL127_BASE + ':' + path)
-            assert (proof.project_release_127_source(
-                        fixture, path, release_source) == release_base
-                    and proof.project_release_127_source(
-                        fixture, path, release_base) == release_base)
-            passed('REL-01 direct projection restores exact resulting-main bytes: ' + path)
+        with proof.revision_history_projection(fixture):
+            release_overlap_paths = (
+                'site/app/settings/database_schemas.php',
+                proof.INVENTORY,
+                'tests/database_schema_registry_policy.php',
+                'tests/database_schema_view_policy.php',
+            )
+            for path in release_overlap_paths:
+                release_source = proof.git(
+                    fixture, 'cat-file', 'blob', proof.REL127_SOURCE + ':' + path)
+                release_base = proof.git(
+                    fixture, 'cat-file', 'blob', proof.REL127_BASE + ':' + path)
+                assert (proof.project_release_127_source(
+                            fixture, path, release_source) == release_base
+                        and proof.project_release_127_source(
+                            fixture, path, release_base) == release_base)
+                passed('REL-01 direct projection restores exact resulting-main bytes: ' + path)
 
-        def tampered_release_projection():
-            path = 'site/app/settings/database_schemas.php'
-            target = fixture / path
-            original = target.read_bytes()
-            try:
-                tampered = original + b'\n# unreviewed direct projection source\n'
-                target.write_bytes(tampered)
-                proof.project_release_127_source(fixture, path, tampered)
-            finally:
-                target.write_bytes(original)
+            def tampered_release_projection():
+                path = 'site/app/settings/database_schemas.php'
+                target = fixture / path
+                original = target.read_bytes()
+                try:
+                    tampered = original + b'\n# unreviewed direct projection source\n'
+                    target.write_bytes(tampered)
+                    proof.project_release_127_source(fixture, path, tampered)
+                finally:
+                    target.write_bytes(original)
 
-        refuses('REL-01 direct projection refuses unreviewed live source bytes',
-                tampered_release_projection)
+            refuses('REL-01 direct projection refuses unreviewed live source bytes',
+                    tampered_release_projection)
         with (proof.revision_history_projection(fixture),
               proof.application_bootstrap_projection(fixture)):
             proof.validate_ux09_source(fixture)
