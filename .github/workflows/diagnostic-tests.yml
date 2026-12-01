@@ -35,11 +35,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          # Bound the accepted Application bootstrap chain for the immediate
+          # diagnostic job. The verifier still hydrates exact immutable HEAD
+          # ancestry and fails closed for later descendants beyond this depth.
+          fetch-depth: 6
       - name: Bind exact diagnostic source identity
         id: identity
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           printf 'tree=%s\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: Create exact-source diagnostic bootstrap
+        id: bootstrap
+        run: python3 tools/acceptance_artifacts.py create-bootstrap
       - name: Prepare isolated runtime and evidence directory
         id: setup
         env:
@@ -133,7 +140,11 @@ jobs:
           done
       - name: Seal exact build and public inputs
         id: inputs
-        run: python3 tools/acceptance_artifacts.py pack-inputs
+        env:
+          CWP_BOOTSTRAP_SHA256: ${{ steps.bootstrap.outputs.sha256 }}
+        run: |
+          python3 tools/acceptance_artifacts.py guard-bootstrap
+          python3 tools/acceptance_artifacts.py pack-inputs
       - name: Upload immutable build inputs
         id: input_upload
         uses: actions/upload-artifact@v4
@@ -166,6 +177,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 6
       - name: Resolve requested groups against the registry
         id: plan
         env:
@@ -211,6 +223,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 6
       - name: Prepare isolated runtime and evidence directory
         id: setup
         env:
@@ -328,6 +341,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 6
       - name: Download all group diagnostic results
         id: collect
         continue-on-error: true

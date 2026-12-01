@@ -22,7 +22,8 @@ import stat
 import subprocess
 import sys
 import tempfile
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 BASE = '84e1f4c61f5ef2b63cd4f565b0f5daf3683346fd'
 BASE_TREE = 'a206e95562ab751cd9461db3a8ed32c4305ecbec'
@@ -2086,8 +2087,8 @@ DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_acceptance_test.py']['delta'] = '3f
 DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_registry.py']['current'] = '8a1626fb36db0d051bab5d5de98329a306cdf2c01edd4d339efa4a4bf4ee5592'
 DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_registry.py']['delta'] = '0a38133b55b7b3040042aba333787530867aa6c855aa1844425f6b752152e955'
 # END GENERATED DATABASE WORKFLOW DIAGNOSTIC IDENTITIES
-DIAGNOSTIC_ADDITION_SHA256['.github/workflows/diagnostic-tests.yml']['current'] = '26243783910e73df36b0efe90137b56d37d8832f2df7191796ee9fb21c21248c'
-DIAGNOSTIC_ADDITION_SHA256['.github/workflows/diagnostic-tests.yml']['delta'] = '334c53286ccf214c8c9ddd210bd53e5105e2508e4b1311bfffe6890ffd3d2fbd'
+DIAGNOSTIC_ADDITION_SHA256['.github/workflows/diagnostic-tests.yml']['current'] = '6b81b56726e95fadbfa0847f93c42b1ab8f6d0a0b504839e8c408914e6309c8e'
+DIAGNOSTIC_ADDITION_SHA256['.github/workflows/diagnostic-tests.yml']['delta'] = 'e279a07b58f3fef6d52b6224e3cad20fe1d0d873ad0e92580687a85adfff2fc9'
 DIAGNOSTIC_ADDITION_SHA256['docs/DIAGNOSTIC_ACCEPTANCE.md']['current'] = 'b7cd6da17171ab8b6d3a4824062bbee9076103435b30a4c675ea5b353a7b3952'
 DIAGNOSTIC_ADDITION_SHA256['docs/DIAGNOSTIC_ACCEPTANCE.md']['delta'] = '96345b3a4eac45fe8818e3e8a0912effb658474aff606fa4ccf0b1f75f2a82e5'
 DIAGNOSTIC_ADDITION_SHA256['tests/diagnostic_acceptance_test.py']['current'] = '2dc1f8e1418269d0c87d38710d9d6b81afd737bf8c851de1fd3ee46e6ab5239c'
@@ -2134,6 +2135,14 @@ APPLICATION_BOOTSTRAP_BASE = 'b30a99b85aff649d36358ffb9dcea128c4a873c5'
 APPLICATION_BOOTSTRAP_BASE_TREE = 'f596363767c29ea4c7073e00f2b16e5d8b001add'
 APPLICATION_BOOTSTRAP_SOURCE = 'f0243a17b37da9aaa8a580a4cc098e4ebcc80948'
 APPLICATION_BOOTSTRAP_SOURCE_TREE = '658fa13193ae78ad4f796d1e068466169b0f9620'
+APPLICATION_BOOTSTRAP_PROOF = '9dac6610aa56d16b555162caeb0972727e60e33b'
+APPLICATION_BOOTSTRAP_PROOF_TREE = '273381aeeb5b662af82ce79fd6f9ee5c48a35e84'
+APPLICATION_BOOTSTRAP_RESULTING_MAIN = 'a4dc2e78e0fb11716b6c55417b7f3fdabcc68cb5'
+APPLICATION_BOOTSTRAP_RESULTING_MAIN_TREE = '273381aeeb5b662af82ce79fd6f9ee5c48a35e84'
+APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR = 'cf4d3345a2c984134cf07b08088bd17167885f6c'
+APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR_TREE = '7cffd25c5af65cd0f6f14af07d61fd89e1cd7c2b'
+APPLICATION_BOOTSTRAP_RETENTION_SOURCE = '07de03bdc81b1b6af4732f4a2ed7a1e070ec99ec'
+APPLICATION_BOOTSTRAP_RETENTION_SOURCE_TREE = 'dbc8d5a8bf6d9120b5ac0f948a4f00a4944c266e'
 APPLICATION_BOOTSTRAP_MODIFIED = frozenset((
     '.github/workflows/application-tests.yml',
     'tests/acceptance_artifacts_test.py',
@@ -2153,6 +2162,20 @@ APPLICATION_BOOTSTRAP_SOURCE_SHA256 = {
     'tests/delivery_evidence_cases.py': '8047086bacf4bb00d0ce9fcbe557e504f63f563633c57d455a2120b2ba8b6049',
     'tools/acceptance-contract.json': '277acafcc79d4f62b0baf483e7d4077eac63fcc18d026ff3b48ff15386a678f9',
     'tools/acceptance_artifacts.py': '1e5ad571da09b88bc327e1f07704b8a9e31e036d555480d8977028764df2a862',
+}
+APPLICATION_BOOTSTRAP_RETENTION_MODIFIED = frozenset((
+    '.github/workflows/diagnostic-tests.yml',
+))
+APPLICATION_BOOTSTRAP_RETENTION_PROOF_PATHS = frozenset((
+    RECEIPT,
+    VERIFIER,
+    REGRESSION,
+))
+APPLICATION_BOOTSTRAP_RETENTION_SHA256 = {
+    '.github/workflows/diagnostic-tests.yml': 'a8d5bbce9c2953db05df8650ade9f1b1e07c38199b4e60c21fdc7507bb4f4855',
+}
+APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR_SHA256 = {
+    '.github/workflows/diagnostic-tests.yml': '6b81b56726e95fadbfa0847f93c42b1ab8f6d0a0b504839e8c408914e6309c8e',
 }
 DATABASE_WORKFLOW_BASE = '8d31de5e125ece6ad999dab4bb9e483dd8b70822'
 DATABASE_WORKFLOW_BASE_TREE = 'a73a70b6bbe05fdc1e773cf078e1a642fb9a6816'
@@ -2665,8 +2688,8 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '35a645950fca7cb912fe652af4ecad2f55d5da4e1eeebd1329fa406038dcfe44'
-RECEIPT_CONTENT_SHA256 = 'de150caeb4557b63ce8d4afe98233454b0d58b8b68d930bdf95f334e2ff7e43f'
+REGRESSION_SHA256 = '182f31e7c50d9d4d9ff4ed325f34f3711b487fe46e6582600b8f4526e2b183d9'
+RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
 # BEGIN GENERATED INTEGRATION REPAIR IDENTITIES
@@ -3160,11 +3183,28 @@ def ordinary(root, path):
 def application_bootstrap_projected_bytes(root, path, current):
     """Restore qualified main bytes only after authenticating the exact successor."""
     contract = 'tests/account_notification_workflow_contract.py'
-    if path not in APPLICATION_BOOTSTRAP_MODIFIED and path != contract:
+    if (path not in APPLICATION_BOOTSTRAP_MODIFIED
+            and path not in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
+            and path != contract):
+        return current
+    if (path in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
+            and not _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH):
         return current
     worktree_oids, proof_head = application_bootstrap_authentication(root)
     if not proof_head:
         return current
+    if path in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED:
+        require(worktree_oids.get(path)
+                == entries(root, APPLICATION_BOOTSTRAP_RETENTION_SOURCE)[path][1],
+                'Application bootstrap retention source changed before predecessor projection: '
+                + path)
+        source = git(root, 'cat-file', 'blob',
+                     APPLICATION_BOOTSTRAP_RETENTION_SOURCE + ':' + path)
+        require(current == source,
+                'Application bootstrap retention bytes changed before predecessor projection: '
+                + path)
+        return git(root, 'cat-file', 'blob',
+                   APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + path)
     if path in APPLICATION_BOOTSTRAP_MODIFIED:
         require(worktree_oids.get(path)
                 == entries(root, APPLICATION_BOOTSTRAP_SOURCE)[path][1],
@@ -3373,8 +3413,17 @@ def entries(root, ref):
 
 
 def diagnostic_delta(root, path):
+    target = 'HEAD'
+    if (_APPLICATION_BOOTSTRAP_PROJECTION_DEPTH
+            and path in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED):
+        worktree_oids, proof_head = application_bootstrap_authentication(root)
+        require(proof_head and worktree_oids.get(path)
+                == entries(root, APPLICATION_BOOTSTRAP_RETENTION_SOURCE)[path][1],
+                'Application bootstrap retention delta projection is not authenticated: '
+                + path)
+        target = APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR
     return git(root, 'diff', '--binary', '--no-ext-diff', '--no-renames',
-               DIAGNOSTIC_ADDITION_SOURCE, 'HEAD', '--', path)
+               DIAGNOSTIC_ADDITION_SOURCE, target, '--', path)
 
 
 def github_origin(value):
@@ -3395,7 +3444,8 @@ def hydration_origin(root, head):
     require((parsed.scheme == 'file' and parsed.netloc in {'', 'localhost'}
              and not parsed.query and not parsed.fragment)
             or (not parsed.scheme and Path(origin).is_absolute()), 'Unreviewed history hydration origin')
-    source = Path(unquote(parsed.path) if parsed.scheme == 'file' else origin).resolve()
+    source = Path(url2pathname(parsed.path)
+                  if parsed.scheme == 'file' else origin).resolve()
     require(source.is_dir() and source != Path(root).resolve(), 'Invalid local history source')
     require(Path(git(source, 'rev-parse', '--show-toplevel').decode().strip()).resolve() == source
             and github_origin(git(source, 'remote', 'get-url', 'origin').decode().strip()),
@@ -3409,6 +3459,18 @@ def hydration_origin(root, head):
                 'Local history source has a different component tree')
         git(source, 'merge-base', '--is-ancestor', identity['commit'], head)
     for commit, tree, label in (
+        (APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_BASE_TREE,
+         'Application bootstrap base'),
+        (APPLICATION_BOOTSTRAP_SOURCE, APPLICATION_BOOTSTRAP_SOURCE_TREE,
+         'Application bootstrap source'),
+        (APPLICATION_BOOTSTRAP_PROOF, APPLICATION_BOOTSTRAP_PROOF_TREE,
+         'Application bootstrap proof'),
+        (APPLICATION_BOOTSTRAP_RESULTING_MAIN,
+         APPLICATION_BOOTSTRAP_RESULTING_MAIN_TREE,
+         'Application bootstrap resulting main'),
+        (APPLICATION_BOOTSTRAP_RETENTION_SOURCE,
+         APPLICATION_BOOTSTRAP_RETENTION_SOURCE_TREE,
+         'Application bootstrap retention source'),
         (REL127_BASE, REL127_BASE_TREE, '1.27 release base'),
         (REL127_SOURCE, REL127_SOURCE_TREE, '1.27 release implementation'),
         (REL127_RESULTING_MAIN, REL127_RESULTING_MAIN_TREE, '1.27 resulting main'),
@@ -3469,26 +3531,65 @@ def hydration_origin(root, head):
     return source.as_uri()
 
 
-def history_state(root):
-    """State that a read-only history fetch must not change."""
+def application_bootstrap_raw_head(root):
+    """Resolve immutable checkout identity without projections or replacement refs."""
+    forbidden = {
+        'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY',
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_REPLACE_REF_BASE',
+    }
+    require(not forbidden & set(os.environ),
+            'Git repository or object environment overrides are forbidden')
+    replacements = subprocess.run(
+        ['git', '--no-replace-objects', 'for-each-ref', '--format=%(refname)',
+         'refs/replace'], cwd=root, capture_output=True)
+    require(replacements.returncode == 0 and not replacements.stdout.strip()
+            and not replacements.stderr,
+            'Git replacement refs are forbidden during Application bootstrap authentication')
+    result = subprocess.run(
+        ['git', '--no-replace-objects', 'rev-parse', 'HEAD'],
+        cwd=root, capture_output=True)
+    head = result.stdout.decode().strip()
+    require(result.returncode == 0 and not result.stderr
+            and re.fullmatch(r'[0-9a-f]{40}', head) is not None,
+            'Application bootstrap cannot resolve immutable current HEAD')
+    return head
+
+
+def raw_history_state(root):
+    """Raw state that a read-only fetch must not change.
+
+    This deliberately uses actual filesystem bytes rather than ``ordinary``:
+    projected source authentication may itself need history hydration.
+    """
     root = Path(root)
-    paths = set(git(root, 'ls-files', '-z').decode().split('\0')) - {''}
-    paths.update(set(git(root, 'ls-files', '--others', '--exclude-standard', '-z').decode().split('\0')) - {''})
+    tracked = set(git(root, 'ls-files', '-z').decode().split('\0')) - {''}
+    untracked = (set(git(root, 'ls-files', '--others', '--exclude-standard', '-z')
+                     .decode().split('\0')) - {''})
+    index_modes = current_index_modes(root)
+    paths = tracked | untracked
     rows = []
     for path in sorted(paths):
-        rows.append(path.encode() + b'\0' + mode(root, path).encode() + b'\0'
-                    + hashlib.sha256(ordinary(root, path)).digest())
+        permission = (mode(root, path, index_modes) if path in tracked
+                      else filesystem_mode(root, path))
+        rows.append(path.encode() + b'\0' + permission.encode() + b'\0'
+                    + hashlib.sha256(actual_ordinary(root, path)).digest())
     index = Path(git(root, 'rev-parse', '--git-path', 'index').decode().strip())
     if not index.is_absolute():
         index = root / index
     require(index.is_file() and not index.is_symlink(), 'Missing or nonordinary Git index')
+    head = application_bootstrap_raw_head(root)
     return {
-        'head': git(root, 'rev-parse', 'HEAD').decode().strip(),
-        'head_tree': git(root, 'rev-parse', 'HEAD^{tree}').decode().strip(),
+        'head': head,
+        'head_tree': git(root, 'rev-parse', head + '^{tree}').decode().strip(),
         'refs_sha256': digest(git(root, 'for-each-ref', '--format=%(refname) %(objectname)')),
         'index_sha256': digest(index.read_bytes()),
         'tracked_and_untracked_source_sha256': digest(b'\n'.join(rows)),
     }
+
+
+def history_state(root):
+    """Compatibility name for the recursion-safe raw history snapshot."""
+    return raw_history_state(root)
 
 
 def ensure_history(root):
@@ -3500,20 +3601,26 @@ def ensure_history(root):
     """
     if git(root, 'rev-parse', '--is-shallow-repository').strip() == b'false':
         return {'performed': False}
-    before = history_state(root)
+    before = raw_history_state(root)
     head = before['head']
     require(re.fullmatch('[0-9a-f]{40}', head) is not None, 'Invalid immutable history target')
     origin = hydration_origin(root, head)
     command = ['git', 'fetch', '--no-tags', '--no-write-fetch-head', '--unshallow', origin, head]
     result = subprocess.run(command, cwd=root, capture_output=True,
                             env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
-    require(history_state(root) == before, 'History hydration changed HEAD, refs, index or actual source')
+    require(raw_history_state(root) == before,
+            'History hydration changed HEAD, refs, index or actual source')
     require(result.returncode == 0, 'Exact-HEAD history hydration failed: '
             + result.stderr.decode(errors='replace')[-2000:])
     require(git(root, 'rev-parse', '--is-shallow-repository').strip() == b'false',
             'Exact-HEAD hydration did not provide complete ancestry')
     return {'performed': True, 'head': head, 'source_unchanged': True,
             'scope': 'Only exact current HEAD ancestry; no tags, refs, index or working-source changes'}
+
+
+def ensure_application_bootstrap_history(root):
+    """Hydrate exact HEAD before classifying retained bootstrap ancestry."""
+    return ensure_history(root)
 
 
 def expected_union(root):
@@ -3968,84 +4075,168 @@ def project_resulting_main_diagnostic_mail_reply_source(root, path, current):
     return git(root, 'cat-file', 'blob', RESULTING_MAIN_DIAGNOSTIC_MAIL_REPLY_BASE + ':' + path)
 
 
-def validate_application_bootstrap_source(root):
-    """Bind the exact no-checkout Application aggregator and proof successor."""
-    require(git(root, 'rev-parse', APPLICATION_BOOTSTRAP_BASE + '^{tree}')
-            .decode().strip() == APPLICATION_BOOTSTRAP_BASE_TREE
-            and git(root, 'rev-parse', APPLICATION_BOOTSTRAP_SOURCE + '^{tree}')
-            .decode().strip() == APPLICATION_BOOTSTRAP_SOURCE_TREE,
-            'Application bootstrap base or source tree changed')
+def validate_application_bootstrap_accepted_chain(root):
+    """Bind the immutable implementation, proof, accepted main and correction source."""
+    identities = (
+        (APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_BASE_TREE, 'base'),
+        (APPLICATION_BOOTSTRAP_SOURCE, APPLICATION_BOOTSTRAP_SOURCE_TREE, 'source'),
+        (APPLICATION_BOOTSTRAP_PROOF, APPLICATION_BOOTSTRAP_PROOF_TREE, 'proof'),
+        (APPLICATION_BOOTSTRAP_RESULTING_MAIN,
+         APPLICATION_BOOTSTRAP_RESULTING_MAIN_TREE, 'resulting main'),
+        (APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR,
+         APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR_TREE,
+         'retention predecessor'),
+        (APPLICATION_BOOTSTRAP_RETENTION_SOURCE,
+         APPLICATION_BOOTSTRAP_RETENTION_SOURCE_TREE, 'retention source'),
+    )
+    for commit, tree, label in identities:
+        require(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree,
+                'Application bootstrap ' + label + ' tree changed')
     require(git(root, 'show', '-s', '--format=%P', APPLICATION_BOOTSTRAP_SOURCE)
             .decode().strip().split() == [APPLICATION_BOOTSTRAP_BASE],
             'Application bootstrap source parent changed')
-    git(root, 'merge-base', '--is-ancestor', APPLICATION_BOOTSTRAP_SOURCE, 'HEAD')
-    source_changes = git(
-        root, 'diff', '--name-status', '--no-renames',
-        APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_SOURCE).decode().splitlines()
-    require(source_changes == ['M\t' + path
-                               for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED)],
+    require(git(root, 'show', '-s', '--format=%P', APPLICATION_BOOTSTRAP_PROOF)
+            .decode().strip().split() == [APPLICATION_BOOTSTRAP_SOURCE],
+            'Application bootstrap proof parent changed')
+    require(git(root, 'show', '-s', '--format=%P',
+                APPLICATION_BOOTSTRAP_RESULTING_MAIN).decode().strip().split()
+            == [APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_PROOF],
+            'Application bootstrap resulting-main parents changed')
+    require(git(root, 'show', '-s', '--format=%P',
+                APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR).decode().strip().split()
+            == [APPLICATION_BOOTSTRAP_RESULTING_MAIN],
+            'Application bootstrap retention predecessor parent changed')
+    require(git(root, 'show', '-s', '--format=%P',
+                APPLICATION_BOOTSTRAP_RETENTION_SOURCE).decode().strip().split()
+            == [APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR],
+            'Application bootstrap retention source parent changed')
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                APPLICATION_BOOTSTRAP_BASE,
+                APPLICATION_BOOTSTRAP_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED)],
             'Application bootstrap source changed another path or status set')
-    require(not APPLICATION_BOOTSTRAP_MODIFIED & APPLICATION_BOOTSTRAP_PROOF_PATHS,
-            'Application bootstrap implementation overlaps its proof successor')
-
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
-    checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
-    checkout_parents = checkout_parents.decode().strip().split()
-    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
-    if len(checkout_parents) == 1:
-        require(checkout_parents == [APPLICATION_BOOTSTRAP_SOURCE],
-                'Application bootstrap proof is not the direct source successor')
-        proof_head = checkout_head
-    else:
-        require(len(checkout_parents) == 2
-                and checkout_parents[0] == APPLICATION_BOOTSTRAP_BASE,
-                'Application bootstrap merge has a different base or parent count')
-        proof_head = checkout_parents[1]
-        require(git(root, 'show', '-s', '--format=%P', proof_head)
-                .decode().strip().split() == [APPLICATION_BOOTSTRAP_SOURCE]
-                and git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
-                == checkout_tree,
-                'Application bootstrap merge is not exact and tree-identical')
-    proof_changes = git(
-        root, 'diff', '--name-status', '--no-renames',
-        APPLICATION_BOOTSTRAP_SOURCE, proof_head).decode().splitlines()
-    require(proof_changes == ['M\t' + path
-                              for path in sorted(APPLICATION_BOOTSTRAP_PROOF_PATHS)],
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                APPLICATION_BOOTSTRAP_SOURCE,
+                APPLICATION_BOOTSTRAP_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(APPLICATION_BOOTSTRAP_PROOF_PATHS)],
             'Application bootstrap proof changed application or unrelated source')
+    require(not git(root, 'diff', '--name-status', '--no-renames',
+                    APPLICATION_BOOTSTRAP_PROOF,
+                    APPLICATION_BOOTSTRAP_RESULTING_MAIN).strip()
+            and APPLICATION_BOOTSTRAP_PROOF_TREE
+            == APPLICATION_BOOTSTRAP_RESULTING_MAIN_TREE,
+            'Application bootstrap resulting main is not proof-tree-identical')
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                APPLICATION_BOOTSTRAP_RESULTING_MAIN,
+                APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR).decode().splitlines()
+            == ['M\t' + path
+                for path in sorted(APPLICATION_BOOTSTRAP_RETENTION_MODIFIED)],
+            'Application bootstrap retention predecessor changed another path or status set')
+    predecessor_entries = entries(root, APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR)
+    for path, expected_digest in APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR_SHA256.items():
+        predecessor = git(root, 'cat-file', 'blob',
+                          APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + path)
+        require(predecessor_entries.get(path, ('',))[0] == '100644'
+                and digest(predecessor) == expected_digest,
+                'Application bootstrap retention predecessor bytes or mode changed: ' + path)
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR,
+                APPLICATION_BOOTSTRAP_RETENTION_SOURCE).decode().splitlines()
+            == ['M\t' + path
+                for path in sorted(APPLICATION_BOOTSTRAP_RETENTION_MODIFIED)],
+            'Application bootstrap retention source changed another path or status set')
+    require(not APPLICATION_BOOTSTRAP_MODIFIED & APPLICATION_BOOTSTRAP_PROOF_PATHS
+            and not APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
+            & (APPLICATION_BOOTSTRAP_MODIFIED | APPLICATION_BOOTSTRAP_PROOF_PATHS)
+            and APPLICATION_BOOTSTRAP_RETENTION_PROOF_PATHS
+            == {RECEIPT, VERIFIER, REGRESSION},
+            'Application bootstrap implementation and proof path sets overlap unexpectedly')
 
-    base_entries = entries(root, APPLICATION_BOOTSTRAP_BASE)
-    source_entries = entries(root, APPLICATION_BOOTSTRAP_SOURCE)
-    proof_entries = entries(root, proof_head)
+
+def application_bootstrap_retention_proof_head(root, checkout_head):
+    """Find the one reviewed correction proof on the direct or first-parent path."""
+    parents = git(root, 'show', '-s', '--format=%P', checkout_head).decode().strip().split()
+    if parents == [APPLICATION_BOOTSTRAP_RETENTION_SOURCE]:
+        return checkout_head
+    candidates = []
+    first_parent = git(root, 'rev-list', '--first-parent', checkout_head).decode().splitlines()
+    require(first_parent and first_parent[0] == checkout_head
+            and len(first_parent) == len(set(first_parent)),
+            'Application bootstrap first-parent history is malformed')
+    for commit in first_parent:
+        merge_parents = git(root, 'show', '-s', '--format=%P', commit).decode().strip().split()
+        if len(merge_parents) != 2 or merge_parents[0] != APPLICATION_BOOTSTRAP_RESULTING_MAIN:
+            continue
+        proof_head = merge_parents[1]
+        if (git(root, 'show', '-s', '--format=%P', proof_head).decode().strip().split()
+                == [APPLICATION_BOOTSTRAP_RETENTION_SOURCE]):
+            require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
+                    == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
+                    'Application bootstrap retention merge is not proof-tree-identical')
+            candidates.append(proof_head)
+    require(len(candidates) == 1,
+            'Application bootstrap retention proof is missing or ambiguous')
+    return candidates[0]
+
+
+def validate_application_bootstrap_source(root):
+    """Authenticate retained bootstrap bytes on the proof, merge or later descendant."""
+    validate_application_bootstrap_accepted_chain(root)
+    checkout_head = application_bootstrap_raw_head(root)
+    git(root, 'merge-base', '--is-ancestor',
+        APPLICATION_BOOTSTRAP_RETENTION_SOURCE, checkout_head)
+    retention_proof = application_bootstrap_retention_proof_head(root, checkout_head)
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                APPLICATION_BOOTSTRAP_RETENTION_SOURCE,
+                retention_proof).decode().splitlines()
+            == ['M\t' + path
+                for path in sorted(APPLICATION_BOOTSTRAP_RETENTION_PROOF_PATHS)],
+            'Application bootstrap retention proof changed implementation or unrelated source')
+
+    expected_refs = {}
+    for path in APPLICATION_BOOTSTRAP_MODIFIED:
+        expected_refs[path] = APPLICATION_BOOTSTRAP_SOURCE
+    for path in APPLICATION_BOOTSTRAP_PROOF_PATHS:
+        expected_refs[path] = APPLICATION_BOOTSTRAP_PROOF
+    for path in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED:
+        expected_refs[path] = APPLICATION_BOOTSTRAP_RETENTION_SOURCE
+    for path in APPLICATION_BOOTSTRAP_RETENTION_PROOF_PATHS:
+        expected_refs[path] = retention_proof
+    require(set(expected_refs)
+            == (APPLICATION_BOOTSTRAP_MODIFIED | APPLICATION_BOOTSTRAP_PROOF_PATHS
+                | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED),
+            'Application bootstrap retained path map changed')
+
+    head_entries = entries(root, checkout_head)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
-    worktree_oids = {}
-    for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED):
+    protected_oids = {}
+    for path, reference in sorted(expected_refs.items()):
+        reference_entries = entries(root, reference)
+        expected = reference_entries.get(path)
         current = actual_ordinary(root, path)
-        source = git(root, 'cat-file', 'blob', APPLICATION_BOOTSTRAP_SOURCE + ':' + path)
-        require(current == source
-                and digest(current) == APPLICATION_BOOTSTRAP_SOURCE_SHA256[path]
-                and live_index_entries.get(path) == source_entries[path]
-                and mode(root, path, live_index_modes) == base_entries[path][0]
-                == source_entries[path][0] == '100644',
-                'Application bootstrap source bytes, mode or index changed: ' + path)
-        worktree_oids[path] = source_entries[path][1]
-    contract = 'tests/account_notification_workflow_contract.py'
-    require(actual_ordinary(root, contract)
-            == git(root, 'cat-file', 'blob', proof_head + ':' + contract)
-            and live_index_entries.get(contract) == proof_entries[contract]
-            and mode(root, contract, live_index_modes)
-            == source_entries[contract][0] == proof_entries[contract][0] == '100644',
-            'Application bootstrap workflow-contract proof bytes, mode or index changed')
-    worktree_oids[contract] = proof_entries[contract][1]
-    for path in (RECEIPT, VERIFIER, REGRESSION):
-        require(actual_ordinary(root, path)
-                == git(root, 'cat-file', 'blob', proof_head + ':' + path)
-                and live_index_entries.get(path) == proof_entries[path]
-                and mode(root, path, live_index_modes)
-                == source_entries[path][0] == proof_entries[path][0] == '100644',
-                'Application bootstrap canonical proof bytes, mode or index changed: '
+        require(expected is not None and expected[0] == '100644'
+                and head_entries.get(path) == expected
+                and live_index_entries.get(path) == expected
+                and mode(root, path, live_index_modes) == '100644'
+                and current == git(root, 'cat-file', 'blob', reference + ':' + path),
+                'Application bootstrap retained HEAD, index, mode or bytes changed: '
                 + path)
-    return worktree_oids, proof_head
+        protected_oids[path] = expected[1]
+    for path, expected_digest in APPLICATION_BOOTSTRAP_SOURCE_SHA256.items():
+        require(digest(actual_ordinary(root, path)) == expected_digest,
+                'Application bootstrap source digest changed: ' + path)
+    for path, expected_digest in APPLICATION_BOOTSTRAP_RETENTION_SHA256.items():
+        require(digest(actual_ordinary(root, path)) == expected_digest,
+                'Application bootstrap retention digest changed: ' + path)
+    projected_oids = {
+        path: protected_oids[path]
+        for path in (APPLICATION_BOOTSTRAP_MODIFIED
+                      | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED)
+    }
+    contract = 'tests/account_notification_workflow_contract.py'
+    projected_oids[contract] = protected_oids[contract]
+    return projected_oids, retention_proof
 
 
 def application_bootstrap_predecessor_head(root):
@@ -4056,10 +4247,12 @@ def application_bootstrap_predecessor_head(root):
 
 
 def application_bootstrap_cache_signature(root):
-    """Fingerprint every mutable input used by direct bootstrap authentication."""
+    """Fingerprint every mutable input used by retained bootstrap authentication."""
     root = Path(root)
-    implementation = tuple(sorted(APPLICATION_BOOTSTRAP_MODIFIED))
-    proof_paths = tuple(sorted(APPLICATION_BOOTSTRAP_PROOF_PATHS))
+    implementation = tuple(sorted(APPLICATION_BOOTSTRAP_MODIFIED
+                                  | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED))
+    proof_paths = tuple(sorted(APPLICATION_BOOTSTRAP_PROOF_PATHS
+                              | APPLICATION_BOOTSTRAP_RETENTION_PROOF_PATHS))
     paths = tuple(sorted(set(implementation) | set(proof_paths)))
     selected = selected_index_entries(root, paths)
     rows = []
@@ -4076,7 +4269,10 @@ def application_bootstrap_cache_signature(root):
                 'Application bootstrap authenticated file raced its signature: '
                 + path)
         rows.append((path, selected[path], after_identity, digest(current)))
-    return (root_key(root), git(root, 'rev-parse', 'HEAD').decode().strip(),
+    return (root_key(root), application_bootstrap_raw_head(root),
+            APPLICATION_BOOTSTRAP_RESULTING_MAIN,
+            APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR,
+            APPLICATION_BOOTSTRAP_RETENTION_SOURCE,
             implementation, proof_paths, tuple(rows))
 
 
@@ -4092,12 +4288,13 @@ def cache_application_bootstrap_authority(root, signature, authority):
 
 
 def application_bootstrap_authentication(root):
-    """Return exact successor authority for outer and direct inherited checks."""
+    """Return retained exact-source authority for outer and inherited checks."""
     root = Path(root)
     if _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH:
         require(root_key(root) == _APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
                 and set(_APPLICATION_BOOTSTRAP_WORKTREE_OIDS)
                 == APPLICATION_BOOTSTRAP_MODIFIED
+                   | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
                    | {'tests/account_notification_workflow_contract.py'}
                 and _APPLICATION_BOOTSTRAP_PROOF_HEAD,
                 'Application bootstrap checkout projection is not authenticated')
@@ -4105,10 +4302,11 @@ def application_bootstrap_authentication(root):
     if not (root / '.git').exists():
         return {}, ''
     cache_key = root_key(root)
-    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ensure_application_bootstrap_history(root)
+    head = application_bootstrap_raw_head(root)
     ancestry = subprocess.run(
         ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
-         APPLICATION_BOOTSTRAP_SOURCE, head], cwd=root, capture_output=True)
+         APPLICATION_BOOTSTRAP_RETENTION_SOURCE, head], cwd=root, capture_output=True)
     require(ancestry.returncode in {0, 1} and not ancestry.stdout
             and not ancestry.stderr,
             'Could not classify Application bootstrap checkout ancestry')
@@ -11143,7 +11341,8 @@ def validate_pr391_recovery_successor(root):
                 | PROJECT_PROGRESS_PATHS
                 | PROJECT_PROGRESS_CORRECTION_PATHS
                 | PROJECT_WORKFLOW_PATHS
-                | COMPONENT_FAST_PATH_RECOVERY_PATHS),
+                | COMPONENT_FAST_PATH_RECOVERY_PATHS
+                | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED),
             'Current recovery successor contains an unbound path')
 
 
