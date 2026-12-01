@@ -31,6 +31,10 @@ $reordered=studio_revision_diff([...$row,'old_value'=>"first\nsecond",'new_value
 revision_integration_ok('Reordered persisted content is not identical',!$reordered->identical()&&$reordered->changedLineCount()===0);
 $duplicates=studio_revision_diff([...$row,'old_value'=>"a\na\nb",'new_value'=>"a\nb\nc"]);
 revision_integration_ok('Persisted duplicate lines retain exact unmatched multiplicity',$duplicates->removed===['a']&&$duplicates->added===['c']&&$duplicates->changedLineCount()===2);
+$emptyLines=studio_revision_diff([...$row,'old_value'=>"a\n\nb",'new_value'=>"a\nb"]);
+revision_integration_ok('Persisted empty-line occurrences retain exact multiplicity',$emptyLines->removed===['']&&$emptyLines->added===[]&&$emptyLines->changedLineCount()===1);
+$unicodeLines=studio_revision_diff([...$row,'old_value'=>"café\n雪",'new_value'=>"café\n雪\n🔥"]);
+revision_integration_ok('Persisted Unicode line bytes remain exact occurrences',$unicodeLines->removed===[]&&$unicodeLines->added===['🔥']&&$unicodeLines->changedLineCount()===1);
 
 $view=file_get_contents($root.'/site/admin/views/studio/history.php');
 $css=file_get_contents($root.'/site/assets/css/admin.css');
