@@ -99,7 +99,7 @@ jobs:
           python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 20
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
-      - name: Create an unpublished owner-only draft and upload without replacement
+      - name: Create an unpublished collaborator-private draft and upload without replacement
         id: draft
         env:
           GH_TOKEN: ${{ github.token }}
