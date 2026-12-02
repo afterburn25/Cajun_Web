@@ -74,12 +74,14 @@ jobs:
       - name: Require exact clean main and staging key
         env:
           CWP_STAGING_PRIVATE_KEY: ${{ secrets.CWP_STAGING_PRIVATE_KEY_PEM }}
+          CWP_STAGING_PUBLIC_KEY_SHA256: ${{ secrets.CWP_STAGING_PUBLIC_KEY_SHA256 }}
         run: |
           set -euo pipefail
           test "$GITHUB_SHA" = '${{ inputs.exact_main_commit }}'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(cat VERSION)" = '1.28.0-beta.1'
           test -n "$CWP_STAGING_PRIVATE_KEY"
+          test "$CWP_STAGING_PUBLIC_KEY_SHA256" = '884429d270ded015e32080a34adf012c17ea1976be2e9548a410c67cff7c9a8a'
           git diff --exit-code
           git diff --cached --exit-code
           key="$RUNNER_TEMP/cwp-staging-private.pem"
@@ -87,17 +89,22 @@ jobs:
           printf '%s' "$CWP_STAGING_PRIVATE_KEY" > "$key"
           chmod 600 "$key"
           openssl pkey -in "$key" -noout -check
+          test "$(openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1)" = "$CWP_STAGING_PUBLIC_KEY_SHA256"
       - name: Build three exact-source staging packages
         run: |
           set -euo pipefail
           python3 tools/build.py --commit "$GITHUB_SHA"
       - name: Sign and independently verify complete staging set
+        env:
+          CWP_STAGING_PUBLIC_KEY_SHA256: ${{ secrets.CWP_STAGING_PUBLIC_KEY_SHA256 }}
         run: |
           set -euo pipefail
           python3 tools/staging_release_set.py assemble \
             --dist dist --commit "$GITHUB_SHA" \
-            --private-key "$RUNNER_TEMP/cwp-staging-private.pem"
-          python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA"
+            --private-key "$RUNNER_TEMP/cwp-staging-private.pem" \
+            --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
+          python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA" \
+            --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 20
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
       - name: Create an unpublished collaborator-private draft and upload without replacement
@@ -130,6 +137,7 @@ jobs:
       - name: Fetch back and verify every private draft byte
         env:
           GH_TOKEN: ${{ github.token }}
+          CWP_STAGING_PUBLIC_KEY_SHA256: ${{ secrets.CWP_STAGING_PUBLIC_KEY_SHA256 }}
         run: |
           set -euo pipefail
           received="$RUNNER_TEMP/cwp-staging-received"
@@ -140,7 +148,8 @@ jobs:
             name="$(basename "$source")"
             cmp "$source" "$received/$name"
           done
-          python3 tools/staging_release_set.py verify --dist "$received" --commit "$GITHUB_SHA"
+          python3 tools/staging_release_set.py verify --dist "$received" --commit "$GITHUB_SHA" \
+            --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
           release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
             --jq '.[] | select(.tag_name == "${{ steps.draft.outputs.tag }}") | .id')"
           test -n "$release_id"
@@ -150,6 +159,7 @@ jobs:
             echo
             echo "Exact source: \`$GITHUB_SHA\`"
             echo "Draft tag reservation: \`${{ steps.draft.outputs.tag }}\`"
+            echo "Pinned staging public-key SHA-256: \`$CWP_STAGING_PUBLIC_KEY_SHA256\`"
             echo 'All 20 assets were fetched back byte-for-byte and the detached staging signature was reverified.'
             echo 'The draft is unpublished and repository-collaborator visible; no production, deployment, live-operation or public-release authorization is implied.'
           } >> "$GITHUB_STEP_SUMMARY"

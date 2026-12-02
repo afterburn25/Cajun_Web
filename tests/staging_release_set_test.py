@@ -53,8 +53,19 @@ def run() -> list[dict]:
         (dist / "SHA256SUMS.txt").write_text("".join(
             sha((dist / name).read_bytes()) + "  " + name + "\n" for name in checksum_names))
         key = temp / "staging-private.pem"
+        weak_key = temp / "weak-staging-private.pem"
         subprocess.run([release.openssl_binary(), "genpkey", "-algorithm", "RSA",
-                        "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(key)],
+                        "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(weak_key)],
+                       check=True, capture_output=True)
+        weak_public = release.openssl("pkey", "-in", str(weak_key), "-pubout")
+        try:
+            release.validate_public_key(
+                weak_public, release.public_key_fingerprint(weak_public))
+            raise AssertionError("weak staging key accepted")
+        except RuntimeError:
+            passed("RSA staging keys below 3072 bits are refused")
+        subprocess.run([release.openssl_binary(), "genpkey", "-algorithm", "RSA",
+                        "-pkeyopt", "rsa_keygen_bits:3072", "-out", str(key)],
                        check=True, capture_output=True)
         if os.name != "nt":
             key.chmod(0o600)
@@ -69,6 +80,8 @@ def run() -> list[dict]:
             # The real recorded docs are used; only the artifact fixture is synthetic.
             release.BUILD.validate_release_outputs(dist, commit)
             public = release.openssl("pkey", "-in", str(key), "-pubout")
+            fingerprint = release.public_key_fingerprint(public)
+            release.validate_public_key(public, fingerprint)
             release.write_new(dist / release.PUBLIC_KEY, public)
             for source, target in release.DOCUMENTS.items():
                 release.write_new(dist / target, (ROOT / source).read_bytes())
@@ -96,14 +109,20 @@ def run() -> list[dict]:
             release.write_new(dist / release.SET_MANIFEST, manifest_bytes)
             release.write_new(dist / release.SET_SIGNATURE,
                               release.openssl("dgst", "-sha256", "-sign", str(key), input_bytes=manifest_bytes))
-            release.verify(dist, commit)
+            release.verify(dist, commit, fingerprint)
             passed("Exact package, documentation, checksums, source and staging key verify together")
+
+            try:
+                release.verify(dist, commit, "0" * 64)
+                raise AssertionError("untrusted key fingerprint accepted")
+            except RuntimeError:
+                passed("A bundled staging key without the independent fingerprint pin is refused")
 
             note = dist / next(iter(release.DOCUMENTS.values()))
             original = note.read_bytes()
             note.write_bytes(original + b"tamper")
             try:
-                release.verify(dist, commit)
+                release.verify(dist, commit, fingerprint)
                 raise AssertionError("tampered documentation accepted")
             except RuntimeError:
                 passed("Signed beta documentation tampering is refused")
@@ -113,7 +132,7 @@ def run() -> list[dict]:
             original_signature = signature.read_bytes()
             signature.write_bytes(original_signature[:-1] + bytes([original_signature[-1] ^ 1]))
             try:
-                release.verify(dist, commit)
+                release.verify(dist, commit, fingerprint)
                 raise AssertionError("forged signature accepted")
             except RuntimeError:
                 passed("Forged staging signature is refused")
@@ -122,12 +141,12 @@ def run() -> list[dict]:
             extra = dist / "unexpected.txt"
             extra.write_text("not signed\n")
             try:
-                release.verify(dist, commit)
+                release.verify(dist, commit, fingerprint)
                 raise AssertionError("unsigned extra file accepted")
             except RuntimeError:
                 passed("Unsigned extra release file is refused")
             extra.unlink()
-            release.verify(dist, commit)
+            release.verify(dist, commit, fingerprint)
             passed("Release set verifies again after hostile cases are restored")
         finally:
             release.ROOT = original_root

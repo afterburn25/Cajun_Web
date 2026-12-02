@@ -1,8 +1,10 @@
 # CajunWebPro 1.28.0-beta.1 private staging notes
 
-This is an owner-only staging build for installation and commercial acceptance.
-It is not a public stable release and does not authorize production deployment,
-live payments, paid provisioning, provider mutations or customer messages.
+This is an owner-dispatched, unpublished collaborator-private staging build for
+installation and commercial acceptance. Authorized repository collaborators can
+see the draft; the public cannot. It is not a public stable release and does not
+authorize production deployment, live payments, paid provisioning, provider
+mutations or customer messages.
 
 ## Included
 
@@ -27,4 +29,6 @@ live payments, paid provisioning, provider mutations or customer messages.
   end-to-end staging checkout.
 - All commercial Gates 1–10 remain subject to their recorded acceptance status.
 - Signatures on staging artifacts authenticate only the explicitly recorded
-  staging key/fingerprint; they do not authorize a public stable release.
+  externally pinned staging key fingerprint; they do not authorize a public
+  stable release. Verify the fingerprint against the authenticated owner-run
+  summary rather than trusting only the public key bundled with the artifacts.

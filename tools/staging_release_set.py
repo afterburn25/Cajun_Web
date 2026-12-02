@@ -37,6 +37,8 @@ CHECKSUMS = "CajunWebPro-1.28.0-beta.1-STAGING-SHA256SUMS.txt"
 SET_MANIFEST = "CajunWebPro-1.28.0-beta.1-STAGING-RELEASE-SET.json"
 SET_SIGNATURE = "CajunWebPro-1.28.0-beta.1-STAGING-RELEASE-SET.sig"
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,180}\Z")
+FINGERPRINT = re.compile(r"[a-f0-9]{64}\Z")
+MINIMUM_RSA_BITS = 3072
 
 
 def refuse(condition: bool, message: str) -> None:
@@ -130,12 +132,27 @@ def public_key_fingerprint(public_pem: bytes) -> str:
     return hashlib.sha256(der).hexdigest()
 
 
+def validate_public_key(public_pem: bytes, expected_fingerprint: str) -> str:
+    """Require a strong RSA staging key and an external exact fingerprint pin."""
+    refuse(isinstance(expected_fingerprint, str)
+           and FINGERPRINT.fullmatch(expected_fingerprint) is not None,
+           "Exact lowercase staging public-key fingerprint is required")
+    details = openssl("pkey", "-pubin", "-text", "-noout", input_bytes=public_pem)
+    match = re.search(rb"Public-Key: \((\d+) bit\)", details)
+    refuse(match is not None and int(match.group(1)) >= MINIMUM_RSA_BITS,
+           f"Staging signing key must be RSA with at least {MINIMUM_RSA_BITS} bits")
+    actual = public_key_fingerprint(public_pem)
+    refuse(actual == expected_fingerprint,
+           "Staging public-key fingerprint does not match the independent pin")
+    return actual
+
+
 def signed_files(version: str) -> set[str]:
     refuse(version == "1.28.0-beta.1", "This bounded staging contract is only for 1.28.0-beta.1")
     return expected_builder_files(version) | set(DOCUMENTS.values()) | {PUBLIC_KEY}
 
 
-def assemble(dist: Path, commit: str, private_key: Path) -> dict:
+def assemble(dist: Path, commit: str, private_key: Path, expected_fingerprint: str) -> dict:
     dist = dist.resolve()
     refuse(dist.is_dir() and not dist.is_symlink() and dist.parent == ROOT.resolve(),
            "Staging dist must be the repository-root dist directory")
@@ -149,6 +166,7 @@ def assemble(dist: Path, commit: str, private_key: Path) -> dict:
     public_pem = openssl("pkey", "-in", str(key), "-pubout")
     refuse(public_pem.startswith(b"-----BEGIN PUBLIC KEY-----\n") and public_pem.endswith(b"-----END PUBLIC KEY-----\n"),
            "Signing key did not produce a canonical public key")
+    fingerprint = validate_public_key(public_pem, expected_fingerprint)
     write_new(dist / PUBLIC_KEY, public_pem)
     for source, target in DOCUMENTS.items():
         write_new(dist / target, (ROOT / source).read_bytes())
@@ -170,7 +188,7 @@ def assemble(dist: Path, commit: str, private_key: Path) -> dict:
         "live_payments_authorized": False,
         "live_provider_operations_authorized": False,
         "customer_messages_authorized": False,
-        "staging_public_key_sha256": public_key_fingerprint(public_pem),
+        "staging_public_key_sha256": fingerprint,
         "files": records,
         "checksums": {"filename": CHECKSUMS, "sha256": digest(dist / CHECKSUMS)},
         "known_limitations": [
@@ -181,13 +199,13 @@ def assemble(dist: Path, commit: str, private_key: Path) -> dict:
     manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
     write_new(dist / SET_MANIFEST, manifest_bytes)
     signature = openssl("dgst", "-sha256", "-sign", str(key), input_bytes=manifest_bytes)
-    refuse(128 <= len(signature) <= 1024, "Unexpected detached signature size")
+    refuse(384 <= len(signature) <= 1024, "Unexpected detached signature size")
     write_new(dist / SET_SIGNATURE, signature)
-    verify(dist, commit)
+    verify(dist, commit, expected_fingerprint)
     return manifest
 
 
-def verify(dist: Path, commit: str) -> dict:
+def verify(dist: Path, commit: str, expected_fingerprint: str) -> dict:
     dist = dist.resolve()
     refuse(dist.is_dir() and not dist.is_symlink(), "Staging dist is missing or unsafe")
     manifest = load_json(dist / SET_MANIFEST)
@@ -237,13 +255,14 @@ def verify(dist: Path, commit: str) -> dict:
     refuse((dist / CHECKSUMS).read_text(encoding="ascii") == expected_checksums,
            "Staging checksum contents mismatch")
     public_pem = (dist / PUBLIC_KEY).read_bytes()
-    refuse(public_key_fingerprint(public_pem) == manifest["staging_public_key_sha256"],
+    fingerprint = validate_public_key(public_pem, expected_fingerprint)
+    refuse(fingerprint == manifest["staging_public_key_sha256"],
            "Staging public-key fingerprint mismatch")
     refuse(manifest["source_tree"] == subprocess.check_output(
         ["git", "rev-parse", commit + "^{tree}"], cwd=ROOT, text=True).strip(),
         "Staging source tree mismatch")
     signature = dist / SET_SIGNATURE
-    refuse(signature.is_file() and not signature.is_symlink() and 128 <= signature.stat().st_size <= 1024,
+    refuse(signature.is_file() and not signature.is_symlink() and 384 <= signature.stat().st_size <= 1024,
            "Detached staging signature is missing or invalid")
     result = subprocess.run([
         openssl_binary(), "dgst", "-sha256", "-verify", str(dist / PUBLIC_KEY),
@@ -264,13 +283,17 @@ def main() -> int:
     create.add_argument("--dist", type=Path, required=True)
     create.add_argument("--commit", required=True)
     create.add_argument("--private-key", type=Path, required=True)
+    create.add_argument("--expected-public-key-sha256", required=True)
     check = sub.add_parser("verify")
     check.add_argument("--dist", type=Path, required=True)
     check.add_argument("--commit", required=True)
+    check.add_argument("--expected-public-key-sha256", required=True)
     args = parser.parse_args()
     try:
-        manifest = (assemble(args.dist, args.commit, args.private_key)
-                    if args.command == "assemble" else verify(args.dist, args.commit))
+        manifest = (assemble(args.dist, args.commit, args.private_key,
+                             args.expected_public_key_sha256)
+                    if args.command == "assemble" else
+                    verify(args.dist, args.commit, args.expected_public_key_sha256))
         print(json.dumps({
             "verified": True,
             "version": manifest["version"],
