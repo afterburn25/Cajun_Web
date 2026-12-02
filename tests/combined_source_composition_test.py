@@ -2444,8 +2444,47 @@ def run(root=ROOT):
                 lambda: revision_projection_race('foundation/revisions/RevisionDiff.php'))
         assert (proof._REVISION_HISTORY_PROJECTION_DEPTH == 0
                 and not proof._REVISION_HISTORY_WORKTREE_OIDS
-                and not proof._REVISION_HISTORY_PROOF_HEAD)
+                and not proof._REVISION_HISTORY_PROOF_HEAD
+                and not proof._REVISION_HISTORY_PROJECTION_ROOT_KEY)
         passed('Revision-history projection resets state after refusal')
+
+        foreign_revision_root = fixture.parent / 'foreign-revision-root'
+        subprocess.run(
+            ['git', 'clone', '--quiet', '--shared', '--local',
+             str(fixture), str(foreign_revision_root)], check=True)
+        with proof.revision_history_projection(fixture):
+            modified_path = next(iter(sorted(proof.REVISION_HISTORY_MODIFIED)))
+            refuses('Revision-history byte projection refuses a foreign checkout',
+                    lambda: proof.revision_history_projected_bytes(
+                        foreign_revision_root, modified_path,
+                        proof.actual_ordinary(foreign_revision_root, modified_path)))
+            refuses('Revision-history Application bypass refuses a foreign checkout',
+                    lambda: proof.application_bootstrap_authentication(
+                        foreign_revision_root))
+            refuses('Revision-history proof and live-index substitution refuse a foreign checkout',
+                    lambda: proof.validate_cloud_init_diagnostic_source(
+                        foreign_revision_root))
+            refuses('Revision-history shipping inventory projection refuses a foreign checkout',
+                    lambda: proof.canonical_inventory(foreign_revision_root))
+            refuses('Revision-history addition admission refuses a foreign checkout',
+                    lambda: proof.actual_paths(foreign_revision_root, set()))
+            assert (proof._REVISION_HISTORY_PROJECTION_ROOT_KEY
+                    == proof.root_key(fixture))
+        assert not proof._REVISION_HISTORY_PROJECTION_ROOT_KEY
+        passed('Revision-history projection binds every authority consumer to its exact checkout root')
+
+        caller_refused = False
+        try:
+            with proof.revision_history_projection(fixture):
+                raise RuntimeError('Synthetic revision-history caller refusal')
+        except RuntimeError:
+            caller_refused = True
+        assert (caller_refused
+                and proof._REVISION_HISTORY_PROJECTION_DEPTH == 0
+                and not proof._REVISION_HISTORY_WORKTREE_OIDS
+                and not proof._REVISION_HISTORY_PROOF_HEAD
+                and not proof._REVISION_HISTORY_PROJECTION_ROOT_KEY)
+        passed('Revision-history projection clears root-bound authority after caller failure')
 
         proof_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
         proof_tree = proof.git(fixture, 'rev-parse', proof_head + '^{tree}').decode().strip()

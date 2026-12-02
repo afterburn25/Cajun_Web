@@ -59,6 +59,8 @@ REVISION_HISTORY_RELEASE_PROJECTION_PROOF = '1040692160ad6f315832396d429d19022ae
 REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE = '09724642c03e05e2e4e14fa53ca6b9bcfab5ba7c'
 REVISION_HISTORY_MAIL_PROJECTION_PROOF = '47b0c360e175375278a42ce0a9eabbf574525d46'
 REVISION_HISTORY_MAIL_PROJECTION_PROOF_TREE = '1c6fae36346b5370173dcb5249fb4ad82f38e1ce'
+REVISION_HISTORY_UX09_PROJECTION_PROOF = '3520e495b565952d9f6e335a7a9b3b76f1bc172a'
+REVISION_HISTORY_UX09_PROJECTION_PROOF_TREE = '69d32872680ba43dd2ff39267f441e9ade4559ef'
 REVISION_HISTORY_MODIFIED = frozenset((
     '.github/workflows/revisions.yml',
     'foundation/revisions/RevisionDiff.php',
@@ -2782,7 +2784,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = 'f12d6651125c4396ab165309ee359910339b0df3fc5da51d07ffbd39af5cb6b4'
+REGRESSION_SHA256 = '23cab58796aff9ef77144d066951f2361fa1dd949676f1b6350da451a3df9ca9'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -2888,6 +2890,7 @@ _LAST_PROJECTION_CACHE_MAX = 0
 _REVISION_HISTORY_PROJECTION_DEPTH = 0
 _REVISION_HISTORY_WORKTREE_OIDS = {}
 _REVISION_HISTORY_PROOF_HEAD = ''
+_REVISION_HISTORY_PROJECTION_ROOT_KEY = ''
 _REL127_PROJECTION_DEPTH = 0
 _REL127_WORKTREE_OIDS = {}
 _PROJECT_PROGRESS_PROJECTION_DEPTH = 0
@@ -3281,9 +3284,21 @@ def cloud_init_diagnostic_projected_bytes(root, path, current):
     return base
 
 
+def revision_history_projection_active(root):
+    """Return root-bound authority for the authenticated revision projection."""
+    if not _REVISION_HISTORY_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _REVISION_HISTORY_PROJECTION_ROOT_KEY
+            and _REVISION_HISTORY_PROOF_HEAD
+            and set(_REVISION_HISTORY_WORKTREE_OIDS)
+            == REVISION_HISTORY_PATHS | REVISION_HISTORY_PROOF_PATHS,
+            'Revision-history projection authority is not authenticated')
+    return True
+
+
 def revision_history_projected_bytes(root, path, current):
     """Restore exact verified-main bytes after authenticating the revision source."""
-    if (not _REVISION_HISTORY_PROJECTION_DEPTH
+    if (not revision_history_projection_active(root)
             or path not in REVISION_HISTORY_MODIFIED):
         return current
     source_entries = entries(root, REVISION_HISTORY_SOURCE)
@@ -3306,7 +3321,7 @@ def revision_history_projected_bytes(root, path, current):
 
 def revision_history_bootstrap_projected_bytes(root, path, current):
     """Expose prior proof bytes only to the authenticated bootstrap validator."""
-    if (not _REVISION_HISTORY_PROJECTION_DEPTH
+    if (not revision_history_projection_active(root)
             or path not in REVISION_HISTORY_PROOF_PATHS):
         return current
     require(_REVISION_HISTORY_PROOF_HEAD
@@ -3441,7 +3456,7 @@ def mail_schema_count_fix_projected_bytes(root, path, current):
     if current == source:
         actual = actual_ordinary(root, path)
         require(actual == source
-                or (_REVISION_HISTORY_PROJECTION_DEPTH
+                or (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_MODIFIED
                     and revision_history_projected_bytes(
                         root, path, actual) == source),
@@ -3465,7 +3480,7 @@ def project_mail_schema_count_fix_source(root, path, current):
     if current == source:
         actual = actual_ordinary(root, path)
         require(actual == source
-                or (_REVISION_HISTORY_PROJECTION_DEPTH
+                or (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_MODIFIED
                     and revision_history_projected_bytes(
                         root, path, actual) == source),
@@ -3990,7 +4005,7 @@ def validate_receipt(data, verifier):
 def validate_ux09_source(root):
     """Bind the complete UX-09 base-to-source range and its current bytes."""
     root = Path(root)
-    if not _REVISION_HISTORY_PROJECTION_DEPTH and (root / '.git').exists():
+    if not revision_history_projection_active(root) and (root / '.git').exists():
         ensure_history(root)
         current_head = git(root, 'rev-parse', 'HEAD').decode().strip()
         revision_ancestry = subprocess.run(
@@ -4427,7 +4442,7 @@ def validate_application_bootstrap_source(root):
         live_expected = expected
         current = actual_ordinary(root, path)
         comparison = git(root, 'cat-file', 'blob', reference + ':' + path)
-        if (_REVISION_HISTORY_PROJECTION_DEPTH
+        if (revision_history_projection_active(root)
                 and path in REVISION_HISTORY_PROOF_PATHS):
             revision_entries = entries(root, _REVISION_HISTORY_PROOF_HEAD)
             live_expected = revision_entries.get(path)
@@ -4534,7 +4549,7 @@ def application_bootstrap_authentication(root):
         return _APPLICATION_BOOTSTRAP_WORKTREE_OIDS, _APPLICATION_BOOTSTRAP_PROOF_HEAD
     if not (root / '.git').exists():
         return {}, ''
-    if not _REVISION_HISTORY_PROJECTION_DEPTH:
+    if not revision_history_projection_active(root):
         ensure_history(root)
         current_head = application_bootstrap_raw_head(root)
         revision_ancestry = subprocess.run(
@@ -4668,13 +4683,13 @@ def validate_resulting_main_diagnostic_project_progress_source(root):
                     and _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS.get(path)
                     == diagnostic_entries[path][1]
                     and (live_entry == diagnostic_entries[path]
-                         or (_REVISION_HISTORY_PROJECTION_DEPTH
+                         or (revision_history_projection_active(root)
                              and path in REVISION_HISTORY_PROOF_PATHS)),
                     'Current cloud-init diagnostic regression is not authenticated')
             current = git(root, 'cat-file', 'blob',
                           application_proof_head + ':' + path)
             expected_index = diagnostic_entries[path]
-            if (_REVISION_HISTORY_PROJECTION_DEPTH
+            if (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_PROOF_PATHS):
                 live_entry = expected_index
         if application_proof_head and path == REGRESSION:
@@ -4689,7 +4704,7 @@ def validate_resulting_main_diagnostic_project_progress_source(root):
             current = source
             if not _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
                 expected_index = proof_entries[path]
-            if (_REVISION_HISTORY_PROJECTION_DEPTH
+            if (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_PROOF_PATHS):
                 live_entry = expected_index
         require(current == source
@@ -12816,7 +12831,7 @@ def canonical_inventory(root):
         require(not target.is_symlink(), 'Symlink in current shipping tree')
         if target.is_file():
             path = target.relative_to(root / 'site').as_posix()
-            if (_REVISION_HISTORY_PROJECTION_DEPTH
+            if (revision_history_projection_active(root)
                     and 'site/' + path in REVISION_HISTORY_ADDITIONS):
                 continue
             if (_PROJECT_WORKFLOW_PROJECTION_DEPTH
@@ -12847,7 +12862,7 @@ def generated_bytecode(root, path, source_paths):
         return False
     source_path = PurePosixPath(*parts[:-2], match[1] + '.py').as_posix()
     reviewed_sources = set(source_paths)
-    if _REVISION_HISTORY_PROJECTION_DEPTH:
+    if revision_history_projection_active(root):
         reviewed_sources.update(REVISION_HISTORY_ADDITIONS)
     if _REL127_PROJECTION_DEPTH:
         reviewed_sources.update(REL127_ADDITIONS)
@@ -12880,7 +12895,7 @@ def actual_paths(root, source_paths):
                 if path in tracked or not generated_bytecode(root, path, source_paths)}
     if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
         admitted -= CLOUD_INIT_DIAGNOSTIC_ADDITIONS
-    if _REVISION_HISTORY_PROJECTION_DEPTH:
+    if revision_history_projection_active(root):
         admitted -= REVISION_HISTORY_ADDITIONS
     if _PROJECT_WORKFLOW_PROJECTION_DEPTH:
         admitted -= PROJECT_WORKFLOW_ADDITIONS
@@ -14178,7 +14193,7 @@ def validate_release_127_source(root):
                           if path in PROJECT_PROGRESS_MODIFIED else source_entries[path])
         current = release_127_proof_projected_bytes(root, path, ordinary(root, path))
         live_entry = (expected_index
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob', REL127_SOURCE + ':' + path)
@@ -14192,7 +14207,7 @@ def validate_release_127_source(root):
         expected_index = (project_workflow_entries[path]
                           if path in PROJECT_WORKFLOW_PATHS else source_entries[path])
         live_entry = (expected_index
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_ADDITIONS)
                       else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob', REL127_SOURCE + ':' + path)
@@ -15254,7 +15269,7 @@ def validate_mail_schema_count_fix_source(root):
         actual = actual_ordinary(root, path)
         current = revision_history_projected_bytes(root, path, actual)
         live_entry = (source_entries[path]
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(semantic
@@ -15363,7 +15378,7 @@ def validate_project_workflow_source(root):
                              and path in MAIL_SCHEMA_COUNT_FIX_PATHS)
                          else source_entries[path])
         live_entry = (expected_live
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob',
@@ -15381,7 +15396,7 @@ def validate_project_workflow_source(root):
                              and path in MAIL_SCHEMA_COUNT_FIX_PATHS)
                          else source_entries[path])
         live_entry = (expected_live
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob',
@@ -15515,7 +15530,7 @@ def validate_project_progress_source(root):
                          project_workflow_entries[path]
                          if path in PROJECT_WORKFLOW_PATHS else target)
         live_entry = (expected_live
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(live_entry == expected_live
@@ -15540,7 +15555,7 @@ def validate_project_progress_source(root):
                          project_workflow_entries[path]
                          if path in PROJECT_WORKFLOW_PATHS else target)
         live_entry = (expected_live
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(live_entry == expected_live
@@ -15565,7 +15580,7 @@ def validate_project_progress_source(root):
                          project_workflow_entries[path]
                          if path in PROJECT_WORKFLOW_PATHS else target)
         live_entry = (expected_live
-                      if (_REVISION_HISTORY_PROJECTION_DEPTH
+                      if (revision_history_projection_active(root)
                           and path in REVISION_HISTORY_MODIFIED)
                       else live_index_entries.get(path))
         require(live_entry == expected_live
@@ -15646,7 +15661,7 @@ def validate_cloud_init_diagnostic_source(root):
             'Cloud-init diagnostic source or correction changed another path')
 
     checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
-    if _REVISION_HISTORY_PROJECTION_DEPTH:
+    if revision_history_projection_active(root):
         require(_REVISION_HISTORY_PROOF_HEAD
                 and set(_REVISION_HISTORY_WORKTREE_OIDS)
                 == REVISION_HISTORY_PATHS | REVISION_HISTORY_PROOF_PATHS,
@@ -15710,7 +15725,7 @@ def validate_cloud_init_diagnostic_source(root):
         proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
         live_proof = proof
         live_entry = proof_entries[path]
-        if _REVISION_HISTORY_PROJECTION_DEPTH:
+        if revision_history_projection_active(root):
             revision_entries = entries(root, _REVISION_HISTORY_PROOF_HEAD)
             live_entry = revision_entries[path]
             live_proof = git(root, 'cat-file', 'blob',
@@ -15741,14 +15756,14 @@ def validate_revision_history_checkout_history(
                     for parents in (checkout_parents, proof_parents)),
             'Malformed revision-history checkout history')
     if len(checkout_parents) == 1:
-        require(checkout_parents == [REVISION_HISTORY_MAIL_PROJECTION_PROOF]
+        require(checkout_parents == [REVISION_HISTORY_UX09_PROJECTION_PROOF]
                 and proof_head == checkout_head
                 and proof_parents == checkout_parents
                 and proof_tree == checkout_tree,
                 'Revision-history correction proof is not the exact direct successor')
     else:
         require(checkout_parents == [REVISION_HISTORY_BASE, proof_head]
-                and proof_parents == [REVISION_HISTORY_MAIL_PROJECTION_PROOF]
+                and proof_parents == [REVISION_HISTORY_UX09_PROJECTION_PROOF]
                 and checkout_tree == proof_tree,
                 'Revision-history correction merge is not exact and tree-identical')
     return proof_head
@@ -15772,6 +15787,8 @@ def validate_revision_history_source(root):
          REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE),
         (REVISION_HISTORY_MAIL_PROJECTION_PROOF,
          REVISION_HISTORY_MAIL_PROJECTION_PROOF_TREE),
+        (REVISION_HISTORY_UX09_PROJECTION_PROOF,
+         REVISION_HISTORY_UX09_PROJECTION_PROOF_TREE),
     )
     require(all(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
                 for commit, tree in identities),
@@ -15800,7 +15817,10 @@ def validate_revision_history_source(root):
             .decode().strip().split() == [REVISION_HISTORY_REGRESSION_IDENTITY_PROOF]
             and git(root, 'show', '-s', '--format=%P',
                     REVISION_HISTORY_MAIL_PROJECTION_PROOF)
-            .decode().strip().split() == [REVISION_HISTORY_RELEASE_PROJECTION_PROOF],
+            .decode().strip().split() == [REVISION_HISTORY_RELEASE_PROJECTION_PROOF]
+            and git(root, 'show', '-s', '--format=%P',
+                    REVISION_HISTORY_UX09_PROJECTION_PROOF)
+            .decode().strip().split() == [REVISION_HISTORY_MAIL_PROJECTION_PROOF],
             'Revision-history implementation or correction ancestry changed')
     predecessor_changes = git(
         root, 'diff', '--name-status', '--no-renames',
@@ -15875,9 +15895,13 @@ def validate_revision_history_source(root):
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_RELEASE_PROJECTION_PROOF,
         REVISION_HISTORY_MAIL_PROJECTION_PROOF).decode().splitlines()
-    proof_changes = git(
+    ux09_projection_proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_MAIL_PROJECTION_PROOF,
+        REVISION_HISTORY_UX09_PROJECTION_PROOF).decode().splitlines()
+    proof_changes = git(
+        root, 'diff', '--name-status', '--no-renames',
+        REVISION_HISTORY_UX09_PROJECTION_PROOF,
         proof_head).decode().splitlines()
     require(sorted(rejected_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
@@ -15892,6 +15916,8 @@ def validate_revision_history_source(root):
             and sorted(release_projection_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(mail_projection_proof_changes)
+            == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
+            and sorted(ux09_projection_proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)]
             and sorted(proof_changes)
             == ['M\t' + path for path in sorted(REVISION_HISTORY_PROOF_PATHS)],
@@ -16002,11 +16028,13 @@ def revision_history_projection(root):
     global _REVISION_HISTORY_PROJECTION_DEPTH
     global _REVISION_HISTORY_WORKTREE_OIDS
     global _REVISION_HISTORY_PROOF_HEAD
+    global _REVISION_HISTORY_PROJECTION_ROOT_KEY
     global _CURRENT_INDEX_MODES
     root = Path(root)
     require(_REVISION_HISTORY_PROJECTION_DEPTH == 0
             and not _REVISION_HISTORY_WORKTREE_OIDS
-            and not _REVISION_HISTORY_PROOF_HEAD,
+            and not _REVISION_HISTORY_PROOF_HEAD
+            and not _REVISION_HISTORY_PROJECTION_ROOT_KEY,
             'Nested revision-history projection refused')
     ensure_history(root)
     pin_head(root)
@@ -16015,17 +16043,20 @@ def revision_history_projection(root):
     try:
         (_REVISION_HISTORY_WORKTREE_OIDS,
          _REVISION_HISTORY_PROOF_HEAD) = validate_revision_history_source(root)
+        _REVISION_HISTORY_PROJECTION_ROOT_KEY = root_key(root)
         _REVISION_HISTORY_PROJECTION_DEPTH = 1
         yield
         pin_head(root)
         current_oids, current_proof_head = validate_revision_history_source(root)
-        require(current_oids == _REVISION_HISTORY_WORKTREE_OIDS
+        require(root_key(root) == _REVISION_HISTORY_PROJECTION_ROOT_KEY
+                and current_oids == _REVISION_HISTORY_WORKTREE_OIDS
                 and current_proof_head == _REVISION_HISTORY_PROOF_HEAD,
                 'Revision-history source changed during projection')
     finally:
         _REVISION_HISTORY_PROJECTION_DEPTH = 0
         _REVISION_HISTORY_WORKTREE_OIDS = {}
         _REVISION_HISTORY_PROOF_HEAD = ''
+        _REVISION_HISTORY_PROJECTION_ROOT_KEY = ''
         _CURRENT_INDEX_MODES = previous_modes
 
 
