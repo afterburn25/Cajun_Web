@@ -1,4 +1,10 @@
-> **Current ownership:** Codex owns all 20i and non-20i work under the 2026-11-09 owner override recorded below. Historical Devin assignments are superseded.
+> **Current ownership:** Codex owns all 20i and non-20i work under the owner override. Historical Devin assignments are superseded.
+
+## 2026-12-02 — coordinated beta staging
+
+Root/Codex is the sole integration lead for shared licensing, billing, authorization, schema, source-proof and release files. CWP packaging work is confined to `codex/gate1-staging-1.28.0-beta.1-20261202`; Adult Core packaging is confined to `codex/adult-core-1.0.0-beta.1-staging-20261202`. Bounded workers may review or test disjoint files, but may not merge, publish, rotate keys or change live-operation policy.
+
+The matching beta sets may be delivered only as unpublished GitHub drafts after exact-source hosted acceptance and fetch-back verification. A staging signature is integrity evidence, not owner, production or publication authorization. Keep the plan-switching gap explicit and return to Gate 1/2 after owner staging packages exist.
 
 ## 2026-11-02 — FK fixture rule follow-up
 

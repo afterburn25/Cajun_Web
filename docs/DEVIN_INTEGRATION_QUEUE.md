@@ -1,4 +1,14 @@
-> **Current queue:** issue #157 is authoritative; UX-09, then UX-08, then REL-01/1.27.0. The Codex override at the end of this retained record supersedes historical ownership and P2 ordering.
+> **Current queue (2026-12-02):** issue #157 is authoritative. First produce and verify the coordinated private CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` staging sets, then resume genuine commercial Gate 1 and Gate 2 closure. The Codex override supersedes historical ownership and P2 ordering.
+
+| Current item | Exact source/disposition | Required next action |
+| --- | --- | --- |
+| PR #419 / CWP main | Merged as `0ebe5aad`; attempt-1 Combined, customer/account, package and upgrade gates pass; long Application/Diagnostic partitions still observed | Preserve every run; finish resulting-main classification without retrying or weakening evidence |
+| CWP private beta | `codex/gate1-staging-1.28.0-beta.1-20261202`; generic once/month/year licensing plus strict beta packaging/signing | Complete finite source proof, independent review, hosted acceptance, normal merge, build exact main, create unpublished verified draft |
+| Adult Core private beta | `codex/adult-core-1.0.0-beta.1-staging-20261202` at `d991be7c`; universal install + runtime upgrade | Fresh independent review of the workflow, hosted PR acceptance, normal merge/resulting-main verification, create unpublished verified draft |
+| Plan switching | Design evidence only; no safe runtime implementation | Keep explicitly unfinished in both beta notes; implement under Gate 1 after staging with full transactional/gateway review |
+| Older provider/P2 queue | Held | Do not merge work that invalidates current provenance; resume dependency order after staging and Gates 1/2 priorities |
+
+No public release, deployment, live payment/provider action, paid provisioning, customer message, SSH/support access or destructive production change is authorized.
 
 ## 2026-11-06 12:50 UTC — PR #367 managed-media serving proof successor
 

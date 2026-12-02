@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from release_version import require_release_version
 
 ROOT=Path(__file__).resolve().parents[1]
 BASELINE_VERSION='1.25.0'
@@ -24,9 +25,8 @@ BASELINE_BYTES=15843208
 MAX_BASELINE_BYTES=128*1024*1024
 
 def candidate_version():
-    version=(ROOT/'VERSION').read_text(encoding='utf-8').strip()
-    if not re.fullmatch(r'\d+\.\d+\.\d+',version):
-        raise RuntimeError('Candidate VERSION is invalid.')
+    try:version=require_release_version((ROOT/'VERSION').read_text(encoding='utf-8').strip())
+    except ValueError as exc:raise RuntimeError('Candidate VERSION is invalid.') from exc
     if version==BASELINE_VERSION:
         raise RuntimeError('Assign the next release version before running published v1.25 upgrade acceptance.')
     return version

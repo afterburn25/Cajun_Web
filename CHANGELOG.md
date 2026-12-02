@@ -1,3 +1,11 @@
+## 2026-12-02 — 1.28.0-beta.1 private staging preparation
+
+- Integrate reviewed generic software licensing for current and future software products with one-time, monthly and annual terms; no SKU, product name or price is hardcoded.
+- Preserve exact paid cadence, paid-through entitlement, recurring renewal/failure/cancellation/restoration history and all existing installations/licenses.
+- Record the immutable published 1.27.0 COMPLETE package as an updater baseline before building the beta UPDATE.
+- Add strict filesystem-safe prerelease SemVer support, beta installation/upgrade notes and private staging package/signature preparation.
+- Automatic switching between cadence variants remains unfinished and is explicitly excluded from beta claims. No live operation, production deployment or public stable publication is authorized.
+
 ## 2026-12-01 — generic monthly and annual software licensing preparation
 
 - Allow every current and future software catalog product to declare one-time, monthly, or annual billing without product-specific cadence code or hardcoded prices.

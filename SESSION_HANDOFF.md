@@ -1,3 +1,15 @@
+# Active handoff — 2026-12-02 — CWP/Adult Core private staging betas
+
+Prepare matching owner-controlled staging builds before final commercial certification: Cajun Web Pro `1.28.0-beta.1` and Adult Core `1.0.0-beta.1`. CWP work is isolated at `D:\Development\Codex\Cajun_Web_Pro\cajun-web-staging-128b1-20261202` on `codex/gate1-staging-1.28.0-beta.1-20261202`; Adult Core is isolated at `D:\Development\Codex\Cajun_Web_Pro\adult-core-beta1-20261202` on `codex/adult-core-1.0.0-beta.1-staging-20261202` (`d991be7c3dfcc870a907cb53533aa3537e7c6331`). Repositories remain under `D:\Development\Repos` and GitHub remains authoritative.
+
+CWP starts from exact qualified main `0ebe5aad92153000dbc22ca910b2301844a059fb` and retains the three annual-licensing implementation commits as local replays `2390758b`, `f27982c7`, and `d9c0ff86`. The generic software catalog supports `once`, `month`, and `year` for current/future products without price, product or SKU recognition. Existing recurring lifecycle, paid-through entitlement, failure/cancellation/expiry/restoration and preservation behavior remains in force. Administrator-created monthly/yearly licenses are finite nonrenewing grants; automatic renewal starts only through the reviewed customer checkout. Plan switching is not implemented safely and must remain a stated beta limitation.
+
+Both staging workflows fail closed on production/publication/live-operation authorization. CWP's release-set signature binds all three ZIPs, their manifests/directories, both checksum inventories, exact source/tree, operator documents and the staging public key. Adult Core's existing type-bound signatures bind its universal source/install and exact runtime-upgrade artifacts plus the raw ten-gate matrix and required documents. The actual downloadable files may be placed only in unpublished GitHub draft releases and must be downloaded back and reverified before delivery to the owner.
+
+Do not publish a public release or tag, deploy, enable live payments/provider provisioning, send messages, or claim all gates closed. After both packages are staged and verified, return to genuine Gate 1 and Gate 2 closure, with safe plan switching still outstanding.
+
+Historical handoffs follow and remain evidence only.
+
 # Active handoff — 2026-11-28 — published 1.27.0 / project workflow consolidation
 
 CajunWebPro 1.27.0 is immutably published as release `459005437` from source `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`. All 18 public assets were downloaded and hash-verified; principal SHA-256 values are COMPLETE `928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f`, FULL `bd5745eceaace5bf9abf54250f278f6bbb914686f6f7ae768799743c34211597`, UPDATE `4e31fdd7e8af27dea537c8437a8f506b8192b5f3f345e62f135fccd8884a4c35`, and TEST-EVIDENCE `dc039c5a96845b6ccf0ed0c9048e85d9451903b10c602386dab54b126af39183`. Do not rebuild, retag, replace, or republish those bytes.

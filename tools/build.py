@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Three deterministic, sanitized artifacts from one clean recorded commit."""
 from pathlib import Path, PurePosixPath
-import os,argparse,hashlib,io,json,re,stat,subprocess,zipfile,shutil,tempfile
+import os,argparse,hashlib,io,json,re,stat,subprocess,zipfile,shutil,tempfile,importlib.util
 from contextlib import contextmanager
 ROOT=Path(__file__).resolve().parents[1];SITE=ROOT/'site'
 MAP=json.loads((ROOT/'tools/directory-map.json').read_text(encoding="utf-8"))
+_SEMVER_SPEC=importlib.util.spec_from_file_location('cwp_release_semver',ROOT/'tools/release_semver.py')
+_SEMVER=importlib.util.module_from_spec(_SEMVER_SPEC);_SEMVER_SPEC.loader.exec_module(_SEMVER)
+valid_release_version=_SEMVER.valid_release_version
+require_release_version=_SEMVER.require_release_version
 SCAFFOLDS={'storage/.htaccess','storage/index.php','upload/.htaccess','upload/index.php'}
 ROOT_FILES={'.htaccess','favicon.ico','index.php','install.php','robots.php','sitemap.php'}
 FULL_PROJECT_DIAGNOSTICS=frozenset({
@@ -248,7 +252,7 @@ def validate_release_outputs(dist,expected_commit):
             or aggregate['source_commit']!=expected_commit or aggregate['layout']!='organized'):
         raise RuntimeError('Release manifest differs from recorded source')
     version=aggregate['version']
-    if not isinstance(version,str) or re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version) is None:raise RuntimeError('Invalid release manifest version')
+    if not valid_release_version(version):raise RuntimeError('Invalid release manifest version')
     shipping=aggregate['files']
     if not isinstance(shipping,dict) or not shipping:raise RuntimeError('Empty release shipping inventory')
     shipping_names=list(shipping)
@@ -317,7 +321,7 @@ def stage_rc_upload(dist,destination,expected_commit):
 
 def release_version(root,site):
     runtime=re.search(r"const CWP_VERSION = '([^']+)'",(site/'config/defaults.php').read_text(encoding='utf-8')).group(1)
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',runtime):raise RuntimeError('Invalid release version')
+    if not valid_release_version(runtime):raise RuntimeError('Invalid release version')
     if (root/'VERSION').read_text(encoding='utf-8')!=runtime+'\n':raise RuntimeError('Root VERSION mismatch')
     if "const CWP_INSTALLER_BUILD = '"+runtime+"'" not in (site/'install.php').read_text(encoding='utf-8'):raise RuntimeError('Installer version mismatch')
     return runtime

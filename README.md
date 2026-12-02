@@ -1,4 +1,14 @@
-## Current source and release — 2026-11-28
+## Private staging target — 2026-12-02
+
+Current private staging target: **1.28.0-beta.1**. It adds generic current/future
+software product terms for one-time, monthly and annual licensing while preserving
+the immutable published 1.27.0 release below. The beta is not production-ready or
+publicly published. Plan switching remains a documented unfinished Gate 1 item.
+See [beta notes](docs/RELEASE_NOTES_1.28.0-BETA.1.md),
+[installation/upgrade instructions](docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md),
+and the [staging matrix](docs/TEST_REPORT_1.28.0-BETA.1.md).
+
+## Published stable release — 2026-11-28
 
 [CajunWebPro 1.27.0](https://github.com/afterburn25/Cajun_Web/releases/tag/v1.27.0) is published from immutable merge `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`. All 18 public assets were fetched back and hash-verified; the COMPLETE-UPLOAD, FULL-PROJECT, UPDATE, and TEST-EVIDENCE SHA-256 values are `928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f`, `bd5745eceaace5bf9abf54250f278f6bbb914686f6f7ae768799743c34211597`, `4e31fdd7e8af27dea537c8437a8f506b8192b5f3f345e62f135fccd8884a4c35`, and `dc039c5a96845b6ccf0ed0c9048e85d9451903b10c602386dab54b126af39183`.
 

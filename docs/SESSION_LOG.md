@@ -1,3 +1,9 @@
+## 2026-12-02 — coordinated beta staging started
+
+Qualified PR #419 merged normally as CWP main `0ebe5aad92153000dbc22ca910b2301844a059fb`. Its attempt-1 resulting-main Combined/customer/package/upgrade gates pass; long Application and Diagnostic partitions remain in progress and are being preserved without retry. Started CWP `1.28.0-beta.1` from that exact main and replayed the reviewed generic annual licensing work, retaining one-time/monthly/yearly catalog behavior without hardcoded products, SKUs or prices. Added strict prerelease SemVer, immutable published-1.27 updater history, private beta documents and a staging-only signed release-set contract with hostile tamper/forgery/extra-file checks.
+
+Prepared Adult Core `1.0.0-beta.1` on its separate branch and added a hosted private-draft workflow for the universal install and exact runtime upgrade packages. The workflow retains all ten open gates and re-verifies every downloaded draft asset. No draft was created yet; no public publication, deployment or live operation occurred. Plan switching remains an explicit unfinished Gate 1 item.
+
 ## 2026-11-28 — published 1.27.0 baseline and current main reconciled
 
 Confirmed immutable release v1.27.0, ID `459005437`, published `2026-11-26T05:43:44Z` from normal PR #402 merge `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`. All 18 public assets were fetched back and hash-verified; principal SHA-256 values are COMPLETE `928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f`, FULL `bd5745eceaace5bf9abf54250f278f6bbb914686f6f7ae768799743c34211597`, UPDATE `4e31fdd7e8af27dea537c8437a8f506b8192b5f3f345e62f135fccd8884a4c35`, and TEST-EVIDENCE `dc039c5a96845b6ccf0ed0c9048e85d9451903b10c602386dab54b126af39183`. Publication remains distinct from deployment and live-operation authority.

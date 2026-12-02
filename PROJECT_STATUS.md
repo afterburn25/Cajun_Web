@@ -1,3 +1,15 @@
+# Current status — 2026-12-02 — coordinated private beta staging
+
+- Authoritative queue: issue #157. Coordinator record: PR #340. Codex remains the single integration lead for CWP and the coordinated Adult Core licensing/release seam.
+- Exact CWP base/main: `0ebe5aad92153000dbc22ca910b2301844a059fb`, tree `10123e0c89f1ead087b8fa68aa269c4132c94140`, the normal merge of qualified PR #419. Its resulting-main Combined/customer/package/upgrade gates pass on attempt 1; the long Application and Diagnostic partitions are still being observed and are not predeclared complete.
+- Active CWP staging branch: `codex/gate1-staging-1.28.0-beta.1-20261202`. It integrates the retained generic annual software work (`2390758b`, `f27982c7`, `d9c0ff86`), strict prerelease SemVer, the immutable published 1.27.0 updater baseline, beta documentation and a detached staging-only signed release-set contract.
+- Target CWP build: `1.28.0-beta.1`, with FULL-PROJECT, COMPLETE-UPLOAD and UPDATE archives. A workflow may place the exact accepted set only in an unpublished GitHub draft after signed verification and authenticated byte-for-byte download verification.
+- Coordinated Adult Core target: `1.0.0-beta.1` on `codex/adult-core-1.0.0-beta.1-staging-20261202`, currently `d991be7c3dfcc870a907cb53533aa3537e7c6331`. It produces one universal Lite/Pro installation archive and one exact runtime upgrade archive with per-artifact and release-set signatures.
+- Generic licensing supports current and future software products with one-time, monthly and annual terms without hardcoded products, SKUs or prices. Automatic recurring checkout/renewal, finite paid-through entitlement, failure/cancellation/expiration/restoration and existing-license preservation are retained. Automatic switching among plan variants remains unfinished and is explicitly excluded from beta claims.
+- These private betas exist to collect commercial acceptance evidence. They do not close all ten gates or authorize a public stable release, production deployment, live payment/provider operation, paid provisioning, customer message, SSH/support access or destructive live change.
+
+Historical status follows. Its checkpoint and release-priority statements do not supersede this prefix.
+
 # Current status — 2026-11-28 — published 1.27.0 / project workflow consolidation
 
 - Authoritative queue: issue #157. Coordinator record: PR #340. Codex remains the integration lead for all 20i and non-20i work; older ownership text is retained as history.

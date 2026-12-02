@@ -1,0 +1,144 @@
+name: Private staging release
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - VERSION
+      - START-HERE.txt
+      - site/**
+      - tools/build.py
+      - tools/release_semver.py
+      - tools/staging_release_set.py
+      - tools/legacy-release-files.json
+      - tests/staging_release_set_test.py
+      - tests/build_guards.py
+      - docs/RELEASE_NOTES_1.28.0-BETA.1.md
+      - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md
+      - docs/RELEASE_SCOPE_1.28.0-BETA.1.md
+      - docs/TEST_REPORT_1.28.0-BETA.1.md
+      - .github/workflows/private-staging-release.yml
+  workflow_dispatch:
+    inputs:
+      exact_main_commit:
+        description: Exact accepted main commit to package
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-staging-1.28.0-beta.1-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify bounded staging release contract
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cat VERSION)" = '1.28.0-beta.1'
+          python3 -B tests/staging_release_set_test.py
+          python3 -B tests/release_128_history_guards.py
+          python3 -B tests/build_guards.py
+          git diff --exit-code
+          git diff --cached --exit-code
+
+  build-private-draft:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.exact_main_commit == github.sha
+    needs: contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CWP_STAGING_PRIVATE_KEY: ${{ secrets.CWP_STAGING_PRIVATE_KEY_PEM }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.exact_main_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact clean main and staging key
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = '${{ inputs.exact_main_commit }}'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cat VERSION)" = '1.28.0-beta.1'
+          test -n "$CWP_STAGING_PRIVATE_KEY"
+          git diff --exit-code
+          git diff --cached --exit-code
+          key="$RUNNER_TEMP/cwp-staging-private.pem"
+          umask 077
+          printf '%s' "$CWP_STAGING_PRIVATE_KEY" > "$key"
+          chmod 600 "$key"
+          openssl pkey -in "$key" -noout -check
+      - name: Build three exact-source staging packages
+        run: |
+          set -euo pipefail
+          python3 tools/build.py --commit "$GITHUB_SHA"
+      - name: Sign and independently verify complete staging set
+        run: |
+          set -euo pipefail
+          python3 tools/staging_release_set.py assemble \
+            --dist dist --commit "$GITHUB_SHA" \
+            --private-key "$RUNNER_TEMP/cwp-staging-private.pem"
+          python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA"
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 20
+      - name: Create an unpublished owner-only draft and upload without replacement
+        id: draft
+        run: |
+          set -euo pipefail
+          tag='v1.28.0-beta.1-private-staging'
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              --jq ".[] | select(.tag_name == \"$tag\") | .id" | grep -q .; then
+            echo 'A staging draft with this bounded tag already exists; refusing replacement.' >&2
+            exit 1
+          fi
+          release_json="$RUNNER_TEMP/cwp-staging-draft.json"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
+            -f name='Cajun Web Pro 1.28.0-beta.1 — private staging' \
+            -f body='Owner-controlled staging only. Not production-ready or publicly published. Automatic plan switching and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.' \
+            -F draft=true -F prerelease=true > "$release_json"
+          test "$(jq -r .draft "$release_json")" = true
+          test "$(jq -r .prerelease "$release_json")" = true
+          gh release upload "$tag" dist/*
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+      - name: Fetch back and verify every private draft byte
+        run: |
+          set -euo pipefail
+          received="$RUNNER_TEMP/cwp-staging-received"
+          mkdir "$received"
+          gh release download '${{ steps.draft.outputs.tag }}' --dir "$received"
+          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq 20
+          for source in dist/*; do
+            name="$(basename "$source")"
+            cmp "$source" "$received/$name"
+          done
+          python3 tools/staging_release_set.py verify --dist "$received" --commit "$GITHUB_SHA"
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.tag_name == "${{ steps.draft.outputs.tag }}") | .id')"
+          test -n "$release_id"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .draft)" = true
+          {
+            echo '## Private Cajun Web Pro staging draft created and verified'
+            echo
+            echo "Exact source: \`$GITHUB_SHA\`"
+            echo "Draft tag reservation: \`${{ steps.draft.outputs.tag }}\`"
+            echo 'All 20 assets were fetched back byte-for-byte and the detached staging signature was reverified.'
+            echo 'The draft is unpublished; no production, deployment, live-operation or public-release authorization is implied.'
+          } >> "$GITHUB_STEP_SUMMARY"

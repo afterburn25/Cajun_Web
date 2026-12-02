@@ -1,3 +1,11 @@
+## 2026-12-02 — private beta packages precede final commercial certification
+
+Produce CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` as coordinated private staging candidates so installation, upgrade and commercial evidence can be collected before all gates close. The CWP set contains FULL-PROJECT, COMPLETE-UPLOAD and UPDATE alternatives; Adult Core remains one universal Lite/Pro installation package plus one exact runtime-only upgrade package. No separate Lite/Pro installation packages are introduced.
+
+Use a staging-only RSA identity whose public key and fingerprint travel with both evidence sets. The key authenticates exact bytes and source custody only; signed manifests must keep production, owner/publication and live-operation authorization false. Deliver through unpublished GitHub draft releases after authenticated download equality, never through a public prerelease. Production publisher-key custody remains a separate Gate 1/2 decision.
+
+Do not advertise automatic switching between one-time, monthly and annual variants in these betas. Current source safely supports generic creation, purchase, renewal, expiry, failed payment, cancellation, paid-through entitlement and restoration; switching needs a separately reviewed transactional/gateway design for multi-unit entitlements, concurrency, reversals and family/variant identity.
+
 ## 2026-12-01 — billing cadence belongs to the generic software catalog product
 
 Software billing cadence is the catalog product's immutable `term`: `once`, `month` or `year`. The licensing and payment paths derive behavior from that value rather than recognizing Adult Core or any other product by name or SKU. A new software product begins as a private draft and receives its default license policy in the same owner-authorized transaction. Once commercial history exists, changing SKU, family or cadence is refused; administrators retire the old product and create a new cadence variant instead.

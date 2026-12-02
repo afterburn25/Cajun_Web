@@ -57,6 +57,9 @@ try:
     check('Builder reads the exact long dependency Git blob without filesystem path ambiguity',build.source_bytes(commit,long_name)==(ROOT/long_name).read_bytes())
     version_root=WORK/'version-check';version_root.mkdir();(version_root/'VERSION').write_text((ROOT/'VERSION').read_text())
     check('Root VERSION runtime and installer agree',build.release_version(version_root,build.SITE)==(ROOT/'VERSION').read_text().strip())
+    check('Builder accepts strict prerelease SemVer',build.valid_release_version('1.28.0-beta.1'))
+    for invalid in ('1.28','1.28.0-','1.28.0-beta..1','1.28.0-beta/1','1.28.0+build','01.28.0','1.028.0','1.28.0-01',' 1.28.0-beta.1','1.28.0-beta.1 '):
+        check('Builder rejects unsafe or noncanonical release version '+repr(invalid),not build.valid_release_version(invalid))
     (version_root/'VERSION').write_text('0.0.0\n')
     rejects('Builder rejects mismatched root VERSION',lambda:build.release_version(version_root,build.SITE))
     (version_root/'VERSION').unlink()
@@ -105,6 +108,10 @@ try:
     version,packages=build.validate_release_outputs(release,fixture_commit)
     check('Release validator binds all three packages to manifest version and source',
           version==fixture_version and len(packages)==3)
+    beta_release=WORK/'beta-release';beta_commit,beta_version=release_fixture(beta_release,version='1.28.0-beta.1')
+    validated_beta,beta_packages=build.validate_release_outputs(beta_release,beta_commit)
+    check('Release validator accepts beta package names without weakening exact source binding',
+          validated_beta==beta_version and len(beta_packages)==3)
     staged=WORK/'rc-upload';result=build.stage_rc_upload(release,staged,fixture_commit)
     note=(staged/'RC-TEST-ONLY.txt').read_bytes()
     check('RC staging validates before extraction and uses the manifest version',

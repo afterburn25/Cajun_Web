@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import time
+from release_version import require_release_version
 BASELINE_SOURCE = 'b79c67110829126916e3a65e616191542448bccc'
 BASELINE_SHA = 'bebe9a62e36a7b1898baa95babd4f03b2e438a69b48ab42eedcda0f9dd443e39'
 BASELINE_NAME = 'CajunWebPro-1.25.0-COMPLETE-UPLOAD.zip'
@@ -68,8 +69,7 @@ def baseline_inputs(repo):
 
 
 def target_inputs(repo):
-    version = (repo / 'VERSION').read_text(encoding='utf-8').strip()
-    assert re.fullmatch(r'[1-9][0-9]*\.[0-9]+\.[0-9]+', version)
+    version = require_release_version((repo / 'VERSION').read_text(encoding='utf-8').strip())
     archive = repo / 'dist' / ('CajunWebPro-' + version + '-UPDATE.zip')
     descriptor = json.loads(archive.with_suffix('.manifest.json').read_text(encoding='utf-8'))
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()

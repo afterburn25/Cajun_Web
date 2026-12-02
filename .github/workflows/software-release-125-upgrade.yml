@@ -76,13 +76,11 @@ jobs:
         id: version
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          from pathlib import Path
-          value=Path('VERSION').read_text().strip()
-          parts=value.split('.')
-          if len(parts)!=3 or any(not p.isdigit() for p in parts):
-              raise SystemExit('VERSION must be numeric MAJOR.MINOR.PATCH')
+          import sys
+          sys.path.insert(0,'tests')
+          from release_version import VERSION as value, release_core
           print('candidate='+value)
-          print('run_gate='+('true' if tuple(map(int,parts))>(1,25,0) else 'false'))
+          print('run_gate='+('true' if release_core(value)>(1,25,0) else 'false'))
           PY
       - name: Syntax-check future gate while release remains 1.25
         run: python3 -m py_compile tests/software_release_125_upgrade.py tests/organized_update_cases.py tests/software_release_125_harness_tests.py

@@ -9,6 +9,7 @@ import getpass
 import grp
 import json
 import os
+import re
 import socket
 import subprocess
 import time
@@ -25,10 +26,10 @@ RUNTIME = ROOT / 'test-runtime/software-release125-gate'
 
 
 def version_tuple(value):
-    parts = value.strip().split('.')
-    if len(parts) != 3 or any(not part.isdigit() for part in parts):
-        raise AssertionError('Candidate version must be numeric MAJOR.MINOR.PATCH')
-    return tuple(map(int, parts))
+    match=re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?',value.strip())
+    if match is None or any(part.isdigit() and len(part)>1 and part.startswith('0') for part in (match.group(4) or '').split('.') if part):
+        raise AssertionError('Candidate version must be strict SemVer')
+    return tuple(map(int,match.group(1,2,3)))
 
 
 def launch(work, web, rewrite):
