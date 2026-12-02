@@ -13,12 +13,14 @@
 - Owner-only software creation starts as a private draft and creates a default license policy atomically.
 - Software with order, asset or license history cannot change SKU, family or billing cadence. A new cadence uses a new product variant so existing commercial records remain intact.
 - Paid grants must match the product cadence. Monthly and annual owner-issued grants must be temporary and have a future paid-through expiration; they do not enroll automatic renewal.
+- Invoice-backed creation and trial conversion lock the order and current product, then require exact product ID, SKU and cadence agreement with the immutable purchase snapshot. Historical drift blocks only the missing fulfillment line for owner review; already-issued entitlements are not rewritten or revoked.
 - Retired products remain visible for policy/history purposes but are excluded from new customer-license choices. Existing paid fulfillment and entitlements are preserved.
+- The policy and license administration lists are capped at 100 rendered results, with bounded title/SKU search so products beyond the first page remain reachable. Retired products appear only in the policy/history result set.
 - Customer-consented checkout remains the only automatic-renewal enrollment path. No live payment, provider write, customer message, deployment or release action is performed by this slice.
 
 ## Validation and remaining gates
 
-The focused source contracts and pure subscription/checkout contracts pass locally. The canonical package inventory must be refreshed after the final source change and checked for drift. Native MySQL 8.4 and MariaDB 10.11 execution, independent implementation/security review, hosted exact-source acceptance, normal integration and resulting-main verification remain required.
+The focused source contracts and pure subscription/checkout contracts pass locally. Native coverage includes persisted manual annual grants, bounded search beyond 100 products, legacy monthly/annual drift refusal without mutation, and annual order-to-paid-through storage; it still requires execution on hosted MySQL 8.4 and MariaDB 10.11. The canonical package inventory must be refreshed after the final source change and checked for drift. Corrected independent implementation/security review, hosted exact-source acceptance, normal integration and resulting-main verification remain required.
 
 The branch is held independently of the active PR #417 sequence. It must not be merged or used as acceptance evidence until the current coordinator confirms that doing so cannot disturb #417 resulting-main provenance.
 

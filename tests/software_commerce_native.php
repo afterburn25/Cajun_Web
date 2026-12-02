@@ -170,6 +170,14 @@ try{
         'annual-generic.example.com',gmdate('Y-m-d H:i:s',time()+366*86400));
     swok($annualReview['product']['billing_term']==='year'&&$annualReview['license']['type']==='temporary',
         'Owner review binds a future annual product to a finite nonrenewing paid-through grant');
+    db()->beginTransaction();
+    $annualManual=software_grant_create(1,'APP-GENERIC-YEAR','temporary','Synthetic Buyer',
+        'annual-generic.example.com',$annualReview['license']['expires_at'],1);
+    db()->commit();
+    $annualManualRow=one('SELECT license_type,expires_at,invoice_id FROM '.table('software_entitlements').' WHERE license_id=?',[$annualManual['id']]);
+    swok($annualManualRow===['license_type'=>'temporary','expires_at'=>$annualReview['license']['expires_at'],'invoice_id'=>null]
+        &&software_grant_verdict(license_get($annualManual['key']),'annual-generic.example.com'),
+        'Owner can persist a finite nonrenewing annual license for any generic software product');
     swdenied(fn()=>software_grant_manual_review(1,'APP-GENERIC-YEAR','standard','Synthetic Buyer',
         'annual-perpetual.example.com',null),
         'Annual owner-issued license cannot masquerade as a perpetual standard grant');
@@ -189,6 +197,24 @@ try{
     swok(one('SELECT term,revision FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])===
         ['term'=>'month','revision'=>1],
         'Rejected cadence rewrite preserves the issued license product and revision');
+
+    for($searchIndex=0;$searchIndex<101;$searchIndex++){
+        $searchSku='SOFTWARE-SCALE-'.str_pad((string)$searchIndex,3,'0',STR_PAD_LEFT);
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$searchSku,'Scale product '.str_pad((string)$searchIndex,3,'0',STR_PAD_LEFT),'software','draft','month','USD',null,0,null,'','','','',0,1,$now,$now]);
+    }
+    foreach([['SOFTWARE-SCALE-TARGET','ZZZ searchable active','draft'],['SOFTWARE-SCALE-RETIRED','ZZZ searchable retired','retired']] as [$searchSku,$searchTitle,$searchStatus]){
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$searchSku,$searchTitle,'software',$searchStatus,'year','USD',null,0,null,'','','','',0,1,$now,$now]);
+    }
+    swok(count(software_product_admin_search('',false))===100
+        &&!in_array('SOFTWARE-SCALE-TARGET',array_column(software_product_admin_search('',false),'sku'),true),
+        'Unfiltered software administration stays bounded at one hundred products');
+    swok(array_column(software_product_admin_search('SCALE-TARGET',false),'sku')===['SOFTWARE-SCALE-TARGET'],
+        'A future product beyond the first hundred remains reachable by bounded SKU search');
+    swok(software_product_admin_search('SCALE-RETIRED',false)===[]
+        &&array_column(software_product_admin_search('SCALE-RETIRED',true),'sku')===['SOFTWARE-SCALE-RETIRED'],
+        'Retired products remain searchable for policy history but not new customer issuance');
 
     $private=software_asset_private_root();
     $nonZip=$private.DIRECTORY_SEPARATOR.'synthetic-private.txt';
@@ -454,6 +480,41 @@ try{
     $_SESSION['client_id']=1;$_SESSION['client_auth']=str_repeat('b',32);
     $_SESSION['client_last']=$_SESSION['client_login']=time();
 
+    $legacyCadenceDrift=function(string $sku,string $domain,bool $withTrial)use($buyer,$now):void{
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$sku,'Legacy cadence drift '.$sku,'software','published','month','USD',2700,0,null,'','Synthetic legacy cadence','','Terms',0,1,$now,$now]);
+        $productId=(int)db()->lastInsertId();
+        $trialId=null;
+        if($withTrial){
+            db()->beginTransaction();
+            $trial=software_grant_create(1,$sku,'trial','Synthetic Buyer',$domain,gmdate('Y-m-d H:i:s',time()+86400*7),1);
+            db()->commit();$trialId=(int)$trial['id'];
+        }
+        $invoiceId=software_order_place($buyer,$productId,1,1,$domain,hash('sha256','legacy cadence '.$sku),true,0);
+        query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['year',$productId]); // Simulates drift retained from source predating cadence immutability.
+        $invoice=ledger_invoice($invoiceId);
+        db()->beginTransaction();
+        ledger_insert($invoice,0,'gateway',(int)$invoice['amount_cents'],'authorize_net','Synthetic verified legacy cadence payment',gmdate('Y-m-d'));
+        query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',gmdate('Y-m-d H:i:s'),$invoiceId]);
+        db()->commit();
+        $beforeAudit=(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn();
+        $beforeTrial=$trialId===null?null:one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$trialId]);
+        swdenied(fn()=>software_fulfill_paid_order($invoiceId),
+            ($withTrial?'Paid upgrade':'Paid creation').' refuses legacy monthly/annual catalog drift');
+        $order=one('SELECT sku,billing_term,snapshot FROM '.table('software_orders').' WHERE invoice_id=?',[$invoiceId]);
+        $snapshot=json_decode((string)$order['snapshot'],true,24,JSON_THROW_ON_ERROR);
+        swok((int)query('SELECT COUNT(*) FROM '.table('software_entitlements').' WHERE invoice_id=?',[$invoiceId])->fetchColumn()===0
+            &&!one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoiceId])
+            &&!one('SELECT id FROM '.table('software_notices').' WHERE invoice_id=?',[$invoiceId])
+            &&(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn()===$beforeAudit
+            &&$order['sku']===$sku&&$order['billing_term']==='month'&&($snapshot['term']??null)==='month'
+            &&one('SELECT term FROM '.table('catalog_products').' WHERE id=?',[$productId])===['term'=>'year']
+            &&($trialId===null||one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$trialId])===$beforeTrial),
+            ($withTrial?'Rejected upgrade':'Rejected creation').' preserves the paid order, drift evidence, existing trial, audits and all license rows');
+    };
+    $legacyCadenceDrift('SOFTWARE-DRIFT-CREATE','drift-create.example.com',false);
+    $legacyCadenceDrift('SOFTWARE-DRIFT-UPGRADE','drift-upgrade.example.com',true);
+
     query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         ['SOFTWARE-RECONCILE','Charge reconciliation test','software','published','once','USD',4200,0,null,'','Synthetic charge reconciliation','','Terms',0,1,$now,$now]);
     $reconcileProduct=(int)db()->lastInsertId();
@@ -694,6 +755,34 @@ try{
         'Malformed local subscription token is refused before enrollment reservation');
     swok(!one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$monthlyInvoice]),
         'Malformed subscription token leaves no subscription attempt row');
+
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-ANNUAL-NATIVE','Annual native test software','software','published','year','USD',10800,0,null,'','Synthetic annual recurring','','Terms',0,1,$now,$now]);
+    $annualNativeProduct=(int)db()->lastInsertId();
+    $annualNativeInvoice=software_order_place($buyer,$annualNativeProduct,1,1,'annual-native.example.com',
+        hash('sha256','native annual software order'),true,0);
+    $annualNativePayment=ledger_invoice($annualNativeInvoice);
+    db()->beginTransaction();
+    ledger_insert($annualNativePayment,0,'gateway',(int)$annualNativePayment['amount_cents'],'authorize_net',
+        'Synthetic verified annual acceptance receipt',gmdate('Y-m-d'));
+    query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',
+        ['paid',gmdate('Y-m-d H:i:s'),$annualNativeInvoice]);
+    db()->commit();
+    software_fulfill_paid_order($annualNativeInvoice);
+    $annualNativeEntitlement=one('SELECT e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number,l.product_id FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=?',[$annualNativeInvoice]);
+    $annualNativeSubscription=one('SELECT interval_months,status,amount_cents FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$annualNativeInvoice]);
+    $annualNativeExpiry=new DateTimeImmutable((string)$annualNativeEntitlement['expires_at'],new DateTimeZone('UTC'));
+    $annualNativeDays=(int)(new DateTimeImmutable('now',new DateTimeZone('UTC')))->diff($annualNativeExpiry)->format('%a');
+    swok((int)$annualNativeSubscription['interval_months']===12
+        &&$annualNativeSubscription['status']==='awaiting_gateway_setup'
+        &&(int)$annualNativeSubscription['amount_cents']===10800
+        &&$annualNativeEntitlement['license_type']==='temporary'
+        &&$annualNativeEntitlement['expires_at']===$annualNativeEntitlement['updates_until']
+        &&(int)$annualNativeEntitlement['invoice_id']===$annualNativeInvoice
+        &&(int)$annualNativeEntitlement['unit_number']===1
+        &&$annualNativeEntitlement['product_id']==='SOFTWARE-ANNUAL-NATIVE'
+        &&$annualNativeDays>=364&&$annualNativeDays<=366,
+        'Annual paid order persists a twelve-month subscription and exact paid-through entitlement on native storage');
 
     license_deactivate_domain((int)$dependencyGrant['id'],'dependency.example.com',1);
     swdenied(fn()=>software_charge_prepare($invoice,1,hash('sha256','dependency-missing-charge')),

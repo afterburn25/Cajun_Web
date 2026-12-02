@@ -48,12 +48,13 @@ try {
 if(!$softwareReady)$products = $legacyProducts;
 $softwarePolicyProducts=[];
 $softwareLicenseProducts=[];
+$softwareProductSearch=is_string($_GET['software_product_search']??null)?trim($_GET['software_product_search']):'';
+if(strlen($softwareProductSearch)>80||str_contains($softwareProductSearch,"\0"))$softwareProductSearch='';
 if($softwareReady){
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
     try{
-        $softwareProductWhere="(family='software' OR sku LIKE 'WEBSITE-%' OR sku LIKE 'SOFTWARE-%' OR sku LIKE 'APP-%')";
-        $softwarePolicyProducts=all('SELECT id,sku,title,family,term,status FROM '.table('catalog_products').' WHERE '.$softwareProductWhere.' ORDER BY title,id LIMIT 100');
-        $softwareLicenseProducts=all('SELECT id,sku,title,family,term,status FROM '.table('catalog_products').' WHERE '.$softwareProductWhere." AND status<>'retired' ORDER BY title,id LIMIT 100");
+        $softwarePolicyProducts=software_product_admin_search($softwareProductSearch,true);
+        $softwareLicenseProducts=software_product_admin_search($softwareProductSearch,false);
     }catch(Throwable){$softwarePolicyProducts=[];$softwareLicenseProducts=[];}
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];
@@ -223,7 +224,9 @@ Both must be present before production settings can be read; this page still off
 <section class="workspace-card" id="software-policies">
 <h2>Software entitlement policies</h2>
 <p>Configure rights that are snapshotted when a new software license is issued. Changing a policy does not rewrite existing customer entitlements. Update months 0 means lifetime updates while the license itself remains valid.</p>
-<?php if(!$softwarePolicyProducts): ?><p class="muted">Create a software catalog product before defining entitlement policy.</p><?php endif; ?>
+<form method="get"><?php studio_hidden('view','studio-licenses'); ?><label>Find software by title or SKU<input type="search" name="software_product_search" maxlength="80" value="<?=esc($softwareProductSearch)?>" placeholder="Product title or exact SKU"></label><button class="btn outline">Find software</button><?php if($softwareProductSearch!==''): ?> <a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#software-policies">Clear search</a><?php endif; ?></form>
+<p class="hint">Results are limited to 100 matching products. Search makes every current or future software product reachable without rendering an unbounded administration page.</p>
+<?php if(!$softwarePolicyProducts): ?><p class="muted"><?=$softwareProductSearch===''?'Create a software catalog product before defining entitlement policy.':'No software product matches this search.'?></p><?php endif; ?>
 <?php foreach($softwarePolicyProducts as $policyProduct): $policy=software_product_policy((int)$policyProduct['id']); ?>
 <form method="post" style="margin-bottom:1.5rem">
 <?php admin_action('software_product_policy'); ?>
@@ -252,7 +255,7 @@ Both must be present before production settings can be read; this page still off
 <?php if($softwareReady): ?>
 <p><strong>Choose software <span aria-hidden="true">→</span> Choose customer <span aria-hidden="true">→</span> Domain and terms <span aria-hidden="true">→</span> Review <span aria-hidden="true">→</span> Issue</strong></p>
 <p>Add software once, then issue a separate license for each customer. Every current and future software product can use a one-time, monthly, or annual catalog term. This form does not charge the customer, create automatic renewal, send a message, or contact a provider.</p>
-<?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong>No registered software is available.</strong> <a href="<?=esc(admin_url('catalog',['new_family'=>'software']))?>#software-onboarding">Add software from a ZIP</a>, then return here.</p>
+<?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong><?=$softwareProductSearch===''?'No registered software is available.':'No active software product matches this search.'?></strong> <?=$softwareProductSearch===''?'<a href="'.esc(admin_url('catalog',['new_family'=>'software'])).'#software-onboarding">Add software from a ZIP</a>, then return here.':'Clear or refine the software search above.'?></p>
 <?php elseif(!$softwareCustomers): ?><p class="notice info"><strong>No active customer is available.</strong> <a href="<?=esc(admin_url('studio-clients'))?>">Create or reactivate a customer</a>, then return here.</p>
 <?php else: ?>
 <form method="post" data-customer-license-review>

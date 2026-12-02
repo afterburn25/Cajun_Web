@@ -96,15 +96,24 @@ routing_ok(str_contains($catalog,'function catalog_is_software_product(')
     &&str_contains($catalog,"(string)\$old['term']!==\$data['term']"),
     'Advanced software creation and conversion use the canonical identity, locked owner recheck, draft gate, atomic default policy and immutable cadence');
 routing_ok(str_contains($catalogController,"unset(\$familyChoices['software'])")
+    &&str_contains($products,'function software_product_admin_search(')
+    &&str_contains($products,"LIMIT 100")
+    &&str_contains($licenseView,'software_product_admin_search($softwareProductSearch,true)')
+    &&str_contains($licenseView,'software_product_admin_search($softwareProductSearch,false)')
     &&str_contains($licenseView,'Every current and future software product can use a one-time, monthly, or annual catalog term')
-    &&str_contains($licenseView,"status<>'retired'")
+    &&str_contains($licenseView,"name=\"software_product_search\"")
+    &&str_contains($licenseView,'Search makes every current or future software product reachable')
+    &&str_contains($products,"status<>'retired'")
     &&str_contains($licenseView,'data-billing-term=')
     &&str_contains($licenseView,'automatic renewal is not enrolled by this action'),
-    'Administration exposes generic cadence honestly, excludes retired issuance choices and hides software creation from non-owners');
+    'Administration exposes bounded searchable generic cadence, excludes retired issuance choices and hides software creation from non-owners');
 routing_ok(str_contains($grants,"in_array(\$billingTerm,['month','year'],true)")
     &&str_contains($grants,'Monthly and annual owner-issued licenses must be temporary')
-    &&str_contains($grants,'Paid software grant cadence does not match its immutable product term.')
+    &&str_contains($grants,'function software_paid_order_binding(')
+    &&str_contains($grants,"(\$snapshot['term']??null)!==\$term")
+    &&str_contains($grants,"(string)\$product['term']!==\$term")
+    &&str_contains($grants,'software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);')
     &&str_contains($grants,"'billing_term'=>\$billingTerm"),
-    'Manual and paid issuance bind monthly or annual cadence to the selected generic product');
+    'Manual issuance binds generic cadence and paid create/upgrade bind exact order, snapshot and current product cadence');
 
 echo "Software admin routing contract: PASS".PHP_EOL;

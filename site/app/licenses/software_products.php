@@ -18,6 +18,21 @@ function software_product_policy_defaults():array{
     ];
 }
 
+/** Bounded owner search used by policy and manual-license administration. */
+function software_product_admin_search(string $search,bool $includeRetired):array{
+    $search=trim($search);
+    if(strlen($search)>80||str_contains($search,"\0"))throw new InvalidArgumentException('Software search is invalid.');
+    $where="(family='software' OR sku LIKE 'WEBSITE-%' OR sku LIKE 'SOFTWARE-%' OR sku LIKE 'APP-%')";
+    $args=[];
+    if(!$includeRetired)$where.=" AND status<>'retired'";
+    if($search!==''){
+        $needle='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';
+        $where.=" AND (title LIKE ? ESCAPE '!' OR sku LIKE ? ESCAPE '!')";
+        $args=[$needle,$needle];
+    }
+    return all('SELECT id,sku,title,family,term,status FROM '.table('catalog_products').' WHERE '.$where.' ORDER BY title,id LIMIT 100',$args);
+}
+
 function software_product_policy(int $productId):array{
     if($productId<1)throw new InvalidArgumentException('Software product is required.');
     $product=one('SELECT id,sku,family FROM '.table('catalog_products').' WHERE id=?',[$productId]);

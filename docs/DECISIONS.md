@@ -4,6 +4,8 @@ Software billing cadence is the catalog product's immutable `term`: `once`, `mon
 
 Administrative monthly and annual license creation records a finite paid-through entitlement only. It never creates an automatic-renewal agreement. Automatic renewal remains a customer-consented checkout and verified-gateway lifecycle. Retiring a product prevents new manual grants while preserving existing licenses, fulfillment and historical policy access.
 
+For a missing paid fulfillment line, cadence is not reduced to a recurring boolean. The locked order product/SKU/term, immutable purchase snapshot and locked current catalog row must agree exactly. A mismatch retained from older source fails closed for owner review without rewriting the order, catalog row, audit history, trial or any already-issued entitlement.
+
 ## 2026-11-04 17:16 UTC — one subscription identity boundary and current-main privacy acceptance
 
 Use a single Authorize.Net subscription-event identity helper for sandbox and production. It requires the exact subscription entity and a string of 1–25 decimal digits before any finance/software lifecycle lookup. This removes environment drift without broadening provider authority.
