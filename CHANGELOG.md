@@ -1,3 +1,14 @@
+## 2026-12-01 — generic monthly and annual software licensing preparation
+
+- Rebased the held implementation onto fully qualified main `0ebe5aad92153000dbc22ca910b2301844a059fb`; all 70 current-main checks are terminal green/skipped as intended, and the installer inventory was regenerated from the combined source.
+- Allow every current and future software catalog product to declare one-time, monthly, or annual billing without product-specific cadence code or hardcoded prices.
+- Require owner authority, a private initial draft and an atomic default license policy when software is created through the advanced catalog editor; used software keeps its SKU, family and billing cadence so existing orders and licenses remain interpretable.
+- Bind paid license grants to the selected product's immutable cadence. Owner-issued monthly and annual grants are explicitly finite, nonrenewing paid-through grants and retired products cannot receive new customer licenses.
+- Fail closed on unfulfilled legacy orders when the locked order SKU/cadence, immutable purchase snapshot and current catalog product disagree; preserve any already-issued entitlement and route the missing line to owner review.
+- Keep administration bounded to 100 displayed products while allowing title/SKU search to reach every active or retired current/future product; retired records remain policy/history-only.
+- Preserve checkout enrollment as the only automatic-renewal path; this administrative preparation performs no charge, subscription enrollment, provider operation, customer message, deployment or publication.
+- This Gate 1 candidate still requires a proof-only source-composition successor, independent review, supported native-database and hosted acceptance, normal integration and resulting-main verification.
+
 ## 2026-11-26 — CajunWebPro 1.27.0 published and verified
 
 - Published immutable v1.27.0 release `459005437` from normal PR #402 merge `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`, after exact-head and 29/29 attempt-1 resulting-main qualification.

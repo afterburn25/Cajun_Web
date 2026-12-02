@@ -1,3 +1,10 @@
+## 1.28.0-beta.1 — private staging target, not released
+
+- Target source sequence: integrate generic one-time/monthly/annual licensing from exact qualified main `0ebe5aad92153000dbc22ca910b2301844a059fb`, verify the resulting main, then add the prerelease/package workflow.
+- Planned private set: FULL-PROJECT, COMPLETE-UPLOAD and UPDATE ZIPs plus manifests, directory inventories, operator notes, public key, signed provenance, detached ZIP signatures and aggregate SHA-256 checksums.
+- Distribution boundary: unpublished collaborator-private draft, prerelease=true, exact-main owner dispatch, immutable numeric release ID and fetch-back byte verification. No public tag, stable release, asset replacement or production deployment is authorized.
+- Gate boundary: the beta is staging evidence only and does not close Gate 1 or any Adult Core commercial gate.
+
 ## 1.27.0 — published and download-verified
 
 - Release: [v1.27.0](https://github.com/afterburn25/Cajun_Web/releases/tag/v1.27.0), ID `459005437`, published `2026-11-26T05:43:44Z`; not a prerelease or draft.

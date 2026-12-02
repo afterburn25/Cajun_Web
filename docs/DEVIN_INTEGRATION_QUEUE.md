@@ -1,4 +1,13 @@
-> **Current queue:** issue #157 is authoritative; UX-09, then UX-08, then REL-01/1.27.0. The Codex override at the end of this retained record supersedes historical ownership and P2 ordering.
+> **Current queue — 2026-12-02:** issue #157 is authoritative and PR #340 is the coordinator record. Exact main `0ebe5aad92153000dbc22ca910b2301844a059fb` is fully resulting-main qualified. Integrate generic annual licensing first, require its exact-head and resulting-main qualification, then prepare the matched Cajun Web Pro `1.28.0-beta.1` private staging set. Historical UX/REL ordering below is retained evidence only.
+
+| Queue item | Current evidence | Required disposition |
+| --- | --- | --- |
+| Verified main | 70 terminal checks: 66 success, 4 intentional skips, 0 open/failed | Accepted base for the next bounded child |
+| Generic annual licensing | Replayed on `codex/gate1-annual-main0ebe-20261202`; canonical inventory current | Finish proof successor, review, hosted acceptance, normal merge and resulting-main verification |
+| Matched private beta | Adult Core private beta verified; Cajun 22-asset contract audited | Begin only after annual resulting-main qualification; unpublished draft only |
+| Commercial Gate 1 | Generic code implemented, real catalog/provider evidence absent | Keep open pending real six-SKU and monthly/annual lifecycle acceptance |
+
+No public release, deployment, live payment/provider write, customer message, paid provisioning, SSH/support access or destructive operation is authorized.
 
 ## 2026-11-06 12:50 UTC — PR #367 managed-media serving proof successor
 

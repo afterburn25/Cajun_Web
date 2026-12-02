@@ -1,3 +1,9 @@
+## 2026-12-02 — matched private-beta Gate 1 increment
+
+No commercial gate or roadmap-completion percentage changes. Exact main `0ebe5aad92153000dbc22ca910b2301844a059fb` is resulting-main qualified with 66 successful checks, 4 intentional skips and no open or failed check. The active bounded successor integrates generic one-time, monthly and annual software-product cadence without product-specific names, SKUs or prices.
+
+The increment is implementation evidence only. Gate 1 still requires an owner-provisioned six-product catalog with approved prices/terms, real staging keys, positive and negative product/domain controls, actual monthly and annual sandbox purchase/renewal/cancellation/failure and entitlement evidence, and independent acceptance. After annual exact-head/resulting-main qualification, the next ordered deliverable is the matched Cajun Web Pro `1.28.0-beta.1` private staging set; it is not a public release or production deployment.
+
 ## 2026-11-06 06:22 UTC — issue #365 dependency-first catalog slice
 
 No feature credit or completion percentage changes. Verified main is `c5d17f782af6959305390f96f11119283c93c7aa`; its complete resulting-main Application and all 19 automatic workflows passed. The active issue #365 candidate integrates existing catalog, software and license entry points into one owner-facing home and adds truthful, bounded product/image/offer readiness. It does not complete storefront registration, managed software onboarding, license lifecycle, client-portal parity or unified database updates, and it performs no publication or live operation.

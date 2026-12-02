@@ -1,3 +1,14 @@
+# Current status — 2026-12-02 — verified main / matched private-beta preparation
+
+- Authoritative queue: issue #157. Coordinator record: PR #340. Exact verified main is `0ebe5aad92153000dbc22ca910b2301844a059fb`, tree `10123e0c89f1ead087b8fa68aa269c4132c94140`.
+- Resulting-main qualification: all 70 observed checks are terminal with 66 successes, 4 intentional skips, 0 open and 0 failed. Application run `46930965380` passed build, composition, recovery, Apache, native database/upgrade/authorization, the real HTTP/Chromium workflow, immutable partitions and final acceptance aggregation on the original attempt.
+- Active bounded work: `codex/gate1-annual-main0ebe-20261202` replays generic one-time/monthly/annual software licensing onto that exact main, regenerates the canonical installer inventory, and requires a separate proof-only source-composition successor before hosted qualification.
+- Matched private-staging target: Cajun Web Pro `1.28.0-beta.1` and Adult Core `1.0.0-beta.1`. Adult Core's private draft is already signed and fetch-back verified; Cajun staging follows annual integration and resulting-main verification.
+- Gate state: this annual slice advances Gate 1 implementation but closes no commercial gate. Real six-product catalog/pricing, monthly and annual sandbox purchase/renewal/cancellation/failure evidence, domain/product controls and independent acceptance remain required.
+- Boundaries: private staging only. No public stable release, production deployment, live payment/provider action, customer message, paid provisioning, SSH/support access or destructive live operation is authorized.
+
+Historical status follows. Its ownership, checkpoint and pending-work claims do not supersede this prefix.
+
 # Current status — 2026-11-28 — published 1.27.0 / project workflow consolidation
 
 - Authoritative queue: issue #157. Coordinator record: PR #340. Codex remains the integration lead for all 20i and non-20i work; older ownership text is retained as history.

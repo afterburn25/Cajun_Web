@@ -20,6 +20,9 @@ $studio=routing_source('site/admin/controllers/studio.php');
 $grants=routing_source('site/app/licenses/software_grants.php');
 $products=routing_source('site/app/licenses/software_products.php');
 $assets=routing_source('site/app/licenses/software_assets.php');
+$catalog=routing_source('site/app/billing/catalog.php');
+$catalogController=routing_source('site/admin/controllers/catalog.php');
+$licenseView=routing_source('site/admin/views/studio/licenses.php');
 
 routing_ok(
     str_contains($actions,"str_starts_with(\$action,'studio_')||str_starts_with(\$action,'software_')")
@@ -85,5 +88,39 @@ routing_ok(str_contains($grants,'function software_grant_manual_review(')
     &&str_contains($grants,"is_published=1 AND released_at IS NOT NULL")
     &&str_contains($grants,'function software_grant_manual_review_hash('),
     'Review reuses current customer, product, policy, dependency and approved-release state while excluding master keys');
+routing_ok(str_contains($catalog,'function catalog_is_software_product(')
+    &&str_contains($catalog,"staff_require('staff.manage');staff_owner('');")
+    &&str_contains($catalog,'if($oldSoftware||$newSoftware)')
+    &&str_contains($catalog,"New software products must start as private drafts")
+    &&str_contains($catalog,'software_product_policy_save_in_transaction(')
+    &&str_contains($catalog,"(string)\$old['term']!==\$data['term']"),
+    'Advanced software creation and conversion use the canonical identity, locked owner recheck, draft gate, atomic default policy and immutable cadence');
+$catalogSaveStart=strpos($catalog,'function catalog_save(');
+$catalogSaveEnd=strpos($catalog,'function catalog_save_in_transaction(',$catalogSaveStart+1);
+$catalogSave=substr($catalog,$catalogSaveStart,$catalogSaveEnd-$catalogSaveStart);
+routing_ok(strpos($catalogSave,'$softwarePolicyReady=software_commerce_ready();')
+        <strpos($catalogSave,"if(\$id===0&&\$softwarePolicyReady&&\$candidate['status']!=='draft')")
+    &&str_contains($catalog,"&&function_exists('software_commerce_ready')&&software_commerce_ready()"),
+    'Legacy pre-commerce software remains catalog-compatible while prepared commerce requires a private draft');
+routing_ok(str_contains($catalogController,"unset(\$familyChoices['software'])")
+    &&str_contains($products,'function software_product_admin_search(')
+    &&str_contains($products,"LIMIT 100")
+    &&str_contains($licenseView,'software_product_admin_search($softwareProductSearch,true)')
+    &&str_contains($licenseView,'software_product_admin_search($softwareProductSearch,false)')
+    &&str_contains($licenseView,'Every current and future software product can use a one-time, monthly, or annual catalog term')
+    &&str_contains($licenseView,"name=\"software_product_search\"")
+    &&str_contains($licenseView,'Search makes every current or future software product reachable')
+    &&str_contains($products,"status<>'retired'")
+    &&str_contains($licenseView,'data-billing-term=')
+    &&str_contains($licenseView,'automatic renewal is not enrolled by this action'),
+    'Administration exposes bounded searchable generic cadence, excludes retired issuance choices and hides software creation from non-owners');
+routing_ok(str_contains($grants,"in_array(\$billingTerm,['month','year'],true)")
+    &&str_contains($grants,'Monthly and annual owner-issued licenses must be temporary')
+    &&str_contains($grants,'function software_paid_order_binding(')
+    &&str_contains($grants,"(\$snapshot['term']??null)!==\$term")
+    &&str_contains($grants,"(string)\$product['term']!==\$term")
+    &&str_contains($grants,'software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);')
+    &&str_contains($grants,"'billing_term'=>\$billingTerm"),
+    'Manual issuance binds generic cadence and paid create/upgrade bind exact order, snapshot and current product cadence');
 
 echo "Software admin routing contract: PASS".PHP_EOL;

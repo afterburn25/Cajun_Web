@@ -1,3 +1,15 @@
+# Active handoff — 2026-12-02 — annual licensing on verified main
+
+Exact main `0ebe5aad92153000dbc22ca910b2301844a059fb`, tree `10123e0c89f1ead087b8fa68aa269c4132c94140`, is fully qualified: all 70 observed checks are terminal with 66 successes, 4 intentional skips and no open or failed check. Application run `46930965380` passed every partition and final aggregation on its original attempt. Issue #157 remains authoritative and PR #340 remains the coordinator record.
+
+Continue on `codex/gate1-annual-main0ebe-20261202`. The three held annual commits have been replayed onto exact verified main; all handwritten paths apply cleanly and the generated installer inventory is canonical. Finish focused validation and one clean implementation/docs commit, then create a separate proof-only successor that authenticates this implementation as the new outermost source-composition projection while preserving the existing consultation-date proof.
+
+After exact-head review and hosted acceptance, merge normally and verify resulting main before starting the `1.28.0-beta.1` private-staging implementation. The beta requires strict stable-or-`-beta.N` version handling, a historical-stable workflow scope guard, three package ZIPs, documentation, manifests/directory inventories, public key, signed provenance, detached ZIP signatures and aggregate SHA-256 checksums. Reuse the owner/triggering-owner/exact-main and numeric draft-release-ID fetch-back boundary proven by Adult Core.
+
+This work closes no commercial gate. The six real product/SKU catalog and pricing, actual monthly/annual sandbox lifecycle, domain/product controls and independent acceptance remain external Gate 1 requirements. Do not publish a stable release, deploy, charge, provision, contact customers, write to a live provider, use SSH/support access or perform destructive live changes.
+
+Historical handoffs follow and remain evidence only.
+
 # Active handoff — 2026-11-28 — published 1.27.0 / project workflow consolidation
 
 CajunWebPro 1.27.0 is immutably published as release `459005437` from source `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`. All 18 public assets were downloaded and hash-verified; principal SHA-256 values are COMPLETE `928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f`, FULL `bd5745eceaace5bf9abf54250f278f6bbb914686f6f7ae768799743c34211597`, UPDATE `4e31fdd7e8af27dea537c8437a8f506b8192b5f3f345e62f135fccd8884a4c35`, and TEST-EVIDENCE `dc039c5a96845b6ccf0ed0c9048e85d9451903b10c602386dab54b126af39183`. Do not rebuild, retag, replace, or republish those bytes.

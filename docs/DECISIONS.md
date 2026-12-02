@@ -1,3 +1,13 @@
+## 2026-12-01 — billing cadence belongs to the generic software catalog product
+
+The reviewed implementation is reapplied only after exact main `0ebe5aad92153000dbc22ca910b2301844a059fb` completed its full resulting-main cohort. Its source proof must be a separate direct successor and the new outermost projection; it may restore the annual implementation paths to that exact base for inherited validation but may not rewrite, bypass or weaken the retained consultation-date proof.
+
+Software billing cadence is the catalog product's immutable `term`: `once`, `month` or `year`. The licensing and payment paths derive behavior from that value rather than recognizing Adult Core or any other product by name or SKU. A new software product begins as a private draft and receives its default license policy in the same owner-authorized transaction. Once commercial history exists, changing SKU, family or cadence is refused; administrators retire the old product and create a new cadence variant instead.
+
+Administrative monthly and annual license creation records a finite paid-through entitlement only. It never creates an automatic-renewal agreement. Automatic renewal remains a customer-consented checkout and verified-gateway lifecycle. Retiring a product prevents new manual grants while preserving existing licenses, fulfillment and historical policy access.
+
+For a missing paid fulfillment line, cadence is not reduced to a recurring boolean. The locked order product/SKU/term, immutable purchase snapshot and locked current catalog row must agree exactly. A mismatch retained from older source fails closed for owner review without rewriting the order, catalog row, audit history, trial or any already-issued entitlement.
+
 ## 2026-11-04 17:16 UTC — one subscription identity boundary and current-main privacy acceptance
 
 Use a single Authorize.Net subscription-event identity helper for sandbox and production. It requires the exact subscription entity and a string of 1–25 decimal digits before any finance/software lifecycle lookup. This removes environment drift without broadening provider authority.

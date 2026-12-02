@@ -1,3 +1,11 @@
+## 2026-12-02 — exact main qualified; annual licensing replayed
+
+Verified exact main `0ebe5aad92153000dbc22ca910b2301844a059fb`, tree `10123e0c89f1ead087b8fa68aa269c4132c94140`: all 70 observed checks are terminal with 66 successes, 4 intentional skips and no open or failed check. Application run `46930965380` passed build, composition, recovery, Apache, native database/upgrade/authorization, 110 minutes of real HTTP/Chromium workflows, immutable evidence and final aggregation on attempt 1.
+
+Created `codex/gate1-annual-main0ebe-20261202` from that exact commit and replayed the three held generic annual-licensing commits. A read-only preflight and the actual replay confirmed all handwritten paths apply cleanly; the only expected source overlap was the generated installer inventory, which the canonical generator validated without drift. No release, deployment, live payment/provider/customer action or gate closure occurred.
+
+Local validation passes PHP syntax for all changed application/test files, the complete software-admin routing/authority contract, and the offline commerce, subscription-period, subscription-gateway, subscription-event and signed-webhook suites. Docker is not installed locally, so the retained native MySQL/MariaDB annual-issuance and cadence-drift cases remain mandatory hosted evidence.
+
 ## 2026-11-28 — published 1.27.0 baseline and current main reconciled
 
 Confirmed immutable release v1.27.0, ID `459005437`, published `2026-11-26T05:43:44Z` from normal PR #402 merge `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`. All 18 public assets were fetched back and hash-verified; principal SHA-256 values are COMPLETE `928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f`, FULL `bd5745eceaace5bf9abf54250f278f6bbb914686f6f7ae768799743c34211597`, UPDATE `4e31fdd7e8af27dea537c8437a8f506b8192b5f3f345e62f135fccd8884a4c35`, and TEST-EVIDENCE `dc039c5a96845b6ccf0ed0c9048e85d9451903b10c602386dab54b126af39183`. Publication remains distinct from deployment and live-operation authority.
