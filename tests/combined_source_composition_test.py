@@ -911,7 +911,12 @@ def run(root=ROOT):
                         == proof.git(root, 'cat-file', 'blob',
                                      proof.PROJECT_WORKFLOW_BASE + ':' + path))
             for path in proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
-                assert (proof.ordinary(root, path) == proof.actual_ordinary(root, path)
+                expected = (proof.git(
+                    root, 'cat-file', 'blob',
+                    proof.ANNUAL_LICENSE_BASE + ':' + path)
+                    if path in proof.ANNUAL_LICENSE_MODIFIED
+                    else proof.actual_ordinary(root, path))
+                assert (proof.ordinary(root, path) == expected
                         and proof.digest(proof.ordinary(root, path))
                         == proof.REL127_PROOF_SHA256[path])
             assert (proof.canonical_inventory(root)
@@ -2356,6 +2361,195 @@ def run(root=ROOT):
                     not in proof.actual_paths(fixture, set()))
         passed('Cloud-init diagnostic projection restores exact base before inherited projections and hides only its handoff')
 
+        annual_license_validation = (
+            lambda: proof.validate_annual_license_source(fixture))
+
+        def altered_annual_license_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * len(original))
+                annual_license_validation()
+            finally:
+                setattr(proof, attribute, original)
+
+        for attribute, label in (
+            ('ANNUAL_LICENSE_BASE', 'base'),
+            ('ANNUAL_LICENSE_BASE_TREE', 'base tree'),
+            ('ANNUAL_LICENSE_SOURCE', 'source'),
+            ('ANNUAL_LICENSE_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Annual-license binding refuses a substituted ' + label,
+                    lambda attribute=attribute:
+                    altered_annual_license_identity(attribute))
+
+        original_annual_modified = proof.ANNUAL_LICENSE_MODIFIED
+        try:
+            proof.ANNUAL_LICENSE_MODIFIED = original_annual_modified | {'README.md'}
+            refuses('Annual-license binding refuses an expanded source path set',
+                    annual_license_validation)
+        finally:
+            proof.ANNUAL_LICENSE_MODIFIED = original_annual_modified
+        original_annual_proof_paths = proof.ANNUAL_LICENSE_PROOF_PATHS
+        try:
+            proof.ANNUAL_LICENSE_PROOF_PATHS = (
+                original_annual_proof_paths | {'README.md'})
+            refuses('Annual-license binding refuses expanded proof paths',
+                    annual_license_validation)
+        finally:
+            proof.ANNUAL_LICENSE_PROOF_PATHS = original_annual_proof_paths
+        original_annual_digests = proof.ANNUAL_LICENSE_SOURCE_SHA256
+        representative_annual_path = 'site/app/billing/catalog.php'
+        try:
+            proof.ANNUAL_LICENSE_SOURCE_SHA256 = {
+                **original_annual_digests,
+                representative_annual_path: '0' * 64,
+            }
+            refuses('Annual-license binding refuses a substituted source digest',
+                    annual_license_validation)
+        finally:
+            proof.ANNUAL_LICENSE_SOURCE_SHA256 = original_annual_digests
+
+        refuses('Annual-license binding refuses changed implementation bytes',
+                lambda: modified(
+                    representative_annual_path,
+                    lambda target: target.write_bytes(
+                        target.read_bytes() + b'\n// unreviewed annual change\n')))
+        annual_addition = next(iter(proof.ANNUAL_LICENSE_ADDITIONS))
+        refuses('Annual-license binding refuses changed handoff bytes',
+                lambda: modified(
+                    annual_addition,
+                    lambda target: target.write_bytes(
+                        target.read_bytes() + b'\nUnreviewed annual evidence.\n')))
+        refuses('Annual-license binding refuses executable source mode',
+                lambda: executable_mode(representative_annual_path,
+                                        annual_license_validation))
+
+        def annual_license_symlink(target):
+            target.unlink()
+            target.symlink_to('software_products.php')
+
+        refuses('Annual-license binding refuses a symlinked source',
+                lambda: modified('site/app/licenses/software_grants.php',
+                                 annual_license_symlink))
+
+        annual_checkout = proof.git(
+            fixture, 'rev-parse', 'HEAD').decode().strip()
+        annual_checkout_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P',
+            annual_checkout).decode().strip().split()
+        annual_checkout_tree = proof.git(
+            fixture, 'rev-parse',
+            annual_checkout + '^{tree}').decode().strip()
+        annual_proof = (annual_checkout_parents[1]
+                        if len(annual_checkout_parents) == 2
+                        else annual_checkout)
+        annual_proof_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P',
+            annual_proof).decode().strip().split()
+        annual_tree = proof.git(
+            fixture, 'rev-parse', annual_proof + '^{tree}').decode().strip()
+        assert proof.validate_annual_license_checkout_history(
+            annual_checkout, annual_checkout_parents, annual_checkout_tree,
+            annual_proof, annual_proof_parents, annual_tree) == annual_proof
+        assert proof.validate_annual_license_checkout_history(
+            annual_proof, [proof.ANNUAL_LICENSE_SOURCE], annual_tree,
+            annual_proof, [proof.ANNUAL_LICENSE_SOURCE],
+            annual_tree) == annual_proof
+        assert proof.validate_annual_license_checkout_history(
+            'd' * 40, [proof.ANNUAL_LICENSE_BASE, annual_proof], annual_tree,
+            annual_proof, [proof.ANNUAL_LICENSE_SOURCE],
+            annual_tree) == annual_proof
+        passed('Annual-license proof admits the actual checkout, its direct child and exact tree-identical merge')
+        refuses('Annual-license proof refuses a wrong direct parent',
+                lambda: proof.validate_annual_license_checkout_history(
+                    annual_proof, [proof.ANNUAL_LICENSE_BASE], annual_tree,
+                    annual_proof, [proof.ANNUAL_LICENSE_BASE], annual_tree))
+        refuses('Annual-license proof refuses reversed merge parents',
+                lambda: proof.validate_annual_license_checkout_history(
+                    'd' * 40, [annual_proof, proof.ANNUAL_LICENSE_BASE],
+                    annual_tree, annual_proof,
+                    [proof.ANNUAL_LICENSE_SOURCE], annual_tree))
+        refuses('Annual-license proof refuses a non-tree-identical merge',
+                lambda: proof.validate_annual_license_checkout_history(
+                    'd' * 40, [proof.ANNUAL_LICENSE_BASE, annual_proof],
+                    'e' * 40, annual_proof,
+                    [proof.ANNUAL_LICENSE_SOURCE], annual_tree))
+
+        def nested_annual_license_projection():
+            with proof.annual_license_projection(fixture):
+                with proof.annual_license_projection(fixture):
+                    pass
+
+        refuses('Annual-license projection refuses nested state',
+                nested_annual_license_projection)
+        assert (proof._ANNUAL_LICENSE_PROJECTION_DEPTH == 0
+                and not proof._ANNUAL_LICENSE_WORKTREE_OIDS
+                and not proof._ANNUAL_LICENSE_PROOF_HEAD
+                and not proof._ANNUAL_LICENSE_PROJECTION_ROOT_KEY)
+        passed('Annual-license projection resets state after nested refusal')
+
+        with proof.annual_license_projection(fixture):
+            for path in proof.ANNUAL_LICENSE_MODIFIED:
+                base = proof.git(fixture, 'cat-file', 'blob',
+                                 proof.ANNUAL_LICENSE_BASE + ':' + path)
+                assert proof.ordinary(fixture, path) == base
+            assert annual_addition not in proof.actual_paths(fixture, set())
+            consultation_oids, consultation_live_proof = (
+                proof.validate_consultation_date_source(fixture))
+            assert consultation_oids and consultation_live_proof
+        passed('Annual-license projection restores exact qualified main, hides its addition and preserves inherited consultation proof')
+
+        foreign_annual_root = fixture.parent / 'foreign-annual-root'
+        subprocess.run(
+            ['git', 'clone', '--quiet', '--shared', '--local',
+             str(fixture), str(foreign_annual_root)], check=True)
+        with proof.annual_license_projection(fixture):
+            refuses('Annual-license byte projection refuses a foreign checkout',
+                    lambda: proof.annual_license_projected_bytes(
+                        foreign_annual_root, representative_annual_path,
+                        proof.actual_ordinary(
+                            foreign_annual_root, representative_annual_path)))
+            refuses('Annual-license consultation authentication refuses a foreign checkout',
+                    lambda: proof.validate_consultation_date_source(
+                        foreign_annual_root))
+            refuses('Annual-license inventory projection refuses a foreign checkout',
+                    lambda: proof.canonical_inventory(foreign_annual_root))
+            refuses('Annual-license path admission refuses a foreign checkout',
+                    lambda: proof.actual_paths(foreign_annual_root, set()))
+        passed('Annual-license projection binds inherited authority to its exact checkout root')
+
+        def annual_license_projection_race(path):
+            target = fixture / path
+            original = target.read_bytes()
+            try:
+                with proof.annual_license_projection(fixture):
+                    target.write_bytes(original + b'\n# changed during annual projection\n')
+            finally:
+                target.write_bytes(original)
+
+        refuses('Annual-license projection refuses source drift on exit',
+                lambda: annual_license_projection_race(
+                    representative_annual_path))
+        refuses('Annual-license projection refuses proof drift on exit',
+                lambda: annual_license_projection_race(proof.RECEIPT))
+        assert (proof._ANNUAL_LICENSE_PROJECTION_DEPTH == 0
+                and not proof._ANNUAL_LICENSE_WORKTREE_OIDS
+                and not proof._ANNUAL_LICENSE_PROOF_HEAD
+                and not proof._ANNUAL_LICENSE_PROJECTION_ROOT_KEY)
+
+        annual_caller_refused = False
+        try:
+            with proof.annual_license_projection(fixture):
+                raise RuntimeError('Synthetic annual-license caller refusal')
+        except RuntimeError:
+            annual_caller_refused = True
+        assert (annual_caller_refused
+                and proof._ANNUAL_LICENSE_PROJECTION_DEPTH == 0
+                and not proof._ANNUAL_LICENSE_WORKTREE_OIDS
+                and not proof._ANNUAL_LICENSE_PROOF_HEAD
+                and not proof._ANNUAL_LICENSE_PROJECTION_ROOT_KEY)
+        passed('Annual-license projection clears root-bound authority after drift and caller failure')
+
         consultation_date_validation = (
             lambda: proof.validate_consultation_date_source(fixture))
 
@@ -2410,8 +2604,10 @@ def run(root=ROOT):
                 lambda: modified(proof.CONSULTATION_DATE_PATH,
                                  consultation_date_symlink))
 
-        consultation_checkout = proof.git(
-            fixture, 'rev-parse', 'HEAD').decode().strip()
+        consultation_checkout = (proof.ANNUAL_LICENSE_BASE
+                                 if proof.annual_license_descendant(fixture)
+                                 else proof.git(
+                                     fixture, 'rev-parse', 'HEAD').decode().strip())
         consultation_checkout_parents = proof.git(
             fixture, 'show', '-s', '--format=%P',
             consultation_checkout).decode().strip().split()
@@ -2475,7 +2671,10 @@ def run(root=ROOT):
             assert proof.ordinary(fixture, proof.CONSULTATION_DATE_PATH) == date_base
             revision_oids, revision_live_proof = (
                 proof.validate_revision_history_source(fixture))
-            assert (revision_oids and revision_live_proof == consultation_proof
+            expected_live_proof = (proof._ANNUAL_LICENSE_PROOF_HEAD
+                                   if proof.annual_license_projection_active(fixture)
+                                   else consultation_proof)
+            assert (revision_oids and revision_live_proof == expected_live_proof
                     and proof.validate_ux08_browser_stability_source(fixture) is None)
         passed('Consultation-date projection restores exact resulting-main bytes while retaining the live proof for inherited validators')
 

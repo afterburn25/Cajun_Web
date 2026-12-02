@@ -114,6 +114,54 @@ CONSULTATION_DATE_SOURCE_TREE = '2357e6a08fd274530e39e5eb827b5397e7e4184c'
 CONSULTATION_DATE_PATH = 'tests/release_cases.py'
 CONSULTATION_DATE_SOURCE_SHA256 = 'bb0b9edb39c6d0e45476935b49ed7a874cb351895a17bd72ea51897502df83c4'
 CONSULTATION_DATE_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
+ANNUAL_LICENSE_BASE = '0ebe5aad92153000dbc22ca910b2301844a059fb'
+ANNUAL_LICENSE_BASE_TREE = '10123e0c89f1ead087b8fa68aa269c4132c94140'
+ANNUAL_LICENSE_SOURCE = '83e2fc8c2994b39b0358ebda91ab8b949f4e6b54'
+ANNUAL_LICENSE_SOURCE_TREE = 'c9edd8f3cb111295ad91c5b0815abbf96af326f4'
+ANNUAL_LICENSE_MODIFIED = frozenset((
+    'CHANGELOG.md',
+    'PROJECT_STATUS.md',
+    'SESSION_HANDOFF.md',
+    'docs/DECISIONS.md',
+    'docs/DEVIN_INTEGRATION_QUEUE.md',
+    'docs/RELEASES.md',
+    'docs/ROADMAP.md',
+    'docs/SESSION_LOG.md',
+    'site/admin/controllers/catalog.php',
+    'site/admin/views/studio/licenses.php',
+    'site/app/billing/catalog.php',
+    'site/app/licenses/software_grants.php',
+    'site/app/licenses/software_products.php',
+    'site/install/inventory.generated.php',
+    'tests/software_admin_routing_contract.php',
+    'tests/software_commerce_cases.py',
+    'tests/software_commerce_native.php',
+))
+ANNUAL_LICENSE_ADDITIONS = frozenset((
+    'docs/agent-handoffs/2026-12-01-codex-gate1-generic-annual-software-licensing.md',
+))
+ANNUAL_LICENSE_PATHS = ANNUAL_LICENSE_MODIFIED | ANNUAL_LICENSE_ADDITIONS
+ANNUAL_LICENSE_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
+ANNUAL_LICENSE_SOURCE_SHA256 = {
+    'CHANGELOG.md': 'c47dd84e168da65653a960ed9a60be6c7b5d72ecbecb9b7bfcc7e65db87df6ca',
+    'PROJECT_STATUS.md': 'e2a570c69b97381d6c46f9730baaeb9065c7e9da4ce91380bb5e1356668cf235',
+    'SESSION_HANDOFF.md': '005063417cfa16901a6e632d75388e3170e4ad0040a4091562868b950a5a0eec',
+    'docs/DECISIONS.md': 'd58287bcea9055c724651621abd14d974edfd3a5a34dbac49d475551c0f1bbb2',
+    'docs/DEVIN_INTEGRATION_QUEUE.md': 'dc523cf42d865952def9a9384bf046b2d692cd34513798df4094866c6509754c',
+    'docs/RELEASES.md': 'dd18a48acd812a61ba600ddf913ca4341ac9aea584d5bbde11b2dcf3b3da7b6e',
+    'docs/ROADMAP.md': 'bad056c03d49a352778280a54ce392f88452a6e6fbeaf346f46b23f7c71b5697',
+    'docs/SESSION_LOG.md': '4525a5c5320869c75cf85590fdcddbc12460125186a461742582e1083638383c',
+    'docs/agent-handoffs/2026-12-01-codex-gate1-generic-annual-software-licensing.md': 'f7b263f14031a7f17406d51d98a29c091bf6eb86d87ffef06fb07f401077508d',
+    'site/admin/controllers/catalog.php': 'ec4ccf418e24523f6fd6ef5d941fd20cc7c4576225900ff790aca925caa2dba5',
+    'site/admin/views/studio/licenses.php': 'd7a8e96558074ba7126097f18c4a23602b6002711e129452fecdcb409f698be8',
+    'site/app/billing/catalog.php': '9d6d9c2ca00c10122abd81e941223e001991aa78e143912c7054deb0aeea9090',
+    'site/app/licenses/software_grants.php': 'a2caeb7c425d7e1d966a67ff7e3297bc23d4c4af07afd196c2b86db45ca13b77',
+    'site/app/licenses/software_products.php': '68c0f9f5ed7a1aa33cad80b03ce146bb99465a6c4bda2eac6cd36927e8ebc815',
+    'site/install/inventory.generated.php': 'd319a0adbd022df82a2fbd63083d6dd092de1e896f04d6d37dfa1137012eefe5',
+    'tests/software_admin_routing_contract.php': '379f608dc7756647e3b203b6445281fe9ef59698606faf68c8cada3b66278583',
+    'tests/software_commerce_cases.py': '7ba49bbd781a872a391073f8abf744b849d708625e9eefc4ed19306d6d8bd5d4',
+    'tests/software_commerce_native.php': '097441507789eaaf1d89997d942744bee9a914533c1ffd871d3733cc941f19d1',
+}
 REL127_BASE = 'f73515c681cafc0d46fb117f0999b597fa05eed5'
 REL127_BASE_TREE = '92c64a1c204ecda4befd8e255af271390d28f6b5'
 REL127_SOURCE = '17ce86cf5c4914621c60a72393c9b724c6fbb951'
@@ -2791,7 +2839,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '83acfa15809189600b91ce6766c111f0ba254411fd81877cea944053b49ca0ac'
+REGRESSION_SHA256 = '5769a3788eca1b3025cdb683c2c7a2aa08b0da70fe68bf07e1d33cd30c8e14ec'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -2894,6 +2942,10 @@ _BLOB_BATCHES = {}
 _ACTIVE_ROOT_KEYS = {}
 _PROJECTION_CACHE_LIMIT = 32768
 _LAST_PROJECTION_CACHE_MAX = 0
+_ANNUAL_LICENSE_PROJECTION_DEPTH = 0
+_ANNUAL_LICENSE_WORKTREE_OIDS = {}
+_ANNUAL_LICENSE_PROOF_HEAD = ''
+_ANNUAL_LICENSE_PROJECTION_ROOT_KEY = ''
 _CONSULTATION_DATE_PROJECTION_DEPTH = 0
 _CONSULTATION_DATE_WORKTREE_OIDS = {}
 _CONSULTATION_DATE_PROOF_HEAD = ''
@@ -3295,6 +3347,53 @@ def cloud_init_diagnostic_projected_bytes(root, path, current):
     return base
 
 
+def annual_license_projection_active(root):
+    """Return root-bound authority for the generic annual-license successor."""
+    if not _ANNUAL_LICENSE_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _ANNUAL_LICENSE_PROJECTION_ROOT_KEY
+            and _ANNUAL_LICENSE_PROOF_HEAD
+            and set(_ANNUAL_LICENSE_WORKTREE_OIDS)
+            == ANNUAL_LICENSE_PATHS | ANNUAL_LICENSE_PROOF_PATHS,
+            'Annual-license projection authority is not authenticated')
+    return True
+
+
+def annual_license_projected_bytes(root, path, current):
+    """Restore qualified-main bytes after authenticating annual licensing."""
+    if (not annual_license_projection_active(root)
+            or path not in ANNUAL_LICENSE_MODIFIED):
+        return current
+    source_entries = entries(root, ANNUAL_LICENSE_SOURCE)
+    require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == source_entries[path][1],
+            'Current annual-license source changed before projection: ' + path)
+    source = git(root, 'cat-file', 'blob', ANNUAL_LICENSE_SOURCE + ':' + path)
+    base = git(root, 'cat-file', 'blob', ANNUAL_LICENSE_BASE + ':' + path)
+    if current == source:
+        require(actual_ordinary(root, path) == source,
+                'Current annual-license raw bytes changed before projection: ' + path)
+        return base
+    if current == base or current != actual_ordinary(root, path):
+        return current
+    require(current == source,
+            'Current annual-license source changed before projection: ' + path)
+    return base
+
+
+def annual_license_consultation_proof_bytes(root, path, current):
+    """Expose qualified-main proof bytes only to the consultation validator."""
+    if (not annual_license_projection_active(root)
+            or path not in ANNUAL_LICENSE_PROOF_PATHS):
+        return current
+    proof_entries = entries(root, _ANNUAL_LICENSE_PROOF_HEAD)
+    require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == proof_entries[path][1]
+            and current == git(root, 'cat-file', 'blob',
+                               _ANNUAL_LICENSE_PROOF_HEAD + ':' + path),
+            'Annual-license proof is not authenticated for consultation projection: '
+            + path)
+    return git(root, 'cat-file', 'blob', ANNUAL_LICENSE_BASE + ':' + path)
+
+
 def consultation_date_projection_active(root):
     """Return root-bound authority for the expiring-date correction."""
     if not _CONSULTATION_DATE_PROJECTION_DEPTH:
@@ -3332,12 +3431,16 @@ def consultation_date_projected_bytes(root, path, current):
 
 def consultation_date_revision_proof_bytes(root, path, current):
     """Expose #417 proof bytes only to its authenticated revision validator."""
+    current = annual_license_consultation_proof_bytes(root, path, current)
     if (not consultation_date_projection_active(root)
             or path not in CONSULTATION_DATE_PROOF_PATHS):
         return current
     proof_entries = entries(root, _CONSULTATION_DATE_PROOF_HEAD)
+    live_entries = (entries(root, _ANNUAL_LICENSE_PROOF_HEAD)
+                    if annual_license_projection_active(root)
+                    else proof_entries)
     require(_CONSULTATION_DATE_WORKTREE_OIDS.get(path)
-            == proof_entries[path][1]
+            == live_entries[path][1]
             and current == git(root, 'cat-file', 'blob',
                                _CONSULTATION_DATE_PROOF_HEAD + ':' + path),
             'Consultation-date proof is not authenticated for revision projection: '
@@ -3359,6 +3462,7 @@ def revision_history_projection_active(root):
 
 def revision_history_projected_bytes(root, path, current):
     """Restore exact verified-main bytes after authenticating the revision source."""
+    current = annual_license_projected_bytes(root, path, current)
     if (not revision_history_projection_active(root)
             or path not in REVISION_HISTORY_MODIFIED):
         return current
@@ -3369,7 +3473,17 @@ def revision_history_projected_bytes(root, path, current):
     source = git(root, 'cat-file', 'blob', REVISION_HISTORY_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', REVISION_HISTORY_BASE + ':' + path)
     if current == source:
-        require(actual_ordinary(root, path) == source,
+        expected_raw = source
+        if (annual_license_projection_active(root)
+                and path in ANNUAL_LICENSE_MODIFIED):
+            annual_entries = entries(root, ANNUAL_LICENSE_SOURCE)
+            require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path)
+                    == annual_entries[path][1],
+                    'Annual-license source is not authenticated for revision bytes: '
+                    + path)
+            expected_raw = git(root, 'cat-file', 'blob',
+                               ANNUAL_LICENSE_SOURCE + ':' + path)
+        require(actual_ordinary(root, path) == expected_raw,
                 'Current revision-history raw bytes changed before projection: ' + path)
         return base
     if current == base or current != actual_ordinary(root, path):
@@ -3400,6 +3514,7 @@ def revision_history_bootstrap_projected_bytes(root, path, current):
 
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    current = annual_license_projected_bytes(root, path, current)
     current = consultation_date_projected_bytes(root, path, current)
     current = revision_history_projected_bytes(root, path, current)
     current = cloud_init_diagnostic_projected_bytes(root, path, current)
@@ -3577,6 +3692,15 @@ def release_127_proof_projected_bytes(root, path, current):
         return current
     source = git(root, 'cat-file', 'blob', REL127_SOURCE + ':' + path)
     if current == source:
+        return source
+    if (annual_license_projection_active(root)
+            and path in ANNUAL_LICENSE_MODIFIED):
+        projected = annual_license_projected_bytes(
+            root, path, actual_ordinary(root, path))
+        require(current == projected
+                and digest(current) == REL127_PROOF_SHA256[path],
+                'Authenticated annual projection changed the 1.27 document source: '
+                + path)
         return source
     if current != actual_ordinary(root, path):
         return current
@@ -11692,7 +11816,8 @@ def validate_pr391_recovery_successor(root):
                  | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
                  | CLOUD_INIT_DIAGNOSTIC_PATHS
                  | REVISION_HISTORY_PATHS
-                 | {CONSULTATION_DATE_PATH}),
+                 | {CONSULTATION_DATE_PATH}
+                 | ANNUAL_LICENSE_PATHS),
             'Current recovery successor contains an unbound path')
 
 
@@ -12894,6 +13019,9 @@ def canonical_inventory(root):
         require(not target.is_symlink(), 'Symlink in current shipping tree')
         if target.is_file():
             path = target.relative_to(root / 'site').as_posix()
+            if (annual_license_projection_active(root)
+                    and 'site/' + path in ANNUAL_LICENSE_ADDITIONS):
+                continue
             if (revision_history_projection_active(root)
                     and 'site/' + path in REVISION_HISTORY_ADDITIONS):
                 continue
@@ -12925,6 +13053,8 @@ def generated_bytecode(root, path, source_paths):
         return False
     source_path = PurePosixPath(*parts[:-2], match[1] + '.py').as_posix()
     reviewed_sources = set(source_paths)
+    if annual_license_projection_active(root):
+        reviewed_sources.update(ANNUAL_LICENSE_ADDITIONS)
     if revision_history_projection_active(root):
         reviewed_sources.update(REVISION_HISTORY_ADDITIONS)
     if _REL127_PROJECTION_DEPTH:
@@ -12940,6 +13070,8 @@ def generated_bytecode(root, path, source_paths):
 
 
 def actual_paths(root, source_paths):
+    if _ANNUAL_LICENSE_PROJECTION_DEPTH:
+        annual_license_projection_active(root)
     if _CONSULTATION_DATE_PROJECTION_DEPTH:
         consultation_date_projection_active(root)
     tracked = set(git(root, 'ls-files', '-z').decode().split('\0')) - {''}
@@ -12958,6 +13090,8 @@ def actual_paths(root, source_paths):
                     paths.add(target.relative_to(root).as_posix())
     admitted = {path for path in paths - NARRATIVES
                 if path in tracked or not generated_bytecode(root, path, source_paths)}
+    if annual_license_projection_active(root):
+        admitted -= ANNUAL_LICENSE_ADDITIONS
     if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
         admitted -= CLOUD_INIT_DIAGNOSTIC_ADDITIONS
     if revision_history_projection_active(root):
@@ -14257,12 +14391,22 @@ def validate_release_127_source(root):
                           project_entries[path]
                           if path in PROJECT_PROGRESS_MODIFIED else source_entries[path])
         current = release_127_proof_projected_bytes(root, path, ordinary(root, path))
-        live_entry = (expected_index
-                      if (revision_history_projection_active(root)
-                          and path in REVISION_HISTORY_MODIFIED)
-                      else live_index_entries.get(path))
+        authenticated_index = expected_index
+        if (annual_license_projection_active(root)
+                and path in ANNUAL_LICENSE_MODIFIED):
+            annual_entry = entries(root, ANNUAL_LICENSE_SOURCE)[path]
+            require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == annual_entry[1],
+                    'Annual-license source is not authenticated for 1.27 release: '
+                    + path)
+            live_entry = annual_entry
+            authenticated_index = annual_entry
+        else:
+            live_entry = (expected_index
+                          if (revision_history_projection_active(root)
+                              and path in REVISION_HISTORY_MODIFIED)
+                          else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob', REL127_SOURCE + ':' + path)
-                and live_entry == expected_index
+                and live_entry == authenticated_index
                 and mode(root, path, live_index_modes) == base_entries[path][0]
                 == source_entries[path][0] == '100644',
                 'Current 1.27 modified source identity changed: ' + path)
@@ -14271,12 +14415,22 @@ def validate_release_127_source(root):
         current = release_127_proof_projected_bytes(root, path, ordinary(root, path))
         expected_index = (project_workflow_entries[path]
                           if path in PROJECT_WORKFLOW_PATHS else source_entries[path])
-        live_entry = (expected_index
-                      if (revision_history_projection_active(root)
-                          and path in REVISION_HISTORY_ADDITIONS)
-                      else live_index_entries.get(path))
+        authenticated_index = expected_index
+        if (annual_license_projection_active(root)
+                and path in ANNUAL_LICENSE_ADDITIONS):
+            annual_entry = entries(root, ANNUAL_LICENSE_SOURCE)[path]
+            require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == annual_entry[1],
+                    'Annual-license source is not authenticated for 1.27 release: '
+                    + path)
+            live_entry = annual_entry
+            authenticated_index = annual_entry
+        else:
+            live_entry = (expected_index
+                          if (revision_history_projection_active(root)
+                              and path in REVISION_HISTORY_ADDITIONS)
+                          else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob', REL127_SOURCE + ':' + path)
-                and live_entry == expected_index
+                and live_entry == authenticated_index
                 and mode(root, path, live_index_modes) == source_entries[path][0] == '100644',
                 'Current 1.27 addition identity changed: ' + path)
         worktree_oids[path] = source_entries[path][1]
@@ -15442,13 +15596,23 @@ def validate_project_workflow_source(root):
                          if (_MAIL_SCHEMA_COUNT_FIX_PROJECTION_DEPTH
                              and path in MAIL_SCHEMA_COUNT_FIX_PATHS)
                          else source_entries[path])
-        live_entry = (expected_live
-                      if (revision_history_projection_active(root)
-                          and path in REVISION_HISTORY_MODIFIED)
-                      else live_index_entries.get(path))
+        authenticated_live = expected_live
+        if (annual_license_projection_active(root)
+                and path in ANNUAL_LICENSE_MODIFIED):
+            annual_entry = entries(root, ANNUAL_LICENSE_SOURCE)[path]
+            require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == annual_entry[1],
+                    'Annual-license source is not authenticated for project workflow: '
+                    + path)
+            live_entry = annual_entry
+            authenticated_live = annual_entry
+        else:
+            live_entry = (expected_live
+                          if (revision_history_projection_active(root)
+                              and path in REVISION_HISTORY_MODIFIED)
+                          else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob',
                                PROJECT_WORKFLOW_DOCS + ':' + path)
-                and live_entry == expected_live
+                and live_entry == authenticated_live
                 and mode(root, path, live_index_modes) == base_entries[path][0]
                 == source_entries[path][0] == '100644',
                 'Current project-workflow modified source identity changed: ' + path)
@@ -15460,20 +15624,32 @@ def validate_project_workflow_source(root):
                          if (_MAIL_SCHEMA_COUNT_FIX_PROJECTION_DEPTH
                              and path in MAIL_SCHEMA_COUNT_FIX_PATHS)
                          else source_entries[path])
-        live_entry = (expected_live
-                      if (revision_history_projection_active(root)
-                          and path in REVISION_HISTORY_MODIFIED)
-                      else live_index_entries.get(path))
+        authenticated_live = expected_live
+        if (annual_license_projection_active(root)
+                and path in ANNUAL_LICENSE_MODIFIED):
+            annual_entry = entries(root, ANNUAL_LICENSE_SOURCE)[path]
+            require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == annual_entry[1],
+                    'Annual-license source is not authenticated for project workflow: '
+                    + path)
+            live_entry = annual_entry
+            authenticated_live = annual_entry
+        else:
+            live_entry = (expected_live
+                          if (revision_history_projection_active(root)
+                              and path in REVISION_HISTORY_MODIFIED)
+                          else live_index_entries.get(path))
         require(current == git(root, 'cat-file', 'blob',
                                PROJECT_WORKFLOW_DOCS + ':' + path)
-                and live_entry == expected_live
+                and live_entry == authenticated_live
                 and mode(root, path, live_index_modes)
                 == source_entries[path][0] == '100644',
                 'Current project-workflow addition identity changed: ' + path)
         worktree_oids[path] = source_entries[path][1]
     require(set(REL127_PROOF_PROJECTED) == PROJECT_WORKFLOW_DOCS_MODIFIED
             and set(REL127_PROOF_SHA256) == PROJECT_WORKFLOW_DOCS_MODIFIED
-            and all(digest(actual_ordinary(root, path)) == REL127_PROOF_SHA256[path]
+            and all(digest(annual_license_projected_bytes(
+                        root, path, actual_ordinary(root, path)))
+                    == REL127_PROOF_SHA256[path]
                     for path in PROJECT_WORKFLOW_DOCS_MODIFIED),
             'Published-release status projection identity changed')
     return worktree_oids
@@ -15808,6 +15984,119 @@ def validate_cloud_init_diagnostic_source(root):
     return worktree_oids, proof_head
 
 
+def annual_license_descendant(root):
+    """Classify only complete annual-license ancestry for outer projection."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         ANNUAL_LICENSE_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify annual-license checkout ancestry')
+    return ancestry.returncode == 0
+
+
+def validate_annual_license_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree):
+    """Admit only the direct annual proof child or exact tree-identical merge."""
+    values = (checkout_head, checkout_tree, proof_head, proof_tree)
+    require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
+                for value in values)
+            and all(isinstance(parents, list)
+                    and all(re.fullmatch(r'[0-9a-f]{40}', parent) is not None
+                            for parent in parents)
+                    for parents in (checkout_parents, proof_parents)),
+            'Malformed annual-license checkout history')
+    if len(checkout_parents) == 1:
+        require(checkout_parents == [ANNUAL_LICENSE_SOURCE]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Annual-license proof is not the exact direct successor')
+    else:
+        require(checkout_parents == [ANNUAL_LICENSE_BASE, proof_head]
+                and proof_parents == [ANNUAL_LICENSE_SOURCE]
+                and checkout_tree == proof_tree,
+                'Annual-license merge is not exact and tree-identical')
+    return proof_head
+
+
+def validate_annual_license_source(root):
+    """Bind the generic annual-license implementation and live proof successor."""
+    root = Path(root)
+    require(git(root, 'rev-parse', ANNUAL_LICENSE_BASE + '^{tree}')
+            .decode().strip() == ANNUAL_LICENSE_BASE_TREE
+            and git(root, 'rev-parse', ANNUAL_LICENSE_SOURCE + '^{tree}')
+            .decode().strip() == ANNUAL_LICENSE_SOURCE_TREE,
+            'Annual-license commit or tree identity changed')
+    require(git(root, 'show', '-s', '--format=%P', ANNUAL_LICENSE_SOURCE)
+            .decode().strip().split() == [ANNUAL_LICENSE_BASE],
+            'Annual-license source is not the exact qualified-main child')
+    expected = (['A\t' + path for path in sorted(ANNUAL_LICENSE_ADDITIONS)]
+                + ['M\t' + path for path in sorted(ANNUAL_LICENSE_MODIFIED)])
+    changes = git(root, 'diff', '--name-status', '--no-renames',
+                  ANNUAL_LICENSE_BASE, ANNUAL_LICENSE_SOURCE).decode().splitlines()
+    require(sorted(changes) == sorted(expected)
+            and not ANNUAL_LICENSE_MODIFIED & ANNUAL_LICENSE_ADDITIONS
+            and not ANNUAL_LICENSE_PATHS & ANNUAL_LICENSE_PROOF_PATHS,
+            'Annual-license source changed another path or status set')
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P',
+                           checkout_head).decode().strip().split()
+    checkout_tree = git(root, 'rev-parse',
+                        checkout_head + '^{tree}').decode().strip()
+    proof_head = (checkout_parents[1]
+                  if len(checkout_parents) == 2 else checkout_head)
+    proof_parents = git(root, 'show', '-s', '--format=%P',
+                        proof_head).decode().strip().split()
+    proof_tree = git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+    proof_head = validate_annual_license_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree)
+    proof_changes = git(root, 'diff', '--name-status', '--no-renames',
+                        ANNUAL_LICENSE_SOURCE, proof_head).decode().splitlines()
+    require(sorted(proof_changes)
+            == ['M\t' + path for path in sorted(ANNUAL_LICENSE_PROOF_PATHS)],
+            'Annual-license proof changed implementation or unrelated source')
+    base_entries = entries(root, ANNUAL_LICENSE_BASE)
+    source_entries = entries(root, ANNUAL_LICENSE_SOURCE)
+    proof_entries = entries(root, proof_head)
+    live_index_entries = current_index_entries(root)
+    live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    require(not ANNUAL_LICENSE_ADDITIONS & set(base_entries)
+            and ANNUAL_LICENSE_ADDITIONS <= set(source_entries)
+            and set(ANNUAL_LICENSE_SOURCE_SHA256) == ANNUAL_LICENSE_PATHS,
+            'Annual-license additions or fixed source identities changed')
+    worktree_oids = {}
+    for path in sorted(ANNUAL_LICENSE_PATHS):
+        source = git(root, 'cat-file', 'blob',
+                     ANNUAL_LICENSE_SOURCE + ':' + path)
+        require(actual_ordinary(root, path) == source
+                and digest(source) == ANNUAL_LICENSE_SOURCE_SHA256[path]
+                and live_index_entries.get(path) == source_entries[path]
+                and mode(root, path, live_index_modes)
+                == source_entries[path][0] == '100644',
+                'Current annual-license bytes, index or mode changed: ' + path)
+        if path in ANNUAL_LICENSE_MODIFIED:
+            require(path in base_entries and base_entries[path][0] == '100644',
+                    'Annual-license modified path lacks its exact base: ' + path)
+        worktree_oids[path] = source_entries[path][1]
+    for path in sorted(ANNUAL_LICENSE_PROOF_PATHS):
+        proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
+        require(actual_ordinary(root, path) == proof
+                and live_index_entries.get(path) == proof_entries[path]
+                and mode(root, path, live_index_modes)
+                == proof_entries[path][0] == '100644',
+                'Current annual-license proof bytes, index or mode changed: ' + path)
+        worktree_oids[path] = proof_entries[path][1]
+    return worktree_oids, proof_head
+
+
 def consultation_date_descendant(root):
     """Classify only complete Git ancestry for automatic outer projection."""
     root = Path(root)
@@ -15853,6 +16142,10 @@ def validate_consultation_date_checkout_history(
 def validate_consultation_date_source(root):
     """Bind the one-path expiring acceptance-date correction and live proof."""
     root = Path(root)
+    if (not annual_license_projection_active(root)
+            and annual_license_descendant(root)):
+        with annual_license_projection(root):
+            return validate_consultation_date_source(root)
     require(git(root, 'rev-parse', CONSULTATION_DATE_BASE + '^{tree}')
             .decode().strip() == CONSULTATION_DATE_BASE_TREE
             and git(root, 'rev-parse', CONSULTATION_DATE_SOURCE + '^{tree}')
@@ -15866,7 +16159,9 @@ def validate_consultation_date_source(root):
                   CONSULTATION_DATE_SOURCE).decode().splitlines()
     require(changes == ['M\t' + CONSULTATION_DATE_PATH],
             'Consultation-date source changed another path or status')
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (ANNUAL_LICENSE_BASE
+                     if annual_license_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P',
                            checkout_head).decode().strip().split()
     checkout_tree = git(root, 'rev-parse',
@@ -15887,6 +16182,10 @@ def validate_consultation_date_source(root):
     base_entries = entries(root, CONSULTATION_DATE_BASE)
     source_entries = entries(root, CONSULTATION_DATE_SOURCE)
     proof_entries = entries(root, proof_head)
+    live_proof_head = (_ANNUAL_LICENSE_PROOF_HEAD
+                       if annual_license_projection_active(root)
+                       else proof_head)
+    live_proof_entries = entries(root, live_proof_head)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
     source = git(root, 'cat-file', 'blob',
@@ -15904,13 +16203,19 @@ def validate_consultation_date_source(root):
         CONSULTATION_DATE_PATH: source_entries[CONSULTATION_DATE_PATH][1]}
     for path in sorted(CONSULTATION_DATE_PROOF_PATHS):
         proof_bytes = git(root, 'cat-file', 'blob', proof_head + ':' + path)
-        require(actual_ordinary(root, path) == proof_bytes
-                and live_index_entries.get(path) == proof_entries[path]
+        live_proof_bytes = git(root, 'cat-file', 'blob',
+                               live_proof_head + ':' + path)
+        projected_proof = annual_license_consultation_proof_bytes(
+            root, path, actual_ordinary(root, path))
+        require(projected_proof == proof_bytes
+                and actual_ordinary(root, path) == live_proof_bytes
+                and live_index_entries.get(path) == live_proof_entries[path]
                 and mode(root, path, live_index_modes)
+                == live_proof_entries[path][0]
                 == proof_entries[path][0] == '100644',
                 'Current consultation-date proof bytes, index or mode changed: '
                 + path)
-        worktree_oids[path] = proof_entries[path][1]
+        worktree_oids[path] = live_proof_entries[path][1]
     return worktree_oids, proof_head
 
 
@@ -16045,9 +16350,11 @@ def validate_revision_history_source(root):
     proof_head = validate_revision_history_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree)
-    live_proof_head = (_CONSULTATION_DATE_PROOF_HEAD
-                       if consultation_date_projection_active(root)
-                       else proof_head)
+    live_proof_head = (_ANNUAL_LICENSE_PROOF_HEAD
+                       if annual_license_projection_active(root)
+                       else (_CONSULTATION_DATE_PROOF_HEAD
+                             if consultation_date_projection_active(root)
+                             else proof_head))
     rejected_proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_SOURCE,
@@ -16117,11 +16424,21 @@ def validate_revision_history_source(root):
     for path in sorted(REVISION_HISTORY_PATHS):
         source = git(root, 'cat-file', 'blob',
                      REVISION_HISTORY_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        current = actual_ordinary(root, path)
+        live_entry = source_entries[path]
+        if (annual_license_projection_active(root)
+                and path in ANNUAL_LICENSE_MODIFIED):
+            annual_entries = entries(root, ANNUAL_LICENSE_SOURCE)
+            live_entry = annual_entries[path]
+            require(_ANNUAL_LICENSE_WORKTREE_OIDS.get(path) == live_entry[1],
+                    'Annual-license source is not authenticated for revision projection: '
+                    + path)
+            current = annual_license_projected_bytes(root, path, current)
+        require(current == source
                 and digest(source) == REVISION_HISTORY_SOURCE_SHA256[path]
-                and live_index_entries.get(path) == source_entries[path]
+                and live_index_entries.get(path) == live_entry
                 and mode(root, path, live_index_modes)
-                == source_entries[path][0] == '100644',
+                == live_entry[0] == source_entries[path][0] == '100644',
                 'Current revision-history bytes, index or mode changed: ' + path)
         if path in REVISION_HISTORY_MODIFIED:
             require(path in base_entries and base_entries[path][0] == '100644',
@@ -16210,6 +16527,44 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def annual_license_projection(root):
+    """Project authenticated generic annual licensing to qualified main."""
+    global _ANNUAL_LICENSE_PROJECTION_DEPTH
+    global _ANNUAL_LICENSE_WORKTREE_OIDS
+    global _ANNUAL_LICENSE_PROOF_HEAD
+    global _ANNUAL_LICENSE_PROJECTION_ROOT_KEY
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_ANNUAL_LICENSE_PROJECTION_DEPTH == 0
+            and not _ANNUAL_LICENSE_WORKTREE_OIDS
+            and not _ANNUAL_LICENSE_PROOF_HEAD
+            and not _ANNUAL_LICENSE_PROJECTION_ROOT_KEY,
+            'Nested annual-license projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_ANNUAL_LICENSE_WORKTREE_OIDS,
+         _ANNUAL_LICENSE_PROOF_HEAD) = validate_annual_license_source(root)
+        _ANNUAL_LICENSE_PROJECTION_ROOT_KEY = root_key(root)
+        _ANNUAL_LICENSE_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        current_oids, current_proof_head = validate_annual_license_source(root)
+        require(root_key(root) == _ANNUAL_LICENSE_PROJECTION_ROOT_KEY
+                and current_oids == _ANNUAL_LICENSE_WORKTREE_OIDS
+                and current_proof_head == _ANNUAL_LICENSE_PROOF_HEAD,
+                'Annual-license source changed during projection')
+    finally:
+        _ANNUAL_LICENSE_PROJECTION_DEPTH = 0
+        _ANNUAL_LICENSE_WORKTREE_OIDS = {}
+        _ANNUAL_LICENSE_PROOF_HEAD = ''
+        _ANNUAL_LICENSE_PROJECTION_ROOT_KEY = ''
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def consultation_date_projection(root):
     """Project the authenticated date correction to exact #417 resulting main."""
     global _CONSULTATION_DATE_PROJECTION_DEPTH
@@ -16218,6 +16573,12 @@ def consultation_date_projection(root):
     global _CONSULTATION_DATE_PROJECTION_ROOT_KEY
     global _CURRENT_INDEX_MODES
     root = Path(root)
+    if (not annual_license_projection_active(root)
+            and annual_license_descendant(root)):
+        with annual_license_projection(root):
+            with consultation_date_projection(root):
+                yield
+        return
     require(_CONSULTATION_DATE_PROJECTION_DEPTH == 0
             and not _CONSULTATION_DATE_WORKTREE_OIDS
             and not _CONSULTATION_DATE_PROOF_HEAD
@@ -16518,19 +16879,24 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with consultation_date_projection(root):
-                with revision_history_projection(root):
-                    with cloud_init_diagnostic_projection(root):
-                        with application_bootstrap_projection(root):
-                            with resulting_main_diagnostic_project_progress_projection(root):
-                                with mail_schema_count_fix_projection(root):
-                                    with project_workflow_projection(root):
-                                        with notification_acceptance_projection(root):
-                                            with cloud_init_terminal_projection(root):
-                                                with project_progress_projection(root):
-                                                    with release_127_projection(root):
-                                                        checks = _verify_current(root)
+            with annual_license_projection(root):
+                with consultation_date_projection(root):
+                    with revision_history_projection(root):
+                        with cloud_init_diagnostic_projection(root):
+                            with application_bootstrap_projection(root):
+                                with resulting_main_diagnostic_project_progress_projection(root):
+                                    with mail_schema_count_fix_projection(root):
+                                        with project_workflow_projection(root):
+                                            with notification_acceptance_projection(root):
+                                                with cloud_init_terminal_projection(root):
+                                                    with project_progress_projection(root):
+                                                        with release_127_projection(root):
+                                                            checks = _verify_current(root)
     return [
+        {'name': 'Exact generic annual-license source binds seventeen modified paths and one handoff addition',
+         'passed': True},
+        {'name': 'Generic annual-license proof changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact consultation acceptance date correction binds one modified test path',
          'passed': True},
         {'name': 'Consultation acceptance date proof changes only the exact three proof files',
