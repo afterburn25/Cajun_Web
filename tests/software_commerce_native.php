@@ -480,15 +480,15 @@ try{
     $_SESSION['client_id']=1;$_SESSION['client_auth']=str_repeat('b',32);
     $_SESSION['client_last']=$_SESSION['client_login']=time();
 
-    $legacyCadenceDrift=function(string $sku,string $domain,bool $withTrial)use($buyer,$now):void{
+    $legacyCadenceDrift=function(string $sku,string $domain,bool $withExistingGrant)use($buyer,$now):void{
         query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$sku,'Legacy cadence drift '.$sku,'software','published','month','USD',2700,0,null,'','Synthetic legacy cadence','','Terms',0,1,$now,$now]);
         $productId=(int)db()->lastInsertId();
-        $trialId=null;
-        if($withTrial){
+        $temporaryId=null;
+        if($withExistingGrant){
             db()->beginTransaction();
-            $trial=software_grant_create(1,$sku,'trial','Synthetic Buyer',$domain,gmdate('Y-m-d H:i:s',time()+86400*7),1);
-            db()->commit();$trialId=(int)$trial['id'];
+            $temporary=software_grant_create(1,$sku,'temporary','Synthetic Buyer',$domain,gmdate('Y-m-d H:i:s',time()+86400*7),1);
+            db()->commit();$temporaryId=(int)$temporary['id'];
         }
         $invoiceId=software_order_place($buyer,$productId,1,1,$domain,hash('sha256','legacy cadence '.$sku),true,0);
         query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['year',$productId]); // Simulates drift retained from source predating cadence immutability.
@@ -498,9 +498,9 @@ try{
         query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',gmdate('Y-m-d H:i:s'),$invoiceId]);
         db()->commit();
         $beforeAudit=(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn();
-        $beforeTrial=$trialId===null?null:one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$trialId]);
+        $beforeTemporary=$temporaryId===null?null:one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$temporaryId]);
         swdenied(fn()=>software_fulfill_paid_order($invoiceId),
-            ($withTrial?'Paid upgrade':'Paid creation').' refuses legacy monthly/annual catalog drift');
+            ($withExistingGrant?'Paid upgrade':'Paid creation').' refuses legacy monthly/annual catalog drift');
         $order=one('SELECT sku,billing_term,snapshot FROM '.table('software_orders').' WHERE invoice_id=?',[$invoiceId]);
         $snapshot=json_decode((string)$order['snapshot'],true,24,JSON_THROW_ON_ERROR);
         swok((int)query('SELECT COUNT(*) FROM '.table('software_entitlements').' WHERE invoice_id=?',[$invoiceId])->fetchColumn()===0
@@ -509,8 +509,8 @@ try{
             &&(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn()===$beforeAudit
             &&$order['sku']===$sku&&$order['billing_term']==='month'&&($snapshot['term']??null)==='month'
             &&one('SELECT term FROM '.table('catalog_products').' WHERE id=?',[$productId])===['term'=>'year']
-            &&($trialId===null||one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$trialId])===$beforeTrial),
-            ($withTrial?'Rejected upgrade':'Rejected creation').' preserves the paid order, drift evidence, existing trial, audits and all license rows');
+            &&($temporaryId===null||one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$temporaryId])===$beforeTemporary),
+            ($withExistingGrant?'Rejected upgrade':'Rejected creation').' preserves the paid order, drift evidence, existing temporary grant, audits and all license rows');
     };
     $legacyCadenceDrift('SOFTWARE-DRIFT-CREATE','drift-create.example.com',false);
     $legacyCadenceDrift('SOFTWARE-DRIFT-UPGRADE','drift-upgrade.example.com',true);
