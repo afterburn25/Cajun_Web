@@ -136,6 +136,60 @@ try{
     swok(software_commerce_ready(),'V3 preparation can be repeated safely');
     swdenied(fn()=>cwp_test_owner_revoked(fn()=>software_commerce_prepare('')),'Software setup refuses revoked owner authority without stored changes');
 
+    $softwareDraft=static fn(string $sku,string $title,string $term,string $status='draft'):array=>[
+        'sku'=>$sku,'title'=>$title,'family'=>'software','status'=>$status,'term'=>$term,
+        'currency'=>'USD','amount'=>'','setup'=>'0.00','cost'=>'','provider_ref'=>'',
+        'summary'=>'','features'=>'','terms'=>'','sort_order'=>'0'
+    ];
+    swdenied(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-PUBLISHED-BLOCKED','Blocked publication','month','published')),
+        'New advanced-editor software cannot bypass the private draft boundary');
+    swok(!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-PUBLISHED-BLOCKED']),
+        'Rejected initial publication creates no product, revision or policy');
+    swdenied(fn()=>cwp_test_owner_revoked(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-REVOKED-OWNER','Revoked owner','year'))),
+        'Advanced software creation refuses revoked owner authority before durable mutation');
+    swok(!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-REVOKED-OWNER']),
+        'Revoked owner cannot leave an unbound software product');
+
+    $monthlyProduct=catalog_save(0,0,$softwareDraft('SOFTWARE-GENERIC-MONTH','Generic monthly software','month'));
+    $annualProduct=catalog_save(0,0,$softwareDraft('APP-GENERIC-YEAR','Generic annual software','year'));
+    foreach([$monthlyProduct=>'month',$annualProduct=>'year'] as $genericProduct=>$genericTerm){
+        $generic=one('SELECT sku,family,status,term,revision FROM '.table('catalog_products').' WHERE id=?',[$genericProduct]);
+        $genericPolicy=software_product_policy((int)$genericProduct);
+        swok($generic&&$generic['status']==='draft'&&$generic['term']===$genericTerm
+            &&(int)$genericPolicy['revision']===1&&$genericPolicy['max_installations']===2,
+            'Any canonical '.$genericTerm.' software product receives one default policy atomically');
+    }
+    $convertedAway=$softwareDraft('APP-GENERIC-YEAR','Generic annual software','year');
+    $convertedAway['family']='addon';$convertedAway['sku']='GENERIC-YEAR-ADDON';
+    swdenied(fn()=>cwp_test_owner_revoked(fn()=>catalog_save($annualProduct,1,$convertedAway)),
+        'Conversion away from software rechecks current owner authority after locking the stored product');
+    swok(one('SELECT sku,family,term,revision FROM '.table('catalog_products').' WHERE id=?',[$annualProduct])===
+        ['sku'=>'APP-GENERIC-YEAR','family'=>'software','term'=>'year','revision'=>1],
+        'Rejected conversion preserves the annual product and its policy binding');
+    $annualReview=software_grant_manual_review(1,'APP-GENERIC-YEAR','temporary','Synthetic Buyer',
+        'annual-generic.example.com',gmdate('Y-m-d H:i:s',time()+366*86400));
+    swok($annualReview['product']['billing_term']==='year'&&$annualReview['license']['type']==='temporary',
+        'Owner review binds a future annual product to a finite nonrenewing paid-through grant');
+    swdenied(fn()=>software_grant_manual_review(1,'APP-GENERIC-YEAR','standard','Synthetic Buyer',
+        'annual-perpetual.example.com',null),
+        'Annual owner-issued license cannot masquerade as a perpetual standard grant');
+    $monthlyExpiry=gmdate('Y-m-d H:i:s',time()+31*86400);
+    $monthlyReview=software_grant_manual_review(1,'SOFTWARE-GENERIC-MONTH','temporary','Synthetic Buyer',
+        'monthly-generic.example.com',$monthlyExpiry);
+    db()->beginTransaction();
+    $monthlyManual=software_grant_create(1,'SOFTWARE-GENERIC-MONTH','temporary','Synthetic Buyer',
+        'monthly-generic.example.com',$monthlyExpiry,1);
+    db()->commit();
+    swok($monthlyReview['product']['billing_term']==='month'
+        &&software_grant_verdict(license_get($monthlyManual['key']),'monthly-generic.example.com'),
+        'Owner can issue a finite monthly license for a generic current or future software product');
+    $changedMonthly=$softwareDraft('SOFTWARE-GENERIC-MONTH','Generic monthly software','year');
+    swdenied(fn()=>catalog_save($monthlyProduct,1,$changedMonthly),
+        'Used software billing cadence is immutable; switching requires a distinct product variant');
+    swok(one('SELECT term,revision FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])===
+        ['term'=>'month','revision'=>1],
+        'Rejected cadence rewrite preserves the issued license product and revision');
+
     $private=software_asset_private_root();
     $nonZip=$private.DIRECTORY_SEPARATOR.'synthetic-private.txt';
     file_put_contents($nonZip,'Private non-ZIP acceptance fixture');

@@ -20,6 +20,9 @@ $studio=routing_source('site/admin/controllers/studio.php');
 $grants=routing_source('site/app/licenses/software_grants.php');
 $products=routing_source('site/app/licenses/software_products.php');
 $assets=routing_source('site/app/licenses/software_assets.php');
+$catalog=routing_source('site/app/billing/catalog.php');
+$catalogController=routing_source('site/admin/controllers/catalog.php');
+$licenseView=routing_source('site/admin/views/studio/licenses.php');
 
 routing_ok(
     str_contains($actions,"str_starts_with(\$action,'studio_')||str_starts_with(\$action,'software_')")
@@ -85,5 +88,23 @@ routing_ok(str_contains($grants,'function software_grant_manual_review(')
     &&str_contains($grants,"is_published=1 AND released_at IS NOT NULL")
     &&str_contains($grants,'function software_grant_manual_review_hash('),
     'Review reuses current customer, product, policy, dependency and approved-release state while excluding master keys');
+routing_ok(str_contains($catalog,'function catalog_is_software_product(')
+    &&str_contains($catalog,"staff_require('staff.manage');staff_owner('');")
+    &&str_contains($catalog,'if($oldSoftware||$newSoftware)')
+    &&str_contains($catalog,"New software products must start as private drafts")
+    &&str_contains($catalog,'software_product_policy_save_in_transaction(')
+    &&str_contains($catalog,"(string)\$old['term']!==\$data['term']"),
+    'Advanced software creation and conversion use the canonical identity, locked owner recheck, draft gate, atomic default policy and immutable cadence');
+routing_ok(str_contains($catalogController,"unset(\$familyChoices['software'])")
+    &&str_contains($licenseView,'Every current and future software product can use a one-time, monthly, or annual catalog term')
+    &&str_contains($licenseView,"status<>'retired'")
+    &&str_contains($licenseView,'data-billing-term=')
+    &&str_contains($licenseView,'automatic renewal is not enrolled by this action'),
+    'Administration exposes generic cadence honestly, excludes retired issuance choices and hides software creation from non-owners');
+routing_ok(str_contains($grants,"in_array(\$billingTerm,['month','year'],true)")
+    &&str_contains($grants,'Monthly and annual owner-issued licenses must be temporary')
+    &&str_contains($grants,'Paid software grant cadence does not match its immutable product term.')
+    &&str_contains($grants,"'billing_term'=>\$billingTerm"),
+    'Manual and paid issuance bind monthly or annual cadence to the selected generic product');
 
 echo "Software admin routing contract: PASS".PHP_EOL;

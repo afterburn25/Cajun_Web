@@ -51,8 +51,9 @@ $softwareLicenseProducts=[];
 if($softwareReady){
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
     try{
-        $softwareLicenseProducts=all('SELECT id,sku,title,family FROM '.table('catalog_products')." WHERE family='software' OR sku LIKE 'WEBSITE-%' OR sku LIKE 'SOFTWARE-%' OR sku LIKE 'APP-%' ORDER BY title,id");
-        $softwarePolicyProducts=array_slice($softwareLicenseProducts,0,100);
+        $softwareProductWhere="(family='software' OR sku LIKE 'WEBSITE-%' OR sku LIKE 'SOFTWARE-%' OR sku LIKE 'APP-%')";
+        $softwarePolicyProducts=all('SELECT id,sku,title,family,term,status FROM '.table('catalog_products').' WHERE '.$softwareProductWhere.' ORDER BY title,id LIMIT 100');
+        $softwareLicenseProducts=all('SELECT id,sku,title,family,term,status FROM '.table('catalog_products').' WHERE '.$softwareProductWhere." AND status<>'retired' ORDER BY title,id LIMIT 100");
     }catch(Throwable){$softwarePolicyProducts=[];$softwareLicenseProducts=[];}
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];
@@ -250,7 +251,7 @@ Both must be present before production settings can be read; this page still off
 <h2 id="license-create-title"><?=$softwareReady?'Issue a customer license':'Create a license'?></h2>
 <?php if($softwareReady): ?>
 <p><strong>Choose software <span aria-hidden="true">→</span> Choose customer <span aria-hidden="true">→</span> Domain and terms <span aria-hidden="true">→</span> Review <span aria-hidden="true">→</span> Issue</strong></p>
-<p>Add software once, then issue a separate license for each customer. This does not charge the customer, create a subscription, send a message, or contact a provider.</p>
+<p>Add software once, then issue a separate license for each customer. Every current and future software product can use a one-time, monthly, or annual catalog term. This form does not charge the customer, create automatic renewal, send a message, or contact a provider.</p>
 <?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong>No registered software is available.</strong> <a href="<?=esc(admin_url('catalog',['new_family'=>'software']))?>#software-onboarding">Add software from a ZIP</a>, then return here.</p>
 <?php elseif(!$softwareCustomers): ?><p class="notice info"><strong>No active customer is available.</strong> <a href="<?=esc(admin_url('studio-clients'))?>">Create or reactivate a customer</a>, then return here.</p>
 <?php else: ?>
@@ -259,7 +260,7 @@ Both must be present before production settings can be read; this page still off
 <label for="software_license_product">1. Software product</label>
 <select name="product_id" id="software_license_product" required>
 <option value="">Choose registered software…</option>
-<?php foreach($softwareLicenseProducts as $product): ?><option value="<?=esc($product['sku'])?>"<?=$licenseForm['product_id']===$product['sku']?' selected':''?>><?=esc($product['title'].' · '.$product['sku'])?></option><?php endforeach; ?>
+<?php foreach($softwareLicenseProducts as $product): ?><option value="<?=esc($product['sku'])?>" data-billing-term="<?=esc($product['term'])?>"<?=$licenseForm['product_id']===$product['sku']?' selected':''?>><?=esc($product['title'].' · '.ucfirst($product['term']).' · '.$product['sku'])?></option><?php endforeach; ?>
 </select>
 <details><summary>What is a software product?</summary><p>It is the reusable product record containing files, versions and license settings. A customer license is one customer's separate right to use that product.</p></details>
 <label for="software_license_customer">2. Customer</label>
@@ -268,7 +269,8 @@ Both must be present before production settings can be read; this page still off
 <?php foreach($softwareCustomers as $id=>$name): ?><option value="<?=esc($id)?>" data-customer-name="<?=esc($name)?>"<?=$licenseForm['customer_id']===(string)$id?' selected':''?>><?=esc($name)?></option><?php endforeach; ?>
 </select>
 <p class="hint">The licensee name is filled from the selected customer; it is shown on the review step before issuance.</p>
-<label>3. License type<select name="license_type" data-license-type><option value="standard"<?=$licenseForm['license_type']==='standard'?' selected':''?>>Standard — no expiration</option><option value="trial"<?=$licenseForm['license_type']==='trial'?' selected':''?>>Trial — expires</option><option value="temporary"<?=$licenseForm['license_type']==='temporary'?' selected':''?>>Temporary — expires</option></select></label>
+<label>3. License type<select name="license_type" data-license-type><option value="standard"<?=$licenseForm['license_type']==='standard'?' selected':''?>>Standard — no expiration (one-time product)</option><option value="trial"<?=$licenseForm['license_type']==='trial'?' selected':''?>>Trial — expires</option><option value="temporary"<?=$licenseForm['license_type']==='temporary'?' selected':''?>>Temporary paid-through grant — expires</option></select></label>
+<p class="hint">For a monthly or annual product, choose Temporary and record the already-authorized paid-through expiration. This owner-issued grant is nonrenewing; use customer checkout for automatic renewal.</p>
 <label>Installation domain<input type="text" name="domain" maxlength="253" required value="<?=esc($licenseForm['domain'])?>" placeholder="example.com"></label>
 <label>Expiration in UTC <span class="hint">Required for trial and temporary; leave blank for standard.</span><input type="datetime-local" name="expires_at" value="<?=esc($licenseForm['expires_at'])?>" data-license-expiry></label>
 <details><summary>What will be reviewed?</summary><p>The next step shows the exact customer, product, domain, type, expiry, current installation/update policy, dependencies and latest approved customer release before any key is created.</p></details>
@@ -280,6 +282,7 @@ Both must be present before production settings can be read; this page still off
 <h3 id="license-review-title">4. Review exact customer license</h3>
 <dl>
 <dt><strong>Software product</strong></dt><dd><a href="<?=esc(admin_url('catalog',['id'=>$licenseReviewSnapshot['product']['id']]))?>#product-editor"><?=esc($licenseReviewSnapshot['product']['title'])?></a> · <?=esc($licenseReviewSnapshot['product']['sku'])?></dd>
+<dt><strong>Billing cadence</strong></dt><dd><?=esc(match($licenseReviewSnapshot['product']['billing_term']){'month'=>'Monthly','year'=>'Annual',default=>'One-time'})?><?=$licenseReviewSnapshot['product']['billing_term']==='once'?'':' · owner-issued paid-through grant; automatic renewal is not enrolled by this action'?></dd>
 <dt><strong>Customer</strong></dt><dd><?=esc($licenseReviewSnapshot['customer']['name'])?></dd>
 <dt><strong>Domain</strong></dt><dd><?=esc($licenseReviewSnapshot['license']['domain'])?></dd>
 <dt><strong>Type / licensee</strong></dt><dd><?=esc(ucfirst($licenseReviewSnapshot['license']['type']))?> · <?=esc($licenseReviewSnapshot['license']['licensee'])?></dd>
@@ -289,7 +292,7 @@ Both must be present before production settings can be read; this page still off
 <dt><strong>Approved customer release</strong></dt><dd><?=$reviewRelease?'v'.esc($reviewRelease['version']).' · '.esc($reviewRelease['title']):'No customer-visible release yet'?></dd>
 </dl>
 <?php if(!$reviewRelease): ?><p class="notice warning"><strong>License issuance is unavailable until a customer release is approved.</strong> <a href="<?=esc(admin_url('catalog',['software_product'=>$licenseReviewSnapshot['product']['id']]))?>#software-onboarding">Add another version</a> or review an existing private release below.</p>
-<?php else: ?><form method="post"><?php admin_action('software_license_issue');studio_hidden('review_token',$licenseReview['token']);admin_check('confirm','I reviewed this customer, product, domain and license policy. Issue this license without a charge or message.',false);?><button class="btn gold">5. Issue reviewed license</button></form><?php endif; ?>
+<?php else: ?><form method="post"><?php admin_action('software_license_issue');studio_hidden('review_token',$licenseReview['token']);admin_check('confirm','I reviewed this customer, product, billing cadence, domain and license policy. Issue this license without a charge, automatic renewal, or message.',false);?><button class="btn gold">5. Issue reviewed license</button></form><?php endif; ?>
 <form method="post"><?php admin_action('software_license_review_clear');?><button class="btn outline">Start over</button></form>
 </article>
 <?php endif; ?>

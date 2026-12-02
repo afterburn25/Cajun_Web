@@ -1,0 +1,27 @@
+# Gate 1 generic annual software licensing
+
+## Scope and source
+
+- Branch: `codex/gate1-annual-software-licensing-20261201`
+- Base: `7a976b93cb09342ac834e45996ebd644c63f33f8`
+- Adult Core companion commit: `2f7839f9f60fb97598dd3674acdf9332e18af268`
+- Commercial scope: all current and future Cajun Web Pro software catalog products may use one-time, monthly or annual billing. No product name, SKU or price is hardcoded.
+
+## Implemented boundary
+
+- A canonical software-product predicate covers first-class software-family records and retained legacy software prefixes.
+- Owner-only software creation starts as a private draft and creates a default license policy atomically.
+- Software with order, asset or license history cannot change SKU, family or billing cadence. A new cadence uses a new product variant so existing commercial records remain intact.
+- Paid grants must match the product cadence. Monthly and annual owner-issued grants must be temporary and have a future paid-through expiration; they do not enroll automatic renewal.
+- Retired products remain visible for policy/history purposes but are excluded from new customer-license choices. Existing paid fulfillment and entitlements are preserved.
+- Customer-consented checkout remains the only automatic-renewal enrollment path. No live payment, provider write, customer message, deployment or release action is performed by this slice.
+
+## Validation and remaining gates
+
+The focused source contracts and pure subscription/checkout contracts pass locally. The canonical package inventory must be refreshed after the final source change and checked for drift. Native MySQL 8.4 and MariaDB 10.11 execution, independent implementation/security review, hosted exact-source acceptance, normal integration and resulting-main verification remain required.
+
+The branch is held independently of the active PR #417 sequence. It must not be merged or used as acceptance evidence until the current coordinator confirms that doing so cannot disturb #417 resulting-main provenance.
+
+## Follow-on plan switching
+
+Switching among one-time, monthly and annual products requires a separate reviewed, append-only transition model. A successor must obtain and verify the target payment before changing renewable state, retain predecessor paid-through access, never silently surrender a perpetual entitlement, and route unknown gateway state to owner review. This preparation does not claim that transition workflow as complete.

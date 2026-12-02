@@ -4,6 +4,7 @@ declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 require_once CWP_CODE_ROOT.'/app/licenses/service.php';
 require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
+require_once CWP_CODE_ROOT.'/app/billing/catalog.php';
 
 function software_product_policy_defaults():array{
     return [
@@ -21,8 +22,7 @@ function software_product_policy(int $productId):array{
     if($productId<1)throw new InvalidArgumentException('Software product is required.');
     $product=one('SELECT id,sku,family FROM '.table('catalog_products').' WHERE id=?',[$productId]);
     if(!$product)throw new InvalidArgumentException('Software product not found.');
-    $legacy=preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',(string)$product['sku'])===1;
-    if(($product['family']??'')!=='software'&&!$legacy)throw new InvalidArgumentException('Choose a software catalog product.');
+    if(!catalog_is_software_product($product))throw new InvalidArgumentException('Choose a software catalog product.');
     $policy=software_product_policy_defaults();
     $policy['product_id']=$productId;
     if(!software_commerce_table_present('software_product_policies'))return $policy;
@@ -101,8 +101,7 @@ function software_product_policy_save_in_transaction(int $productId,int $expecte
     }
     $product=one('SELECT id,sku,family FROM '.table('catalog_products').' WHERE id=?',[$productId]);
     if(!$product)throw new InvalidArgumentException('Software product not found.');
-    $legacy=preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',(string)$product['sku'])===1;
-    if(($product['family']??'')!=='software'&&!$legacy)throw new InvalidArgumentException('Choose a software catalog product.');
+    if(!catalog_is_software_product($product))throw new InvalidArgumentException('Choose a software catalog product.');
 
     $tokens=preg_split('/[\s,]+/',strtoupper(trim($dependencies)),-1,PREG_SPLIT_NO_EMPTY)?:[];
     if(count($tokens)>25)throw new InvalidArgumentException('Use no more than 25 software dependencies.');
@@ -113,8 +112,7 @@ function software_product_policy_save_in_transaction(int $productId,int $expecte
         $seen[$sku]=true;
         $dep=one('SELECT id,sku,family FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
         if(!$dep)throw new InvalidArgumentException('Unknown dependency SKU: '.$sku);
-        $depLegacy=preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',(string)$dep['sku'])===1;
-        if(($dep['family']??'')!=='software'&&!$depLegacy)throw new InvalidArgumentException('Dependencies must be software products.');
+        if(!catalog_is_software_product($dep))throw new InvalidArgumentException('Dependencies must be software products.');
         if((int)$dep['id']===$productId)throw new InvalidArgumentException('A software product cannot depend on itself.');
         $ids[]=(int)$dep['id'];
     }

@@ -27,10 +27,16 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
     $metadata=SoftwareLicensePolicy::issue($kind,$name,$domain,$expires,true,$issuedAt);
     $sku=strtoupper(trim($sku));
     if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku))throw new InvalidArgumentException('Unknown software SKU.');
-    $product=one('SELECT id,sku,title,family,status FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
-    $legacy=$product&&preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',(string)$product['sku'])===1;
-    if(!$product||(($product['family']??'')!=='software'&&!$legacy)){
+    $product=one('SELECT id,sku,title,family,status,term FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
+    if(!$product||!catalog_is_software_product($product)){
         throw new InvalidArgumentException('Choose a registered software catalog product.');
+    }
+    if($product['status']==='retired')throw new InvalidArgumentException('Retired software cannot receive a new owner-issued customer license. Existing entitlements remain unchanged.');
+    $billingTerm=(string)$product['term'];
+    if(!in_array($billingTerm,['once','month','year'],true))throw new RuntimeException('Software product billing term is invalid.');
+    if(in_array($billingTerm,['month','year'],true)
+        &&($metadata['type']!==SoftwareLicensePolicy::TEMPORARY||$metadata['expires_at']===null)){
+        throw new InvalidArgumentException('Monthly and annual owner-issued licenses must be temporary with a future paid-through expiration. They do not create automatic billing.');
     }
     $policy=software_product_policy_purchase_snapshot(software_product_policy((int)$product['id']));
     if(!software_dependencies_satisfied($clientId,$policy['dependency_skus'])){
@@ -45,7 +51,7 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
     return [
         'customer'=>['id'=>(int)$customer['id'],'name'=>(string)$customer['name']],
         'product'=>['id'=>(int)$product['id'],'sku'=>(string)$product['sku'],'title'=>(string)$product['title'],
-            'status'=>(string)$product['status']],
+            'status'=>(string)$product['status'],'billing_term'=>$billingTerm],
         'license'=>['type'=>$metadata['type'],'licensee'=>$metadata['licensee'],'domain'=>$metadata['domain'],
             'expires_at'=>$metadata['expires_at']],
         'policy'=>['revision'=>$policy['revision'],'module_key'=>$policy['module_key'],
@@ -79,10 +85,23 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         throw new InvalidArgumentException('Active customer is required.');
     }
     if (!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku)) throw new InvalidArgumentException('Unknown software SKU.');
-    $product=one('SELECT id,family FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
-    $legacy=preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',$sku)===1;
-    if(!$product||(($product['family']??'')!=='software'&&!$legacy)){
+    $product=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
+    if(!$product||!catalog_is_software_product($product)){
         throw new InvalidArgumentException('Choose a registered software catalog product.');
+    }
+    if($invoice===null&&$kind!==SoftwareLicensePolicy::MASTER&&$product['status']==='retired'){
+        throw new InvalidArgumentException('Retired software cannot receive a new owner-issued customer license. Existing entitlements remain unchanged.');
+    }
+    $billingTerm=(string)$product['term'];
+    if(!in_array($billingTerm,['once','month','year'],true))throw new RuntimeException('Software product billing term is invalid.');
+    if($kind!==SoftwareLicensePolicy::MASTER){
+        if($invoice===null&&in_array($billingTerm,['month','year'],true)
+            &&($kind!==SoftwareLicensePolicy::TEMPORARY||$metadata['expires_at']===null)){
+            throw new InvalidArgumentException('Monthly and annual owner-issued licenses require a finite paid-through expiration and remain nonrenewing until purchased through customer checkout.');
+        }
+        if($invoice!==null&&$recurring!==in_array($billingTerm,['month','year'],true)){
+            throw new RuntimeException('Paid software grant cadence does not match its immutable product term.');
+        }
     }
     $effectivePolicy=$purchasePolicy===null
         ? software_product_policy_purchase_snapshot(software_product_policy_for_sku($sku))
@@ -111,7 +130,7 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         query('INSERT INTO '.table('license_domains').' (license_id,domain,is_active,registered_at) VALUES (?,?,1,?)',
             [$id,$metadata['domain'],gmdate('Y-m-d H:i:s')]);
     }
-    license_audit($issuer,'software.issue','Software license '.$id.' issued as '.$kind.' for SKU '.$sku.
+    license_audit($issuer,'software.issue','Software license '.$id.' issued as '.$kind.' for '.$billingTerm.' SKU '.$sku.
         ($kind===SoftwareLicensePolicy::MASTER?' purpose: '.$purpose:''));
     return ['id'=>$id,'key'=>$key,'type'=>$kind,'updates_until'=>$policy['updates_until'],
         'max_installations'=>$policy['max_installations'],'policy_revision'=>$policy['policy_revision']];

@@ -1,3 +1,9 @@
+## 2026-12-01 — billing cadence belongs to the generic software catalog product
+
+Software billing cadence is the catalog product's immutable `term`: `once`, `month` or `year`. The licensing and payment paths derive behavior from that value rather than recognizing Adult Core or any other product by name or SKU. A new software product begins as a private draft and receives its default license policy in the same owner-authorized transaction. Once commercial history exists, changing SKU, family or cadence is refused; administrators retire the old product and create a new cadence variant instead.
+
+Administrative monthly and annual license creation records a finite paid-through entitlement only. It never creates an automatic-renewal agreement. Automatic renewal remains a customer-consented checkout and verified-gateway lifecycle. Retiring a product prevents new manual grants while preserving existing licenses, fulfillment and historical policy access.
+
 ## 2026-11-04 17:16 UTC — one subscription identity boundary and current-main privacy acceptance
 
 Use a single Authorize.Net subscription-event identity helper for sandbox and production. It requires the exact subscription entity and a string of 1–25 decimal digits before any finance/software lifecycle lookup. This removes environment drift without broadening provider authority.
