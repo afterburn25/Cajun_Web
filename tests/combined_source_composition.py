@@ -107,6 +107,13 @@ REVISION_HISTORY_SOURCE_SHA256 = {
     'tests/revisions/workflow_contract.py': 'd2199b6bda5bb12a5ac4c7cd247725aec48e0a1b49af69ad5f861e81b98f77a4',
     'tools/build.py': 'ec02574c6f74eb6db7226b3e8c8e6b1851e4051959538ef6e67439f0d6b81849',
 }
+CONSULTATION_DATE_BASE = '7ae3611f15b46cf84d5c510075aad571267409cb'
+CONSULTATION_DATE_BASE_TREE = '604b4eb9596f51d920c1085f74b83ffb7369f3b5'
+CONSULTATION_DATE_SOURCE = 'afa0494f5034fdd91564ee08dfd6b977c74c323d'
+CONSULTATION_DATE_SOURCE_TREE = '2357e6a08fd274530e39e5eb827b5397e7e4184c'
+CONSULTATION_DATE_PATH = 'tests/release_cases.py'
+CONSULTATION_DATE_SOURCE_SHA256 = 'bb0b9edb39c6d0e45476935b49ed7a874cb351895a17bd72ea51897502df83c4'
+CONSULTATION_DATE_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
 REL127_BASE = 'f73515c681cafc0d46fb117f0999b597fa05eed5'
 REL127_BASE_TREE = '92c64a1c204ecda4befd8e255af271390d28f6b5'
 REL127_SOURCE = '17ce86cf5c4914621c60a72393c9b724c6fbb951'
@@ -2784,7 +2791,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '23cab58796aff9ef77144d066951f2361fa1dd949676f1b6350da451a3df9ca9'
+REGRESSION_SHA256 = '83acfa15809189600b91ce6766c111f0ba254411fd81877cea944053b49ca0ac'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -2887,6 +2894,10 @@ _BLOB_BATCHES = {}
 _ACTIVE_ROOT_KEYS = {}
 _PROJECTION_CACHE_LIMIT = 32768
 _LAST_PROJECTION_CACHE_MAX = 0
+_CONSULTATION_DATE_PROJECTION_DEPTH = 0
+_CONSULTATION_DATE_WORKTREE_OIDS = {}
+_CONSULTATION_DATE_PROOF_HEAD = ''
+_CONSULTATION_DATE_PROJECTION_ROOT_KEY = ''
 _REVISION_HISTORY_PROJECTION_DEPTH = 0
 _REVISION_HISTORY_WORKTREE_OIDS = {}
 _REVISION_HISTORY_PROOF_HEAD = ''
@@ -3284,6 +3295,56 @@ def cloud_init_diagnostic_projected_bytes(root, path, current):
     return base
 
 
+def consultation_date_projection_active(root):
+    """Return root-bound authority for the expiring-date correction."""
+    if not _CONSULTATION_DATE_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _CONSULTATION_DATE_PROJECTION_ROOT_KEY
+            and _CONSULTATION_DATE_PROOF_HEAD
+            and set(_CONSULTATION_DATE_WORKTREE_OIDS)
+            == {CONSULTATION_DATE_PATH} | CONSULTATION_DATE_PROOF_PATHS,
+            'Consultation-date projection authority is not authenticated')
+    return True
+
+
+def consultation_date_projected_bytes(root, path, current):
+    """Restore verified resulting-main bytes after authenticating the correction."""
+    if (not consultation_date_projection_active(root)
+            or path != CONSULTATION_DATE_PATH):
+        return current
+    source_entries = entries(root, CONSULTATION_DATE_SOURCE)
+    require(_CONSULTATION_DATE_WORKTREE_OIDS.get(path)
+            == source_entries[path][1],
+            'Current consultation-date source changed before projection')
+    source = git(root, 'cat-file', 'blob',
+                 CONSULTATION_DATE_SOURCE + ':' + path)
+    base = git(root, 'cat-file', 'blob', CONSULTATION_DATE_BASE + ':' + path)
+    if current == source:
+        require(actual_ordinary(root, path) == source,
+                'Current consultation-date raw bytes changed before projection')
+        return base
+    if current == base or current != actual_ordinary(root, path):
+        return current
+    require(current == source,
+            'Current consultation-date source changed before projection')
+    return base
+
+
+def consultation_date_revision_proof_bytes(root, path, current):
+    """Expose #417 proof bytes only to its authenticated revision validator."""
+    if (not consultation_date_projection_active(root)
+            or path not in CONSULTATION_DATE_PROOF_PATHS):
+        return current
+    proof_entries = entries(root, _CONSULTATION_DATE_PROOF_HEAD)
+    require(_CONSULTATION_DATE_WORKTREE_OIDS.get(path)
+            == proof_entries[path][1]
+            and current == git(root, 'cat-file', 'blob',
+                               _CONSULTATION_DATE_PROOF_HEAD + ':' + path),
+            'Consultation-date proof is not authenticated for revision projection: '
+            + path)
+    return git(root, 'cat-file', 'blob', CONSULTATION_DATE_BASE + ':' + path)
+
+
 def revision_history_projection_active(root):
     """Return root-bound authority for the authenticated revision projection."""
     if not _REVISION_HISTORY_PROJECTION_DEPTH:
@@ -3339,6 +3400,7 @@ def revision_history_bootstrap_projected_bytes(root, path, current):
 
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    current = consultation_date_projected_bytes(root, path, current)
     current = revision_history_projected_bytes(root, path, current)
     current = cloud_init_diagnostic_projected_bytes(root, path, current)
     current = application_bootstrap_projected_bytes(root, path, current)
@@ -11629,7 +11691,8 @@ def validate_pr391_recovery_successor(root):
                 | COMPONENT_FAST_PATH_RECOVERY_PATHS
                  | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
                  | CLOUD_INIT_DIAGNOSTIC_PATHS
-                 | REVISION_HISTORY_PATHS),
+                 | REVISION_HISTORY_PATHS
+                 | {CONSULTATION_DATE_PATH}),
             'Current recovery successor contains an unbound path')
 
 
@@ -12877,6 +12940,8 @@ def generated_bytecode(root, path, source_paths):
 
 
 def actual_paths(root, source_paths):
+    if _CONSULTATION_DATE_PROJECTION_DEPTH:
+        consultation_date_projection_active(root)
     tracked = set(git(root, 'ls-files', '-z').decode().split('\0')) - {''}
     paths = set(tracked)
     paths.update(set(git(root, 'ls-files', '--others', '--exclude-standard', '-z').decode().split('\0')) - {''})
@@ -15743,6 +15808,112 @@ def validate_cloud_init_diagnostic_source(root):
     return worktree_oids, proof_head
 
 
+def consultation_date_descendant(root):
+    """Classify only complete Git ancestry for automatic outer projection."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         CONSULTATION_DATE_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify consultation-date checkout ancestry')
+    return ancestry.returncode == 0
+
+
+def validate_consultation_date_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree):
+    """Admit only the direct proof child or its exact tree-identical merge."""
+    values = (checkout_head, checkout_tree, proof_head, proof_tree)
+    require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
+                for value in values)
+            and all(isinstance(parents, list)
+                    and all(re.fullmatch(r'[0-9a-f]{40}', parent) is not None
+                            for parent in parents)
+                    for parents in (checkout_parents, proof_parents)),
+            'Malformed consultation-date checkout history')
+    if len(checkout_parents) == 1:
+        require(checkout_parents == [CONSULTATION_DATE_SOURCE]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Consultation-date proof is not the exact direct successor')
+    else:
+        require(checkout_parents == [CONSULTATION_DATE_BASE, proof_head]
+                and proof_parents == [CONSULTATION_DATE_SOURCE]
+                and checkout_tree == proof_tree,
+                'Consultation-date merge is not exact and tree-identical')
+    return proof_head
+
+
+def validate_consultation_date_source(root):
+    """Bind the one-path expiring acceptance-date correction and live proof."""
+    root = Path(root)
+    require(git(root, 'rev-parse', CONSULTATION_DATE_BASE + '^{tree}')
+            .decode().strip() == CONSULTATION_DATE_BASE_TREE
+            and git(root, 'rev-parse', CONSULTATION_DATE_SOURCE + '^{tree}')
+            .decode().strip() == CONSULTATION_DATE_SOURCE_TREE,
+            'Consultation-date commit or tree identity changed')
+    require(git(root, 'show', '-s', '--format=%P', CONSULTATION_DATE_SOURCE)
+            .decode().strip().split() == [CONSULTATION_DATE_BASE],
+            'Consultation-date source is not the exact resulting-main child')
+    changes = git(root, 'diff', '--name-status', '--no-renames',
+                  CONSULTATION_DATE_BASE,
+                  CONSULTATION_DATE_SOURCE).decode().splitlines()
+    require(changes == ['M\t' + CONSULTATION_DATE_PATH],
+            'Consultation-date source changed another path or status')
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P',
+                           checkout_head).decode().strip().split()
+    checkout_tree = git(root, 'rev-parse',
+                        checkout_head + '^{tree}').decode().strip()
+    proof_head = (checkout_parents[1]
+                  if len(checkout_parents) == 2 else checkout_head)
+    proof_parents = git(root, 'show', '-s', '--format=%P',
+                        proof_head).decode().strip().split()
+    proof_tree = git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+    proof_head = validate_consultation_date_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree)
+    proof_changes = git(root, 'diff', '--name-status', '--no-renames',
+                        CONSULTATION_DATE_SOURCE, proof_head).decode().splitlines()
+    require(sorted(proof_changes)
+            == ['M\t' + path for path in sorted(CONSULTATION_DATE_PROOF_PATHS)],
+            'Consultation-date proof changed implementation or unrelated source')
+    base_entries = entries(root, CONSULTATION_DATE_BASE)
+    source_entries = entries(root, CONSULTATION_DATE_SOURCE)
+    proof_entries = entries(root, proof_head)
+    live_index_entries = current_index_entries(root)
+    live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
+    source = git(root, 'cat-file', 'blob',
+                 CONSULTATION_DATE_SOURCE + ':' + CONSULTATION_DATE_PATH)
+    require(CONSULTATION_DATE_PATH in base_entries
+            and digest(source) == CONSULTATION_DATE_SOURCE_SHA256
+            and actual_ordinary(root, CONSULTATION_DATE_PATH) == source
+            and live_index_entries.get(CONSULTATION_DATE_PATH)
+            == source_entries[CONSULTATION_DATE_PATH]
+            and mode(root, CONSULTATION_DATE_PATH, live_index_modes)
+            == base_entries[CONSULTATION_DATE_PATH][0]
+            == source_entries[CONSULTATION_DATE_PATH][0] == '100644',
+            'Current consultation-date source bytes, index or mode changed')
+    worktree_oids = {
+        CONSULTATION_DATE_PATH: source_entries[CONSULTATION_DATE_PATH][1]}
+    for path in sorted(CONSULTATION_DATE_PROOF_PATHS):
+        proof_bytes = git(root, 'cat-file', 'blob', proof_head + ':' + path)
+        require(actual_ordinary(root, path) == proof_bytes
+                and live_index_entries.get(path) == proof_entries[path]
+                and mode(root, path, live_index_modes)
+                == proof_entries[path][0] == '100644',
+                'Current consultation-date proof bytes, index or mode changed: '
+                + path)
+        worktree_oids[path] = proof_entries[path][1]
+    return worktree_oids, proof_head
+
+
 def validate_revision_history_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree):
@@ -15771,6 +15942,11 @@ def validate_revision_history_checkout_history(
 
 def validate_revision_history_source(root):
     """Bind the reviewed revision implementation, corrections, and proof head."""
+    root = Path(root)
+    if (not consultation_date_projection_active(root)
+            and consultation_date_descendant(root)):
+        with consultation_date_projection(root):
+            return validate_revision_history_source(root)
     identities = (
         (REVISION_HISTORY_BASE, REVISION_HISTORY_BASE_TREE),
         (REVISION_HISTORY_PREDECESSOR, REVISION_HISTORY_PREDECESSOR_TREE),
@@ -15854,7 +16030,9 @@ def validate_revision_history_source(root):
             and not REVISION_HISTORY_MODIFIED & REVISION_HISTORY_ADDITIONS
             and not REVISION_HISTORY_PATHS & REVISION_HISTORY_PROOF_PATHS,
             'Revision-history complete range or proof separation changed')
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (CONSULTATION_DATE_BASE
+                     if consultation_date_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P',
                            checkout_head).decode().strip().split()
     checkout_tree = git(root, 'rev-parse',
@@ -15867,6 +16045,9 @@ def validate_revision_history_source(root):
     proof_head = validate_revision_history_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree)
+    live_proof_head = (_CONSULTATION_DATE_PROOF_HEAD
+                       if consultation_date_projection_active(root)
+                       else proof_head)
     rejected_proof_changes = git(
         root, 'diff', '--name-status', '--no-renames',
         REVISION_HISTORY_SOURCE,
@@ -15925,6 +16106,7 @@ def validate_revision_history_source(root):
     base_entries = entries(root, REVISION_HISTORY_BASE)
     source_entries = entries(root, REVISION_HISTORY_SOURCE)
     proof_entries = entries(root, proof_head)
+    live_proof_entries = entries(root, live_proof_head)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
     require(not REVISION_HISTORY_ADDITIONS & set(base_entries)
@@ -15947,14 +16129,19 @@ def validate_revision_history_source(root):
         worktree_oids[path] = source_entries[path][1]
     for path in sorted(REVISION_HISTORY_PROOF_PATHS):
         proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
-        require(actual_ordinary(root, path) == proof
-                and live_index_entries.get(path) == proof_entries[path]
+        live_proof = git(root, 'cat-file', 'blob', live_proof_head + ':' + path)
+        projected_proof = consultation_date_revision_proof_bytes(
+            root, path, actual_ordinary(root, path))
+        require(projected_proof == proof
+                and actual_ordinary(root, path) == live_proof
+                and live_index_entries.get(path) == live_proof_entries[path]
                 and mode(root, path, live_index_modes)
+                == live_proof_entries[path][0]
                 == proof_entries[path][0] == '100644',
                 'Current revision-history proof bytes, index or mode changed: '
                 + path)
-        worktree_oids[path] = proof_entries[path][1]
-    return worktree_oids, proof_head
+        worktree_oids[path] = live_proof_entries[path][1]
+    return worktree_oids, live_proof_head
 
 
 def cloud_init_diagnostic_authentication(root):
@@ -16023,6 +16210,44 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def consultation_date_projection(root):
+    """Project the authenticated date correction to exact #417 resulting main."""
+    global _CONSULTATION_DATE_PROJECTION_DEPTH
+    global _CONSULTATION_DATE_WORKTREE_OIDS
+    global _CONSULTATION_DATE_PROOF_HEAD
+    global _CONSULTATION_DATE_PROJECTION_ROOT_KEY
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_CONSULTATION_DATE_PROJECTION_DEPTH == 0
+            and not _CONSULTATION_DATE_WORKTREE_OIDS
+            and not _CONSULTATION_DATE_PROOF_HEAD
+            and not _CONSULTATION_DATE_PROJECTION_ROOT_KEY,
+            'Nested consultation-date projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_CONSULTATION_DATE_WORKTREE_OIDS,
+         _CONSULTATION_DATE_PROOF_HEAD) = validate_consultation_date_source(root)
+        _CONSULTATION_DATE_PROJECTION_ROOT_KEY = root_key(root)
+        _CONSULTATION_DATE_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        current_oids, current_proof_head = validate_consultation_date_source(root)
+        require(root_key(root) == _CONSULTATION_DATE_PROJECTION_ROOT_KEY
+                and current_oids == _CONSULTATION_DATE_WORKTREE_OIDS
+                and current_proof_head == _CONSULTATION_DATE_PROOF_HEAD,
+                'Consultation-date source changed during projection')
+    finally:
+        _CONSULTATION_DATE_PROJECTION_DEPTH = 0
+        _CONSULTATION_DATE_WORKTREE_OIDS = {}
+        _CONSULTATION_DATE_PROOF_HEAD = ''
+        _CONSULTATION_DATE_PROJECTION_ROOT_KEY = ''
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def revision_history_projection(root):
     """Project the authenticated revision successor to its verified base."""
     global _REVISION_HISTORY_PROJECTION_DEPTH
@@ -16031,6 +16256,12 @@ def revision_history_projection(root):
     global _REVISION_HISTORY_PROJECTION_ROOT_KEY
     global _CURRENT_INDEX_MODES
     root = Path(root)
+    if (not consultation_date_projection_active(root)
+            and consultation_date_descendant(root)):
+        with consultation_date_projection(root):
+            with revision_history_projection(root):
+                yield
+        return
     require(_REVISION_HISTORY_PROJECTION_DEPTH == 0
             and not _REVISION_HISTORY_WORKTREE_OIDS
             and not _REVISION_HISTORY_PROOF_HEAD
@@ -16287,18 +16518,23 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with revision_history_projection(root):
-                with cloud_init_diagnostic_projection(root):
-                    with application_bootstrap_projection(root):
-                        with resulting_main_diagnostic_project_progress_projection(root):
-                            with mail_schema_count_fix_projection(root):
-                                with project_workflow_projection(root):
-                                    with notification_acceptance_projection(root):
-                                        with cloud_init_terminal_projection(root):
-                                            with project_progress_projection(root):
-                                                with release_127_projection(root):
-                                                    checks = _verify_current(root)
+            with consultation_date_projection(root):
+                with revision_history_projection(root):
+                    with cloud_init_diagnostic_projection(root):
+                        with application_bootstrap_projection(root):
+                            with resulting_main_diagnostic_project_progress_projection(root):
+                                with mail_schema_count_fix_projection(root):
+                                    with project_workflow_projection(root):
+                                        with notification_acceptance_projection(root):
+                                            with cloud_init_terminal_projection(root):
+                                                with project_progress_projection(root):
+                                                    with release_127_projection(root):
+                                                        checks = _verify_current(root)
     return [
+        {'name': 'Exact consultation acceptance date correction binds one modified test path',
+         'passed': True},
+        {'name': 'Consultation acceptance date proof changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact cloud-init diagnostic source binds two modified paths and one handoff addition',
          'passed': True},
         {'name': 'Cloud-init diagnostic proof successor changes only the exact three proof files',

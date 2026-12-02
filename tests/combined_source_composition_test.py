@@ -2356,6 +2356,180 @@ def run(root=ROOT):
                     not in proof.actual_paths(fixture, set()))
         passed('Cloud-init diagnostic projection restores exact base before inherited projections and hides only its handoff')
 
+        consultation_date_validation = (
+            lambda: proof.validate_consultation_date_source(fixture))
+
+        def altered_consultation_date_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * len(original))
+                consultation_date_validation()
+            finally:
+                setattr(proof, attribute, original)
+
+        for attribute, label in (
+            ('CONSULTATION_DATE_BASE', 'base'),
+            ('CONSULTATION_DATE_BASE_TREE', 'base tree'),
+            ('CONSULTATION_DATE_SOURCE', 'source'),
+            ('CONSULTATION_DATE_SOURCE_TREE', 'source tree'),
+        ):
+            refuses('Consultation-date binding refuses a substituted ' + label,
+                    lambda attribute=attribute:
+                    altered_consultation_date_identity(attribute))
+
+        original_consultation_path = proof.CONSULTATION_DATE_PATH
+        try:
+            proof.CONSULTATION_DATE_PATH = 'README.md'
+            refuses('Consultation-date binding refuses an expanded source path',
+                    consultation_date_validation)
+        finally:
+            proof.CONSULTATION_DATE_PATH = original_consultation_path
+        original_consultation_proof_paths = proof.CONSULTATION_DATE_PROOF_PATHS
+        try:
+            proof.CONSULTATION_DATE_PROOF_PATHS = (
+                original_consultation_proof_paths | {'README.md'})
+            refuses('Consultation-date binding refuses expanded proof paths',
+                    consultation_date_validation)
+        finally:
+            proof.CONSULTATION_DATE_PROOF_PATHS = original_consultation_proof_paths
+
+        refuses('Consultation-date binding refuses changed source bytes',
+                lambda: modified(
+                    proof.CONSULTATION_DATE_PATH,
+                    lambda target: target.write_bytes(
+                        target.read_bytes() + b'\n# unreviewed date change\n')))
+        refuses('Consultation-date binding refuses executable source mode',
+                lambda: executable_mode(proof.CONSULTATION_DATE_PATH,
+                                        consultation_date_validation))
+
+        def consultation_date_symlink(target):
+            target.unlink()
+            target.symlink_to('browser_acceptance.py')
+
+        refuses('Consultation-date binding refuses a symlinked source',
+                lambda: modified(proof.CONSULTATION_DATE_PATH,
+                                 consultation_date_symlink))
+
+        consultation_checkout = proof.git(
+            fixture, 'rev-parse', 'HEAD').decode().strip()
+        consultation_checkout_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P',
+            consultation_checkout).decode().strip().split()
+        consultation_checkout_tree = proof.git(
+            fixture, 'rev-parse',
+            consultation_checkout + '^{tree}').decode().strip()
+        consultation_proof = (consultation_checkout_parents[1]
+                              if len(consultation_checkout_parents) == 2
+                              else consultation_checkout)
+        consultation_proof_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P',
+            consultation_proof).decode().strip().split()
+        consultation_tree = proof.git(
+            fixture, 'rev-parse', consultation_proof + '^{tree}').decode().strip()
+        assert proof.validate_consultation_date_checkout_history(
+            consultation_checkout, consultation_checkout_parents,
+            consultation_checkout_tree, consultation_proof,
+            consultation_proof_parents, consultation_tree) == consultation_proof
+        assert proof.validate_consultation_date_checkout_history(
+            consultation_proof, [proof.CONSULTATION_DATE_SOURCE],
+            consultation_tree, consultation_proof,
+            [proof.CONSULTATION_DATE_SOURCE], consultation_tree) == consultation_proof
+        assert proof.validate_consultation_date_checkout_history(
+            'c' * 40, [proof.CONSULTATION_DATE_BASE, consultation_proof],
+            consultation_tree, consultation_proof,
+            [proof.CONSULTATION_DATE_SOURCE], consultation_tree) == consultation_proof
+        passed('Consultation-date proof admits the actual checkout, its direct child and exact tree-identical merge')
+        refuses('Consultation-date proof refuses a wrong direct parent',
+                lambda: proof.validate_consultation_date_checkout_history(
+                    consultation_proof, [proof.CONSULTATION_DATE_BASE],
+                    consultation_tree, consultation_proof,
+                    [proof.CONSULTATION_DATE_BASE], consultation_tree))
+        refuses('Consultation-date proof refuses reversed merge parents',
+                lambda: proof.validate_consultation_date_checkout_history(
+                    'c' * 40, [consultation_proof, proof.CONSULTATION_DATE_BASE],
+                    consultation_tree, consultation_proof,
+                    [proof.CONSULTATION_DATE_SOURCE], consultation_tree))
+        refuses('Consultation-date proof refuses a non-tree-identical merge',
+                lambda: proof.validate_consultation_date_checkout_history(
+                    'c' * 40, [proof.CONSULTATION_DATE_BASE, consultation_proof],
+                    'b' * 40, consultation_proof,
+                    [proof.CONSULTATION_DATE_SOURCE], consultation_tree))
+
+        def nested_consultation_date_projection():
+            with proof.consultation_date_projection(fixture):
+                with proof.consultation_date_projection(fixture):
+                    pass
+
+        refuses('Consultation-date projection refuses nested state',
+                nested_consultation_date_projection)
+        assert (proof._CONSULTATION_DATE_PROJECTION_DEPTH == 0
+                and not proof._CONSULTATION_DATE_WORKTREE_OIDS
+                and not proof._CONSULTATION_DATE_PROOF_HEAD
+                and not proof._CONSULTATION_DATE_PROJECTION_ROOT_KEY)
+        passed('Consultation-date projection resets state after nested refusal')
+
+        with proof.consultation_date_projection(fixture):
+            date_base = proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.CONSULTATION_DATE_BASE + ':' + proof.CONSULTATION_DATE_PATH)
+            assert proof.ordinary(fixture, proof.CONSULTATION_DATE_PATH) == date_base
+            revision_oids, revision_live_proof = (
+                proof.validate_revision_history_source(fixture))
+            assert (revision_oids and revision_live_proof == consultation_proof
+                    and proof.validate_ux08_browser_stability_source(fixture) is None)
+        passed('Consultation-date projection restores exact resulting-main bytes while retaining the live proof for inherited validators')
+
+        foreign_consultation_root = fixture.parent / 'foreign-consultation-root'
+        subprocess.run(
+            ['git', 'clone', '--quiet', '--shared', '--local',
+             str(fixture), str(foreign_consultation_root)], check=True)
+        with proof.consultation_date_projection(fixture):
+            refuses('Consultation-date byte projection refuses a foreign checkout',
+                    lambda: proof.consultation_date_projected_bytes(
+                        foreign_consultation_root, proof.CONSULTATION_DATE_PATH,
+                        proof.actual_ordinary(
+                            foreign_consultation_root, proof.CONSULTATION_DATE_PATH)))
+            refuses('Consultation-date revision authentication refuses a foreign checkout',
+                    lambda: proof.validate_revision_history_source(
+                        foreign_consultation_root))
+            refuses('Consultation-date inventory projection refuses a foreign checkout',
+                    lambda: proof.canonical_inventory(foreign_consultation_root))
+            refuses('Consultation-date path admission refuses a foreign checkout',
+                    lambda: proof.actual_paths(foreign_consultation_root, set()))
+        passed('Consultation-date projection binds inherited authority to its exact checkout root')
+
+        def consultation_date_projection_race(path):
+            target = fixture / path
+            original = target.read_bytes()
+            try:
+                with proof.consultation_date_projection(fixture):
+                    target.write_bytes(original + b'\n# changed during projection\n')
+            finally:
+                target.write_bytes(original)
+
+        refuses('Consultation-date projection refuses source drift on exit',
+                lambda: consultation_date_projection_race(
+                    proof.CONSULTATION_DATE_PATH))
+        refuses('Consultation-date projection refuses proof drift on exit',
+                lambda: consultation_date_projection_race(proof.RECEIPT))
+        assert (proof._CONSULTATION_DATE_PROJECTION_DEPTH == 0
+                and not proof._CONSULTATION_DATE_WORKTREE_OIDS
+                and not proof._CONSULTATION_DATE_PROOF_HEAD
+                and not proof._CONSULTATION_DATE_PROJECTION_ROOT_KEY)
+
+        caller_refused = False
+        try:
+            with proof.consultation_date_projection(fixture):
+                raise RuntimeError('Synthetic consultation-date caller refusal')
+        except RuntimeError:
+            caller_refused = True
+        assert (caller_refused
+                and proof._CONSULTATION_DATE_PROJECTION_DEPTH == 0
+                and not proof._CONSULTATION_DATE_WORKTREE_OIDS
+                and not proof._CONSULTATION_DATE_PROOF_HEAD
+                and not proof._CONSULTATION_DATE_PROJECTION_ROOT_KEY)
+        passed('Consultation-date projection clears root-bound authority after drift and caller failure')
+
         for attribute, label in (
             ('REVISION_HISTORY_BASE', 'base'),
             ('REVISION_HISTORY_BASE_TREE', 'base tree'),

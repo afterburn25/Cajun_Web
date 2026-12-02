@@ -1,5 +1,6 @@
 """Additional saved-state, package-upgrade and real-browser release acceptance."""
 import json, os, subprocess, shutil, time, zipfile, re, hashlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urljoin
 import requests
@@ -14,6 +15,9 @@ def fixture_command(request):
 
 def db(sql, params=()):
     return fixture_command({'sql': sql, 'params': params})
+
+def future_preference_date():
+    return (datetime.now(timezone.utc).date()+timedelta(days=7)).isoformat()
 
 def chosen_form(session,url,action,field,value,changes):
     response=session.get(url)
@@ -37,7 +41,7 @@ def run_http(env):
     # Captured mail proves only local submission acceptance, not external delivery.
     for key,value in [('email_mode','mail'),('mail_from','studio@example.invalid'),('notification_email','owner@example.invalid')]:
         db('UPDATE ci_settings SET value=? WHERE name=?',[value,key])
-    for kind,extra in [('website-review',{'current_url':'https://example.invalid/fixture'}),('consultation',{'preferred_date':'2026-12-01','timezone':'America/Chicago','period':'Afternoon'})]:
+    for kind,extra in [('website-review',{'current_url':'https://example.invalid/fixture'}),('consultation',{'preferred_date':future_preference_date(),'timezone':'America/Chicago','period':'Afternoon'})]:
         session=requests.Session();url=BASE+'/existing/index.php?page='+kind
         data=form_data(soup(session.get(url)).select_one('[data-growth-form]'));data.update(name='Release fixture prospect',email='prospect@example.invalid',message='Synthetic workflow request for the release acceptance.',consent='1',**extra)
         time.sleep(2.1);r=session.post(url,data=data,headers={'Accept':'application/json'})
@@ -203,7 +207,7 @@ def run_browser(env,browser,fixture):
         page.goto(BASE+'/existing/index.php?page='+kind)
         page.locator('[name=name]').fill('Browser fixture prospect');page.locator('[name=email]').fill('browser@example.invalid');page.locator('[name=message]').fill('Synthetic browser request verifying the real submission destination.');page.locator('[name=consent]').check()
         if kind=='website-review':page.locator('[name=current_url]').fill('https://example.invalid/browser-fixture')
-        else:page.locator('[name=preferred_date]').fill('2026-12-01')
+        else:page.locator('[name=preferred_date]').fill(future_preference_date())
         page.wait_for_timeout(2100);page.get_by_role('button',name='Send my request').click();expect(page.locator('[data-growth-success]')).to_be_visible()
         check('Browser '+kind+' persisted',bool(db('SELECT id FROM ci_leads WHERE email=? AND service=?',['browser@example.invalid','Website review' if kind=='website-review' else 'Consultation request'])))
     # Invalid form feedback preserves values and does not weaken the site's CSP.
