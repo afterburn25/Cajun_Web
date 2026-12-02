@@ -366,7 +366,7 @@ def run(root=ROOT):
             and union_events[0] == 'index'
             and union_events[-2:] == ['index', 'index'])
     passed('Actual current combined checkout brackets component traversal with the authenticated index')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         assert (proof.notification_acceptance_checkout_head(root)
                 == proof.COMPONENT_FAST_PATH_BASE)
     passed('Authenticated component proof projects notification history to exact verified main')
@@ -420,7 +420,7 @@ def run(root=ROOT):
                           proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF + '^{tree}')
             .decode().strip() == proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF_TREE)
     def validate_component_fast_path_current():
-        with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_component_fast_path_source(root)
 
@@ -635,11 +635,11 @@ def run(root=ROOT):
             and proof.git(root, 'rev-parse', proof.NOTIFICATION_ACCEPTANCE_SOURCE + '^{tree}')
             .decode().strip() == proof.NOTIFICATION_ACCEPTANCE_SOURCE_TREE)
     def validate_notification_acceptance_current():
-        with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_notification_acceptance_source(root)
 
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 for path in proof.NOTIFICATION_ACCEPTANCE_MODIFIED:
@@ -714,7 +714,7 @@ def run(root=ROOT):
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_BASE_TREE
             and proof.git(root, 'rev-parse', proof.CLOUD_INIT_TERMINAL_SOURCE + '^{tree}')
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_SOURCE_TREE)
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 with proof.cloud_init_terminal_projection(root):
@@ -744,7 +744,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * len(original))
             def validate_cloud_init_current():
-                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.notification_acceptance_projection(root):
                             return proof.validate_cloud_init_terminal_source(root)
@@ -851,7 +851,7 @@ def run(root=ROOT):
                 synthetic_proof, [proof.ACTIVITY_INVENTORY_SOURCE],
                 synthetic_tree))
     passed('Current-source history admits only a proof directly after the reviewed inventory correction and its exact tree-identical merge')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         for path in proof.MAIL_SCHEMA_COUNT_FIX_PATHS:
             predecessor = proof.git(
                 root, 'cat-file', 'blob', proof.MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
@@ -904,7 +904,7 @@ def run(root=ROOT):
                 'c' * 40, [proof.PROJECT_WORKFLOW_BASE, synthetic_proof], 'd' * 40,
                 synthetic_proof, [proof.PROJECT_WORKFLOW_DOCS], synthetic_tree))
     passed('Project-workflow history admits only direct proof and exact tree-identical merge')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             for path in proof.PROJECT_WORKFLOW_MODIFIED - proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
                 assert (proof.ordinary(root, path)
@@ -923,7 +923,7 @@ def run(root=ROOT):
             assert (proof.project_workflow_component_checkout_head(root)
                     == proof.PROJECT_WORKFLOW_BASE)
     passed('Project-workflow projection restores exact verified-main runtime and retains bound status documents')
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 for path in proof.PROJECT_PROGRESS_MODIFIED:
@@ -941,7 +941,7 @@ def run(root=ROOT):
             == proof.REL127_BASE_TREE
             and proof.git(root, 'rev-parse', proof.REL127_SOURCE + '^{tree}').decode().strip()
             == proof.REL127_SOURCE_TREE)
-    with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 with proof.release_127_projection(root):
@@ -970,7 +970,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_release_current():
-                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.project_progress_projection(root):
                             return proof.validate_release_127_source(root)
@@ -996,7 +996,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_progress_current():
-                with proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         return proof.validate_project_progress_source(root)
 
@@ -2236,11 +2236,25 @@ def run(root=ROOT):
             finally:
                 target.chmod(permission)
 
+        def cloud_init_diagnostic_validation():
+            with proof.revision_history_projection(fixture):
+                return proof.validate_cloud_init_diagnostic_source(fixture)
+
         def altered_cloud_init_diagnostic_identity(attribute):
             original = getattr(proof, attribute)
             try:
                 setattr(proof, attribute, '0' * len(original))
-                proof.validate_cloud_init_diagnostic_source(fixture)
+                cloud_init_diagnostic_validation()
+            finally:
+                setattr(proof, attribute, original)
+
+        revision_validation = lambda: proof.validate_revision_history_source(fixture)
+
+        def altered_revision_identity(attribute):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, '0' * 40)
+                revision_validation()
             finally:
                 setattr(proof, attribute, original)
 
@@ -2267,7 +2281,7 @@ def run(root=ROOT):
             try:
                 setattr(proof, attribute, original | {'README.md'})
                 refuses('Cloud-init diagnostic proof refuses expanded ' + attribute,
-                        lambda: proof.validate_cloud_init_diagnostic_source(fixture))
+                        cloud_init_diagnostic_validation)
             finally:
                 setattr(proof, attribute, original)
 
@@ -2279,7 +2293,7 @@ def run(root=ROOT):
         refuses('Cloud-init diagnostic proof refuses executable source mode',
                 lambda: executable_mode(
                     '.github/scripts/prepare_ubuntu_apt.py',
-                    lambda: proof.validate_cloud_init_diagnostic_source(fixture)))
+                    cloud_init_diagnostic_validation))
 
         synthetic_proof = 'f' * 40
         synthetic_tree = 'd' * 40
@@ -2311,9 +2325,10 @@ def run(root=ROOT):
                     [proof.CLOUD_INIT_DIAGNOSTIC_REJECTED_PROOF], synthetic_tree))
 
         def nested_cloud_init_diagnostic_projection():
-            with proof.cloud_init_diagnostic_projection(fixture):
+            with proof.revision_history_projection(fixture):
                 with proof.cloud_init_diagnostic_projection(fixture):
-                    pass
+                    with proof.cloud_init_diagnostic_projection(fixture):
+                        pass
 
         refuses('Cloud-init diagnostic projection refuses nested state',
                 nested_cloud_init_diagnostic_projection)
@@ -2323,7 +2338,8 @@ def run(root=ROOT):
                 and not proof._CLOUD_INIT_DIAGNOSTIC_PROJECTION_ROOT_KEY)
         passed('Cloud-init diagnostic projection resets state after refusal')
 
-        with proof.cloud_init_diagnostic_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.cloud_init_diagnostic_projection(fixture)):
             for path in proof.CLOUD_INIT_DIAGNOSTIC_MODIFIED:
                 base = proof.git(fixture, 'cat-file', 'blob',
                                  proof.CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path)
@@ -2340,11 +2356,178 @@ def run(root=ROOT):
                     not in proof.actual_paths(fixture, set()))
         passed('Cloud-init diagnostic projection restores exact base before inherited projections and hides only its handoff')
 
+        for attribute, label in (
+            ('REVISION_HISTORY_BASE', 'base'),
+            ('REVISION_HISTORY_BASE_TREE', 'base tree'),
+            ('REVISION_HISTORY_PREDECESSOR', 'predecessor'),
+            ('REVISION_HISTORY_PREDECESSOR_TREE', 'predecessor tree'),
+            ('REVISION_HISTORY_TEST_CORRECTION', 'test correction'),
+            ('REVISION_HISTORY_TEST_CORRECTION_TREE', 'test correction tree'),
+            ('REVISION_HISTORY_SOURCE', 'source'),
+            ('REVISION_HISTORY_SOURCE_TREE', 'source tree'),
+            ('REVISION_HISTORY_REJECTED_PROOF', 'rejected proof'),
+            ('REVISION_HISTORY_REJECTED_PROOF_TREE', 'rejected proof tree'),
+            ('REVISION_HISTORY_ORDERING_PROOF', 'ordering proof'),
+            ('REVISION_HISTORY_ORDERING_PROOF_TREE', 'ordering proof tree'),
+            ('REVISION_HISTORY_APPLICATION_PROOF', 'Application proof'),
+            ('REVISION_HISTORY_APPLICATION_PROOF_TREE', 'Application proof tree'),
+            ('REVISION_HISTORY_DIRECT_CONSUMER_PROOF', 'direct-consumer proof'),
+            ('REVISION_HISTORY_DIRECT_CONSUMER_PROOF_TREE',
+             'direct-consumer proof tree'),
+            ('REVISION_HISTORY_REGRESSION_IDENTITY_PROOF',
+             'regression-identity proof'),
+            ('REVISION_HISTORY_REGRESSION_IDENTITY_PROOF_TREE',
+             'regression-identity proof tree'),
+            ('REVISION_HISTORY_RELEASE_PROJECTION_PROOF',
+             'release-projection proof'),
+            ('REVISION_HISTORY_RELEASE_PROJECTION_PROOF_TREE',
+             'release-projection proof tree'),
+            ('REVISION_HISTORY_MAIL_PROJECTION_PROOF',
+             'mail-projection proof'),
+            ('REVISION_HISTORY_MAIL_PROJECTION_PROOF_TREE',
+             'mail-projection proof tree'),
+        ):
+            refuses('Revision-history binding refuses a substituted ' + label,
+                    lambda attribute=attribute: altered_revision_identity(attribute))
+
+        for attribute in ('REVISION_HISTORY_MODIFIED',
+                          'REVISION_HISTORY_ADDITIONS',
+                          'REVISION_HISTORY_PROOF_PATHS'):
+            original = getattr(proof, attribute)
+            try:
+                setattr(proof, attribute, original | {'README.md'})
+                refuses('Revision-history binding refuses expanded ' + attribute,
+                        revision_validation)
+            finally:
+                setattr(proof, attribute, original)
+
+        refuses('Revision-history binding refuses changed modified source',
+                lambda: modified('foundation/revisions/RevisionDiff.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision implementation\n')))
+        refuses('Revision-history binding refuses changed added source',
+                lambda: modified('tests/revisions/integration.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision integration\n')))
+        refuses('Revision-history binding refuses changed inventory bytes',
+                lambda: modified(proof.INVENTORY,
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes()
+                                     + b'\n// unreviewed revision inventory\n')))
+        refuses('Revision-history binding refuses changed deployed mirror bytes',
+                lambda: modified('site/includes/foundation/revisions/RevisionDiff.php',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes().replace(b'\n', b'\r\n'))))
+        refuses('Revision-history binding refuses executable added source',
+                lambda: executable_mode('tests/revisions/integration.php',
+                                        revision_validation))
+
+        def revision_symlink(target):
+            target.unlink()
+            target.symlink_to('run.php')
+
+        refuses('Revision-history binding refuses a symlinked addition',
+                lambda: modified('tests/revisions/integration.php', revision_symlink))
+
+        def revision_projection_race(path):
+            target = fixture / path
+            original = target.read_bytes()
+            try:
+                with proof.revision_history_projection(fixture):
+                    target.write_bytes(original + b'\n# changed during projection\n')
+            finally:
+                target.write_bytes(original)
+
+        refuses('Revision-history projection refuses modified-source drift on exit',
+                lambda: revision_projection_race('foundation/revisions/RevisionDiff.php'))
+        assert (proof._REVISION_HISTORY_PROJECTION_DEPTH == 0
+                and not proof._REVISION_HISTORY_WORKTREE_OIDS
+                and not proof._REVISION_HISTORY_PROOF_HEAD
+                and not proof._REVISION_HISTORY_PROJECTION_ROOT_KEY)
+        passed('Revision-history projection resets state after refusal')
+
+        foreign_revision_root = fixture.parent / 'foreign-revision-root'
+        subprocess.run(
+            ['git', 'clone', '--quiet', '--shared', '--local',
+             str(fixture), str(foreign_revision_root)], check=True)
+        with proof.revision_history_projection(fixture):
+            modified_path = next(iter(sorted(proof.REVISION_HISTORY_MODIFIED)))
+            refuses('Revision-history byte projection refuses a foreign checkout',
+                    lambda: proof.revision_history_projected_bytes(
+                        foreign_revision_root, modified_path,
+                        proof.actual_ordinary(foreign_revision_root, modified_path)))
+            refuses('Revision-history Application bypass refuses a foreign checkout',
+                    lambda: proof.application_bootstrap_authentication(
+                        foreign_revision_root))
+            refuses('Revision-history proof and live-index substitution refuse a foreign checkout',
+                    lambda: proof.validate_cloud_init_diagnostic_source(
+                        foreign_revision_root))
+            refuses('Revision-history shipping inventory projection refuses a foreign checkout',
+                    lambda: proof.canonical_inventory(foreign_revision_root))
+            refuses('Revision-history addition admission refuses a foreign checkout',
+                    lambda: proof.actual_paths(foreign_revision_root, set()))
+            assert (proof._REVISION_HISTORY_PROJECTION_ROOT_KEY
+                    == proof.root_key(fixture))
+        assert not proof._REVISION_HISTORY_PROJECTION_ROOT_KEY
+        passed('Revision-history projection binds every authority consumer to its exact checkout root')
+
+        caller_refused = False
+        try:
+            with proof.revision_history_projection(fixture):
+                raise RuntimeError('Synthetic revision-history caller refusal')
+        except RuntimeError:
+            caller_refused = True
+        assert (caller_refused
+                and proof._REVISION_HISTORY_PROJECTION_DEPTH == 0
+                and not proof._REVISION_HISTORY_WORKTREE_OIDS
+                and not proof._REVISION_HISTORY_PROOF_HEAD
+                and not proof._REVISION_HISTORY_PROJECTION_ROOT_KEY)
+        passed('Revision-history projection clears root-bound authority after caller failure')
+
+        proof_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
+        proof_tree = proof.git(fixture, 'rev-parse', proof_head + '^{tree}').decode().strip()
+        proof_parents = proof.git(
+            fixture, 'show', '-s', '--format=%P', proof_head).decode().strip().split()
+        refuses('Revision-history checkout refuses reversed merge parents',
+                lambda: proof.validate_revision_history_checkout_history(
+                    '1' * 40, [proof_head, proof.REVISION_HISTORY_BASE], proof_tree,
+                    proof_head, proof_parents, proof_tree))
+        refuses('Revision-history checkout refuses a non-tree-identical merge',
+                lambda: proof.validate_revision_history_checkout_history(
+                    '1' * 40, [proof.REVISION_HISTORY_BASE, proof_head], '2' * 40,
+                    proof_head, proof_parents, proof_tree))
+
+        with proof.revision_history_projection(fixture):
+            application_oids, application_proof = (
+                proof.application_bootstrap_authentication(fixture))
+            assert (application_proof
+                    and application_oids
+                    and proof.application_bootstrap_raw_head(fixture) == proof_head)
+            assert proof.ordinary(fixture, proof.INVENTORY) == proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.REVISION_HISTORY_BASE + ':' + proof.INVENTORY)
+            assert proof.canonical_inventory(fixture) == proof.git(
+                fixture, 'cat-file', 'blob',
+                proof.REVISION_HISTORY_BASE + ':' + proof.INVENTORY)
+            assert not (proof.REVISION_HISTORY_ADDITIONS
+                        & proof.actual_paths(fixture, set()))
+        passed('Revision-history projection authenticates its live proof, reconstructs exact base inventory and hides only authenticated additions')
+
+        def current_application_validation():
+            with proof.revision_history_projection(fixture):
+                return proof.validate_application_bootstrap_source(fixture)
+
+        def current_application_authentication():
+            with proof.revision_history_projection(fixture):
+                return proof.application_bootstrap_authentication(fixture)
+
         def altered_application_bootstrap_identity(attribute):
             original = getattr(proof, attribute)
             try:
                 setattr(proof, attribute, '0' * 40)
-                proof.validate_application_bootstrap_source(fixture)
+                current_application_validation()
             finally:
                 setattr(proof, attribute, original)
 
@@ -2372,7 +2555,7 @@ def run(root=ROOT):
             proof.APPLICATION_BOOTSTRAP_MODIFIED = (
                 original_application_paths | {'README.md'})
             refuses('Application bootstrap proof refuses an expanded implementation path set',
-                    lambda: proof.validate_application_bootstrap_source(fixture))
+                    current_application_validation)
         finally:
             proof.APPLICATION_BOOTSTRAP_MODIFIED = original_application_paths
 
@@ -2380,7 +2563,7 @@ def run(root=ROOT):
         try:
             proof.APPLICATION_BOOTSTRAP_PROOF_PATHS = original_proof_paths | {'README.md'}
             refuses('Application bootstrap proof refuses an expanded proof path set',
-                    lambda: proof.validate_application_bootstrap_source(fixture))
+                    current_application_validation)
         finally:
             proof.APPLICATION_BOOTSTRAP_PROOF_PATHS = original_proof_paths
 
@@ -2428,11 +2611,11 @@ def run(root=ROOT):
         refuses('Application bootstrap proof refuses executable implementation mode',
                 lambda: executable_mode(
                     '.github/workflows/application-tests.yml',
-                    lambda: proof.validate_application_bootstrap_source(fixture)))
+                    current_application_validation))
         refuses('Application bootstrap proof refuses executable workflow-contract mode',
                 lambda: executable_mode(
                     'tests/account_notification_workflow_contract.py',
-                    lambda: proof.validate_application_bootstrap_source(fixture)))
+                    current_application_validation))
 
         proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
         original_application_validator = proof.validate_application_bootstrap_source
@@ -2444,8 +2627,8 @@ def run(root=ROOT):
 
         proof.validate_application_bootstrap_source = counted_application_validator
         try:
-            first_authority = proof.application_bootstrap_authentication(fixture)
-            second_authority = proof.application_bootstrap_authentication(fixture)
+            first_authority = current_application_authentication()
+            second_authority = current_application_authentication()
         finally:
             proof.validate_application_bootstrap_source = original_application_validator
         assert (first_authority == second_authority
@@ -2459,19 +2642,19 @@ def run(root=ROOT):
         try:
             contract_target.write_bytes(contract_bytes + b'\n# synthetic cache mutation\n')
             refuses('Application bootstrap authority cache refuses changed authenticated bytes',
-                    lambda: proof.application_bootstrap_authentication(fixture))
+                    current_application_authentication)
         finally:
             contract_target.write_bytes(contract_bytes)
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
-        proof.application_bootstrap_authentication(fixture)
+        current_application_authentication()
         refuses('Application bootstrap authority cache refuses changed authenticated index mode',
                 lambda: executable_mode(
                     contract_path,
-                    lambda: proof.application_bootstrap_authentication(fixture)))
+                    current_application_authentication))
         proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
-        proof.application_bootstrap_authentication(fixture)
+        current_application_authentication()
         original_signature = proof.application_bootstrap_cache_signature
         signature_calls = []
 
@@ -2483,13 +2666,13 @@ def run(root=ROOT):
         proof.application_bootstrap_cache_signature = raced_application_signature
         try:
             refuses('Application bootstrap cached authentication brackets signature races',
-                    lambda: proof.application_bootstrap_authentication(fixture))
+                    current_application_authentication)
         finally:
             proof.application_bootstrap_cache_signature = original_signature
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
         original_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
-        original_authority = proof.application_bootstrap_authentication(fixture)
+        original_authority = current_application_authentication()
         reviewed_proof_head = proof.application_bootstrap_retention_proof_head(
             fixture, original_head)
         subprocess.run(['git', 'checkout', '--quiet', '--detach',
@@ -2538,9 +2721,10 @@ def run(root=ROOT):
         passed('Application bootstrap direct-authentication cache has a strict four-root LRU bound')
 
         def nested_application_bootstrap_projection():
-            with proof.application_bootstrap_projection(fixture):
+            with proof.revision_history_projection(fixture):
                 with proof.application_bootstrap_projection(fixture):
-                    pass
+                    with proof.application_bootstrap_projection(fixture):
+                        pass
 
         refuses('Application bootstrap projection refuses nested projection state',
                 nested_application_bootstrap_projection)
@@ -2552,7 +2736,8 @@ def run(root=ROOT):
 
         foreign_root = fixture.parent / 'foreign-application-root'
         foreign_root.mkdir()
-        with proof.application_bootstrap_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.application_bootstrap_projection(fixture)):
             refuses('Application bootstrap projection refuses authority for a foreign root',
                     lambda: proof.application_bootstrap_authentication(foreign_root))
             assert (proof._APPLICATION_BOOTSTRAP_PROJECTION_ROOT_KEY
@@ -2568,7 +2753,8 @@ def run(root=ROOT):
             fixture, 'cat-file', 'blob',
             proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + retention_path)
         assert proof.ordinary(fixture, retention_path) == retained_source
-        with proof.application_bootstrap_projection(fixture):
+        with (proof.revision_history_projection(fixture),
+              proof.application_bootstrap_projection(fixture)):
             assert (proof.actual_ordinary(fixture, retention_path) == retained_source
                     and proof.ordinary(fixture, retention_path) == retained_predecessor
                     and proof.digest(proof.diagnostic_delta(fixture, retention_path))
@@ -2577,7 +2763,8 @@ def run(root=ROOT):
 
         caller_refused = False
         try:
-            with proof.application_bootstrap_projection(fixture):
+            with (proof.revision_history_projection(fixture),
+                  proof.application_bootstrap_projection(fixture)):
                 raise RuntimeError('Synthetic Application bootstrap caller refusal')
         except RuntimeError:
             caller_refused = True
@@ -3218,68 +3405,74 @@ def run(root=ROOT):
         project_base = proof.git(
             fixture, 'cat-file', 'blob',
             proof.PROJECT_PROGRESS_BASE + ':' + proof.INVENTORY)
-        assert (proof.project_project_progress_source(
-                    fixture, proof.INVENTORY, project_source) == project_base
-                and proof.project_project_progress_source(
-                    fixture, proof.INVENTORY, project_base) == project_base)
-        passed('Project-progress direct projection restores exact qualified-main inventory bytes')
+        with proof.revision_history_projection(fixture):
+            assert (proof.project_project_progress_source(
+                        fixture, proof.INVENTORY, project_source) == project_base
+                    and proof.project_project_progress_source(
+                        fixture, proof.INVENTORY, project_base) == project_base)
+            passed('Project-progress direct projection restores exact qualified-main inventory bytes')
 
-        def tampered_project_progress_projection():
-            target = fixture / proof.INVENTORY
-            original = target.read_bytes()
-            try:
-                tampered = original + b'\n# unreviewed direct project-progress source\n'
-                target.write_bytes(tampered)
-                proof.project_project_progress_source(fixture, proof.INVENTORY, tampered)
-            finally:
-                target.write_bytes(original)
+            def tampered_project_progress_projection():
+                target = fixture / proof.INVENTORY
+                original = target.read_bytes()
+                try:
+                    tampered = original + b'\n# unreviewed direct project-progress source\n'
+                    target.write_bytes(tampered)
+                    proof.project_project_progress_source(
+                        fixture, proof.INVENTORY, tampered)
+                finally:
+                    target.write_bytes(original)
 
-        refuses('Project-progress direct projection refuses unreviewed live source bytes',
-                tampered_project_progress_projection)
-        release_overlap_paths = (
-            'site/app/settings/database_schemas.php',
-            proof.INVENTORY,
-            'tests/database_schema_registry_policy.php',
-            'tests/database_schema_view_policy.php',
-        )
-        for path in release_overlap_paths:
-            release_source = proof.git(
-                fixture, 'cat-file', 'blob', proof.REL127_SOURCE + ':' + path)
-            release_base = proof.git(
-                fixture, 'cat-file', 'blob', proof.REL127_BASE + ':' + path)
-            assert (proof.project_release_127_source(
-                        fixture, path, release_source) == release_base
-                    and proof.project_release_127_source(
-                        fixture, path, release_base) == release_base)
-            passed('REL-01 direct projection restores exact resulting-main bytes: ' + path)
+            refuses('Project-progress direct projection refuses unreviewed live source bytes',
+                    tampered_project_progress_projection)
+        with proof.revision_history_projection(fixture):
+            release_overlap_paths = (
+                'site/app/settings/database_schemas.php',
+                proof.INVENTORY,
+                'tests/database_schema_registry_policy.php',
+                'tests/database_schema_view_policy.php',
+            )
+            for path in release_overlap_paths:
+                release_source = proof.git(
+                    fixture, 'cat-file', 'blob', proof.REL127_SOURCE + ':' + path)
+                release_base = proof.git(
+                    fixture, 'cat-file', 'blob', proof.REL127_BASE + ':' + path)
+                assert (proof.project_release_127_source(
+                            fixture, path, release_source) == release_base
+                        and proof.project_release_127_source(
+                            fixture, path, release_base) == release_base)
+                passed('REL-01 direct projection restores exact resulting-main bytes: ' + path)
 
-        def tampered_release_projection():
-            path = 'site/app/settings/database_schemas.php'
-            target = fixture / path
-            original = target.read_bytes()
-            try:
-                tampered = original + b'\n# unreviewed direct projection source\n'
-                target.write_bytes(tampered)
-                proof.project_release_127_source(fixture, path, tampered)
-            finally:
-                target.write_bytes(original)
+            def tampered_release_projection():
+                path = 'site/app/settings/database_schemas.php'
+                target = fixture / path
+                original = target.read_bytes()
+                try:
+                    tampered = original + b'\n# unreviewed direct projection source\n'
+                    target.write_bytes(tampered)
+                    proof.project_release_127_source(fixture, path, tampered)
+                finally:
+                    target.write_bytes(original)
 
-        refuses('REL-01 direct projection refuses unreviewed live source bytes',
-                tampered_release_projection)
-        with proof.application_bootstrap_projection(fixture):
+            refuses('REL-01 direct projection refuses unreviewed live source bytes',
+                    tampered_release_projection)
+        with (proof.revision_history_projection(fixture),
+              proof.application_bootstrap_projection(fixture)):
             proof.validate_ux09_source(fixture)
         passed('Direct UX-09 source validation accepts the exact REL-01 successor')
 
-        for path in (
-            *release_overlap_paths,
-            'site/app/staff/accounts.php',
-            'tests/browser_acceptance.py',
-        ):
-            projected = proof.project_mail_reply_forward_source(
-                fixture, path, proof.ordinary(fixture, path))
-            assert projected == proof.git(
-                fixture, 'cat-file', 'blob', proof.MAIL_REPLY_FORWARD_BASE + ':' + path)
-            passed('Reply/Forward shared projection restores exact resulting-main bytes: ' + path)
+        with proof.revision_history_projection(fixture):
+            for path in (
+                *release_overlap_paths,
+                'site/app/staff/accounts.php',
+                'tests/browser_acceptance.py',
+            ):
+                projected = proof.project_mail_reply_forward_source(
+                    fixture, path, proof.ordinary(fixture, path))
+                assert projected == proof.git(
+                    fixture, 'cat-file', 'blob',
+                    proof.MAIL_REPLY_FORWARD_BASE + ':' + path)
+                passed('Reply/Forward shared projection restores exact resulting-main bytes: ' + path)
 
         def altered_receipt(change):
             def rewrite(target):
