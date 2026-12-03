@@ -138,9 +138,16 @@ function catalog_public_fields(): string {return 'id,sku,title,family,term,curre
 function catalog_public(): array {
     if(!catalog_ready())return [];
     $products=all('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE status='published' AND family IN ('web-design','maintenance','addon','software') ORDER BY sort_order,id LIMIT 200");
-    if(!catalog_table_exists('software_product_policies'))return $products;
-    $configured=array_fill_keys(array_map('intval',array_column(
-        all('SELECT product_id FROM '.table('software_product_policies').' WHERE revision>=1'),'product_id')),true);
+    if(!$products)return $products;
+    if(!catalog_table_exists('software_product_policies')){
+        return array_values(array_filter($products,static fn(array $product):bool=>
+            !catalog_is_software_product($product)));
+    }
+    $productIds=array_map('intval',array_column(array_values(array_filter($products,
+        static fn(array $product):bool=>catalog_is_software_product($product))),'id'));
+    if(!$productIds)return $products;
+    require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+    $configured=software_product_policy_public_ready($productIds);
     return array_values(array_filter($products,static fn(array $product):bool=>
         !catalog_is_software_product($product)||isset($configured[(int)$product['id']])));
 }

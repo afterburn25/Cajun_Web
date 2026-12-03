@@ -52,12 +52,12 @@ $softwareProductSearch=is_string($_GET['software_product_search']??null)?trim($_
 if(strlen($softwareProductSearch)>80||str_contains($softwareProductSearch,"\0"))$softwareProductSearch='';
 if($softwareReady){
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
-    try{
-        $softwarePolicyProducts=software_product_admin_search($softwareProductSearch,true);
-        $softwareLicenseProducts=software_product_admin_search($softwareProductSearch,false);
-        $softwareLicenseProducts=array_values(array_filter($softwareLicenseProducts,
-            static fn(array $product):bool=>(int)software_product_policy((int)$product['id'])['revision']>0));
-    }catch(Throwable){$softwarePolicyProducts=[];$softwareLicenseProducts=[];}
+    try{$softwarePolicyProducts=software_product_admin_search($softwareProductSearch,true);}catch(Throwable){$softwarePolicyProducts=[];}
+    try{$softwareLicenseProducts=software_product_admin_search($softwareProductSearch,false);}catch(Throwable){$softwareLicenseProducts=[];}
+    $softwareLicenseProducts=array_values(array_filter($softwareLicenseProducts,static function(array $product):bool{
+        try{software_product_policy_current_snapshot(software_product_policy((int)$product['id']));return true;}
+        catch(Throwable){return false;}
+    }));
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];
 $financeOffers=$financeOffersReady?license_finance_offer_list_admin():[];
@@ -229,12 +229,13 @@ Both must be present before production settings can be read; this page still off
 <form method="get"><?php studio_hidden('view','studio-licenses'); ?><label>Find software by title or SKU<input type="search" name="software_product_search" maxlength="80" value="<?=esc($softwareProductSearch)?>" placeholder="Product title or exact SKU"></label><button class="btn outline">Find software</button><?php if($softwareProductSearch!==''): ?> <a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#software-policies">Clear search</a><?php endif; ?></form>
 <p class="hint">Results are limited to 100 matching products. Search makes every current or future software product reachable without rendering an unbounded administration page.</p>
 <?php if(!$softwarePolicyProducts): ?><p class="muted"><?=$softwareProductSearch===''?'Create a software catalog product before defining entitlement policy.':'No software product matches this search.'?></p><?php endif; ?>
-<?php foreach($softwarePolicyProducts as $policyProduct): $policy=software_product_policy((int)$policyProduct['id']); ?>
+<?php foreach($softwarePolicyProducts as $policyProduct): $policy=software_product_policy_admin_state((int)$policyProduct['id']); ?>
 <form method="post" style="margin-bottom:1.5rem">
 <?php admin_action('software_product_policy'); ?>
 <input type="hidden" name="product_id" value="<?=(int)$policyProduct['id']?>">
 <input type="hidden" name="revision" value="<?=(int)$policy['revision']?>">
 <h3><?=esc($policyProduct['title'].' · '.$policyProduct['sku'])?></h3>
+<?php if($policy['invalid']): ?><p class="notice warning">This stored policy is malformed. The product is hidden from public sale and new issuance. Review every value below and save a replacement; existing licenses remain unchanged.</p><?php endif; ?>
 <?php admin_input('module_key','Module key',(string)$policy['module_key'],'text','maxlength="80" placeholder="optional-module-key"'); ?>
 <?php admin_input('dependencies','Dependency SKUs',implode(', ',$policy['dependency_skus']),'text','maxlength="1200" placeholder="SOFTWARE-BASE, SOFTWARE-ADDON"'); ?>
 <label>Update entitlement months

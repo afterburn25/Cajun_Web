@@ -76,10 +76,42 @@ function software_product_policy_for_sku(string $sku):array{
     return software_product_policy((int)$product['id']);
 }
 
+/** Public offers are bounded by catalog_public(); malformed policies fail closed per product. */
+function software_product_policy_public_ready(array $productIds):array{
+    if(!array_is_list($productIds)||count($productIds)>200)throw new InvalidArgumentException('Software policy candidates are invalid.');
+    $ready=[];$seen=[];
+    foreach($productIds as $productId){
+        if(!is_int($productId)||$productId<1||isset($seen[$productId]))throw new InvalidArgumentException('Software policy candidates are invalid.');
+        $seen[$productId]=true;
+        try{
+            software_product_policy_current_snapshot(software_product_policy($productId));
+            $ready[$productId]=true;
+        }catch(Throwable){}
+    }
+    return $ready;
+}
+
+/** Keep a malformed product reachable to its owner without making it issuable. */
+function software_product_policy_admin_state(int $productId):array{
+    try{return software_product_policy($productId)+['invalid'=>false];}
+    catch(Throwable){
+        $product=one('SELECT id,sku,family FROM '.table('catalog_products').' WHERE id=?',[$productId]);
+        if(!$product||!catalog_is_software_product($product))throw new InvalidArgumentException('Choose a software catalog product.');
+        $policy=software_product_policy_defaults();$policy['product_id']=$productId;$policy['invalid']=true;
+        if(software_commerce_table_present('software_product_policies')){
+            $row=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=?',[$productId]);
+            $revision=(int)($row['revision']??0);
+            if($revision>=0&&$revision<=2147483647)$policy['revision']=$revision;
+        }
+        return $policy;
+    }
+}
+
 function software_product_policy_assert_acyclic(int $productId,array $replacementDependencies):void{
     if($productId<1||!array_is_list($replacementDependencies))throw new InvalidArgumentException('Invalid software dependency graph.');
     $graph=[];
     foreach(all('SELECT product_id,dependencies FROM '.table('software_product_policies').' ORDER BY product_id') as $row){
+        if((int)$row['product_id']===$productId)continue; // The locked replacement may repair a malformed current row.
         $ids=json_decode((string)$row['dependencies'],true,32,JSON_THROW_ON_ERROR);
         if(!is_array($ids)||!array_is_list($ids)||count($ids)>25)throw new RuntimeException('Existing software dependency graph is invalid.');
         $clean=[];

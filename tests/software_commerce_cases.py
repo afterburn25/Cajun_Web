@@ -175,6 +175,10 @@ def run_browser(env, browser):
                   ==[{'id':legacy_pre_v3['product_id'],'revision':1,'status':'published'}]
               and db('SELECT product_id,revision FROM ci_catalog_revisions WHERE product_id=?',
                      [legacy_pre_v3['product_id']])==[{'product_id':legacy_pre_v3['product_id'],'revision':1}])
+        pre_migration_public=requests.get(base+'/existing/index.php?page=products',timeout=25)
+        check('Pre-v3 software is not advertised before policy storage exists',
+              'SOFTWARE-PRE-V3' not in pre_migration_public.text
+              and pre_migration_public.status_code==200)
         pre_license_page=admin.get(licenses,timeout=25)
         check('Pre-v3 software SKU is hidden from the legacy license selector',
               not any(option.get('value')=='SOFTWARE-PRE-V3'

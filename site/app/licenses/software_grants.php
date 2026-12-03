@@ -134,7 +134,9 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
     }
     $effectivePolicy=$purchasePolicy===null
         ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
-        : software_product_policy_purchase_snapshot($purchasePolicy);
+        : ($invoice===null
+            ? software_product_policy_current_snapshot($purchasePolicy)
+            : software_product_policy_purchase_snapshot($purchasePolicy));
     if($kind===SoftwareLicensePolicy::MASTER){
         // Internal master keys are owner-controlled QA/release keys. They remain
         // product-specific but are not constrained by customer update windows

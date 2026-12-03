@@ -106,6 +106,18 @@ routing_ok(strpos($catalogSave,'$softwarePolicyReady=software_commerce_ready();'
         <strpos($catalogSave,"if(\$id===0&&\$softwarePolicyReady&&\$candidate['status']!=='draft')")
     &&str_contains($catalog,"&&function_exists('software_commerce_ready')&&software_commerce_ready()"),
     'Legacy pre-commerce software remains catalog-compatible while prepared commerce requires a private draft');
+routing_ok(str_contains($catalog,"LIMIT 200")
+    &&str_contains($catalog,"if(!catalog_table_exists('software_product_policies'))")
+    &&str_contains($catalog,"!catalog_is_software_product(\$product)")
+    &&str_contains($catalog,'software_product_policy_public_ready($productIds)')
+    &&str_contains($products,'function software_product_policy_public_ready(')
+    &&str_contains($products,'count($productIds)>200'),
+    'Public software offers fail closed before policy storage and validate only bounded catalog candidates');
+routing_ok(str_contains($products,'function software_product_policy_admin_state(')
+    &&str_contains($licenseView,"software_product_policy_admin_state((int)\$policyProduct['id'])")
+    &&str_contains($licenseView,'This stored policy is malformed.')
+    &&str_contains($licenseView,"software_product_policy_current_snapshot(software_product_policy((int)\$product['id']))"),
+    'Malformed policies fail closed per product while their owner repair forms remain independently available');
 routing_ok(str_contains($catalogController,"unset(\$familyChoices['software'])")
     &&str_contains($products,'function software_product_admin_search(')
     &&str_contains($products,"LIMIT 100")
@@ -124,7 +136,9 @@ routing_ok(str_contains($grants,"in_array(\$billingTerm,['month','year'],true)")
     &&str_contains($grants,"(\$snapshot['term']??null)!==\$term")
     &&str_contains($grants,"(string)\$product['term']!==\$term")
     &&str_contains($grants,'software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);')
+    &&str_contains($grants,'$invoice===null')
+    &&str_contains($grants,'software_product_policy_current_snapshot($purchasePolicy)')
     &&str_contains($grants,"'billing_term'=>\$billingTerm"),
-    'Manual issuance binds generic cadence and paid create/upgrade bind exact order, snapshot and current product cadence');
+    'Manual issuance binds generic cadence, rejects unbound legacy snapshots, and paid create/upgrade binds exact order, snapshot and current product cadence');
 
 echo "Software admin routing contract: PASS".PHP_EOL;
