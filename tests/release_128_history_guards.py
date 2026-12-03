@@ -39,7 +39,15 @@ def refuses(name, work):
         check(name, False)
 
 
-def main(archive=None, manifest=None):
+def emit(report, scope):
+    result = {'passed': all(row['passed'] for row in checks), 'checks': checks, 'scope': scope}
+    if report is not None:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(result))
+
+
+def main(archive=None, manifest=None, report=None):
     check('Published 1.27.0 source and asset identities are pinned',
           release.SOURCE == '7d9c8aa7d934117a494b19a32c58c071c190d56f'
           and release.ARCHIVE_ASSET_ID == 794500881 and release.MANIFEST_ASSET_ID == 794500425
@@ -49,8 +57,7 @@ def main(archive=None, manifest=None):
           release.ARCHIVE_URL.endswith('/v1.27.0/' + release.ARCHIVE_NAME)
           and release.MANIFEST_URL.endswith('/v1.27.0/' + release.MANIFEST_NAME))
     if archive is None and manifest is None:
-        print(json.dumps({'passed': all(row['passed'] for row in checks), 'checks': len(checks),
-                          'scope': 'Static exact published-asset identity; pass --archive and --manifest for byte validation.'}))
+        emit(report, 'Static exact published-asset identity; pass --archive and --manifest for byte validation.')
         return
     if archive is None or manifest is None or not archive.is_file() or not manifest.is_file():
         raise RuntimeError('Both exact downloaded published 1.27.0 inputs are required')
@@ -71,12 +78,13 @@ def main(archive=None, manifest=None):
         refuses('Changed published manifest is refused', lambda: record.main(archive, bad, history))
         changed_archive = Path(name) / 'bad.zip';changed_archive.write_bytes(archive.read_bytes() + b'tamper')
         refuses('Changed published archive is refused', lambda: record.main(changed_archive, manifest, history))
-    print(json.dumps({'passed': all(row['passed'] for row in checks), 'checks': len(checks)}))
+    emit(report, 'Exact published 1.27.0 archive, manifest and retained updater-history validation.')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    main(args.archive, args.manifest)
+    main(args.archive, args.manifest, args.report)
