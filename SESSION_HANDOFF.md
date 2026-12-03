@@ -1,3 +1,17 @@
+# Active handoff — 2026-12-03 — software plan-switch foundation
+
+Continue from exact CWP main `493eeb7c6b23ee0310d03f14e34f39bea657e41d` on isolated branch `codex/gate1-software-plan-switch-foundation-20261203`. Qualified PR #431 passed its exact-head 53/53 cohort and merged normally. Resulting-main customer/account and Diagnostic runs pass; preserve the still-running Application run until it reaches a terminal result and record that evidence without retrying a failure.
+
+The active slice adds `foundation/software/PlanSwitch.php`, its canonical `site/includes` mirror, a focused contract test and native-workflow coverage. It is deliberately policy-neutral: every quote binds exact predecessor/target variants, owner policy digest, effective instant, overlap, proration charge, credit, customer consent and gateway/cutover evidence. Perpetual predecessors cannot be surrendered, recurring predecessors retain paid-through access, and unknown gateway results require independent readback without silent retry.
+
+Preserve draft PR #433 source `a1ba5bd4623e76b9a40970aa42944c6f432767f2` as nonqualifying first-attempt evidence. Its revision PHP 8.4 admission stopped before runtime checks because that feature's finite build predecessor guard admitted only the historical `revisions` mirror token, not the new reviewed `software` token. The proof successor removes exactly those two additive tokens before comparing the unchanged historical predecessor hash; it must receive an entirely fresh exact-head cohort.
+
+Do not treat this state machine as an activated product feature or a Gate 1 closure. Persistence, concurrency, gateway coordination, entitlement mutation, interfaces and owner policy approval remain required. Hard deletion and automated product-level end-of-support also remain unavailable; retirement preserves history. Formal Adult Core commercial status is 0/10 gates closed.
+
+The qualification sequence is to push the exact source, open a focused PR against current main, obtain independent review and fresh hosted exact-head acceptance, then merge normally and verify resulting main. Do not publish, deploy, enable live payments/provider actions, message customers or make destructive live changes.
+
+Historical handoffs follow and remain evidence only.
+
 # Active handoff — 2026-12-03 — CWP/Adult Core private staging betas
 
 Adult Core is complete: exact main `0ec191a5e000bf64c9d8f61022ecfc16412d834b`, private staging run `46947259086`, and an unpublished collaborator-private draft whose universal full-install and upgrade archives were fetched back and reverified. Do not rebuild or replace that exact evidence without a genuine source successor.

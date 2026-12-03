@@ -7,6 +7,11 @@ on:
       - 'tests/software_commerce_native.php'
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
+      - 'tests/software_plan_switch_contract.php'
+      - 'foundation/software/**'
+      - 'site/includes/foundation/software/**'
+      - 'site/install/inventory.generated.php'
+      - 'tools/build.py'
       - 'site/app/billing/software_*.php'
       - 'site/app/billing/authorize_net_*.php'
       - 'site/app/licenses/software_*.php'
@@ -23,6 +28,11 @@ on:
       - 'tests/software_commerce_native.php'
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
+      - 'tests/software_plan_switch_contract.php'
+      - 'foundation/software/**'
+      - 'site/includes/foundation/software/**'
+      - 'site/install/inventory.generated.php'
+      - 'tools/build.py'
       - 'site/app/billing/software_*.php'
       - 'site/app/billing/authorize_net_*.php'
       - 'site/app/licenses/software_*.php'
@@ -65,6 +75,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring
+      - name: Verify policy-explicit software plan switching contract
+        run: |
+          mkdir -p qa
+          php tests/software_plan_switch_contract.php 2>&1 | tee qa/software-plan-switch-contract.log
       - name: Write isolated test-only config
         run: |
           mkdir -p test-runtime/software-private qa
@@ -74,14 +88,16 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-commerce-native-commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-commerce-native-tree.txt
-          sha256sum site/app/licenses/software_grants.php tests/software_commerce_native.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
+          sha256sum foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php tests/software_plan_switch_contract.php site/app/licenses/software_grants.php tests/software_commerce_native.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
           php tests/software_commerce_native.php 2>&1 | tee qa/software-commerce-native.log
       - name: Preserve native regression evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: software-commerce-native-${{ github.run_id }}
-          path: qa/software-commerce-native*
+          path: |
+            qa/software-commerce-native*
+            qa/software-plan-switch-contract.log
           if-no-files-found: error
           retention-days: 14
       - name: Verify shipping source remained unchanged

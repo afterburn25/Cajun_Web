@@ -21,6 +21,8 @@ PREDECESSOR_BUILD_SHA256 = "28fac11ae02bb9e5adae108122c956ed4f6e13c78d77206d2372
 EXPECTED_WORKFLOW_SHA256 = "ceff40ad4081bec1c94026e45c6e7f9881ed9464b1353faa7236551b52b010d6"
 AREA_PREDECESSOR = b"'projects','desk','billing-calendar'"
 AREA_SUCCESSOR = b"'projects','desk','revisions','billing-calendar'"
+SOFTWARE_AREA_PREDECESSOR = b"'service-plans','hosting'"
+SOFTWARE_AREA_SUCCESSOR = b"'service-plans','software','hosting'"
 PHP_IMAGES = (
     "php:8.2-cli@sha256:842748bc4526d4c3c56501fd314e2d75d1005e8a45b7a40f9768ee820df0a6d6",
     "php:8.4-cli@sha256:6b13a8678b38ca38e4e3950be57b664ed8c8706131a0586111f68792aede4c58",
@@ -190,10 +192,14 @@ def source_checks() -> list[str]:
     build = BUILD.read_bytes()
     require(build.count(AREA_SUCCESSOR) == 1,
             "Revision mirror area is not present exactly once")
+    require(build.count(SOFTWARE_AREA_SUCCESSOR) == 1,
+            "Software mirror area is not present exactly once")
     predecessor = build.replace(AREA_SUCCESSOR, AREA_PREDECESSOR, 1)
+    predecessor = predecessor.replace(
+        SOFTWARE_AREA_SUCCESSOR, SOFTWARE_AREA_PREDECESSOR, 1)
     require(hashlib.sha256(predecessor).hexdigest() == PREDECESSOR_BUILD_SHA256,
-            "Current build predecessor changed outside the one reviewed token")
-    checks.append("Current build mirror automation changes only the reviewed revisions token")
+            "Current build predecessor changed outside the two reviewed tokens")
+    checks.append("Current build mirror automation changes only the reviewed revisions and software tokens")
 
     inventory_text = INVENTORY.read_text(encoding="utf-8")
     inventory = dict(re.findall(r"^    '([^']+)'=>'([0-9a-f]{64})',$",
