@@ -56,9 +56,10 @@ function catalog_save(int $id,int $expected,array $input): int {
             throw new InvalidArgumentException('New software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
         }
     }
-    return staff_locked(fn()=>staff_transaction(function()use($id,$expected,$input,$software,$softwarePolicyReady):int{
-        $productId=catalog_save_in_transaction($id,$expected,$input);
-        if(!$software||!$softwarePolicyReady)return $productId;
+    return staff_locked(fn()=>staff_transaction(function()use($id,$expected,$input,$software):int{
+        $lockedSoftwarePolicyReady=false;
+        $productId=catalog_save_in_transaction($id,$expected,$input,$lockedSoftwarePolicyReady);
+        if(!$software||!$lockedSoftwarePolicyReady)return $productId;
         $policy=software_product_policy($productId);
         if((int)$policy['revision']===0){
             $current=one('SELECT status FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$productId]);
@@ -75,7 +76,7 @@ function catalog_save(int $id,int $expected,array $input): int {
     }));
 }
 /** Internal composition point; callers must own the current staff mutex and transaction. */
-function catalog_save_in_transaction(int $id,int $expected,array $input): int {
+function catalog_save_in_transaction(int $id,int $expected,array $input,?bool &$softwarePolicyReady=null): int {
     $mutex='cwp-staff-'.substr(hash('sha256',config()['db']['name'].'|'.config()['db']['prefix']),0,40);
     if(!db()->inTransaction()||(int)query('SELECT COALESCE(IS_USED_LOCK(?),0)=CONNECTION_ID()',[$mutex])->fetchColumn()!==1)throw new LogicException('Catalog saving requires the owning account transaction.');
     $data=catalog_product_input($input);
@@ -87,14 +88,15 @@ function catalog_save_in_transaction(int $id,int $expected,array $input): int {
         // Recheck current authority after locking the persisted row. This also
         // covers conversion away from software, where the posted candidate by
         // itself no longer carries a software identity.
+        $softwarePolicyReady=false;
         if($oldSoftware||$newSoftware){
             staff_require('staff.manage');staff_owner('');
-            if((!$old||(!$oldSoftware&&$newSoftware))
-                &&(!function_exists('software_commerce_ready')||!software_commerce_ready())){
+            $softwarePolicyReady=function_exists('software_commerce_ready')&&software_commerce_ready();
+            if((!$old||(!$oldSoftware&&$newSoftware))&&!$softwarePolicyReady){
                 throw new InvalidArgumentException('Enable software commerce before creating or converting a software product.');
             }
             if((!$old||(!$oldSoftware&&$newSoftware))&&$data['status']!=='draft'
-                &&function_exists('software_commerce_ready')&&software_commerce_ready()){
+                &&$softwarePolicyReady){
                 throw new InvalidArgumentException('New or converted software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
             }
             if($oldSoftware&&!$newSoftware)throw new RuntimeException('Software product identity cannot be converted away. Retire it and create a new nonsoftware SKU so its policy and customer history remain reachable.');
