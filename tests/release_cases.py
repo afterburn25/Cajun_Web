@@ -317,8 +317,30 @@ def run_browser(env,browser,fixture):
     navigation_search.press('Escape')
     expect(admin_nav.get_by_role('link',name='Overview',exact=True)).to_be_visible()
     check('Administration search filters only rendered navigation destinations and clears with Escape',navigation_search.input_value()=='')
+    clients_group=admin_nav.locator('details[data-nav-group="clients"]')
+    clients_group.locator('summary').click()
+    saved_clients_state=clients_group.get_attribute('open') is not None
+    navigation_search.fill('license')
+    navigation_search.press('Escape')
+    check('Administration search restores the most recently saved disclosure state',
+          (clients_group.get_attribute('open') is not None)==saved_clients_state)
+    p.reload()
+    admin_nav=p.locator('nav[aria-label="Administration"]')
+    check('Administration disclosure state survives a page reload',
+          (admin_nav.locator('details[data-nav-group="clients"]').get_attribute('open') is not None)==saved_clients_state)
+    help_control=p.locator('.admin-title .admin-help')
+    expect(help_control.locator('summary')).to_be_visible()
+    help_control.locator('summary').click()
+    expect(help_control.get_by_role('note')).to_be_visible()
+    check('Administration contextual help is rendered as an operable native disclosure',True)
     p.set_viewport_size({'width':1024,'height':768})
     check('Administration shell fits the tablet viewport',p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    p.set_viewport_size({'width':320,'height':800})
+    p.get_by_role('button',name='Toggle administration navigation').click()
+    expect(p.locator('[data-admin-nav-search]')).to_be_visible()
+    check('Administration search and sidebar fit the narrow-mobile viewport',
+          p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    p.get_by_role('button',name='Close administration navigation').click()
     p.set_viewport_size({'width':1440,'height':1000})
     public_nav_page=owner.new_page()
     for route,label in [('hosting','Hosting'),('services','Web Design'),('products','Products')]:

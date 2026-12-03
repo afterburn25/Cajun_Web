@@ -17,10 +17,12 @@ if(navigation){
   group.addEventListener('toggle',()=>{
    if(search?.value.trim())return;
    const state={};for(const item of groups)state[item.dataset.navGroup]=item.open;
+   saved=state;
    try{localStorage.setItem(key,JSON.stringify(state));}catch(e){/* Preferences are optional. */}
   });
  }
  if(search){
+  search.closest('.admin-nav-search')?.removeAttribute('hidden');
   const directLinks=Array.from(navigation.children).filter(item=>item.matches('a[data-nav-item]'));
   const restoreGroup=group=>{group.hidden=false;group.open=group.hasAttribute('data-active')||(typeof saved[group.dataset.navGroup]==='boolean'&&saved[group.dataset.navGroup]);};
   const filter=()=>{
