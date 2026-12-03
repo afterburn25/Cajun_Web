@@ -187,6 +187,15 @@ function software_product_policy_purchase_snapshot(array $policy):array{
     ];
 }
 
+/** New orders and grants require an explicitly stored owner-reviewed policy. */
+function software_product_policy_current_snapshot(array $policy):array{
+    $snapshot=software_product_policy_purchase_snapshot($policy);
+    if($snapshot['revision']<1){
+        throw new RuntimeException('Configure a software licensing policy for this product before accepting orders or issuing licenses.');
+    }
+    return $snapshot;
+}
+
 function software_policy_add_months(DateTimeImmutable $base,int $months):string{
     if($months<1||$months>120)throw new InvalidArgumentException('Software update period must be between one and 120 months.');
     $utc=$base->setTimezone(new DateTimeZone('UTC'));
@@ -200,7 +209,7 @@ function software_policy_add_months(DateTimeImmutable $base,int $months):string{
 
 function software_entitlement_policy_snapshot(string $sku,?string $expires,bool $recurring,DateTimeImmutable $now,?array $purchasePolicy=null):array{
     $policy=$purchasePolicy===null
-        ? software_product_policy_purchase_snapshot(software_product_policy_for_sku($sku))
+        ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
         : software_product_policy_purchase_snapshot($purchasePolicy);
     $updatesUntil=null;
     if($recurring){

@@ -11,8 +11,11 @@ require_once CWP_CODE_ROOT.'/app/billing/software_client.php';
 
 function software_order_offer(array $product):bool {
     $legacySku=preg_match('/^(SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)($product['sku']??''))===1;
-    return (($product['family']??'')==='software'||$legacySku)
-        && in_array($product['term']??'', ['once','month','year'],true);
+    if(!(($product['family']??'')==='software'||$legacySku)
+        ||!in_array($product['term']??'', ['once','month','year'],true)
+        ||(int)($product['id']??0)<1)return false;
+    try{return software_product_policy((int)$product['id'])['revision']>0;}
+    catch(Throwable){return false;}
 }
 function software_order_policy_snapshot(array $order):array {
     $quote=json_decode((string)($order['snapshot']??''),true,24,JSON_THROW_ON_ERROR);
@@ -45,7 +48,7 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
         }
         $quote=catalog_quote($productId,$revision,$quantity,true);
         if(!software_order_offer($quote))throw new InvalidArgumentException('Choose a published software product.');
-        $policy=software_product_policy_purchase_snapshot(software_product_policy($productId));
+        $policy=software_product_policy_current_snapshot(software_product_policy($productId));
         if($policyRevision!==null&&(int)$policy['revision']!==$policyRevision){
             throw new RuntimeException('This software licensing policy changed. Reload and review the current entitlement terms.');
         }

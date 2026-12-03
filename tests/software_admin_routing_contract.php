@@ -81,13 +81,17 @@ routing_ok(
 routing_ok(str_contains($grants,'function software_grant_manual_review(')
     &&str_contains($grants,'[SoftwareLicensePolicy::STANDARD,SoftwareLicensePolicy::TRIAL,SoftwareLicensePolicy::TEMPORARY]')
     &&str_contains($grants,"WHERE id=? AND active=1")
-    &&str_contains($grants,'software_product_policy_purchase_snapshot(software_product_policy(')
+    &&str_contains($grants,'software_product_policy_current_snapshot(software_product_policy(')
     &&str_contains($grants,'software_dependencies_satisfied(')
     &&str_contains($grants,'This customer is missing required software: ')
     &&str_contains($grants,'software_customer_has_valid_product(')
     &&str_contains($grants,"is_published=1 AND released_at IS NOT NULL")
     &&str_contains($grants,'function software_grant_manual_review_hash('),
     'Review reuses current customer, product, policy, dependency and approved-release state while excluding master keys');
+routing_ok(str_contains($products,'function software_product_policy_current_snapshot(')
+    &&str_contains($products,"if(\$snapshot['revision']<1)")
+    &&str_contains($products,'before accepting orders or issuing licenses'),
+    'Current checkout and issuance require an explicitly saved owner-reviewed software policy');
 routing_ok(str_contains($catalog,'function catalog_is_software_product(')
     &&str_contains($catalog,"staff_require('staff.manage');staff_owner('');")
     &&str_contains($catalog,'if($oldSoftware||$newSoftware)')

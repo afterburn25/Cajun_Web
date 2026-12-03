@@ -55,6 +55,8 @@ if($softwareReady){
     try{
         $softwarePolicyProducts=software_product_admin_search($softwareProductSearch,true);
         $softwareLicenseProducts=software_product_admin_search($softwareProductSearch,false);
+        $softwareLicenseProducts=array_values(array_filter($softwareLicenseProducts,
+            static fn(array $product):bool=>(int)software_product_policy((int)$product['id'])['revision']>0));
     }catch(Throwable){$softwarePolicyProducts=[];$softwareLicenseProducts=[];}
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];

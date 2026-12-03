@@ -95,6 +95,14 @@ def run_browser(env, browser):
     catalog=base+'/existing/admin/index.php?view=catalog'
     portal=base+'/existing/portal/index.php?software=1'
 
+    def fixture(operation, value=0):
+        result=subprocess.run(
+            [php,str(root/'tests/software_commerce_browser_fixture.php'),operation,str(value)],
+            capture_output=True,text=True,timeout=60,
+            env={**os.environ,'CWP_TEST_DATABASE':'cwp_test'})
+        check('Software browser fixture '+operation+' succeeds',result.returncode==0 and result.stderr=='')
+        return json.loads(result.stdout)
+
     # This suite runs near the end of the complete browser matrix, after the
     # shared bootstrap sessions can legitimately exceed the 30-minute idle
     # timeout. Establish suite-owned identities so full acceptance exercises
@@ -146,17 +154,27 @@ def run_browser(env, browser):
         check('Software browser prepares invoice ledger through owner form',
               response.status_code==200 and settings('invoice_ledger_schema_version')==[{'value':'1'}])
 
+    legacy_pre_v3=None
     if settings('software_commerce_version') != [{'value':'3'}]:
         pre_v3=_product_data()
         pre_v3.update({
             'sku':'SOFTWARE-PRE-V3',
             'title':'Pre-v3 software issuance guard',
             'summary':'Synthetic pre-commerce issuance guard.',
+            'status':'draft',
         })
         created_pre_v3=submit(admin,catalog,'catalog_save',pre_v3)
-        check('Software catalog product may exist before advanced licensing is enabled',
+        check('Current administration cannot create software before advanced licensing is enabled',
               created_pre_v3.status_code==200
-              and db("SELECT id FROM ci_catalog_products WHERE sku='SOFTWARE-PRE-V3'")!=[])
+              and 'Enable software commerce before creating or converting a software product' in created_pre_v3.text
+              and db("SELECT id FROM ci_catalog_products WHERE sku='SOFTWARE-PRE-V3'")==[])
+        legacy_pre_v3=fixture('legacy-software-product')
+        check('Retained pre-v3 software history remains available without inventing a policy',
+              legacy_pre_v3['sku']=='SOFTWARE-PRE-V3'
+              and db("SELECT id,revision,status FROM ci_catalog_products WHERE sku='SOFTWARE-PRE-V3'")
+                  ==[{'id':legacy_pre_v3['product_id'],'revision':1,'status':'published'}]
+              and db('SELECT product_id,revision FROM ci_catalog_revisions WHERE product_id=?',
+                     [legacy_pre_v3['product_id']])==[{'product_id':legacy_pre_v3['product_id'],'revision':1}])
         pre_license_page=admin.get(licenses,timeout=25)
         check('Pre-v3 software SKU is hidden from the legacy license selector',
               not any(option.get('value')=='SOFTWARE-PRE-V3'
@@ -184,6 +202,22 @@ def run_browser(env, browser):
               and 'Software license and purchase storage is prepared' in response.text)
     else:
         check('Software commerce storage is already prepared for installed acceptance',True)
+
+    if legacy_pre_v3 is not None:
+        retained_page=admin.get(licenses,timeout=25)
+        retained_policy_forms=[form for form in soup(retained_page).select('form')
+                               if form.select_one('input[name=action][value="software_product_policy"]')
+                               and form.select_one('input[name=product_id][value="'+str(legacy_pre_v3['product_id'])+'"]')]
+        retained_license_options=[option.get('value') for option in soup(retained_page).select(
+            'form select[name=product_id] option')]
+        check('Retained pre-v3 software requires owner policy review before new issuance',
+              len(retained_policy_forms)==1 and 'SOFTWARE-PRE-V3' not in retained_license_options)
+        retained_portal=alice.get(portal,timeout=25)
+        check('Retained pre-v3 software without a policy is not offered for customer purchase',
+              'SOFTWARE-PRE-V3' not in retained_portal.text)
+        retained_public=requests.get(base+'/existing/index.php?page=products',timeout=25)
+        check('Retained pre-v3 software without a policy is not advertised publicly',
+              'SOFTWARE-PRE-V3' not in retained_public.text)
 
     onboarding_page=admin.get(catalog,timeout=25)
     if settings('software_onboarding_version') != [{'value':'1'}]:
@@ -262,14 +296,6 @@ def run_browser(env, browser):
           'code-level software production-payment gate is still locked' in review_refused.text
           and db("SELECT value FROM ci_settings WHERE name='software_gateway_production_reviewed' AND value='1'")==[])
 
-    def fixture(operation, value=0):
-        result=subprocess.run(
-            [php,str(root/'tests/software_commerce_browser_fixture.php'),operation,str(value)],
-            capture_output=True,text=True,timeout=60,
-            env={**os.environ,'CWP_TEST_DATABASE':'cwp_test'})
-        check('Software browser fixture '+operation+' succeeds',result.returncode==0 and result.stderr=='')
-        return json.loads(result.stdout)
-
     # Synthetic encrypted sandbox credentials render the real payment page only;
     # requests does not execute Accept.js and the fixture is switched off immediately.
     fixture('sandbox-on')
@@ -291,19 +317,18 @@ def run_browser(env, browser):
     check('Disabling software gateway removes external checkout script',
           'jstest.authorize.net/v1/Accept.js' not in disabled.text)
 
-    # Advanced software starts private, receives its default policy atomically,
-    # and is published only through a later reviewed owner edit.
-    offer_data=_product_data();offer_data['status']='draft'
-    response=submit(admin,catalog,'catalog_save',offer_data)
+    # Create a private draft first. New software receives a generic default
+    # license policy atomically and cannot be published in the creation request.
+    draft_data=_product_data();draft_data['status']='draft'
+    response=submit(admin,catalog,'catalog_save',draft_data)
     product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-ACCEPT'")
-    check('Software catalog offer starts as a private draft through actual owner form',
+    check('Software catalog offer begins as a private draft through actual owner form',
           response.status_code==200 and len(product)==1 and product[0]['status']=='draft'
-          and product[0]['amount_cents']==4999 and product[0]['term']=='once')
+          and product[0]['revision']==1 and product[0]['amount_cents']==4999 and product[0]['term']=='once')
     pid=product[0]['id'];revision=product[0]['revision']
     default_policy=db('SELECT module_key,dependencies,update_months,max_installations,revision FROM ci_software_product_policies WHERE product_id=?',[pid])
-    check('Draft creation attaches the default software policy atomically',
-          default_policy==[{'module_key':'','dependencies':'[]','update_months':0,
-                            'max_installations':2,'revision':1}])
+    check('New software atomically receives the generic default licensing policy',
+          default_policy==[{'module_key':'','dependencies':'[]','update_months':0,'max_installations':2,'revision':1}])
 
     policy_page=admin.get(licenses,timeout=25)
     policy_form=_action_form(soup,policy_page,'software_product_policy',product_id=pid)
@@ -320,11 +345,11 @@ def run_browser(env, browser):
           policy_response.status_code==200
           and policy_rows==[{'module_key':'browser-acceptance','update_months':6,'max_installations':2,'revision':2}])
 
-    published=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())
-    product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE id=?",[pid])
-    check('Software catalog offer is published through actual owner form',
-          published.status_code==200 and len(product)==1 and product[0]['status']=='published'
-          and product[0]['amount_cents']==4999 and product[0]['term']=='once')
+    response=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())
+    product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-ACCEPT'")
+    check('Reviewed software draft is deliberately published through actual owner form',
+          response.status_code==200 and len(product)==1 and product[0]['status']=='published'
+          and product[0]['revision']==2 and product[0]['amount_cents']==4999 and product[0]['term']=='once')
     revision=product[0]['revision']
     public_products=requests.get(base+'/existing/index.php?page=products',timeout=25)
     public_doc=soup(public_products)
@@ -410,7 +435,7 @@ def run_browser(env, browser):
     revised=admin.post(licenses,data=revised_policy,timeout=25)
     check('Owner can revise software policy while an unsubmitted customer form is open',
           revised.status_code==200
-          and db('SELECT revision FROM ci_software_product_policies WHERE product_id=?',[pid])==[{'revision':2}])
+          and db('SELECT revision FROM ci_software_product_policies WHERE product_id=?',[pid])==[{'revision':3}])
     stale=alice.post(portal,data=order,timeout=25)
     check('Customer must reload after disclosed software policy changes',
           'licensing policy changed' in stale.text
@@ -420,7 +445,7 @@ def run_browser(env, browser):
     form=_action_form(soup,page,'software_order_buy',product_id=pid)
     order=form_data(form)
     order.update({'domain':'software-http.example','quantity':'1'})
-    check('Reloaded software order form carries the current policy revision',order.get('policy_revision')=='2')
+    check('Reloaded software order form carries the current policy revision',order.get('policy_revision')=='3')
 
     live_trial=fixture('live-trial',pid)
     trial_before=db('SELECT l.license_key,l.created_at,e.created_at AS entitlement_created,e.issued_by,e.license_type,e.invoice_id FROM ci_website_licenses l JOIN ci_software_entitlements e ON e.license_id=l.id WHERE l.id=?',[live_trial['license_id']])[0]
@@ -492,17 +517,17 @@ def run_browser(env, browser):
         'summary':'Synthetic recurring reconciliation acceptance.',
         'terms':'Monthly synthetic acceptance subscription. No live payment is performed.',
     })
-    recurring_created=submit(admin,catalog,'catalog_save',recurring_data)
-    recurring_product=db("SELECT id,revision,status FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
-    recurring_pid=recurring_product[0]['id'] if len(recurring_product)==1 else 0
-    recurring_publish=dict(recurring_data,status='published')
-    recurring_published=(submit(admin,catalog+'&id='+str(recurring_pid),'catalog_save',recurring_publish)
-                         if recurring_pid else recurring_created)
-    recurring_product=db("SELECT id,revision,status FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
-    check('Recurring software offer is published through actual owner form',
-          recurring_created.status_code==200 and recurring_published.status_code==200
-          and len(recurring_product)==1 and recurring_product[0]['status']=='published')
+    recurring_draft=dict(recurring_data,status='draft')
+    recurring_created=submit(admin,catalog,'catalog_save',recurring_draft)
+    recurring_product=db("SELECT id,revision FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
+    check('Recurring software offer begins as a private draft with a default policy',
+          recurring_created.status_code==200 and recurring_product!=[]
+          and db('SELECT revision FROM ci_software_product_policies WHERE product_id=?',[recurring_product[0]['id']])==[{'revision':1}])
     recurring_pid=recurring_product[0]['id']
+    recurring_created=submit(admin,catalog+'&id='+str(recurring_pid),'catalog_save',recurring_data)
+    recurring_product=db("SELECT id,revision,status FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
+    check('Reviewed recurring software offer is published through actual owner form',
+          recurring_created.status_code==200 and recurring_product==[{'id':recurring_pid,'revision':2,'status':'published'}])
     recurring_page=alice.get(portal,timeout=25)
     recurring_form=_action_form(soup,recurring_page,'software_order_buy',product_id=recurring_pid)
     recurring_order=form_data(recurring_form)

@@ -48,6 +48,35 @@ if($operation==='mail-off'){
     echo json_encode(['email_mode'=>'disabled'],JSON_THROW_ON_ERROR);
     exit;
 }
+if($operation==='legacy-software-product'){
+    if(setting('catalog_schema_version')!=='1'||software_commerce_ready()){
+        throw new RuntimeException('Synthetic legacy-product fixture requires a prepared catalog before software commerce.');
+    }
+    $sku='SOFTWARE-PRE-V3';
+    if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',[$sku])){
+        throw new RuntimeException('Synthetic legacy-product fixture cannot replace an existing product.');
+    }
+    $now=gmdate('Y-m-d H:i:s');
+    $snapshot=[
+        'sku'=>$sku,'title'=>'Pre-v3 software issuance guard','family'=>'software','status'=>'published',
+        'term'=>'once','currency'=>'USD','amount_cents'=>4999,'setup_cents'=>0,'cost_cents'=>0,
+        'provider_ref'=>'','summary'=>'Synthetic retained pre-commerce software product.',
+        'features'=>'Private licensed download','terms'=>'Synthetic retained one-time terms.','sort_order'=>0,
+    ];
+    db()->beginTransaction();
+    try{
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [...array_values($snapshot),1,$now,$now]);
+        $product=(int)db()->lastInsertId();
+        query('INSERT INTO '.table('catalog_revisions').' (product_id,revision,snapshot,actor_id,created_at) VALUES (?,?,?,?,?)',
+            [$product,1,json_encode($snapshot,JSON_THROW_ON_ERROR),1,$now]);
+        query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',
+            [1,'catalog.save','Retained synthetic pre-v3 product '.$product.' revision 1 published',$now]);
+        db()->commit();
+    }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+    echo json_encode(['product_id'=>$product,'sku'=>$sku],JSON_THROW_ON_ERROR);
+    exit;
+}
 if($operation==='legacy-bundle'){
     if($invoice<1)exit(2);
     require_once CWP_CODE_ROOT.'/app/licenses/software_assets.php';

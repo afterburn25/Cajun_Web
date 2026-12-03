@@ -173,6 +173,26 @@ try{
         'currency'=>'USD','amount'=>'','setup'=>'0.00','cost'=>'','provider_ref'=>'',
         'summary'=>'','features'=>'','terms'=>'','sort_order'=>'0'
     ];
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-RETAINED-NO-POLICY','Retained software without policy','software','published','once','USD',1200,0,null,'','Synthetic retained software','','Synthetic retained terms',0,1,$now,$now]);
+    $retainedProduct=(int)db()->lastInsertId();
+    $retained=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=?',[$retainedProduct]);
+    swok($retained!==null&&!software_order_offer($retained)
+        &&!in_array('SOFTWARE-RETAINED-NO-POLICY',array_column(catalog_public(),'sku'),true),
+        'Retained software without an owner-reviewed policy is hidden from public catalog and new checkout');
+    swdenied(fn()=>software_grant_manual_review(1,'SOFTWARE-RETAINED-NO-POLICY','standard','Synthetic Buyer',
+        'retained-policy.example.com',null),
+        'Retained software without an owner-reviewed policy cannot enter manual issuance review');
+    swdenied(function():void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'SOFTWARE-RETAINED-NO-POLICY','standard','Synthetic Buyer',
+            'retained-direct.example.com',null,1);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Direct grant creation cannot bypass a missing retained-product policy');
+    $retainedPolicy=software_product_policy_save($retainedProduct,0,'retained-reviewed','',0,2,$password);
+    swok($retainedPolicy['revision']===1&&software_order_offer($retained)
+        &&in_array('SOFTWARE-RETAINED-NO-POLICY',array_column(catalog_public(),'sku'),true),
+        'Owner policy review makes retained software available without replacing its catalog identity');
     swdenied(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-PUBLISHED-BLOCKED','Blocked publication','month','published')),
         'New advanced-editor software cannot bypass the private draft boundary');
     swok(!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-PUBLISHED-BLOCKED']),

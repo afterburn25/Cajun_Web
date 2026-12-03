@@ -38,7 +38,7 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
         &&($metadata['type']!==SoftwareLicensePolicy::TEMPORARY||$metadata['expires_at']===null)){
         throw new InvalidArgumentException('Monthly and annual owner-issued licenses must be temporary with a future paid-through expiration. They do not create automatic billing.');
     }
-    $policy=software_product_policy_purchase_snapshot(software_product_policy((int)$product['id']));
+    $policy=software_product_policy_current_snapshot(software_product_policy((int)$product['id']));
     if(!software_dependencies_satisfied($clientId,$policy['dependency_skus'])){
         $missing=[];
         foreach($policy['dependency_skus'] as $dependencySku){
@@ -133,7 +133,7 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         }
     }
     $effectivePolicy=$purchasePolicy===null
-        ? software_product_policy_purchase_snapshot(software_product_policy_for_sku($sku))
+        ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
         : software_product_policy_purchase_snapshot($purchasePolicy);
     if($kind===SoftwareLicensePolicy::MASTER){
         // Internal master keys are owner-controlled QA/release keys. They remain
