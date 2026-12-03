@@ -8,7 +8,7 @@ private packages are attached to this document.
 | Generic once/month/year software licensing | Implemented on branch | Native MySQL/MariaDB plus browser checkout/admin acceptance |
 | Renewal/failure/cancel/expiry/restoration | Retained from qualified main | Exact beta subscription/webhook/reversal matrix |
 | Plan switching | Unfinished | Separate reviewed Gate 1 implementation; excluded from beta claims |
-| Product retirement/history | Implemented on branch | Native refusal of new sale/manual/direct grants plus exact retained history/access checks |
+| Product retirement/history | Implemented on branch | Native refusal of new sale/customer manual/direct grants plus exact retained history/access checks; owner-only purpose-recorded internal master is the documented exception |
 | Hard deletion / product-level end of support | Unfinished | Fail closed; use retirement; define durable identity and nonretroactive support policy before implementation |
 | Adult Core six-SKU shared package | Configuration guide included | Six exact-SKU asset rows with identical version/path/SHA-256/size and cross-SKU denial |
 | Published 1.27.0 upgrade baseline | Exact bytes verified and recorded | Root/subfolder, rewrite on/off, interruption/recovery/reapply |

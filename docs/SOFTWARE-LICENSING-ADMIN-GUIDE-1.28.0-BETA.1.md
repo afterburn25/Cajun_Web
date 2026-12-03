@@ -26,10 +26,12 @@ keys before changing catalog or license records.
 
 Once a product has commercial history, its SKU, software identity and billing
 cadence cannot be rewritten. Retire it and create a new variant instead.
-Retirement blocks new sales and new manual/direct grants while retaining paid
-orders, accounting, licenses, installations, subscriptions, releases, downloads
-and paid-through renewal evidence. Hard deletion and product-level end-of-support
-automation are not available in this beta.
+Retirement blocks new sales and new customer manual/direct grants while retaining
+paid orders, accounting, licenses, installations, subscriptions, releases,
+downloads and paid-through renewal evidence. An owner-only, product-bound,
+purpose-recorded internal master remains available for controlled recovery and
+staging; it is not a customer entitlement or sale. Hard deletion and
+product-level end-of-support automation are not available in this beta.
 
 ## Adult Core 1.0.0-beta.1 six-product staging catalog
 
