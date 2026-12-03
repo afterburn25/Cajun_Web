@@ -114,6 +114,11 @@ routing_ok(str_contains($catalog,"LIMIT 200")
     &&str_contains($products,'count($productIds)>200'),
     'Public software offers fail closed before policy storage and validate only bounded catalog candidates');
 routing_ok(str_contains($products,'function software_product_policy_admin_state(')
+    &&str_contains($products,'function software_product_policy_dependency_ids(')
+    &&str_contains($products,'!is_int($id)||$id<1')
+    &&str_contains($products,'function software_product_policy_graph_assert_acyclic(')
+    &&str_contains($products,'count($rows)>=500')
+    &&str_contains($products,'ORDER BY product_id LIMIT 1001')
     &&str_contains($licenseView,"software_product_policy_admin_state((int)\$policyProduct['id'])")
     &&str_contains($licenseView,'This stored policy is malformed.')
     &&str_contains($licenseView,"software_product_policy_current_snapshot(software_product_policy((int)\$product['id']))"),
@@ -138,6 +143,9 @@ routing_ok(str_contains($grants,"in_array(\$billingTerm,['month','year'],true)")
     &&str_contains($grants,'software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);')
     &&str_contains($grants,'$invoice===null')
     &&str_contains($grants,'software_product_policy_current_snapshot($purchasePolicy)')
+    &&str_contains($grants,"\$snapshot['software_policy']??software_product_policy_defaults()")
+    &&str_contains($grants,'function software_paid_order_policy(')
+    &&str_contains($grants,'differs from the immutable order snapshot')
     &&str_contains($grants,"'billing_term'=>\$billingTerm"),
     'Manual issuance binds generic cadence, rejects unbound legacy snapshots, and paid create/upgrade binds exact order, snapshot and current product cadence');
 

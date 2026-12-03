@@ -90,7 +90,19 @@ function software_paid_order_binding(int $clientId,string $sku,int $invoice,int 
         ||$recurring!==in_array($term,['month','year'],true)){
         throw new RuntimeException('Paid software order SKU or billing cadence is inconsistent. Preserve existing records and send this fulfillment for owner review.');
     }
-    return ['billing_term'=>$term,'product'=>$product];
+    try{$purchasePolicy=software_product_policy_purchase_snapshot(
+        $snapshot['software_policy']??software_product_policy_defaults());}
+    catch(RuntimeException|TypeError){throw new RuntimeException('Paid software order policy snapshot is invalid. Owner review is required.');}
+    return ['billing_term'=>$term,'product'=>$product,'purchase_policy'=>$purchasePolicy];
+}
+
+function software_paid_order_policy(array $binding,?array $supplied):array{
+    $bound=$binding['purchase_policy']??null;
+    if(!is_array($bound))throw new RuntimeException('Paid software order policy binding is missing. Owner review is required.');
+    if($supplied!==null&&software_product_policy_purchase_snapshot($supplied)!==$bound){
+        throw new RuntimeException('Paid software policy differs from the immutable order snapshot. Owner review is required.');
+    }
+    return $bound;
 }
 
 function software_grant_create(int $clientId, string $sku, string $kind, string $name,
@@ -132,11 +144,11 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
             throw new RuntimeException('Paid software grant cadence does not match its immutable product term.');
         }
     }
-    $effectivePolicy=$purchasePolicy===null
-        ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
-        : ($invoice===null
-            ? software_product_policy_current_snapshot($purchasePolicy)
-            : software_product_policy_purchase_snapshot($purchasePolicy));
+    $effectivePolicy=$paidBinding!==null
+        ? software_paid_order_policy($paidBinding,$purchasePolicy)
+        : ($purchasePolicy===null
+            ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
+            : software_product_policy_current_snapshot($purchasePolicy));
     if($kind===SoftwareLicensePolicy::MASTER){
         // Internal master keys are owner-controlled QA/release keys. They remain
         // product-specific but are not constrained by customer update windows
@@ -176,7 +188,8 @@ function software_grant_upgrade_existing(int $clientId,string $sku,string $domai
     if($invoice<1||$unit<1||!in_array($targetKind,[SoftwareLicensePolicy::STANDARD,SoftwareLicensePolicy::TEMPORARY],true)){
         throw new InvalidArgumentException('Invalid paid software upgrade target.');
     }
-    software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);
+    $paidBinding=software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);
+    $purchasePolicy=software_paid_order_policy($paidBinding,$purchasePolicy);
     $domain=license_canonical_domain($domain);
     $candidates=all(
         'SELECT l.id,l.license_key,e.license_type,e.expires_at,e.issued_by,e.created_at '.

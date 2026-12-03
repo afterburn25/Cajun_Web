@@ -191,15 +191,52 @@ try{
     },'Direct grant creation cannot bypass a missing retained-product policy');
     query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
         [$retainedProduct,'malformed-retained','{',0,2,1,1,$now]);
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-RETAINED-MALFORMED-2','Second malformed retained software','software','published','once','USD',1300,0,null,'','Synthetic second retained software','','Synthetic retained terms',0,1,$now,$now]);
+    $retainedProductTwo=(int)db()->lastInsertId();
+    $retainedTwo=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=?',[$retainedProductTwo]);
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+        [$retainedProductTwo,'invalid module key',json_encode(['1junk'],JSON_THROW_ON_ERROR),0,2,1,1,$now]);
     $malformedState=software_product_policy_admin_state($retainedProduct);
+    $malformedStateTwo=software_product_policy_admin_state($retainedProductTwo);
+    $publicSkus=array_column(catalog_public(),'sku');
     swok($malformedState['invalid']===true&&$malformedState['revision']===1
+        &&$malformedStateTwo['invalid']===true&&$malformedStateTwo['revision']===1
         &&!software_order_offer($retained)
-        &&!in_array('SOFTWARE-RETAINED-NO-POLICY',array_column(catalog_public(),'sku'),true),
-        'Malformed policy fails closed for sale and issuance while remaining reachable for owner repair');
+        &&!software_order_offer($retainedTwo)
+        &&!in_array('SOFTWARE-RETAINED-NO-POLICY',$publicSkus,true)
+        &&!in_array('SOFTWARE-RETAINED-MALFORMED-2',$publicSkus,true),
+        'Typed and JSON-malformed policies fail closed independently while remaining reachable for owner repair');
+    swdenied(fn()=>software_grant_manual_review(1,'SOFTWARE-RETAINED-MALFORMED-2','standard','Synthetic Buyer',
+        'retained-malformed-two.example.com',null),
+        'Typed malformed dependency policy is hidden from manual issuance');
     $retainedPolicy=software_product_policy_save($retainedProduct,1,'retained-reviewed','',0,2,$password);
     swok($retainedPolicy['revision']===2&&software_order_offer($retained)
+        &&!software_order_offer($retainedTwo)
         &&in_array('SOFTWARE-RETAINED-NO-POLICY',array_column(catalog_public(),'sku'),true),
-        'Owner policy repair makes retained software available without replacing its catalog identity');
+        'One malformed policy can be repaired while another malformed row remains fail closed');
+    $retainedPolicyTwo=software_product_policy_save($retainedProductTwo,1,'retained-reviewed-two','',0,2,$password);
+    swok($retainedPolicyTwo['revision']===2&&software_order_offer($retainedTwo),
+        'A second malformed policy can then be repaired without replacing its catalog identity');
+    query('UPDATE '.table('software_product_policies').' SET dependencies=?,revision=3 WHERE product_id=?',
+        [json_encode([$retainedProductTwo],JSON_THROW_ON_ERROR),$retainedProductTwo]);
+    swok(software_product_policy_admin_state($retainedProductTwo)['invalid']===true
+        &&!software_order_offer($retainedTwo)
+        &&!in_array('SOFTWARE-RETAINED-MALFORMED-2',array_column(catalog_public(),'sku'),true),
+        'Stored self-referential policy fails closed for sale, issuance and administration state');
+    query('UPDATE '.table('software_product_policies').' SET module_key=?,revision=3 WHERE product_id=?',
+        ['invalid module key',$retainedProduct]);
+    $retainedPolicy=software_product_policy_save($retainedProduct,3,'retained-reviewed','',0,2,$password);
+    swok($retainedPolicy['revision']===4&&software_order_offer($retained)&&!software_order_offer($retainedTwo),
+        'An unrelated cyclic policy remains fail closed without blocking independent owner repair');
+    $retainedPolicyTwo=software_product_policy_save($retainedProductTwo,3,'retained-reviewed-two','',0,2,$password);
+    query('UPDATE '.table('software_product_policies').' SET module_key=?,revision=5 WHERE product_id=?',
+        ['invalid module key',$retainedProductTwo]);
+    swok(software_product_policy_admin_state($retainedProductTwo)['invalid']===true&&!software_order_offer($retainedTwo),
+        'Stored malformed module key fails closed instead of appearing reviewed');
+    $retainedPolicyTwo=software_product_policy_save($retainedProductTwo,5,'retained-reviewed-two','',0,2,$password);
+    swok($retainedPolicyTwo['revision']===6&&software_order_offer($retainedTwo),
+        'Owner can repair self-cycle and module corruption without changing the retained product');
     swdenied(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-PUBLISHED-BLOCKED','Blocked publication','month','published')),
         'New advanced-editor software cannot bypass the private draft boundary');
     swok(!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-PUBLISHED-BLOCKED']),
@@ -893,6 +930,13 @@ try{
     swok($orderedPolicy['revision']===1&&$orderedPolicy['update_months']===12
         &&$orderedPolicy['max_installations']===1&&$orderedPolicy['dependency_skus']===['SOFTWARE-TEST'],
         'Software order stores the exact entitlement policy disclosed at purchase');
+    $forgedOrderPolicy=$orderedPolicy;$forgedOrderPolicy['max_installations']=25;
+    swdenied(function()use($invoice,$forgedOrderPolicy):void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','new.example.com',null,
+            0,$invoice,1,'',false,$forgedOrderPolicy);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Paid grant creation refuses policy rights that differ from the locked order snapshot');
     $policy2=software_product_policy_save($product,1,'nexus-core','SOFTWARE-TEST',0,3,$password);
     swok($policy2['revision']===2&&$policy2['update_months']===0&&$policy2['max_installations']===3,
         'Owner can publish a later policy revision after an order is created');
