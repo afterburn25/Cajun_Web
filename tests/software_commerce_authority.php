@@ -12,7 +12,7 @@ function swa_client_session(array $client):void{
 function swa_invoke(array $case):array{
     try{
         $result=match($case['action']){
-            'order'=>software_order_place($case['client'],$case['product'],1,1,$case['domain'],$case['key'],false,0),
+            'order'=>software_order_place($case['client'],$case['product'],1,1,$case['domain'],$case['key'],false,1),
             'charge'=>SoftwareClientAuthority\software_charge_run($case['client'],$case['invoice'],$case['key'],'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-authority-token'),
             'enroll'=>SoftwareClientAuthority\software_subscription_enroll($case['client'],$case['invoice'],'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-authority-token'),
             'cancel'=>SoftwareClientAuthority\software_subscription_cancel($case['client'],$case['invoice']),
@@ -28,7 +28,7 @@ function swa_case(string $action,array $products):array{
     $client=one('SELECT * FROM '.table('studio_clients').' WHERE id=?',[(int)db()->lastInsertId()]);swa_client_session($client);
     $loaded=studio_client();if(!$loaded)throw new AssertionError('Valid customer must be loaded before the authority transition.');
     $recurring=in_array($action,['enroll','cancel'],true);$product=$products[$recurring?'month':'once'];$invoice=0;
-    if($action!=='order')$invoice=software_order_place($loaded,$product,1,1,$tag.'.example',hash('sha256','fixture-'.$tag),$recurring,0);
+    if($action!=='order')$invoice=software_order_place($loaded,$product,1,1,$tag.'.example',hash('sha256','fixture-'.$tag),$recurring,1);
     if($action==='cancel'){
         $id=(string)++$GLOBALS['swa_gateway_id'];
         query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
