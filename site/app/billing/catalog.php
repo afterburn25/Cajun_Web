@@ -44,11 +44,14 @@ function catalog_save(int $id,int $expected,array $input): int {
         // terms and release have been reviewed independently.
         staff_require('staff.manage');staff_owner('');
         require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
-        // Published-version installations may already create catalog records
-        // before advanced software licensing is prepared. Legacy issuance
-        // remains hidden and fail-closed. Once commerce v3 is ready, every
-        // new software product starts privately with an atomic default policy.
+        // Existing published-version records remain editable before advanced
+        // licensing is prepared, but new software cannot be created without
+        // the atomic policy required for every current and future product.
+        // Once commerce v3 is ready, every new product starts privately.
         $softwarePolicyReady=software_commerce_ready();
+        if($id===0&&!$softwarePolicyReady){
+            throw new InvalidArgumentException('Enable software commerce before creating or converting a software product.');
+        }
         if($id===0&&$softwarePolicyReady&&$candidate['status']!=='draft'){
             throw new InvalidArgumentException('New software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
         }
@@ -86,6 +89,10 @@ function catalog_save_in_transaction(int $id,int $expected,array $input): int {
         // itself no longer carries a software identity.
         if($oldSoftware||$newSoftware){
             staff_require('staff.manage');staff_owner('');
+            if((!$old||(!$oldSoftware&&$newSoftware))
+                &&(!function_exists('software_commerce_ready')||!software_commerce_ready())){
+                throw new InvalidArgumentException('Enable software commerce before creating or converting a software product.');
+            }
             if((!$old||(!$oldSoftware&&$newSoftware))&&$data['status']!=='draft'
                 &&function_exists('software_commerce_ready')&&software_commerce_ready()){
                 throw new InvalidArgumentException('New or converted software products must start as private drafts. Review licensing, package, price, terms and release before publication.');

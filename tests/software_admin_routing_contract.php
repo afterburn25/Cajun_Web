@@ -104,9 +104,12 @@ $catalogSaveStart=strpos($catalog,'function catalog_save(');
 $catalogSaveEnd=strpos($catalog,'function catalog_save_in_transaction(',$catalogSaveStart+1);
 $catalogSave=substr($catalog,$catalogSaveStart,$catalogSaveEnd-$catalogSaveStart);
 routing_ok(strpos($catalogSave,'$softwarePolicyReady=software_commerce_ready();')
+        <strpos($catalogSave,'if($id===0&&!$softwarePolicyReady)')
+    &&strpos($catalogSave,'if($id===0&&!$softwarePolicyReady)')
         <strpos($catalogSave,"if(\$id===0&&\$softwarePolicyReady&&\$candidate['status']!=='draft')")
+    &&str_contains($catalog,'Enable software commerce before creating or converting a software product.')
     &&str_contains($catalog,"&&function_exists('software_commerce_ready')&&software_commerce_ready()"),
-    'Legacy pre-commerce software remains catalog-compatible while prepared commerce requires a private draft');
+    'Legacy pre-commerce software remains editable while new software requires policy storage and prepared commerce requires a private draft');
 routing_ok(str_contains($catalog,"LIMIT 200")
     &&str_contains($catalog,"if(!catalog_table_exists('software_product_policies'))")
     &&str_contains($catalog,"!catalog_is_software_product(\$product)")
