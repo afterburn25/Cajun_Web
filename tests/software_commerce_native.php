@@ -933,6 +933,21 @@ try{
     swok($orderedPolicy['revision']===1&&$orderedPolicy['update_months']===12
         &&$orderedPolicy['max_installations']===1&&$orderedPolicy['dependency_skus']===['SOFTWARE-TEST'],
         'Software order stores the exact entitlement policy disclosed at purchase');
+    $absentPolicyQuote=json_decode((string)$ordered['snapshot'],true,24,JSON_THROW_ON_ERROR);
+    unset($absentPolicyQuote['software_policy']);
+    $absentPolicyOrder=$ordered;$absentPolicyOrder['snapshot']=json_encode($absentPolicyQuote,JSON_THROW_ON_ERROR);
+    $absentPolicy=software_order_policy_snapshot($absentPolicyOrder);
+    swok($absentPolicy['revision']===0&&$absentPolicy['max_installations']===2
+        &&$absentPolicy['dependency_skus']===[],
+        'A genuinely absent historical order policy retains revision-zero legacy defaults');
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[$absentPolicyOrder['snapshot'],$invoice]);
+        $legacyPaidGrant=software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','legacy-order-policy.example.com',null,
+            0,$invoice,1,'',false,$absentPolicy);
+    }finally{if(db()->inTransaction())db()->rollBack();}
+    swok($legacyPaidGrant['policy_revision']===0&&$legacyPaidGrant['max_installations']===2,
+        'Locked paid issuance preserves a genuinely absent historical order policy without changing retained data');
     $nullPolicyQuote=json_decode((string)$ordered['snapshot'],true,24,JSON_THROW_ON_ERROR);
     $nullPolicyQuote['software_policy']=null;
     $nullPolicyOrder=$ordered;$nullPolicyOrder['snapshot']=json_encode($nullPolicyQuote,JSON_THROW_ON_ERROR);
