@@ -20,7 +20,7 @@
 
 ## Validation and remaining gates
 
-The focused source contracts and pure subscription/checkout contracts pass locally. Native coverage includes persisted manual annual grants, bounded search beyond 100 products, legacy monthly/annual drift refusal without mutation, and annual order-to-paid-through storage; it still requires execution on hosted MySQL 8.4 and MariaDB 10.11. The canonical package inventory must be refreshed after the final source change and checked for drift. Corrected independent implementation/security review, hosted exact-source acceptance, normal integration and resulting-main verification remain required.
+The focused source contracts and pure subscription/checkout contracts pass locally. Native coverage includes persisted manual annual grants, bounded search beyond 100 products, legacy monthly/annual drift refusal without mutation, and annual order-to-paid-through storage. Draft PR #421's first proof head `845e4604` is nonqualifying because its published-upgrade job found a stale 1.26.1 history-tail assertion after the exact 1.27.0 record was appended. The bounded correction preserves every pinned release identity; portable upgrade guards pass 50 checks and exact published-archive input guards pass 36 locally. A rebound finite proof, fresh hosted exact-source acceptance, normal integration and resulting-main verification remain required.
 
 The branch is held independently of the active PR #417 sequence. It must not be merged or used as acceptance evidence until the current coordinator confirms that doing so cannot disturb #417 resulting-main provenance.
 
