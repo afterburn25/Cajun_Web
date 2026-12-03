@@ -100,10 +100,7 @@ def run() -> list[dict]:
                 "live_provider_operations_authorized": False, "customer_messages_authorized": False,
                 "staging_public_key_sha256": release.public_key_fingerprint(public), "files": rows,
                 "checksums": {"filename": release.CHECKSUMS, "sha256": release.digest(dist / release.CHECKSUMS)},
-                "known_limitations": [
-                    "Automatic switching among one-time, monthly and annual plans remains unfinished.",
-                    "External commercial acceptance and remaining release gates remain open.",
-                ],
+                "known_limitations": list(release.KNOWN_LIMITATIONS),
             }
             manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
             release.write_new(dist / release.SET_MANIFEST, manifest_bytes)
@@ -111,6 +108,24 @@ def run() -> list[dict]:
                               release.openssl("dgst", "-sha256", "-sign", str(key), input_bytes=manifest_bytes))
             release.verify(dist, commit, fingerprint)
             passed("Exact package, documentation, checksums, source and staging key verify together")
+
+            manifest_path = dist / release.SET_MANIFEST
+            signature_path = dist / release.SET_SIGNATURE
+            original_manifest = manifest_path.read_bytes()
+            original_signature = signature_path.read_bytes()
+            weakened = json.loads(original_manifest)
+            weakened["known_limitations"][1] = "Hard product deletion is available."
+            weakened_bytes = (json.dumps(weakened, indent=2, sort_keys=True) + "\n").encode()
+            manifest_path.write_bytes(weakened_bytes)
+            signature_path.write_bytes(release.openssl(
+                "dgst", "-sha256", "-sign", str(key), input_bytes=weakened_bytes))
+            try:
+                release.verify(dist, commit, fingerprint)
+                raise AssertionError("signed weakened staging limitation accepted")
+            except RuntimeError:
+                passed("Even a valid signature cannot weaken the fixed staging limitations")
+            manifest_path.write_bytes(original_manifest)
+            signature_path.write_bytes(original_signature)
 
             try:
                 release.verify(dist, commit, "0" * 64)

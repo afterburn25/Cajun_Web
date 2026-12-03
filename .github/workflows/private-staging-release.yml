@@ -17,6 +17,7 @@ on:
       - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md
       - docs/RELEASE_SCOPE_1.28.0-BETA.1.md
       - docs/TEST_REPORT_1.28.0-BETA.1.md
+      - docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.1.md
       - .github/workflows/private-staging-release.yml
   workflow_dispatch:
     inputs:
@@ -105,7 +106,7 @@ jobs:
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
           python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA" \
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 20
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 21
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
       - name: Create an unpublished collaborator-private draft and upload without replacement
         id: draft
@@ -127,7 +128,7 @@ jobs:
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name='Cajun Web Pro 1.28.0-beta.1 — private staging' \
-            -f body='Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.' \
+            -f body='Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching, hard product deletion, product-level end-of-support automation and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.' \
             -F draft=true -F prerelease=true > "$release_json"
           test "$(jq -r .draft "$release_json")" = true
           test "$(jq -r .prerelease "$release_json")" = true
@@ -143,7 +144,7 @@ jobs:
           received="$RUNNER_TEMP/cwp-staging-received"
           mkdir "$received"
           gh release download '${{ steps.draft.outputs.tag }}' --dir "$received"
-          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq 20
+          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq 21
           for source in dist/*; do
             name="$(basename "$source")"
             cmp "$source" "$received/$name"
@@ -160,6 +161,6 @@ jobs:
             echo "Exact source: \`$GITHUB_SHA\`"
             echo "Draft tag reservation: \`${{ steps.draft.outputs.tag }}\`"
             echo "Pinned staging public-key SHA-256: \`$CWP_STAGING_PUBLIC_KEY_SHA256\`"
-            echo 'All 20 assets were fetched back byte-for-byte and the detached staging signature was reverified.'
+            echo 'All 21 assets were fetched back byte-for-byte and the detached staging signature was reverified.'
             echo 'The draft is unpublished and repository-collaborator visible; no production, deployment, live-operation or public-release authorization is implied.'
           } >> "$GITHUB_STEP_SUMMARY"

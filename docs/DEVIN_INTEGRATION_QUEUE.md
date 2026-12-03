@@ -2,10 +2,10 @@
 
 | Current item | Exact source/disposition | Required next action |
 | --- | --- | --- |
-| PR #419 / CWP main | Merged as `0ebe5aad`; attempt-1 Combined, customer/account, package and upgrade gates pass; long Application/Diagnostic partitions still observed | Preserve every run; finish resulting-main classification without retrying or weakening evidence |
-| CWP private beta | `codex/gate1-staging-1.28.0-beta.1-20261202`; generic once/month/year licensing plus strict beta packaging/signing | Complete finite source proof, independent review, hosted acceptance, normal merge, build exact main, create unpublished verified draft |
-| Adult Core private beta | `codex/adult-core-1.0.0-beta.1-staging-20261202` at `d991be7c`; universal install + runtime upgrade | Fresh independent review of the workflow, hosted PR acceptance, normal merge/resulting-main verification, create unpublished verified draft |
-| Plan switching | Design evidence only; no safe runtime implementation | Keep explicitly unfinished in both beta notes; implement under Gate 1 after staging with full transactional/gateway review |
+| Adult Core private beta | Complete at exact main `0ec191a5`; private run `46947259086` and unpublished verified draft | Preserve exact evidence; use the universal package in CWP six-SKU staging configuration |
+| PR #419 / CWP main | Merged as `0ebe5aad`; attempt-1 Application, Diagnostic, Combined, customer/account, package and upgrade gates all pass | Preserve exact resulting-main evidence; use it as the staging base |
+| CWP private beta | correction branch `codex/gate1-beta-corrections-20261202`; proof `72620b93` preserved; 511 native checks pass | Commit bounded #403 safeguards and signed guide, update finite proof, independent review, hosted acceptance, normal merge, build exact main, create unpublished verified draft |
+| Plan switching / deletion / EOS | Design or policy evidence only; no safe runtime implementation | Keep explicitly unfinished in beta notes; implement under Gate 1 after staging with owner policy and full transactional/gateway/history review |
 | Older provider/P2 queue | Held | Do not merge work that invalidates current provenance; resume dependency order after staging and Gates 1/2 priorities |
 
 No public release, deployment, live payment/provider action, paid provisioning, customer message, SSH/support access or destructive production change is authorized.

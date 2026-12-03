@@ -11,4 +11,5 @@ instructions, release notes and a detached signed staging-set manifest.
 
 This scope is private staging only. It excludes production deployment, public
 release publication, live payment/provider/mail actions and any claim that
-automatic cadence switching is complete.
+automatic cadence switching, hard product deletion or product-level
+end-of-support automation is complete.

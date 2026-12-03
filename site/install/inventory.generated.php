@@ -168,7 +168,7 @@ function setup_expected_files(): array { return [
     'app/billing/authorize_net_client.php'=>'4fefc8fd35ce9bcbe15a443ab38893cafe99830bed8e87c09a1e2e5a6537a016',
     'app/billing/authorize_net_contract.php'=>'1f54b01aeb7df7e991c472953e90bef42e27c047a895db198b92c6c2faa01bbc',
     'app/billing/authorize_net_webhooks.php'=>'4d79e37255166518fa64f7e86b21d48b2d8ea933a07da08f8d65c4b45b21d8de',
-    'app/billing/catalog.php'=>'d07bc213a7d88e4fdcc12d338dcecba5dd04087d5f5e0c517f8f2a4494cc4521',
+    'app/billing/catalog.php'=>'be5329eb848548767f0c1793d48417f604a569bb9e1ce1c619e5d9079eaa7aea',
     'app/billing/catalog_browse.php'=>'da7ba2410622a0b74f8c377e9ac7a14dd468ce708803c711cdb334989cc8c6da',
     'app/billing/finance_authorize_net.php'=>'484bd1208f743548a9e92b90a9a44f223d4f8399fec80da157479ba8d8a572ba',
     'app/billing/finance_charge.php'=>'b6fd12026dc4fc51550ece8d4cc1d4001eed1e5e1ecc64e05d3e61d36c1c11f8',

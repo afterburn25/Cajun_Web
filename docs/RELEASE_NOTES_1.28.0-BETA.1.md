@@ -24,10 +24,15 @@ mutations or customer messages.
 - Automatic switching between one-time, monthly and annual variants is not yet
   implemented. Do not promise exchange, credit, proration or automatic
   predecessor cancellation in this beta.
+- Hard deletion and automated product-level end-of-support policy are not
+  implemented. Retire an offer instead; existing purchase, license, accounting,
+  download and paid-through history remains durable.
 - The Adult Core Lite/Pro six-SKU definitions are maintained in Adult Core and
   must be configured as six reviewed CajunWebPro software catalog variants for
   end-to-end staging checkout.
 - All commercial Gates 1–10 remain subject to their recorded acceptance status.
+- See the signed software licensing administration guide for generic product,
+  six-SKU Adult Core and manual staging-license instructions.
 - Signatures on staging artifacts authenticate only the explicitly recorded
   externally pinned staging key fingerprint; they do not authorize a public
   stable release. Verify the fingerprint against the authenticated owner-run

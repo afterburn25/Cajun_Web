@@ -2,7 +2,7 @@
 
 ## 2026-12-02 — coordinated beta staging
 
-Root/Codex is the sole integration lead for shared licensing, billing, authorization, schema, source-proof and release files. CWP packaging work is confined to `codex/gate1-staging-1.28.0-beta.1-20261202`; Adult Core packaging is confined to `codex/adult-core-1.0.0-beta.1-staging-20261202`. Bounded workers may review or test disjoint files, but may not merge, publish, rotate keys or change live-operation policy.
+Root/Codex is the sole integration lead for shared licensing, billing, authorization, schema, source-proof and release files. The active CWP correction work is confined to `codex/gate1-beta-corrections-20261202`; preserved proof `72620b93` remains predecessor evidence while the correction is recorded as a direct implementation child of `dcf9d440` and receives a separate new proof child. Adult Core staging is complete at exact main `0ec191a5e000bf64c9d8f61022ecfc16412d834b`. Bounded workers may review or test disjoint files, but may not merge, publish, rotate keys or change live-operation policy.
 
 The matching beta sets may be delivered only as unpublished GitHub drafts after exact-source hosted acceptance and fetch-back verification. A staging signature is integrity evidence, not owner, production or publication authorization. Keep the plan-switching gap explicit and return to Gate 1/2 after owner staging packages exist.
 

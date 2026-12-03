@@ -31,6 +31,7 @@ DOCUMENTS = {
     "docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-INSTALL-UPGRADE.md",
     "docs/RELEASE_SCOPE_1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-RELEASE-SCOPE.md",
     "docs/TEST_REPORT_1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-TEST-REPORT.md",
+    "docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-SOFTWARE-LICENSING-ADMIN-GUIDE.md",
 }
 PUBLIC_KEY = "CajunWebPro-1.28.0-beta.1-STAGING-PUBLIC-KEY.pem"
 CHECKSUMS = "CajunWebPro-1.28.0-beta.1-STAGING-SHA256SUMS.txt"
@@ -39,6 +40,12 @@ SET_SIGNATURE = "CajunWebPro-1.28.0-beta.1-STAGING-RELEASE-SET.sig"
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,180}\Z")
 FINGERPRINT = re.compile(r"[a-f0-9]{64}\Z")
 MINIMUM_RSA_BITS = 3072
+KNOWN_LIMITATIONS = (
+    "Automatic switching among one-time, monthly and annual plans remains unfinished.",
+    "Hard product deletion remains unavailable; retirement preserves durable history.",
+    "Automated product-level end-of-support policy remains unfinished.",
+    "External commercial acceptance and remaining release gates remain open.",
+)
 
 
 def refuse(condition: bool, message: str) -> None:
@@ -191,10 +198,7 @@ def assemble(dist: Path, commit: str, private_key: Path, expected_fingerprint: s
         "staging_public_key_sha256": fingerprint,
         "files": records,
         "checksums": {"filename": CHECKSUMS, "sha256": digest(dist / CHECKSUMS)},
-        "known_limitations": [
-            "Automatic switching among one-time, monthly and annual plans remains unfinished.",
-            "External commercial acceptance and remaining release gates remain open.",
-        ],
+        "known_limitations": list(KNOWN_LIMITATIONS),
     }
     manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
     write_new(dist / SET_MANIFEST, manifest_bytes)
@@ -225,9 +229,7 @@ def verify(dist: Path, commit: str, expected_fingerprint: str) -> dict:
                "production_authorized", "public_stable_publication_authorized", "live_payments_authorized",
                "live_provider_operations_authorized", "customer_messages_authorized")),
            "Staging release-set must fail closed on authorization")
-    refuse(isinstance(manifest["known_limitations"], list)
-           and len(manifest["known_limitations"]) == 2
-           and "switching" in manifest["known_limitations"][0],
+    refuse(manifest["known_limitations"] == list(KNOWN_LIMITATIONS),
            "Known staging limitations are incomplete")
     files = signed_files(version)
     rows = manifest["files"]

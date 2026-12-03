@@ -81,7 +81,8 @@ function catalog_save_in_transaction(int $id,int $expected,array $input): int {
         // itself no longer carries a software identity.
         if($oldSoftware||$newSoftware){
             staff_require('staff.manage');staff_owner('');
-            if(!$old&&$data['status']!=='draft')throw new InvalidArgumentException('New software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
+            if((!$old||(!$oldSoftware&&$newSoftware))&&$data['status']!=='draft')throw new InvalidArgumentException('New or converted software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
+            if($oldSoftware&&!$newSoftware)throw new RuntimeException('Software product identity cannot be converted away. Retire it and create a new nonsoftware SKU so its policy and customer history remain reachable.');
         }
         if($old&&($oldSoftware||$newSoftware)
             &&((string)$old['sku']!==$data['sku']||(string)$old['family']!==$data['family']

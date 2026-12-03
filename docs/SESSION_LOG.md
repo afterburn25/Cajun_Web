@@ -1,8 +1,12 @@
 ## 2026-12-02 — coordinated beta staging started
 
+Adult Core private staging completed from exact main `0ec191a5e000bf64c9d8f61022ecfc16412d834b`; run `46947259086` built, signed, fetched back and reverified the universal install and upgrade sets in an unpublished draft. No public release or live operation occurred.
+
+Prepared the CWP Gate 1 correction successor after proof head `72620b93`. The bounded catalog source now forces new/conversion software into draft and refuses conversion away from durable software identity. Native evidence adds late-policy rollback, real two-process same-SKU serialization, explicit transaction ownership for the hostile dependency case, retirement refusal/preservation checks, and all six exact Adult Core SKUs sharing one package identity with cross-SKU denial. A clean isolated MariaDB 10.11 run passes 511 checks. Added a signed generic administration guide covering the six exact Adult Core SKUs on one universal package and manual staging licenses. Automatic plan switching, hard deletion and automated product-level end-of-support remain explicitly unfinished; retirement preserves history. Exact commit/proof, review, hosted acceptance, normal merge and private CWP draft remain pending.
+
 Qualified PR #419 merged normally as CWP main `0ebe5aad92153000dbc22ca910b2301844a059fb`. Its attempt-1 resulting-main Combined/customer/package/upgrade gates pass; long Application and Diagnostic partitions remain in progress and are being preserved without retry. Started CWP `1.28.0-beta.1` from that exact main and replayed the reviewed generic annual licensing work, retaining one-time/monthly/yearly catalog behavior without hardcoded products, SKUs or prices. Added strict prerelease SemVer, immutable published-1.27 updater history, private beta documents and a staging-only signed release-set contract with hostile tamper/forgery/extra-file checks.
 
-Prepared Adult Core `1.0.0-beta.1` on its separate branch and added a hosted private-draft workflow for the universal install and exact runtime upgrade packages. The workflow retains all ten open gates and re-verifies every downloaded draft asset. No draft was created yet; no public publication, deployment or live operation occurred. Plan switching remains an explicit unfinished Gate 1 item.
+The earlier Adult Core branch preparation described here is now superseded by the exact completed private staging evidence above. Its workflow retained all ten open gates and reverified every downloaded draft asset. No public publication, deployment or live operation occurred. Plan switching remains an explicit unfinished Gate 1 item.
 
 ## 2026-11-28 — published 1.27.0 baseline and current main reconciled
 

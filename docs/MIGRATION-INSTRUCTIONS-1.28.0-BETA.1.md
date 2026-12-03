@@ -31,4 +31,7 @@
 Create reviewed software products as private drafts, choose `once`, `month` or
 `year`, set owner-approved prices/terms, publish exact assets, and use synthetic
 checkout fixtures only. Manual monthly/annual licenses require a future expiry
-and do not create automatic subscriptions. Plan switching is not implemented.
+and do not create automatic subscriptions. Follow the signed software licensing
+administration guide for the Adult Core six-SKU catalog and staging licenses.
+Plan switching, hard deletion and product-level end-of-support automation are
+not implemented; use retirement without rewriting historical entitlements.
