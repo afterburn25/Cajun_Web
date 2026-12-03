@@ -34,6 +34,68 @@ def run(root=ROOT):
         else:
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
+    source_parent = proof.STAGING_BETA_COMPONENTS[-1][0]
+    assert proof.validate_staging_beta_checkout_history(
+        proof.STAGING_BETA_SOURCE, [source_parent], proof.STAGING_BETA_SOURCE_TREE,
+        proof.STAGING_BETA_SOURCE, [source_parent], proof.STAGING_BETA_SOURCE_TREE,
+    ) == proof.STAGING_BETA_SOURCE
+    passed('Staging-beta proof preparation admits only the exact implementation checkpoint')
+    synthetic_proof = '1' * 40
+    synthetic_tree = '2' * 40
+    assert proof.validate_staging_beta_checkout_history(
+        synthetic_proof, [proof.STAGING_BETA_SOURCE], synthetic_tree,
+        synthetic_proof, [proof.STAGING_BETA_SOURCE], synthetic_tree,
+    ) == synthetic_proof
+    passed('Staging-beta proof preparation admits one direct proof child')
+    refuses('Staging-beta proof refuses an unrelated direct parent',
+            lambda: proof.validate_staging_beta_checkout_history(
+                synthetic_proof, ['3' * 40], synthetic_tree,
+                synthetic_proof, ['3' * 40], synthetic_tree))
+    refuses('Staging-beta merge refuses a nonidentical result tree',
+            lambda: proof.validate_staging_beta_checkout_history(
+                '4' * 40, [proof.STAGING_BETA_BASE, synthetic_proof], '5' * 40,
+                synthetic_proof, [proof.STAGING_BETA_SOURCE], synthetic_tree))
+    assert (proof.STAGING_BETA_MODIFIED.isdisjoint(proof.STAGING_BETA_ADDITIONS)
+            and proof.STAGING_BETA_PATHS
+            == proof.STAGING_BETA_MODIFIED | proof.STAGING_BETA_ADDITIONS)
+    passed('Staging-beta source scope is finite and disjoint')
+    assert (proof.STAGING_BETA_COMPONENTS[-1]
+            == ('1068c35c19c9e31013bbd1151e68dbef0503d3bb',
+                '01702e017d934372443733605e4be3a9a55431e0')
+            and proof.STAGING_BETA_SOURCE
+            == 'd4d4a7b9f5d66cbf727e925079e5d24096d1c4c3'
+            and proof.STAGING_BETA_SOURCE_TREE
+            == '1eb4f33fdf0fc446bcdaa447f1e879e2139e0366'
+            and 'tests/acceptance_artifacts_test.py'
+            in proof.STAGING_BETA_MODIFIED
+            and '.github/workflows/software-release-1261-upgrade.yml'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/browser_suite_orchestration_contract.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/revisions/workflow_contract.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/release_127_upgrade_guards.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/release_127_apache_upgrade_acceptance.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/release_127_upgrade_acceptance.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/release_127_upgrade_input_guards.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/software_commerce_cases.py'
+            in proof.STAGING_BETA_MODIFIED
+            and 'tests/software_commerce_authority.php'
+            in proof.STAGING_BETA_MODIFIED
+            and 'docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.1.md'
+            in proof.STAGING_BETA_ADDITIONS)
+    passed('Staging-beta proof binds the exact orchestration-evidence beta successor')
+    product_specific = subprocess.run([
+        'git', '--no-replace-objects', 'grep', '-l', 'SOFTWARE-ADULT-CORE',
+        proof.STAGING_BETA_SOURCE, '--', 'site'], cwd=root, capture_output=True)
+    assert (product_specific.returncode == 1
+            and not product_specific.stdout and not product_specific.stderr)
+    passed('Exact staging implementation contains no Adult Core SKU recognition in production source')
+
     refuses('Refuses an incomplete provider artifact validation batch',
             lambda: proof.provider_browser_artifact_validations(root, ()))
     retained_failure = []
@@ -911,9 +973,18 @@ def run(root=ROOT):
                         == proof.git(root, 'cat-file', 'blob',
                                      proof.PROJECT_WORKFLOW_BASE + ':' + path))
             for path in proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
-                assert (proof.ordinary(root, path) == proof.actual_ordinary(root, path)
-                        and proof.digest(proof.ordinary(root, path))
+                projected = proof.ordinary(root, path)
+                assert (projected
+                        == proof.git(root, 'cat-file', 'blob',
+                                     proof.PROJECT_WORKFLOW_DOCS + ':' + path)
+                        and proof.digest(projected)
                         == proof.REL127_PROOF_SHA256[path])
+                if path in proof.STAGING_BETA_MODIFIED:
+                    assert (proof.actual_ordinary(root, path)
+                            == proof.git(root, 'cat-file', 'blob',
+                                         proof.STAGING_BETA_SOURCE + ':' + path))
+                else:
+                    assert projected == proof.actual_ordinary(root, path)
             assert (proof.canonical_inventory(root)
                     == proof.git(root, 'cat-file', 'blob',
                                  proof.PROJECT_WORKFLOW_BASE + ':' + proof.INVENTORY))
@@ -1750,7 +1821,7 @@ def run(root=ROOT):
                 lambda: release_projection_mode_race('VERSION'))
 
         def release_projection_blob_race(path):
-            source_entry = proof.entries(fixture, proof.REL127_SOURCE)[path]
+            current_entry = proof.raw_current_index_entries(fixture)[path]
             try:
                 with proof.mail_schema_count_fix_projection(fixture):
                     with proof.project_workflow_projection(fixture):
@@ -1765,12 +1836,12 @@ def run(root=ROOT):
                                         and re.fullmatch(r'[0-9a-f]{40}', oid))
                                 subprocess.run(
                                     ['git', 'update-index', '--cacheinfo',
-                                     source_entry[0] + ',' + oid + ',' + path],
+                                     current_entry[0] + ',' + oid + ',' + path],
                                     cwd=fixture, check=True, capture_output=True)
             finally:
                 subprocess.run(
                     ['git', 'update-index', '--cacheinfo',
-                     source_entry[0] + ',' + source_entry[1] + ',' + path],
+                     current_entry[0] + ',' + current_entry[1] + ',' + path],
                     cwd=fixture, check=True, capture_output=True)
 
         refuses('REL-01 projection exit refuses a concurrent staged-blob change',
@@ -2410,8 +2481,10 @@ def run(root=ROOT):
                 lambda: modified(proof.CONSULTATION_DATE_PATH,
                                  consultation_date_symlink))
 
-        consultation_checkout = proof.git(
-            fixture, 'rev-parse', 'HEAD').decode().strip()
+        consultation_checkout = (
+            proof.STAGING_BETA_BASE
+            if proof.staging_beta_descendant(fixture)
+            else proof.git(fixture, 'rev-parse', 'HEAD').decode().strip())
         consultation_checkout_parents = proof.git(
             fixture, 'show', '-s', '--format=%P',
             consultation_checkout).decode().strip().split()
@@ -2438,7 +2511,7 @@ def run(root=ROOT):
             'c' * 40, [proof.CONSULTATION_DATE_BASE, consultation_proof],
             consultation_tree, consultation_proof,
             [proof.CONSULTATION_DATE_SOURCE], consultation_tree) == consultation_proof
-        passed('Consultation-date proof admits the actual checkout, its direct child and exact tree-identical merge')
+        passed('Consultation-date proof admits the authenticated checkout, its direct child and exact tree-identical merge')
         refuses('Consultation-date proof refuses a wrong direct parent',
                 lambda: proof.validate_consultation_date_checkout_history(
                     consultation_proof, [proof.CONSULTATION_DATE_BASE],
@@ -2696,6 +2769,26 @@ def run(root=ROOT):
         def current_application_authentication():
             with proof.revision_history_projection(fixture):
                 return proof.application_bootstrap_authentication(fixture)
+
+        current_application_validation()
+        passed('Application bootstrap accepts distinct authenticated beta HEAD and projected index identities')
+
+        original_index_projection = proof.staging_beta_projected_index_entries
+        application_path = 'tests/acceptance_artifacts_test.py'
+
+        def substitute_raw_head_for_projected_index(root_value, index_entries):
+            projected = original_index_projection(root_value, index_entries)
+            if proof.staging_beta_projection_active(root_value):
+                projected[application_path] = proof.entries(
+                    root_value, proof._STAGING_BETA_PROOF_HEAD)[application_path]
+            return projected
+
+        proof.staging_beta_projected_index_entries = substitute_raw_head_for_projected_index
+        try:
+            refuses('Application bootstrap refuses raw beta HEAD substituted for the projected index',
+                    current_application_validation)
+        finally:
+            proof.staging_beta_projected_index_entries = original_index_projection
 
         def altered_application_bootstrap_identity(attribute):
             original = getattr(proof, attribute)
