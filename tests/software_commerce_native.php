@@ -1519,6 +1519,6 @@ try{
     require __DIR__.'/software_domain_lifecycle_concurrency.php';
     software_domain_lifecycle_concurrency_checks(1,'SOFTWARE-TEST',1,'swok');
     require __DIR__.'/software_commerce_authority.php';
-    software_commerce_authority_checks('swok');
+    software_commerce_authority_checks('swok',$password);
     echo 'Software commerce native: '.$n.' checks passed'.PHP_EOL;
 }catch(Throwable $e){fwrite(STDERR,'FAIL: '.get_class($e).': '.$e->getMessage().PHP_EOL);exit(1);}

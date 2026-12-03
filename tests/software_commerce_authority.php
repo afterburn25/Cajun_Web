@@ -115,7 +115,7 @@ function swa_lock_case(array $case,callable $check):void{
     }
 }
 
-function software_commerce_authority_checks(callable $assert):void{
+function software_commerce_authority_checks(callable $assert,#[\SensitiveParameter] string $password):void{
     if(config()['db']['prefix']!=='swci_'||query('SELECT DATABASE()')->fetchColumn()!=='cwp_test'||db()->inTransaction()){
         throw new AssertionError('Authority regression requires the isolated native software fixture.');
     }
@@ -128,6 +128,11 @@ function software_commerce_authority_checks(callable $assert):void{
             query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 ['SOFTWARE-AUTH-'.strtoupper($term),'Authority regression '.$term,'software','published',$term,'USD',1200,0,null,'','Synthetic authority fixture','','Synthetic terms',0,1,$now,$now]);
             $products[$term]=(int)db()->lastInsertId();
+            $policy=software_product_policy_save(
+                $products[$term],0,'authority-regression-'.$term,'',0,2,$password);
+            if((int)$policy['revision']!==1){
+                throw new AssertionError('Authority positive control requires an owner-reviewed policy.');
+            }
         }
         foreach(['order','charge','enroll','cancel'] as $action){
             $case=swa_case($action,$products);$GLOBALS['swa_calls']=[];$outcome=swa_invoke($case);
