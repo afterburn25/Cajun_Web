@@ -20,7 +20,10 @@ function software_order_offer(array $product):bool {
 function software_order_policy_snapshot(array $order):array {
     $quote=json_decode((string)($order['snapshot']??''),true,24,JSON_THROW_ON_ERROR);
     if(!is_array($quote))throw new RuntimeException('Software order snapshot is invalid.');
-    $policy=$quote['software_policy']??software_product_policy_defaults();
+    $policy=array_key_exists('software_policy',$quote)
+        ?$quote['software_policy']
+        :software_product_policy_defaults();
+    if(!is_array($policy))throw new RuntimeException('Software order policy snapshot is invalid.');
     return software_product_policy_purchase_snapshot($policy);
 }
 

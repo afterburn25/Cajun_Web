@@ -21,6 +21,7 @@ $grants=routing_source('site/app/licenses/software_grants.php');
 $products=routing_source('site/app/licenses/software_products.php');
 $assets=routing_source('site/app/licenses/software_assets.php');
 $catalog=routing_source('site/app/billing/catalog.php');
+$orders=routing_source('site/app/billing/software_orders.php');
 $catalogController=routing_source('site/admin/controllers/catalog.php');
 $licenseView=routing_source('site/admin/views/studio/licenses.php');
 
@@ -116,6 +117,7 @@ routing_ok(str_contains($catalog,"LIMIT 200")
 routing_ok(str_contains($products,'function software_product_policy_admin_state(')
     &&str_contains($products,'function software_product_policy_dependency_ids(')
     &&str_contains($products,'!is_int($id)||$id<1')
+    &&str_contains($products,'!is_string($module)')
     &&str_contains($products,'function software_product_policy_graph_assert_acyclic(')
     &&str_contains($products,'count($rows)>=500')
     &&str_contains($products,'ORDER BY product_id LIMIT 1001')
@@ -143,7 +145,9 @@ routing_ok(str_contains($grants,"in_array(\$billingTerm,['month','year'],true)")
     &&str_contains($grants,'software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring);')
     &&str_contains($grants,'$invoice===null')
     &&str_contains($grants,'software_product_policy_current_snapshot($purchasePolicy)')
-    &&str_contains($grants,"\$snapshot['software_policy']??software_product_policy_defaults()")
+    &&str_contains($grants,"array_key_exists('software_policy',\$snapshot)")
+    &&str_contains($orders,"array_key_exists('software_policy',\$quote)")
+    &&str_contains($orders,'if(!is_array($policy))')
     &&str_contains($grants,'function software_paid_order_policy(')
     &&str_contains($grants,'differs from the immutable order snapshot')
     &&str_contains($grants,"'billing_term'=>\$billingTerm"),

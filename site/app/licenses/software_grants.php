@@ -90,8 +90,13 @@ function software_paid_order_binding(int $clientId,string $sku,int $invoice,int 
         ||$recurring!==in_array($term,['month','year'],true)){
         throw new RuntimeException('Paid software order SKU or billing cadence is inconsistent. Preserve existing records and send this fulfillment for owner review.');
     }
-    try{$purchasePolicy=software_product_policy_purchase_snapshot(
-        $snapshot['software_policy']??software_product_policy_defaults());}
+    $storedPolicy=array_key_exists('software_policy',$snapshot)
+        ?$snapshot['software_policy']
+        :software_product_policy_defaults();
+    try{
+        if(!is_array($storedPolicy))throw new RuntimeException('Malformed stored software policy.');
+        $purchasePolicy=software_product_policy_purchase_snapshot($storedPolicy);
+    }
     catch(RuntimeException|TypeError){throw new RuntimeException('Paid software order policy snapshot is invalid. Owner review is required.');}
     return ['billing_term'=>$term,'product'=>$product,'purchase_policy'=>$purchasePolicy];
 }

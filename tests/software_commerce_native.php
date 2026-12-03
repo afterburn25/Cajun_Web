@@ -196,7 +196,7 @@ try{
     $retainedProductTwo=(int)db()->lastInsertId();
     $retainedTwo=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=?',[$retainedProductTwo]);
     query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
-        [$retainedProductTwo,'invalid module key',json_encode(['1junk'],JSON_THROW_ON_ERROR),0,2,1,1,$now]);
+        [$retainedProductTwo,'typed-malformed',json_encode(['1junk'],JSON_THROW_ON_ERROR),0,2,1,1,$now]);
     $malformedState=software_product_policy_admin_state($retainedProduct);
     $malformedStateTwo=software_product_policy_admin_state($retainedProductTwo);
     $publicSkus=array_column(catalog_public(),'sku');
@@ -442,6 +442,9 @@ try{
         new DateTimeImmutable($now,new DateTimeZone('UTC')),software_product_policy_defaults());
     swok($historicalPolicy['policy_revision']===0&&$historicalPolicy['max_installations']===2,
         'Retained historical purchase snapshots keep their revision-zero entitlement defaults');
+    $mistypedModulePolicy=software_product_policy_defaults();$mistypedModulePolicy['module_key']=null;
+    swdenied(fn()=>software_product_policy_purchase_snapshot($mistypedModulePolicy),
+        'A present but mistyped module key cannot masquerade as an empty legacy value');
     swdenied(function()use($historicalPolicy):void{
         db()->beginTransaction();
         try{software_grant_create(1,'SOFTWARE-TEST','standard','Synthetic Buyer',
@@ -930,6 +933,19 @@ try{
     swok($orderedPolicy['revision']===1&&$orderedPolicy['update_months']===12
         &&$orderedPolicy['max_installations']===1&&$orderedPolicy['dependency_skus']===['SOFTWARE-TEST'],
         'Software order stores the exact entitlement policy disclosed at purchase');
+    $nullPolicyQuote=json_decode((string)$ordered['snapshot'],true,24,JSON_THROW_ON_ERROR);
+    $nullPolicyQuote['software_policy']=null;
+    $nullPolicyOrder=$ordered;$nullPolicyOrder['snapshot']=json_encode($nullPolicyQuote,JSON_THROW_ON_ERROR);
+    swdenied(fn()=>software_order_policy_snapshot($nullPolicyOrder),
+        'An explicitly null order policy cannot masquerade as absent legacy history');
+    swdenied(function()use($invoice,$orderedPolicy,$nullPolicyOrder):void{
+        db()->beginTransaction();
+        try{
+            query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[$nullPolicyOrder['snapshot'],$invoice]);
+            software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','new.example.com',null,
+                0,$invoice,1,'',false,$orderedPolicy);
+        }finally{if(db()->inTransaction())db()->rollBack();}
+    },'Paid grant binding sends an explicitly null stored policy to owner review');
     $forgedOrderPolicy=$orderedPolicy;$forgedOrderPolicy['max_installations']=25;
     swdenied(function()use($invoice,$forgedOrderPolicy):void{
         db()->beginTransaction();

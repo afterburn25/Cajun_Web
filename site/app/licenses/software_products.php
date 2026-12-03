@@ -244,12 +244,13 @@ function software_product_policy_save(int $productId,int $expectedRevision,strin
 }
 
 function software_product_policy_purchase_snapshot(array $policy):array{
-    $module=(string)($policy['module_key']??'');
+    $module=$policy['module_key']??null;
     $deps=$policy['dependency_skus']??null;
     $months=$policy['update_months']??null;
     $max=$policy['max_installations']??null;
     $revision=$policy['revision']??null;
-    if($module!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/D',$module)
+    if(!is_string($module)
+        ||$module!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/D',$module)
         ||!is_array($deps)||!array_is_list($deps)||count($deps)>25
         ||!is_int($months)||$months<0||$months>120
         ||!is_int($max)||$max<1||$max>25
