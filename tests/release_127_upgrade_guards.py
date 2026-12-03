@@ -10,7 +10,7 @@ import re
 import tempfile
 import zipfile
 
-from release_127_archive import extract_snapshot, retained_snapshot
+from release_127_archive import candidate_snapshot, extract_snapshot, retained_snapshot, valid_release_version
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_TARGETS = {
@@ -286,10 +286,37 @@ def main(output):
              lambda: retained_snapshot(snapshot, destination))
     check('Candidate archive and manifest evidence bind expected source and version once',
           'candidate_snapshot(path, expected_source, expected_version)' in archive
+          and 'not valid_release_version(expected_version)' in archive
+          and "ROOT / 'tools/release_semver.py'" in archive
           and 'manifest_data = manifest_path.read_bytes()' in archive
           and "'manifest_sha256': hashlib.sha256(manifest_data).hexdigest()" in archive
           and "manifest['source_commit'] != expected_source" in archive
           and "manifest['version'] != expected_version" in archive)
+    with tempfile.TemporaryDirectory(prefix='cwp-release127-beta-candidate-') as folder:
+        candidate = Path(folder) / 'CajunWebPro-1.28.0-beta.1-UPDATE.zip'
+        member = 'cwp-update-1.28.0-beta.1/version.txt'
+        payload = b'1.28.0-beta.1\n'
+        with zipfile.ZipFile(candidate, 'w', zipfile.ZIP_DEFLATED) as fixture:
+            fixture.writestr(member, payload)
+        source = 'a' * 40
+        manifest = {
+            'version': '1.28.0-beta.1', 'source_commit': source,
+            'artifact': candidate.name,
+            'sha256': hashlib.sha256(candidate.read_bytes()).hexdigest(),
+            'directories': ['cwp-update-1.28.0-beta.1/'],
+            'files': {member: hashlib.sha256(payload).hexdigest()},
+        }
+        candidate.with_suffix('.manifest.json').write_text(
+            json.dumps(manifest, sort_keys=True), encoding='utf-8')
+        snapshot, identity = candidate_snapshot(candidate, source, '1.28.0-beta.1')
+        check('Candidate archive accepts strict prerelease SemVer while retaining exact manifest identity',
+              snapshot == candidate.read_bytes()
+              and identity['source_commit'] == source
+              and identity['version'] == '1.28.0-beta.1')
+        for invalid in ('1.28.0-beta.01', '01.28.0-beta.1', '1.28',
+                        '1.28.0+build', '1.28.0-beta/1', ''):
+            check('Candidate archive rejects unsafe or noncanonical release version ' + repr(invalid),
+                  not valid_release_version(invalid))
     check('Extraction refuses unsafe existing parents before creating descendants',
           'if destination.is_symlink() or not destination.is_dir()' in archive
           and 'Archive extraction parent is unsafe' in archive
