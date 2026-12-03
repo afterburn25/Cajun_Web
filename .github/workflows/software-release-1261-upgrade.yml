@@ -15,7 +15,33 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  source-version:
+    runs-on: ubuntu-24.04
+    outputs:
+      run_gate: ${{ steps.scope.outputs.run_gate }}
+    env:
+      CWP_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out exact candidate source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.CWP_SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope the immutable 1.26.1 to 1.27.0 gate
+        id: scope
+        run: |
+          test "$(git rev-parse HEAD)" = "$CWP_SOURCE_SHA"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import sys
+          sys.path.insert(0, 'tests')
+          from release_version import VERSION
+          print('run_gate=' + ('true' if VERSION == '1.27.0' else 'false'))
+          PY
+
   upgrade:
+    needs: source-version
+    if: needs.source-version.outputs.run_gate == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
@@ -151,6 +177,8 @@ jobs:
           retention-days: 14
 
   apache-upgrade:
+    needs: source-version
+    if: needs.source-version.outputs.run_gate == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     services:

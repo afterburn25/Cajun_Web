@@ -49,9 +49,19 @@ def named_if(tree: ast.AST, name: str) -> ast.If:
     return matches[0]
 
 
+def ordered_text(source: str, *parts: str) -> bool:
+    position = -1
+    for part in parts:
+        position = source.find(part, position + 1)
+        if position < 0:
+            return False
+    return True
+
+
 browser = ast.parse((ROOT / "tests/browser_acceptance.py").read_text(), "browser_acceptance.py")
 provider_source = (ROOT / "tests/provider_schedule_cases.py").read_text()
 provider = ast.parse(provider_source, "provider_schedule_cases.py")
+software_source = (ROOT / "tests/software_commerce_cases.py").read_text()
 software_only = named_if(browser, "software_only")
 financing_only = named_if(browser, "financing_only")
 
@@ -64,6 +74,14 @@ checks = {
     "financing-only branch does not run software commerce": software_calls(financing_only.body) == 0,
     "full branch imports software commerce once": software_imports(financing_only.orelse) == 1,
     "full branch runs software commerce once": software_calls(financing_only.orelse) == 1,
+    "advanced installed offers use draft-first owner publication": ordered_text(
+        software_source,
+        "offer_data=_product_data();offer_data['status']='draft'",
+        "published=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())",
+        "recurring_data.update({",
+        "'status':'draft'",
+        "recurring_publish=dict(recurring_data,status='published')",
+    ),
 }
 report = {"passed": all(checks.values()), "count": len(checks), "checks": checks}
 print(json.dumps(report, indent=2))

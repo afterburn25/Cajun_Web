@@ -145,6 +145,11 @@ def main(output):
     check('Gate binds exact published source hash and 1.27.0 candidate',
           "BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'" in acceptance
           and "VERSION != '1.27.0'" in acceptance)
+    check('Stable 1.26.1 to 1.27.0 jobs run only for the exact 1.27.0 source version',
+          'source-version:' in workflow
+          and "print('run_gate=' + ('true' if VERSION == '1.27.0' else 'false'))" in workflow
+          and workflow.count('needs: source-version') == 2
+          and workflow.count("if: needs.source-version.outputs.run_gate == 'true'") == 2)
     check('Fetcher pins archive bytes hash source and both asset identities',
           all(value in fetch for value in ['17_429_306', '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3',
                                             '711656635', '711656643', '3072']))
