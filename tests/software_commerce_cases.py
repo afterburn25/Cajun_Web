@@ -300,6 +300,10 @@ def run_browser(env, browser):
           response.status_code==200 and len(product)==1 and product[0]['status']=='draft'
           and product[0]['amount_cents']==4999 and product[0]['term']=='once')
     pid=product[0]['id'];revision=product[0]['revision']
+    default_policy=db('SELECT module_key,dependencies,update_months,max_installations,revision FROM ci_software_product_policies WHERE product_id=?',[pid])
+    check('Draft creation attaches the default software policy atomically',
+          default_policy==[{'module_key':'','dependencies':'[]','update_months':0,
+                            'max_installations':2,'revision':1}])
 
     policy_page=admin.get(licenses,timeout=25)
     policy_form=_action_form(soup,policy_page,'software_product_policy',product_id=pid)
@@ -314,7 +318,7 @@ def run_browser(env, browser):
     policy_rows=db('SELECT module_key,update_months,max_installations,revision FROM ci_software_product_policies WHERE product_id=?',[pid])
     check('Owner saves software update and installation policy through actual form',
           policy_response.status_code==200
-          and policy_rows==[{'module_key':'browser-acceptance','update_months':6,'max_installations':2,'revision':1}])
+          and policy_rows==[{'module_key':'browser-acceptance','update_months':6,'max_installations':2,'revision':2}])
 
     published=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())
     product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE id=?",[pid])

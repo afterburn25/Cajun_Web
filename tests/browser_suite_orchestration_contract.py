@@ -82,6 +82,14 @@ checks = {
         "'status':'draft'",
         "recurring_publish=dict(recurring_data,status='published')",
     ),
+    "draft-first publication observes atomic default policy before owner revision two": ordered_text(
+        software_source,
+        "default_policy=db(",
+        "Draft creation attaches the default software policy atomically",
+        "policy_rows=db(",
+        "'revision':2}])",
+        "published=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())",
+    ),
 }
 report = {"passed": all(checks.values()), "count": len(checks), "checks": checks}
 print(json.dumps(report, indent=2))
