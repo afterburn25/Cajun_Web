@@ -325,6 +325,13 @@ def main(output):
           all(term in acceptance for term in ['structure_worker.php', 'Synthetic interruption after durable journal',
                                                "submit(owner, updater, 'recover'", 'reapplied',
                                                'recovery and reapply', 'same_retained']))
+    check('Candidate-era fixtures bind the exact bounded current source version without a release hardcode',
+          'function release127_current_candidate_version():string' in probe
+          and "dirname(__DIR__).'/VERSION'" in probe
+          and 'is_link($path)||!is_file($path)||filesize($path)>66' in probe
+          and probe.count('CWP_VERSION!==release127_current_candidate_version()') == 2
+          and "CWP_VERSION!=='1.27.0'" not in probe
+          and 'Exact current candidate version is noncanonical.' in probe)
     check('Native interruption binds durable evidence and exact policy without claiming Apache enforcement',
           all(term in acceptance for term in [
               'journal_state = interrupted_journal(',

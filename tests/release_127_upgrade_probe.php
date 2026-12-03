@@ -22,6 +22,14 @@ $password='Synthetic organized upgrade passphrase';
 function release127_table(string $name):void {
     if(!preg_match('/^[a-z][a-z0-9_]*$/D',$name)||!one('SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',[config()['db']['prefix'].$name]))throw new RuntimeException('Required release fixture table is unavailable: '.$name);
 }
+function release127_current_candidate_version():string {
+    $path=dirname(__DIR__).'/VERSION';
+    if(is_link($path)||!is_file($path)||filesize($path)>66)throw new RuntimeException('Exact current candidate version is unavailable.');
+    $raw=file_get_contents($path);
+    if($raw===false||!preg_match('/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\r?\n)?\z/',$raw,$match))throw new RuntimeException('Exact current candidate version is invalid.');
+    if(isset($match[4]))foreach(explode('.',$match[4]) as $identifier)if(ctype_digit($identifier)&&strlen($identifier)>1&&$identifier[0]==='0')throw new RuntimeException('Exact current candidate version is noncanonical.');
+    return rtrim($raw,"\r\n");
+}
 function release127_candidate_state():array {
     $private=realpath(config()['storage']);if(!$private||is_link($private))throw new RuntimeException('Missing private fixture');
     $path=$private.'/release-127-candidate-retained.txt';$present=is_file($path)&&!is_link($path);
@@ -31,7 +39,7 @@ function release127_candidate_state():array {
         'network_calls'=>0,'live_operations'=>0,'transport_guard'=>true];
 }
 function release127_candidate_create():array {
-    if(CWP_VERSION!=='1.27.0')throw new RuntimeException('Candidate-era fixture requires 1.27.0 code.');
+    if(CWP_VERSION!==release127_current_candidate_version())throw new RuntimeException('Candidate-era fixture requires the exact current candidate code.');
     $state=release127_candidate_state();if($state['setting']||$state['private_present']||$state['audit_rows']!==0)throw new RuntimeException('Candidate-era fixture already exists.');
     $private=realpath(config()['storage']);$path=$private.'/release-127-candidate-retained.txt';
     write_private_file($path,CWP_GUARD.'SYNTHETIC 1.27 CANDIDATE PRIVATE RECORD');
@@ -81,7 +89,7 @@ function release127_representative_complete(array $state):bool {
     return $state['marker']&&$state['audit_rows']===1&&array_sum($state['counts'])===count($state['counts'])&&!in_array(false,$state['states'],true);
 }
 function release127_representative_create():array {
-    if(CWP_VERSION!=='1.27.0')throw new RuntimeException('Representative fixture requires 1.27.0 code.');
+    if(CWP_VERSION!==release127_current_candidate_version())throw new RuntimeException('Representative fixture requires the exact current candidate code.');
     $requiredMarkers=['client_identity_schema_version'=>'1','payment_attempts_schema_version'=>'1','invoice_ledger_schema_version'=>'1','gateway_receipts_schema_version'=>'1','notification_feed_version'=>'1','project_private_notes_schema_version'=>'1','mail_accounts_schema_version'=>'1','mail_drafts_schema_version'=>'1','mail_messages_schema_version'=>'2','mail_replies_schema_version'=>'1'];
     foreach($requiredMarkers as $marker=>$version)if(setting($marker)!==$version)throw new RuntimeException('Required release schema is not current: '.$marker);
     $before=release127_representative_state();if($before['marker']||$before['audit_rows']!==0||array_sum($before['counts'])!==0)throw new RuntimeException('Representative release fixture already exists.');
