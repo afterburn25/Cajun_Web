@@ -321,17 +321,17 @@ def run_browser(env, browser):
     check('Disabling software gateway removes external checkout script',
           'jstest.authorize.net/v1/Accept.js' not in disabled.text)
 
-    # Create a private draft first. New software receives a generic default
-    # license policy atomically and cannot be published in the creation request.
-    draft_data=_product_data();draft_data['status']='draft'
-    response=submit(admin,catalog,'catalog_save',draft_data)
+    # Advanced software starts private, receives its default policy atomically,
+    # and is published only through a later reviewed owner edit.
+    offer_data=_product_data();offer_data['status']='draft'
+    response=submit(admin,catalog,'catalog_save',offer_data)
     product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-ACCEPT'")
-    check('Software catalog offer begins as a private draft through actual owner form',
+    check('Software catalog offer starts as a private draft through actual owner form',
           response.status_code==200 and len(product)==1 and product[0]['status']=='draft'
           and product[0]['revision']==1 and product[0]['amount_cents']==4999 and product[0]['term']=='once')
     pid=product[0]['id'];revision=product[0]['revision']
     default_policy=db('SELECT module_key,dependencies,update_months,max_installations,revision FROM ci_software_product_policies WHERE product_id=?',[pid])
-    check('New software atomically receives the generic default licensing policy',
+    check('Draft creation attaches the default software policy atomically',
           default_policy==[{'module_key':'','dependencies':'[]','update_months':0,'max_installations':2,'revision':1}])
 
     policy_page=admin.get(licenses,timeout=25)
@@ -349,10 +349,10 @@ def run_browser(env, browser):
           policy_response.status_code==200
           and policy_rows==[{'module_key':'browser-acceptance','update_months':6,'max_installations':2,'revision':2}])
 
-    response=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())
-    product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-ACCEPT'")
-    check('Reviewed software draft is deliberately published through actual owner form',
-          response.status_code==200 and len(product)==1 and product[0]['status']=='published'
+    published=submit(admin,catalog+'&id='+str(pid),'catalog_save',_product_data())
+    product=db("SELECT id,revision,status,amount_cents,term FROM ci_catalog_products WHERE id=?",[pid])
+    check('Software catalog offer is published through actual owner form',
+          published.status_code==200 and len(product)==1 and product[0]['status']=='published'
           and product[0]['revision']==2 and product[0]['amount_cents']==4999 and product[0]['term']=='once')
     revision=product[0]['revision']
     public_products=requests.get(base+'/existing/index.php?page=products',timeout=25)
@@ -521,17 +521,20 @@ def run_browser(env, browser):
         'summary':'Synthetic recurring reconciliation acceptance.',
         'terms':'Monthly synthetic acceptance subscription. No live payment is performed.',
     })
-    recurring_draft=dict(recurring_data,status='draft')
-    recurring_created=submit(admin,catalog,'catalog_save',recurring_draft)
-    recurring_product=db("SELECT id,revision FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
+    recurring_created=submit(admin,catalog,'catalog_save',recurring_data)
+    recurring_product=db("SELECT id,revision,status FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
     check('Recurring software offer begins as a private draft with a default policy',
-          recurring_created.status_code==200 and recurring_product!=[]
+          recurring_created.status_code==200
+          and len(recurring_product)==1
+          and recurring_product[0]['revision']==1 and recurring_product[0]['status']=='draft'
           and db('SELECT revision FROM ci_software_product_policies WHERE product_id=?',[recurring_product[0]['id']])==[{'revision':1}])
     recurring_pid=recurring_product[0]['id']
-    recurring_created=submit(admin,catalog+'&id='+str(recurring_pid),'catalog_save',recurring_data)
+    recurring_publish=dict(recurring_data,status='published')
+    recurring_published=submit(admin,catalog+'&id='+str(recurring_pid),'catalog_save',recurring_publish)
     recurring_product=db("SELECT id,revision,status FROM ci_catalog_products WHERE sku='SOFTWARE-HTTP-MONTHLY'")
     check('Reviewed recurring software offer is published through actual owner form',
-          recurring_created.status_code==200 and recurring_product==[{'id':recurring_pid,'revision':2,'status':'published'}])
+          recurring_published.status_code==200
+          and recurring_product==[{'id':recurring_pid,'revision':2,'status':'published'}])
     recurring_page=alice.get(portal,timeout=25)
     recurring_form=_action_form(soup,recurring_page,'software_order_buy',product_id=recurring_pid)
     recurring_order=form_data(recurring_form)
