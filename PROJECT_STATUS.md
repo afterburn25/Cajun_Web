@@ -1,3 +1,13 @@
+# Current status — 2026-12-03 — Gate 1 software plan-switch foundation
+
+- Exact CWP main/base is `493eeb7c6b23ee0310d03f14e34f39bea657e41d`, the normal merge of qualified PR #431. Its exact-head cohort passed 53/53 on attempt 1; resulting-main customer/account and Diagnostic workflows pass, while the long Application workflow remains separately observed until terminal evidence is recorded.
+- Active isolated branch: `codex/gate1-software-plan-switch-foundation-20261203`. It adds a policy-neutral, fail-closed software plan-switch transition contract, focused native checks, canonical shipped mirror and workflow coverage.
+- The contract binds exact predecessor/target variants, paid-through overlap, perpetual-right preservation, owner policy digest, proration/credit amounts, customer consent and payment/cutover evidence. Unknown gateway outcomes require independent review and never silently retry.
+- This is foundation only. Durable persistence, gateway coordination, entitlement mutation, client/owner interfaces and owner approval of effective-date/overlap/proration/credit policy remain absent. Plan switching is not activated or advertised.
+- Formal commercial status remains **0/10 gates closed**. No public release, deployment, live payment/provider operation, customer message or destructive live change is authorized.
+
+Historical status follows. Its active-branch and exact-main statements do not supersede this prefix.
+
 # Current status — 2026-12-03 — coordinated private beta staging
 
 - Adult Core `1.0.0-beta.1` is complete from exact main `0ec191a5e000bf64c9d8f61022ecfc16412d834b`; private draft run `46947259086` built, signed, downloaded and reverified its universal install and upgrade sets. The draft remains unpublished and collaborator-private.

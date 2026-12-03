@@ -1,3 +1,9 @@
+## 2026-12-03 — Gate 1 software plan-switch transition foundation
+
+No gate credit or completion percentage changes. Add the policy-neutral transition state machine and focused contract evidence first: exact variant identity, owner policy digest, explicit effective time/overlap/proration/credit, consent-bound payment, perpetual and paid-through preservation, uncertainty review and evidence-bound cutover.
+
+Activation remains a later dependency-ordered slice: owner policy approval, additive durable journal, transaction/concurrency controls, gateway attempt/readback coordination, atomic entitlement cutover, client/owner interfaces, installed browser/native database acceptance, exact-head review, normal integration and resulting-main verification. Hard deletion and automated product-level end-of-support remain separate open Gate 1 requirements.
+
 ## 2026-11-06 06:22 UTC — issue #365 dependency-first catalog slice
 
 No feature credit or completion percentage changes. Verified main is `c5d17f782af6959305390f96f11119283c93c7aa`; its complete resulting-main Application and all 19 automatic workflows passed. The active issue #365 candidate integrates existing catalog, software and license entry points into one owner-facing home and adds truthful, bounded product/image/offer readiness. It does not complete storefront registration, managed software onboarding, license lifecycle, client-portal parity or unified database updates, and it performs no publication or live operation.

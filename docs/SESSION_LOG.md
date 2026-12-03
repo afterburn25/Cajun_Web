@@ -1,3 +1,9 @@
+## 2026-12-03 — software plan-switch foundation started from qualified main
+
+Started isolated `codex/gate1-software-plan-switch-foundation-20261203` from exact CWP main `493eeb7c6b23ee0310d03f14e34f39bea657e41d`, after qualified PR #431 passed 53/53 exact-head workflows and merged normally. Added a policy-neutral `PlanSwitch` state machine, canonical shipping mirror registration, focused contract checks and native software-commerce workflow coverage. Local checks exercise exact consent, stable quote identity, attributed payment evidence, unknown-outcome review, no silent retry, effective-time cutover, perpetual preservation, recurring paid-through overlap, explicit proration/credit consistency and monotonic history.
+
+The slice intentionally performs no persistence, gateway call, entitlement mutation, message, deployment or live operation. Owner effective-date/overlap/proration/credit policy, durable concurrency/recovery, UI and full hosted acceptance remain required. Formal Adult Core status stays 0/10 gates closed.
+
 ## 2026-12-02 — coordinated beta staging started
 
 PR #424 later exposed a second independent first-attempt failure in customer/account source run `47064755808`: `acceptance_artifacts_test.py` copied the orchestration contract into a disposable fixture but omitted its newly read `software_commerce_cases.py` input, so the intended nonfailing case exited nonzero; its sealed-report assertion also retained the former six-check count. PR #425 source `34cf459b862c0e6b6a459d2974d43160200f71f6`, proof `80cebb4afa934c1c7f30d66e0233acfca176b785`, fixes the policy witness only and is superseded without being counted. The local child adds the exact source input to both positive/negative synthetic cases and requires eight checks. Targeted execution with Git Bash passes ten workflow-exit/sealed-transcript/boundary assertions. Fresh source/proof and Linux exact-head acceptance remain required.

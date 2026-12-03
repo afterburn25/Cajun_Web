@@ -1,3 +1,9 @@
+## 2026-12-03 — switching policy is explicit data, never an inferred default
+
+Build software plan switching as a fail-closed sequence whose quote binds the exact source entitlement, target product variant, policy revision/digest, effective instant, retained overlap, proration charge, credit and customer consent. Preserve a one-time predecessor perpetually and a recurring predecessor through all paid-through access. An unknown gateway outcome enters review and requires independent readback; it cannot silently retry or cut over.
+
+Do not choose the owner's commercial policy in source. The state machine may qualify independently, but activation waits for owner approval plus durable append-only persistence, transaction/concurrency protection, gateway and entitlement coordinators, interfaces and complete hosted acceptance. This foundation earns no Gate 1 closure.
+
 ## 2026-12-02 — private beta packages precede final commercial certification
 
 Produce CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` as coordinated private staging candidates so installation, upgrade and commercial evidence can be collected before all gates close. The CWP set contains FULL-PROJECT, COMPLETE-UPLOAD and UPDATE alternatives; Adult Core remains one universal Lite/Pro installation package plus one exact runtime-only upgrade package. No separate Lite/Pro installation packages are introduced.

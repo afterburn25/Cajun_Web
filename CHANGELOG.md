@@ -1,3 +1,11 @@
+## 2026-12-03 — policy-neutral software plan-switch foundation
+
+- Add a fail-closed software plan-switch transition contract that binds exact predecessor and target product variants, owner policy revision/digest, effective time, overlap, proration charge, credit and client consent.
+- Preserve perpetual predecessor rights without a cutoff and recurring predecessor access through its full paid-through instant.
+- Require attributed SHA-256 evidence for payment and cutover. Unknown gateway outcomes enter review and cannot silently retry or activate the target.
+- Mirror the contract into the canonical shipped application and run its focused checks in the native software-commerce workflow.
+- Keep switching inactive: database persistence, gateway coordination, entitlement mutation, interfaces and owner commercial-policy approval remain required. This does not close Gate 1 or authorize a release or live operation.
+
 ## 2026-12-02 — 1.28.0-beta.1 private staging preparation
 
 - Keep the Application evidence self-test synchronized with the eight-check browser orchestration contract: copy its `software_commerce_cases.py` source input into both disposable fixtures, require the exact eight-check report, preserve the intentional failing fixture and retain the sealed transcript/exit-status boundary.

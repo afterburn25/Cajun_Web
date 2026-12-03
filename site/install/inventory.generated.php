@@ -2935,6 +2935,7 @@ function setup_expected_files(): array { return [
     'includes/foundation/scheduling/WeeklyRule.php'=>'224db32aec36d1551dfe0d090b58130230a4a5c424cf597a305504386a1faa8c',
     'includes/foundation/service-plans/PlanSubscription.php'=>'d36a2f69eb88de50097a60bfb013357fa20c9f93194192ac7ef6c8526d8a6b18',
     'includes/foundation/service-plans/ServicePlan.php'=>'400e64634e9b70bd1faf5d639883cdd1a2ee752427e72ded82dc4240261f5304',
+    'includes/foundation/software/PlanSwitch.php'=>'1beb0e033d357da24309d39b4601857b05caea68f764046ac43ab25abc8e9cff',
     'includes/foundation/twentyi-cloud-assignment/CloudAssignmentBinding.php'=>'275a38bafce854ca3064813f78c40b17feba1705a18b835faaf9b52015ec5fab',
     'includes/foundation/twentyi-directory-listing/DirectoryListingBinding.php'=>'0d334d671dba0cc9050a19f35905050de6c470757de879d9588e620455f32cf0',
     'includes/foundation/twentyi-directory-listing/DirectoryListingObservation.php'=>'1d25f2c9b95b68de55ed2126a90df55e00c6c211e3810eeaf5d0b5a1f3a85f0f',
