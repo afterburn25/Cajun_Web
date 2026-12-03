@@ -34,6 +34,38 @@ def run(root=ROOT):
         else:
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
+    plan_parent = proof.PLAN_SWITCH_COMPONENTS[-2][0]
+    assert proof.validate_plan_switch_checkout_history(
+        proof.PLAN_SWITCH_SOURCE, [plan_parent], proof.PLAN_SWITCH_SOURCE_TREE,
+        proof.PLAN_SWITCH_SOURCE, [plan_parent], proof.PLAN_SWITCH_SOURCE_TREE,
+    ) == proof.PLAN_SWITCH_SOURCE
+    passed('Plan-switch proof preparation admits only the exact source checkpoint')
+    plan_proof = '8' * 40
+    plan_tree = '9' * 40
+    assert proof.validate_plan_switch_checkout_history(
+        plan_proof, [proof.PLAN_SWITCH_SOURCE], plan_tree,
+        plan_proof, [proof.PLAN_SWITCH_SOURCE], plan_tree,
+    ) == plan_proof
+    passed('Plan-switch proof preparation admits one direct proof child')
+    refuses('Plan-switch proof refuses an unrelated direct parent',
+            lambda: proof.validate_plan_switch_checkout_history(
+                plan_proof, ['7' * 40], plan_tree,
+                plan_proof, ['7' * 40], plan_tree))
+    refuses('Plan-switch merge refuses a nonidentical result tree',
+            lambda: proof.validate_plan_switch_checkout_history(
+                '6' * 40, [proof.PLAN_SWITCH_BASE, plan_proof], '5' * 40,
+                plan_proof, [proof.PLAN_SWITCH_SOURCE], plan_tree))
+    assert (proof.PLAN_SWITCH_MODIFIED.isdisjoint(proof.PLAN_SWITCH_ADDITIONS)
+            and proof.PLAN_SWITCH_PATHS
+            == proof.PLAN_SWITCH_MODIFIED | proof.PLAN_SWITCH_ADDITIONS
+            and proof.PLAN_SWITCH_PROOF_PATHS == {
+                proof.RECEIPT, proof.VERIFIER, proof.REGRESSION}
+            and 'foundation/software/PlanSwitch.php'
+            in proof.PLAN_SWITCH_ADDITIONS
+            and 'tests/revisions/workflow_contract.py'
+            in proof.PLAN_SWITCH_MODIFIED)
+    passed('Plan-switch source and proof scopes are finite and disjoint')
+
     source_parent = proof.STAGING_BETA_COMPONENTS[-1][0]
     assert proof.validate_staging_beta_checkout_history(
         proof.STAGING_BETA_SOURCE, [source_parent], proof.STAGING_BETA_SOURCE_TREE,
@@ -984,7 +1016,8 @@ def run(root=ROOT):
                         and proof.digest(projected)
                         == proof.REL127_PROOF_SHA256[path])
                 if path in proof.STAGING_BETA_MODIFIED:
-                    assert (proof.actual_ordinary(root, path)
+                    assert (proof.plan_switch_projected_bytes(
+                                root, path, proof.actual_ordinary(root, path))
                             == proof.git(root, 'cat-file', 'blob',
                                          proof.STAGING_BETA_SOURCE + ':' + path))
                 else:

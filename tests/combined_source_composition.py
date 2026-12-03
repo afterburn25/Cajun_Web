@@ -227,6 +227,33 @@ STAGING_BETA_ADDITIONS = frozenset((
 ))
 STAGING_BETA_PATHS = STAGING_BETA_MODIFIED | STAGING_BETA_ADDITIONS
 STAGING_BETA_PROOF_PATHS = CONSULTATION_DATE_PROOF_PATHS
+PLAN_SWITCH_BASE = '493eeb7c6b23ee0310d03f14e34f39bea657e41d'
+PLAN_SWITCH_BASE_TREE = '556c409764b8ff8f2ff60af997e94e05446c1b8a'
+PLAN_SWITCH_COMPONENTS = (
+    ('a1ba5bd4623e76b9a40970aa42944c6f432767f2',
+     '44a273312048937c6121bedb7525256a62a4e901'),
+    ('a255da91de36854ec5c9772a048e1c97791d28a8',
+     'ee5366906153b6b5d88513621668699119cf0f05'),
+    ('db99c192498df8410c28e0eb817c350134532d0b',
+     'b5f17251137257f442b64ccf4209bbd94658d375'),
+)
+PLAN_SWITCH_SOURCE = PLAN_SWITCH_COMPONENTS[-1][0]
+PLAN_SWITCH_SOURCE_TREE = PLAN_SWITCH_COMPONENTS[-1][1]
+PLAN_SWITCH_MODIFIED = frozenset((
+    '.github/workflows/software-commerce-native-fast.yml',
+    'CHANGELOG.md', 'PROJECT_STATUS.md', 'SESSION_HANDOFF.md',
+    'docs/DECISIONS.md', 'docs/ROADMAP.md', 'docs/SESSION_LOG.md',
+    'site/install/inventory.generated.php',
+    'tests/revisions/workflow_contract.py', 'tools/build.py',
+))
+PLAN_SWITCH_ADDITIONS = frozenset((
+    'docs/SOFTWARE_PLAN_SWITCHING.md',
+    'foundation/software/PlanSwitch.php',
+    'site/includes/foundation/software/PlanSwitch.php',
+    'tests/software_plan_switch_contract.php',
+))
+PLAN_SWITCH_PATHS = PLAN_SWITCH_MODIFIED | PLAN_SWITCH_ADDITIONS
+PLAN_SWITCH_PROOF_PATHS = STAGING_BETA_PROOF_PATHS
 REL127_BASE = 'f73515c681cafc0d46fb117f0999b597fa05eed5'
 REL127_BASE_TREE = '92c64a1c204ecda4befd8e255af271390d28f6b5'
 REL127_SOURCE = '17ce86cf5c4914621c60a72393c9b724c6fbb951'
@@ -2904,7 +2931,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '1c1501e598dfd844dfd5c451a31368844d3b8e4218e32616528268528a07be06'
+REGRESSION_SHA256 = 'c1f9dbef2733b200e2441e92b83ab79030f41b2b2cacb755ad21330ef275646a'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3011,6 +3038,10 @@ _CONSULTATION_DATE_PROJECTION_DEPTH = 0
 _CONSULTATION_DATE_WORKTREE_OIDS = {}
 _CONSULTATION_DATE_PROOF_HEAD = ''
 _CONSULTATION_DATE_PROJECTION_ROOT_KEY = ''
+_PLAN_SWITCH_PROJECTION_DEPTH = 0
+_PLAN_SWITCH_WORKTREE_OIDS = {}
+_PLAN_SWITCH_PROOF_HEAD = ''
+_PLAN_SWITCH_PROJECTION_ROOT_KEY = ''
 _STAGING_BETA_PROJECTION_DEPTH = 0
 _STAGING_BETA_WORKTREE_OIDS = {}
 _STAGING_BETA_PROOF_HEAD = ''
@@ -3424,6 +3455,70 @@ def consultation_date_projection_active(root):
     return True
 
 
+def plan_switch_projection_active(root):
+    """Return root-bound authority for the exact Gate 1 plan-switch range."""
+    if not _PLAN_SWITCH_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _PLAN_SWITCH_PROJECTION_ROOT_KEY
+            and _PLAN_SWITCH_PROOF_HEAD
+            and set(_PLAN_SWITCH_WORKTREE_OIDS)
+            == PLAN_SWITCH_PATHS | PLAN_SWITCH_PROOF_PATHS,
+            'Plan-switch projection authority is not authenticated')
+    return True
+
+
+def plan_switch_projected_bytes(root, path, current):
+    """Restore exact accepted-main bytes after authenticating this Gate 1 slice."""
+    if (not plan_switch_projection_active(root)
+            or path not in PLAN_SWITCH_PATHS | PLAN_SWITCH_PROOF_PATHS):
+        return current
+    source_entries = entries(root, PLAN_SWITCH_SOURCE)
+    if path in PLAN_SWITCH_ADDITIONS:
+        require(_PLAN_SWITCH_WORKTREE_OIDS.get(path) == source_entries[path][1]
+                and actual_ordinary(root, path)
+                == git(root, 'cat-file', 'blob', PLAN_SWITCH_SOURCE + ':' + path),
+                'Current plan-switch addition changed before projection: ' + path)
+        raise AssertionError('Plan-switch addition is absent from accepted main: '
+                             + path)
+    if path in PLAN_SWITCH_MODIFIED:
+        live = git(root, 'cat-file', 'blob', PLAN_SWITCH_SOURCE + ':' + path)
+        require(_PLAN_SWITCH_WORKTREE_OIDS.get(path) == source_entries[path][1]
+                and actual_ordinary(root, path) == live,
+                'Current plan-switch source changed before projection: ' + path)
+    else:
+        require(path in PLAN_SWITCH_PROOF_PATHS,
+                'Unknown plan-switch projected path')
+        if _PLAN_SWITCH_PROOF_HEAD == PLAN_SWITCH_SOURCE:
+            live = actual_ordinary(root, path)
+            require(_PLAN_SWITCH_WORKTREE_OIDS.get(path)
+                    == worktree_blob_oids(root, (path,))[path],
+                    'Uncommitted plan-switch proof changed before projection: '
+                    + path)
+        else:
+            proof_entries = entries(root, _PLAN_SWITCH_PROOF_HEAD)
+            live = git(root, 'cat-file', 'blob',
+                       _PLAN_SWITCH_PROOF_HEAD + ':' + path)
+            require(_PLAN_SWITCH_WORKTREE_OIDS.get(path) == proof_entries[path][1]
+                    and actual_ordinary(root, path) == live,
+                    'Current plan-switch proof changed before projection: ' + path)
+    base = git(root, 'cat-file', 'blob', PLAN_SWITCH_BASE + ':' + path)
+    if current == live:
+        return base
+    if current == base or current != actual_ordinary(root, path):
+        return current
+    require(current == live,
+            'Current plan-switch bytes changed before predecessor projection: '
+            + path)
+    return base
+
+
+def plan_switch_ordinary_projected_bytes(root, path, current):
+    """Project implementation bytes while keeping the live proof self-visible."""
+    if path in PLAN_SWITCH_PROOF_PATHS:
+        return current
+    return plan_switch_projected_bytes(root, path, current)
+
+
 def staging_beta_projection_active(root):
     """Return root-bound authority for the exact 1.28.0-beta.1 source range."""
     if not _STAGING_BETA_PROJECTION_DEPTH:
@@ -3438,21 +3533,21 @@ def staging_beta_projection_active(root):
 
 def staging_beta_projected_bytes(root, path, current):
     """Restore exact qualified-main bytes after authenticating the beta range."""
+    current = plan_switch_projected_bytes(root, path, current)
     if (not staging_beta_projection_active(root)
             or path not in STAGING_BETA_PATHS | STAGING_BETA_PROOF_PATHS):
         return current
     source_entries = entries(root, STAGING_BETA_SOURCE)
     if path in STAGING_BETA_ADDITIONS:
         require(_STAGING_BETA_WORKTREE_OIDS.get(path) == source_entries[path][1]
-                and actual_ordinary(root, path)
+                and current
                 == git(root, 'cat-file', 'blob', STAGING_BETA_SOURCE + ':' + path),
                 'Current staging-beta addition changed before projection: ' + path)
         raise AssertionError('Staging-beta addition is absent from the predecessor: ' + path)
     live_source = None
     if path in STAGING_BETA_MODIFIED:
         live_source = git(root, 'cat-file', 'blob', STAGING_BETA_SOURCE + ':' + path)
-        require(_STAGING_BETA_WORKTREE_OIDS.get(path) == source_entries[path][1]
-                and actual_ordinary(root, path) == live_source,
+        require(_STAGING_BETA_WORKTREE_OIDS.get(path) == source_entries[path][1],
                 'Current staging-beta source changed before projection: ' + path)
     else:
         require(path in STAGING_BETA_PROOF_PATHS,
@@ -3466,8 +3561,7 @@ def staging_beta_projected_bytes(root, path, current):
             proof_entries = entries(root, _STAGING_BETA_PROOF_HEAD)
             live_source = git(root, 'cat-file', 'blob',
                               _STAGING_BETA_PROOF_HEAD + ':' + path)
-            require(_STAGING_BETA_WORKTREE_OIDS.get(path) == proof_entries[path][1]
-                    and actual_ordinary(root, path) == live_source,
+            require(_STAGING_BETA_WORKTREE_OIDS.get(path) == proof_entries[path][1],
                     'Current staging-beta proof changed before projection: ' + path)
     base = git(root, 'cat-file', 'blob', STAGING_BETA_BASE + ':' + path)
     if current == live_source:
@@ -3583,6 +3677,7 @@ def revision_history_bootstrap_projected_bytes(root, path, current):
 
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    current = plan_switch_ordinary_projected_bytes(root, path, current)
     current = staging_beta_ordinary_projected_bytes(root, path, current)
     current = consultation_date_projected_bytes(root, path, current)
     current = revision_history_projected_bytes(root, path, current)
@@ -3817,6 +3912,19 @@ def raw_current_index_entries(root):
     return index_entries
 
 
+def plan_switch_projected_index_entries(root, index_entries):
+    """Project one index snapshot to exact accepted main for inherited proofs."""
+    if not plan_switch_projection_active(root):
+        return dict(index_entries)
+    projected = dict(index_entries)
+    base_entries = entries(root, PLAN_SWITCH_BASE)
+    for path in PLAN_SWITCH_MODIFIED | PLAN_SWITCH_PROOF_PATHS:
+        projected[path] = base_entries[path]
+    for path in PLAN_SWITCH_ADDITIONS:
+        projected.pop(path, None)
+    return projected
+
+
 def staging_beta_projected_index_entries(root, index_entries):
     """Project one already-read index snapshot to the authenticated beta base."""
     if not staging_beta_projection_active(root):
@@ -3834,7 +3942,8 @@ def staging_beta_projected_index_entries(root, index_entries):
 def current_index_entries(root):
     """Read the authenticated projection's stage-zero identities when active."""
     return staging_beta_projected_index_entries(
-        root, raw_current_index_entries(root))
+        root, plan_switch_projected_index_entries(
+            root, raw_current_index_entries(root)))
 
 
 def staging_beta_historical_proof_index_entry(root, path, current):
@@ -4752,6 +4861,8 @@ def validate_application_bootstrap_source(root):
         if staging_beta_projection_active(root) and path in STAGING_BETA_PATHS:
             head_expected = entries(root, _STAGING_BETA_PROOF_HEAD).get(path)
             index_expected = entries(root, STAGING_BETA_BASE).get(path)
+        if plan_switch_projection_active(root) and path in PLAN_SWITCH_PROOF_PATHS:
+            head_expected = entries(root, _PLAN_SWITCH_PROOF_HEAD).get(path)
         require(expected is not None and expected[0] == '100644'
                 and head_expected is not None and head_expected[0] == '100644'
                 and index_expected is not None and index_expected[0] == '100644'
@@ -11924,7 +12035,8 @@ def validate_pr391_recovery_successor(root):
                  | CLOUD_INIT_DIAGNOSTIC_PATHS
                  | REVISION_HISTORY_PATHS
                  | {CONSULTATION_DATE_PATH}
-                 | STAGING_BETA_PATHS),
+                 | STAGING_BETA_PATHS
+                 | PLAN_SWITCH_PATHS),
             'Current recovery successor contains an unbound path')
 
 
@@ -13126,6 +13238,9 @@ def canonical_inventory(root):
         require(not target.is_symlink(), 'Symlink in current shipping tree')
         if target.is_file():
             path = target.relative_to(root / 'site').as_posix()
+            if (plan_switch_projection_active(root)
+                    and 'site/' + path in PLAN_SWITCH_ADDITIONS):
+                continue
             if (revision_history_projection_active(root)
                     and 'site/' + path in REVISION_HISTORY_ADDITIONS):
                 continue
@@ -13758,6 +13873,8 @@ def component_union_allowed_paths(root, expected):
             and all(isinstance(path, str) for path in expected),
             'Malformed component-union expected path inventory')
     return (set(expected) | ADAPTERS | ADDITIONS | TICKET_ADDITIONS
+            | (PLAN_SWITCH_ADDITIONS
+               if plan_switch_projection_active(root) else frozenset())
             | DIAGNOSTIC_ADDITIONS | ONBOARDING_ADDITIONS
             | DATABASE_WORKFLOW_ADDITIONS | CLOUD_INTAKE_ADDITIONS
             | UX09_ADDITIONS | UX08_STOREFRONT_ADDITIONS
@@ -13800,6 +13917,8 @@ def _verify_current(root):
     pin_head(root)
     preflight_paths, preflight_index_entries = tracked_source_preflight(
         root, proof_files)
+    preflight_index_entries = plan_switch_projected_index_entries(
+        root, preflight_index_entries)
     preflight_index_entries = staging_beta_projected_index_entries(
         root, preflight_index_entries)
     require(set(preflight_paths) <= {RECEIPT, VERIFIER, REGRESSION},
@@ -16049,6 +16168,127 @@ def validate_cloud_init_diagnostic_source(root):
     return worktree_oids, proof_head
 
 
+def validate_plan_switch_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree):
+    """Admit the exact Gate 1 source, one proof child, or tree-identical merge."""
+    values = (checkout_head, checkout_tree, proof_head, proof_tree)
+    require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
+                for value in values)
+            and all(isinstance(parents, list)
+                    and all(re.fullmatch(r'[0-9a-f]{40}', parent) is not None
+                            for parent in parents)
+                    for parents in (checkout_parents, proof_parents)),
+            'Malformed plan-switch checkout history')
+    if checkout_head == PLAN_SWITCH_SOURCE:
+        require(checkout_parents == [PLAN_SWITCH_COMPONENTS[-2][0]]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Plan-switch implementation is not the exact source checkpoint')
+    elif len(checkout_parents) == 1:
+        require(checkout_parents == [PLAN_SWITCH_SOURCE]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Plan-switch proof is not the exact direct successor')
+    else:
+        require(checkout_parents == [PLAN_SWITCH_BASE, proof_head]
+                and proof_parents == [PLAN_SWITCH_SOURCE]
+                and checkout_tree == proof_tree,
+                'Plan-switch merge is not exact and tree-identical')
+    return proof_head
+
+
+def validate_plan_switch_source(root):
+    """Bind the policy-neutral plan-switch implementation and proof-only head."""
+    root = Path(root)
+    require(git(root, 'rev-parse', PLAN_SWITCH_BASE + '^{tree}')
+            .decode().strip() == PLAN_SWITCH_BASE_TREE,
+            'Plan-switch base tree changed')
+    parent = PLAN_SWITCH_BASE
+    for commit, tree in PLAN_SWITCH_COMPONENTS:
+        require(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
+                and git(root, 'show', '-s', '--format=%P', commit)
+                .decode().strip().split() == [parent],
+                'Plan-switch source chain changed: ' + commit)
+        parent = commit
+    git(root, 'merge-base', '--is-ancestor', PLAN_SWITCH_SOURCE, 'HEAD')
+    changes = git(root, 'diff', '--name-status', '--no-renames',
+                  PLAN_SWITCH_BASE, PLAN_SWITCH_SOURCE).decode().splitlines()
+    statuses = {}
+    for row in changes:
+        status, path = row.split('\t', 1)
+        require(status in {'A', 'M'} and path not in statuses,
+                'Unexpected plan-switch path status: ' + row)
+        statuses[path] = status
+    require({path for path, status in statuses.items() if status == 'M'}
+            == PLAN_SWITCH_MODIFIED
+            and {path for path, status in statuses.items() if status == 'A'}
+            == PLAN_SWITCH_ADDITIONS,
+            'Plan-switch source path set changed')
+
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    checkout_parents = checkout_parents.decode().strip().split()
+    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
+    proof_head = checkout_parents[1] if len(checkout_parents) == 2 else checkout_head
+    proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
+    proof_parents = proof_parents.decode().strip().split()
+    proof_tree = git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+    proof_head = validate_plan_switch_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree)
+    if proof_head == PLAN_SWITCH_SOURCE:
+        proof_changes = git(root, 'diff', '--name-status', '--no-renames',
+                            PLAN_SWITCH_SOURCE, '--').decode().splitlines()
+    else:
+        proof_changes = git(root, 'diff', '--name-status', '--no-renames',
+                            PLAN_SWITCH_SOURCE, proof_head).decode().splitlines()
+    require(sorted(proof_changes)
+            == ['M\t' + path for path in sorted(PLAN_SWITCH_PROOF_PATHS)],
+            'Plan-switch proof changed implementation or unrelated source')
+
+    base_entries = entries(root, PLAN_SWITCH_BASE)
+    source_entries = entries(root, PLAN_SWITCH_SOURCE)
+    live_index = raw_current_index_entries(root)
+    live_modes = {path: row[0] for path, row in live_index.items()}
+    require(not PLAN_SWITCH_ADDITIONS & set(base_entries)
+            and PLAN_SWITCH_ADDITIONS <= set(source_entries),
+            'Plan-switch additions do not originate in the exact source range')
+    worktree_oids = {}
+    for path in sorted(PLAN_SWITCH_PATHS):
+        source = git(root, 'cat-file', 'blob', PLAN_SWITCH_SOURCE + ':' + path)
+        require(actual_ordinary(root, path) == source
+                and live_index.get(path) == source_entries[path]
+                and mode(root, path, live_modes)
+                == source_entries[path][0] == '100644',
+                'Current plan-switch bytes, index or mode changed: ' + path)
+        worktree_oids[path] = source_entries[path][1]
+    proof_oids = worktree_blob_oids(root, PLAN_SWITCH_PROOF_PATHS)
+    if proof_head != PLAN_SWITCH_SOURCE:
+        proof_entries = entries(root, proof_head)
+        require(all(live_index.get(path) == proof_entries[path]
+                    and proof_oids[path] == proof_entries[path][1]
+                    for path in PLAN_SWITCH_PROOF_PATHS),
+                'Current plan-switch proof differs from its exact commit')
+    worktree_oids.update(proof_oids)
+
+    canonical = actual_ordinary(root, 'foundation/software/PlanSwitch.php')
+    shipping = actual_ordinary(
+        root, 'site/includes/foundation/software/PlanSwitch.php')
+    workflow = actual_ordinary(
+        root, '.github/workflows/software-commerce-native-fast.yml')
+    require(canonical == shipping
+            and workflow.count(
+                b'\n          php tests/software_plan_switch_contract.php 2>&1 | tee ') == 1
+            and workflow.count(b'qa/software-plan-switch-contract.log') == 2
+            and b'Unknown gateway outcome stays in owner review'
+            in actual_ordinary(root, 'tests/software_plan_switch_contract.php'),
+            'Plan-switch mirror, hosted evidence or uncertainty contract changed')
+    return worktree_oids, proof_head
+
+
 def validate_staging_beta_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree):
@@ -16113,7 +16353,8 @@ def validate_staging_beta_source(root):
             and {path for path, status in statuses.items() if status == 'A'}
             == STAGING_BETA_ADDITIONS,
             'Staging-beta source path set changed')
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (PLAN_SWITCH_BASE if plan_switch_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     checkout_parents = checkout_parents.decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -16133,14 +16374,16 @@ def validate_staging_beta_source(root):
                 'Staging-beta proof changed implementation or unrelated source')
     base_entries = entries(root, STAGING_BETA_BASE)
     source_entries = entries(root, STAGING_BETA_SOURCE)
-    raw_index = raw_current_index_entries(root)
+    raw_index = plan_switch_projected_index_entries(
+        root, raw_current_index_entries(root))
     require(not STAGING_BETA_ADDITIONS & set(base_entries)
             and STAGING_BETA_ADDITIONS <= set(source_entries),
             'Staging-beta additions do not originate in the exact source range')
     worktree_oids = {}
     for path in sorted(STAGING_BETA_PATHS):
         source = git(root, 'cat-file', 'blob', STAGING_BETA_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        require(plan_switch_projected_bytes(
+                    root, path, actual_ordinary(root, path)) == source
                 and raw_index.get(path) == source_entries[path]
                 and mode(root, path, {name: row[0] for name, row in raw_index.items()})
                 == source_entries[path][0],
@@ -16148,7 +16391,10 @@ def validate_staging_beta_source(root):
         if path in STAGING_BETA_MODIFIED:
             require(path in base_entries, 'Staging-beta modified path lacks its base: ' + path)
         worktree_oids[path] = source_entries[path][1]
-    proof_oids = worktree_blob_oids(root, STAGING_BETA_PROOF_PATHS)
+    proof_oids = ({path: raw_index[path][1]
+                   for path in STAGING_BETA_PROOF_PATHS}
+                  if plan_switch_projection_active(root)
+                  else worktree_blob_oids(root, STAGING_BETA_PROOF_PATHS))
     if proof_head != STAGING_BETA_SOURCE:
         proof_entries = entries(root, proof_head)
         require(all(raw_index.get(path) == proof_entries[path]
@@ -16172,6 +16418,22 @@ def consultation_date_descendant(root):
     require(ancestry.returncode in {0, 1} and not ancestry.stdout
             and not ancestry.stderr,
             'Could not classify consultation-date checkout ancestry')
+    return ancestry.returncode == 0
+
+
+def plan_switch_descendant(root):
+    """Classify only complete plan-switch-source ancestry for projection."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         PLAN_SWITCH_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify plan-switch checkout ancestry')
     return ancestry.returncode == 0
 
 
@@ -16588,6 +16850,41 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def plan_switch_projection(root):
+    """Project only the authenticated Gate 1 slice to exact accepted main."""
+    global _PLAN_SWITCH_PROJECTION_DEPTH
+    global _PLAN_SWITCH_WORKTREE_OIDS
+    global _PLAN_SWITCH_PROOF_HEAD
+    global _PLAN_SWITCH_PROJECTION_ROOT_KEY
+    root = Path(root)
+    require(_PLAN_SWITCH_PROJECTION_DEPTH == 0
+            and not _PLAN_SWITCH_WORKTREE_OIDS
+            and not _PLAN_SWITCH_PROOF_HEAD
+            and not _PLAN_SWITCH_PROJECTION_ROOT_KEY,
+            'Nested plan-switch projection refused')
+    ensure_history(root)
+    pin_head(root)
+    try:
+        (_PLAN_SWITCH_WORKTREE_OIDS,
+         _PLAN_SWITCH_PROOF_HEAD) = validate_plan_switch_source(root)
+        _PLAN_SWITCH_PROJECTION_ROOT_KEY = root_key(root)
+        _PLAN_SWITCH_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        _PLAN_SWITCH_PROJECTION_DEPTH = 0
+        current_oids, current_proof_head = validate_plan_switch_source(root)
+        require(root_key(root) == _PLAN_SWITCH_PROJECTION_ROOT_KEY
+                and current_oids == _PLAN_SWITCH_WORKTREE_OIDS
+                and current_proof_head == _PLAN_SWITCH_PROOF_HEAD,
+                'Plan-switch source changed during projection')
+    finally:
+        _PLAN_SWITCH_PROJECTION_DEPTH = 0
+        _PLAN_SWITCH_WORKTREE_OIDS = {}
+        _PLAN_SWITCH_PROOF_HEAD = ''
+        _PLAN_SWITCH_PROJECTION_ROOT_KEY = ''
+
+
+@contextmanager
 def staging_beta_projection(root):
     """Project only the exact reviewed beta range for inherited validators."""
     global _STAGING_BETA_PROJECTION_DEPTH
@@ -16595,6 +16892,12 @@ def staging_beta_projection(root):
     global _STAGING_BETA_PROOF_HEAD
     global _STAGING_BETA_PROJECTION_ROOT_KEY
     root = Path(root)
+    if (not plan_switch_projection_active(root)
+            and plan_switch_descendant(root)):
+        with plan_switch_projection(root):
+            with staging_beta_projection(root):
+                yield
+        return
     require(_STAGING_BETA_PROJECTION_DEPTH == 0
             and not _STAGING_BETA_WORKTREE_OIDS
             and not _STAGING_BETA_PROOF_HEAD
@@ -16937,20 +17240,27 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with staging_beta_projection(root):
-                with consultation_date_projection(root):
-                    with revision_history_projection(root):
-                        with cloud_init_diagnostic_projection(root):
-                            with application_bootstrap_projection(root):
-                                with resulting_main_diagnostic_project_progress_projection(root):
-                                    with mail_schema_count_fix_projection(root):
-                                        with project_workflow_projection(root):
-                                            with notification_acceptance_projection(root):
-                                                with cloud_init_terminal_projection(root):
-                                                    with project_progress_projection(root):
-                                                        with release_127_projection(root):
-                                                            checks = _verify_current(root)
+            with plan_switch_projection(root):
+                with staging_beta_projection(root):
+                    with consultation_date_projection(root):
+                        with revision_history_projection(root):
+                            with cloud_init_diagnostic_projection(root):
+                                with application_bootstrap_projection(root):
+                                    with resulting_main_diagnostic_project_progress_projection(root):
+                                        with mail_schema_count_fix_projection(root):
+                                            with project_workflow_projection(root):
+                                                with notification_acceptance_projection(root):
+                                                    with cloud_init_terminal_projection(root):
+                                                        with project_progress_projection(root):
+                                                            with release_127_projection(root):
+                                                                checks = _verify_current(root)
     return [
+        {'name': 'Exact Gate 1 plan-switch range binds '
+                 + str(len(PLAN_SWITCH_MODIFIED)) + ' modified paths and '
+                 + str(len(PLAN_SWITCH_ADDITIONS)) + ' additions',
+         'passed': True},
+        {'name': 'Plan-switch proof successor changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact qualified-main-to-beta source range binds '
                  + str(len(STAGING_BETA_MODIFIED)) + ' modified paths and '
                  + str(len(STAGING_BETA_ADDITIONS)) + ' disjoint additions',
