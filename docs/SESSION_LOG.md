@@ -4,6 +4,8 @@ Started isolated `codex/gate1-software-plan-switch-foundation-20261203` from exa
 
 Draft PR #433 source `a1ba5bd4623e76b9a40970aa42944c6f432767f2` preserved a first-attempt revision-workflow failure: the existing finite contract allowed only its historical `revisions` insertion into the canonical build mirror list and rejected the newly reviewed `software` insertion before runtime checks. The successor keeps the immutable historical predecessor hash and removes exactly the `revisions` and `software` tokens before comparing it, so any other build change still fails closed. This is a proof-fixture correction; shipping bytes and the 30-check plan-switch contract are unchanged. Fresh exact-head acceptance is required without rerunning the failed source.
 
+Successor `a255da91de36854ec5c9772a048e1c97791d28a8` passed the focused hosted `native-fast` contract but is nonqualifying because account/notification source run `47165210563` stopped at the combined-source gate before runtime checks. The verifier correctly admits only registered exact source/proof topology and had no outer projection for the new Gate 1 range. Preserve that failure without rerun. The next proof binds the exact base, two source commits, finite modified/addition set and one direct proof-only child, then projects only those authenticated bytes back to main for inherited validators.
+
 The slice intentionally performs no persistence, gateway call, entitlement mutation, message, deployment or live operation. Owner effective-date/overlap/proration/credit policy, durable concurrency/recovery, UI and full hosted acceptance remain required. Formal Adult Core status stays 0/10 gates closed.
 
 ## 2026-12-02 — coordinated beta staging started
