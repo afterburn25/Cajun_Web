@@ -1,3 +1,17 @@
+> **Current queue (2026-12-03, administration redesign):** exact verified main is `493eeb7c6b23ee0310d03f14e34f39bea657e41d`; private `1.28.0-beta.1` is complete and immutable. The owner-approved priority is the ten-milestone Studio administration redesign, with a separate private `1.28.0-beta.2` only after complete qualification. Issue #157 remains authoritative and PR #340 remains the coordinator record.
+
+| Current item | Exact source/disposition | Required next action |
+| --- | --- | --- |
+| Milestone 1 — design foundation | `codex/admin-redesign-foundation-20261203` from exact main `493eeb7c`; shared layout/assets/tests/docs only | Finish exact proof, installed responsive/browser evidence, independent reviews, first-attempt hosted acceptance, normal merge and resulting-main verification |
+| Milestone 2 — software and licensing | Existing generic catalog/policy/order/entitlement/asset behavior retained; no redesign implementation merged yet | After Milestone 1 resulting-main verification, add generic family/edition/offering/shared-package orchestration and durable five-/six-step workflows without Adult Core conditionals |
+| Draft PR #433 / Gate 1 switching | Separate reviewed predecessor lineage; not part of Milestone 1 | Preserve; do not activate or merge through the redesign foundation |
+| Milestones 3–9 | Queued in `docs/ADMINISTRATION_REDESIGN.md` | Integrate sequentially in small reviewed groups, verifying resulting main after every milestone |
+| Milestone 10 / private beta.2 | Reserved; beta.1 draft `468265097` remains immutable | Build a separate version-bound successor, sign and fetch-reverify all artifacts, retain the verified Actions set, and keep the release unpublished |
+
+No public release, production deployment, live payment/refund, provider write or provisioning, customer message, SSH/support access, destructive production-data change or replacement of the beta.1 draft is authorized.
+
+Historical queue entries follow and remain evidence only.
+
 > **Current queue (2026-12-03):** issue #157 is authoritative. First produce and verify the coordinated private CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` staging sets, then resume genuine commercial Gate 1 and Gate 2 closure. The Codex override supersedes historical ownership and P2 ordering.
 
 | Current item | Exact source/disposition | Required next action |
