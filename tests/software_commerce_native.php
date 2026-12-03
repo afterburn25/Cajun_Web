@@ -943,11 +943,17 @@ try{
     db()->beginTransaction();
     try{
         query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[$absentPolicyOrder['snapshot'],$invoice]);
-        $legacyPaidGrant=software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','legacy-order-policy.example.com',null,
+        $legacyPaidGrant=software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','new.example.com',null,
             0,$invoice,1,'',false,$absentPolicy);
     }finally{if(db()->inTransaction())db()->rollBack();}
     swok($legacyPaidGrant['policy_revision']===0&&$legacyPaidGrant['max_installations']===2,
         'Locked paid issuance preserves a genuinely absent historical order policy without changing retained data');
+    swdenied(function()use($invoice,$orderedPolicy):void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','wrong-paid-domain.example.com',null,
+            0,$invoice,1,'',false,$orderedPolicy);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Paid grant creation refuses a domain that differs from the immutable order');
     $nullPolicyQuote=json_decode((string)$ordered['snapshot'],true,24,JSON_THROW_ON_ERROR);
     $nullPolicyQuote['software_policy']=null;
     $nullPolicyOrder=$ordered;$nullPolicyOrder['snapshot']=json_encode($nullPolicyQuote,JSON_THROW_ON_ERROR);
@@ -1488,7 +1494,7 @@ try{
     },'Retired software refuses a direct grant even inside the required transaction');
     software_fulfill_paid_order($monthlyInvoice);
     db()->beginTransaction();
-    try{$retiredBinding=software_paid_order_binding(1,'SOFTWARE-MONTHLY',$monthlyInvoice,1,true);}
+    try{$retiredBinding=software_paid_order_binding(1,'SOFTWARE-MONTHLY',$monthlyInvoice,1,true,'monthly.example.com');}
     finally{db()->rollBack();}
     $renewalPlan=software_subscription_renewal_grant_plan([
         'license_type'=>$retirementLicense['license_type'],'expires_at'=>$retirementLicense['expires_at'],
