@@ -151,8 +151,8 @@ def main(output):
     check('Fetcher uses exact public release downloads without REST quota dependency',
           "RELEASE_BASE_URL = 'https://github.com/afterburn25/Cajun_Web/releases/download/v1.26.1/'" in fetch
           and "'api.github.com'" not in fetch)
-    check('Updater history recognizes only the exact published 1.26.1 inventory',
-          list(history)[-2:] == ['1.26.0', '1.26.1']
+    check('Updater history retains the exact published 1.26.1 inventory before 1.27.0',
+          list(history)[-3:] == ['1.26.0', '1.26.1', '1.27.0']
           and history['1.26.1']['source_commit'] == 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
           and history['1.26.1']['archive_sha256'] == '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'
           and history['1.26.1']['manifest_sha256'] == 'a903b2850ab4ff25ed94ceddd1794370341865183ee515a72bd816cd5324d0ee'

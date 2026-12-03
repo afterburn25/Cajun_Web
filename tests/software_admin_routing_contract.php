@@ -95,6 +95,13 @@ routing_ok(str_contains($catalog,'function catalog_is_software_product(')
     &&str_contains($catalog,'software_product_policy_save_in_transaction(')
     &&str_contains($catalog,"(string)\$old['term']!==\$data['term']"),
     'Advanced software creation and conversion use the canonical identity, locked owner recheck, draft gate, atomic default policy and immutable cadence');
+$catalogSaveStart=strpos($catalog,'function catalog_save(');
+$catalogSaveEnd=strpos($catalog,'function catalog_save_in_transaction(',$catalogSaveStart+1);
+$catalogSave=substr($catalog,$catalogSaveStart,$catalogSaveEnd-$catalogSaveStart);
+routing_ok(strpos($catalogSave,'$softwarePolicyReady=software_commerce_ready();')
+        <strpos($catalogSave,"if(\$id===0&&\$softwarePolicyReady&&\$candidate['status']!=='draft')")
+    &&str_contains($catalog,"&&function_exists('software_commerce_ready')&&software_commerce_ready()"),
+    'Legacy pre-commerce software remains catalog-compatible while prepared commerce requires a private draft');
 routing_ok(str_contains($catalogController,"unset(\$familyChoices['software'])")
     &&str_contains($products,'function software_product_admin_search(')
     &&str_contains($products,"LIMIT 100")

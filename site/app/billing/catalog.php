@@ -37,20 +37,25 @@ function catalog_product_input(array $input): array {
 function catalog_save(int $id,int $expected,array $input): int {
     $candidate=catalog_product_input($input); // Preserve validation before taking the existing lock.
     $software=catalog_is_software_product($candidate);
+    $softwarePolicyReady=false;
     if($software){
         // Advanced software creation is an owner-only composition boundary. A
         // new product cannot become public before its package, policy, price,
         // terms and release have been reviewed independently.
         staff_require('staff.manage');staff_owner('');
-        if($id===0&&$candidate['status']!=='draft'){
+        require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+        // Published-version installations may already create catalog records
+        // before advanced software licensing is prepared. Legacy issuance
+        // remains hidden and fail-closed. Once commerce v3 is ready, every
+        // new software product starts privately with an atomic default policy.
+        $softwarePolicyReady=software_commerce_ready();
+        if($id===0&&$softwarePolicyReady&&$candidate['status']!=='draft'){
             throw new InvalidArgumentException('New software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
         }
-        require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
-        if(!software_commerce_ready())throw new RuntimeException('Enable software commerce before creating or converting a software product.');
     }
-    return staff_locked(fn()=>staff_transaction(function()use($id,$expected,$input,$software):int{
+    return staff_locked(fn()=>staff_transaction(function()use($id,$expected,$input,$software,$softwarePolicyReady):int{
         $productId=catalog_save_in_transaction($id,$expected,$input);
-        if(!$software)return $productId;
+        if(!$software||!$softwarePolicyReady)return $productId;
         $policy=software_product_policy($productId);
         if((int)$policy['revision']===0){
             $current=one('SELECT status FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$productId]);
@@ -81,7 +86,10 @@ function catalog_save_in_transaction(int $id,int $expected,array $input): int {
         // itself no longer carries a software identity.
         if($oldSoftware||$newSoftware){
             staff_require('staff.manage');staff_owner('');
-            if((!$old||(!$oldSoftware&&$newSoftware))&&$data['status']!=='draft')throw new InvalidArgumentException('New or converted software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
+            if((!$old||(!$oldSoftware&&$newSoftware))&&$data['status']!=='draft'
+                &&function_exists('software_commerce_ready')&&software_commerce_ready()){
+                throw new InvalidArgumentException('New or converted software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
+            }
             if($oldSoftware&&!$newSoftware)throw new RuntimeException('Software product identity cannot be converted away. Retire it and create a new nonsoftware SKU so its policy and customer history remain reachable.');
         }
         if($old&&($oldSoftware||$newSoftware)

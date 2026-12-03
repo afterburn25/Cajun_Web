@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Adult Core private beta | Complete at exact main `0ec191a5`; private run `46947259086` and unpublished verified draft | Preserve exact evidence; use the universal package in CWP six-SKU staging configuration |
 | PR #419 / CWP main | Merged as `0ebe5aad`; attempt-1 Application, Diagnostic, Combined, customer/account, package and upgrade gates all pass | Preserve exact resulting-main evidence; use it as the staging base |
-| CWP private beta | correction branch `codex/gate1-beta-corrections-20261202`; proof `72620b93` preserved; 511 native checks pass | Commit bounded #403 safeguards and signed guide, update finite proof, independent review, hosted acceptance, normal merge, build exact main, create unpublished verified draft |
+| CWP private beta | draft PR #422 proof `a21e669e` is nonqualifying after five upgrade/Apache jobs exposed stale 1.26.1 history-tail guards and installed-software exposed premature v3-policy enforcement; combined successor passes 50 portable, 36 exact-archive and 511 native checks locally | Commit combined source, rebind finite proof, require fresh hosted exact-head acceptance and review, normal merge, verify exact main, then create the separately owner-dispatched unpublished draft |
 | Plan switching / deletion / EOS | Design or policy evidence only; no safe runtime implementation | Keep explicitly unfinished in beta notes; implement under Gate 1 after staging with owner policy and full transactional/gateway/history review |
 | Older provider/P2 queue | Held | Do not merge work that invalidates current provenance; resume dependency order after staging and Gates 1/2 priorities |
 

@@ -11,7 +11,8 @@ private packages are attached to this document.
 | Product retirement/history | Implemented on branch | Native refusal of new sale/customer manual/direct grants plus exact retained history/access checks; owner-only purpose-recorded internal master is the documented exception |
 | Hard deletion / product-level end of support | Unfinished | Fail closed; use retirement; define durable identity and nonretroactive support policy before implementation |
 | Adult Core six-SKU shared package | Configuration guide included | Six exact-SKU asset rows with identical version/path/SHA-256/size and cross-SKU denial |
-| Published 1.27.0 upgrade baseline | Exact bytes verified and recorded | Root/subfolder, rewrite on/off, interruption/recovery/reapply |
+| Published 1.27.0 upgrade baseline | Exact bytes verified and recorded; local retained 1.26.1 guards pass 50 portable and 36 exact-archive input checks after correcting the historical tail | Fresh hosted root/subfolder, rewrite on/off, interruption/recovery/reapply on the corrected exact source |
+| Pre-commerce software catalog compatibility | Combined successor passes the complete 511-check disposable MariaDB suite locally | Fresh hosted MariaDB 10.11/MySQL 8.4 installed-software acceptance on the exact proof head |
 | FULL/COMPLETE/UPDATE packages | Pending exact committed build | Deterministic inventories, manifests and SHA-256 checks |
 | Staging signatures | 4096-bit staging key externally pinned in workflow; exact run pending | Detached signature, authenticated fingerprint and readback |
 | Application/Combined/customer acceptance | Pending beta head | First-attempt exact-source hosted cohort |

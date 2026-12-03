@@ -1,5 +1,7 @@
 ## 2026-12-02 — 1.28.0-beta.1 private staging preparation
 
+- Preserve catalog compatibility before software-commerce v3 is explicitly prepared: existing software products remain editable without a v3 policy row, while prepared commerce and conversions into software still require a private draft and create the default policy transactionally. Conversion away from durable software identity remains refused. The complete disposable MariaDB native suite passes 511 checks locally.
+- Correct the retained 1.26.1 upgrade guards after the candidate appends the exact published 1.27.0 updater record: require the precise three-version tail and exercise the 1.26.1 recorder against its canonical historical prefix. All pinned 1.26.1 archive, manifest and member identities remain unchanged; this test correction performs no publication or live operation.
 - Integrate reviewed generic software licensing for current and future software products with one-time, monthly and annual terms; no SKU, product name or price is hardcoded.
 - Preserve exact paid cadence, paid-through entitlement, recurring renewal/failure/cancellation/restoration history and all existing installations/licenses.
 - Record the immutable published 1.27.0 COMPLETE package as an updater baseline before building the beta UPDATE.
