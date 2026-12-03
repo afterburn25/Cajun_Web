@@ -48,12 +48,16 @@ try {
 if(!$softwareReady)$products = $legacyProducts;
 $softwarePolicyProducts=[];
 $softwareLicenseProducts=[];
+$softwareProductSearch=is_string($_GET['software_product_search']??null)?trim($_GET['software_product_search']):'';
+if(strlen($softwareProductSearch)>80||str_contains($softwareProductSearch,"\0"))$softwareProductSearch='';
 if($softwareReady){
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
-    try{
-        $softwareLicenseProducts=all('SELECT id,sku,title,family FROM '.table('catalog_products')." WHERE family='software' OR sku LIKE 'WEBSITE-%' OR sku LIKE 'SOFTWARE-%' OR sku LIKE 'APP-%' ORDER BY title,id");
-        $softwarePolicyProducts=array_slice($softwareLicenseProducts,0,100);
-    }catch(Throwable){$softwarePolicyProducts=[];$softwareLicenseProducts=[];}
+    try{$softwarePolicyProducts=software_product_admin_search($softwareProductSearch,true);}catch(Throwable){$softwarePolicyProducts=[];}
+    try{$softwareLicenseProducts=software_product_admin_search($softwareProductSearch,false);}catch(Throwable){$softwareLicenseProducts=[];}
+    $softwareLicenseProducts=array_values(array_filter($softwareLicenseProducts,static function(array $product):bool{
+        try{software_product_policy_current_snapshot(software_product_policy((int)$product['id']));return true;}
+        catch(Throwable){return false;}
+    }));
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];
 $financeOffers=$financeOffersReady?license_finance_offer_list_admin():[];
@@ -222,13 +226,16 @@ Both must be present before production settings can be read; this page still off
 <section class="workspace-card" id="software-policies">
 <h2>Software entitlement policies</h2>
 <p>Configure rights that are snapshotted when a new software license is issued. Changing a policy does not rewrite existing customer entitlements. Update months 0 means lifetime updates while the license itself remains valid.</p>
-<?php if(!$softwarePolicyProducts): ?><p class="muted">Create a software catalog product before defining entitlement policy.</p><?php endif; ?>
-<?php foreach($softwarePolicyProducts as $policyProduct): $policy=software_product_policy((int)$policyProduct['id']); ?>
+<form method="get"><?php studio_hidden('view','studio-licenses'); ?><label>Find software by title or SKU<input type="search" name="software_product_search" maxlength="80" value="<?=esc($softwareProductSearch)?>" placeholder="Product title or exact SKU"></label><button class="btn outline">Find software</button><?php if($softwareProductSearch!==''): ?> <a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#software-policies">Clear search</a><?php endif; ?></form>
+<p class="hint">Results are limited to 100 matching products. Search makes every current or future software product reachable without rendering an unbounded administration page.</p>
+<?php if(!$softwarePolicyProducts): ?><p class="muted"><?=$softwareProductSearch===''?'Create a software catalog product before defining entitlement policy.':'No software product matches this search.'?></p><?php endif; ?>
+<?php foreach($softwarePolicyProducts as $policyProduct): $policy=software_product_policy_admin_state((int)$policyProduct['id']); ?>
 <form method="post" style="margin-bottom:1.5rem">
 <?php admin_action('software_product_policy'); ?>
 <input type="hidden" name="product_id" value="<?=(int)$policyProduct['id']?>">
 <input type="hidden" name="revision" value="<?=(int)$policy['revision']?>">
 <h3><?=esc($policyProduct['title'].' · '.$policyProduct['sku'])?></h3>
+<?php if($policy['invalid']): ?><p class="notice warning">This stored policy is malformed. The product is hidden from public sale and new issuance. Review every value below and save a replacement; existing licenses remain unchanged.</p><?php endif; ?>
 <?php admin_input('module_key','Module key',(string)$policy['module_key'],'text','maxlength="80" placeholder="optional-module-key"'); ?>
 <?php admin_input('dependencies','Dependency SKUs',implode(', ',$policy['dependency_skus']),'text','maxlength="1200" placeholder="SOFTWARE-BASE, SOFTWARE-ADDON"'); ?>
 <label>Update entitlement months
@@ -250,8 +257,8 @@ Both must be present before production settings can be read; this page still off
 <h2 id="license-create-title"><?=$softwareReady?'Issue a customer license':'Create a license'?></h2>
 <?php if($softwareReady): ?>
 <p><strong>Choose software <span aria-hidden="true">→</span> Choose customer <span aria-hidden="true">→</span> Domain and terms <span aria-hidden="true">→</span> Review <span aria-hidden="true">→</span> Issue</strong></p>
-<p>Add software once, then issue a separate license for each customer. This does not charge the customer, create a subscription, send a message, or contact a provider.</p>
-<?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong>No registered software is available.</strong> <a href="<?=esc(admin_url('catalog',['new_family'=>'software']))?>#software-onboarding">Add software from a ZIP</a>, then return here.</p>
+<p>Add software once, then issue a separate license for each customer. Every current and future software product can use a one-time, monthly, or annual catalog term. This form does not charge the customer, create automatic renewal, send a message, or contact a provider.</p>
+<?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong><?=$softwareProductSearch===''?'No registered software is available.':'No active software product matches this search.'?></strong> <?=$softwareProductSearch===''?'<a href="'.esc(admin_url('catalog',['new_family'=>'software'])).'#software-onboarding">Add software from a ZIP</a>, then return here.':'Clear or refine the software search above.'?></p>
 <?php elseif(!$softwareCustomers): ?><p class="notice info"><strong>No active customer is available.</strong> <a href="<?=esc(admin_url('studio-clients'))?>">Create or reactivate a customer</a>, then return here.</p>
 <?php else: ?>
 <form method="post" data-customer-license-review>
@@ -259,7 +266,7 @@ Both must be present before production settings can be read; this page still off
 <label for="software_license_product">1. Software product</label>
 <select name="product_id" id="software_license_product" required>
 <option value="">Choose registered software…</option>
-<?php foreach($softwareLicenseProducts as $product): ?><option value="<?=esc($product['sku'])?>"<?=$licenseForm['product_id']===$product['sku']?' selected':''?>><?=esc($product['title'].' · '.$product['sku'])?></option><?php endforeach; ?>
+<?php foreach($softwareLicenseProducts as $product): ?><option value="<?=esc($product['sku'])?>" data-billing-term="<?=esc($product['term'])?>"<?=$licenseForm['product_id']===$product['sku']?' selected':''?>><?=esc($product['title'].' · '.ucfirst($product['term']).' · '.$product['sku'])?></option><?php endforeach; ?>
 </select>
 <details><summary>What is a software product?</summary><p>It is the reusable product record containing files, versions and license settings. A customer license is one customer's separate right to use that product.</p></details>
 <label for="software_license_customer">2. Customer</label>
@@ -268,7 +275,8 @@ Both must be present before production settings can be read; this page still off
 <?php foreach($softwareCustomers as $id=>$name): ?><option value="<?=esc($id)?>" data-customer-name="<?=esc($name)?>"<?=$licenseForm['customer_id']===(string)$id?' selected':''?>><?=esc($name)?></option><?php endforeach; ?>
 </select>
 <p class="hint">The licensee name is filled from the selected customer; it is shown on the review step before issuance.</p>
-<label>3. License type<select name="license_type" data-license-type><option value="standard"<?=$licenseForm['license_type']==='standard'?' selected':''?>>Standard — no expiration</option><option value="trial"<?=$licenseForm['license_type']==='trial'?' selected':''?>>Trial — expires</option><option value="temporary"<?=$licenseForm['license_type']==='temporary'?' selected':''?>>Temporary — expires</option></select></label>
+<label>3. License type<select name="license_type" data-license-type><option value="standard"<?=$licenseForm['license_type']==='standard'?' selected':''?>>Standard — no expiration (one-time product)</option><option value="trial"<?=$licenseForm['license_type']==='trial'?' selected':''?>>Trial — expires</option><option value="temporary"<?=$licenseForm['license_type']==='temporary'?' selected':''?>>Temporary paid-through grant — expires</option></select></label>
+<p class="hint">For a monthly or annual product, choose Temporary and record the already-authorized paid-through expiration. This owner-issued grant is nonrenewing; use customer checkout for automatic renewal.</p>
 <label>Installation domain<input type="text" name="domain" maxlength="253" required value="<?=esc($licenseForm['domain'])?>" placeholder="example.com"></label>
 <label>Expiration in UTC <span class="hint">Required for trial and temporary; leave blank for standard.</span><input type="datetime-local" name="expires_at" value="<?=esc($licenseForm['expires_at'])?>" data-license-expiry></label>
 <details><summary>What will be reviewed?</summary><p>The next step shows the exact customer, product, domain, type, expiry, current installation/update policy, dependencies and latest approved customer release before any key is created.</p></details>
@@ -280,6 +288,7 @@ Both must be present before production settings can be read; this page still off
 <h3 id="license-review-title">4. Review exact customer license</h3>
 <dl>
 <dt><strong>Software product</strong></dt><dd><a href="<?=esc(admin_url('catalog',['id'=>$licenseReviewSnapshot['product']['id']]))?>#product-editor"><?=esc($licenseReviewSnapshot['product']['title'])?></a> · <?=esc($licenseReviewSnapshot['product']['sku'])?></dd>
+<dt><strong>Billing cadence</strong></dt><dd><?=esc(match($licenseReviewSnapshot['product']['billing_term']){'month'=>'Monthly','year'=>'Annual',default=>'One-time'})?><?=$licenseReviewSnapshot['product']['billing_term']==='once'?'':' · owner-issued paid-through grant; automatic renewal is not enrolled by this action'?></dd>
 <dt><strong>Customer</strong></dt><dd><?=esc($licenseReviewSnapshot['customer']['name'])?></dd>
 <dt><strong>Domain</strong></dt><dd><?=esc($licenseReviewSnapshot['license']['domain'])?></dd>
 <dt><strong>Type / licensee</strong></dt><dd><?=esc(ucfirst($licenseReviewSnapshot['license']['type']))?> · <?=esc($licenseReviewSnapshot['license']['licensee'])?></dd>
@@ -289,7 +298,7 @@ Both must be present before production settings can be read; this page still off
 <dt><strong>Approved customer release</strong></dt><dd><?=$reviewRelease?'v'.esc($reviewRelease['version']).' · '.esc($reviewRelease['title']):'No customer-visible release yet'?></dd>
 </dl>
 <?php if(!$reviewRelease): ?><p class="notice warning"><strong>License issuance is unavailable until a customer release is approved.</strong> <a href="<?=esc(admin_url('catalog',['software_product'=>$licenseReviewSnapshot['product']['id']]))?>#software-onboarding">Add another version</a> or review an existing private release below.</p>
-<?php else: ?><form method="post"><?php admin_action('software_license_issue');studio_hidden('review_token',$licenseReview['token']);admin_check('confirm','I reviewed this customer, product, domain and license policy. Issue this license without a charge or message.',false);?><button class="btn gold">5. Issue reviewed license</button></form><?php endif; ?>
+<?php else: ?><form method="post"><?php admin_action('software_license_issue');studio_hidden('review_token',$licenseReview['token']);admin_check('confirm','I reviewed this customer, product, billing cadence, domain and license policy. Issue this license without a charge, automatic renewal, or message.',false);?><button class="btn gold">5. Issue reviewed license</button></form><?php endif; ?>
 <form method="post"><?php admin_action('software_license_review_clear');?><button class="btn outline">Start over</button></form>
 </article>
 <?php endif; ?>

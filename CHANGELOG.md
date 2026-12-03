@@ -1,3 +1,27 @@
+## 2026-12-02 — 1.28.0-beta.1 private staging preparation
+
+- Keep the Application evidence self-test synchronized with the eight-check browser orchestration contract: copy its `software_commerce_cases.py` source input into both disposable fixtures, require the exact eight-check report, preserve the intentional failing fixture and retain the sealed transcript/exit-status boundary.
+- Preserve the draft-created default policy as revision 1 and exercise the later owner form edit as revision 2. Draft PR #424 proved exact beta version scoping and reached this later installed-software assertion; the correction makes the fixture verify the atomic default before changing it rather than pretending the owner edit is the first policy write.
+- Scope the immutable published-1.26.1-to-1.27.0 database and Apache qualification jobs to exact `1.27.0` source. Draft PR #423 proved that their 48 published-input and 50 release-127 guards pass on the beta, then all five jobs correctly refused to overwrite exact stable-only fixtures with a `1.28.0-beta.1` candidate. The beta continues through its separate private-staging/history gates.
+- Exercise advanced installed-software publication through the actual two-step owner flow: create the once/month offer as a private draft with its default policy, then publish it through a later owner edit. This aligns the HTTP/Chromium fixture with the enforced draft-first boundary instead of weakening that boundary to satisfy a stale direct-publication test.
+- Preserve catalog compatibility before software-commerce v3 is explicitly prepared: existing software products remain editable without a v3 policy row, while prepared commerce and conversions into software still require a private draft and create the default policy transactionally. Conversion away from durable software identity remains refused. The complete disposable MariaDB native suite passes 511 checks locally.
+- Correct the retained 1.26.1 upgrade guards after the candidate appends the exact published 1.27.0 updater record: require the precise three-version tail and exercise the 1.26.1 recorder against its canonical historical prefix. All pinned 1.26.1 archive, manifest and member identities remain unchanged; this test correction performs no publication or live operation.
+- Integrate reviewed generic software licensing for current and future software products with one-time, monthly and annual terms; no SKU, product name or price is hardcoded.
+- Preserve exact paid cadence, paid-through entitlement, recurring renewal/failure/cancellation/restoration history and all existing installations/licenses.
+- Record the immutable published 1.27.0 COMPLETE package as an updater baseline before building the beta UPDATE.
+- Add strict filesystem-safe prerelease SemVer support, beta installation/upgrade notes and private staging package/signature preparation.
+- Automatic switching between cadence variants remains unfinished and is explicitly excluded from beta claims. No live operation, production deployment or public stable publication is authorized.
+
+## 2026-12-01 — generic monthly and annual software licensing preparation
+
+- Allow every current and future software catalog product to declare one-time, monthly, or annual billing without product-specific cadence code or hardcoded prices.
+- Require owner authority, a private initial draft and an atomic default license policy when software is created through the advanced catalog editor; used software keeps its SKU, family and billing cadence so existing orders and licenses remain interpretable.
+- Bind paid license grants to the selected product's immutable cadence. Owner-issued monthly and annual grants are explicitly finite, nonrenewing paid-through grants and retired products cannot receive new customer licenses.
+- Fail closed on unfulfilled legacy orders when the locked order SKU/cadence, immutable purchase snapshot and current catalog product disagree; preserve any already-issued entitlement and route the missing line to owner review.
+- Keep administration bounded to 100 displayed products while allowing title/SKU search to reach every active or retired current/future product; retired records remain policy/history-only.
+- Preserve checkout enrollment as the only automatic-renewal path; this administrative preparation performs no charge, subscription enrollment, provider operation, customer message, deployment or publication.
+- This held Gate 1 candidate still requires independent review, supported native-database and hosted acceptance, normal integration and resulting-main verification.
+
 ## 2026-11-26 — CajunWebPro 1.27.0 published and verified
 
 - Published immutable v1.27.0 release `459005437` from normal PR #402 merge `7d9c8aa7d934117a494b19a32c58c071c190d56f`, tree `4cdc3b85ee0efb6ab5dfb3dde99f2bedaad2254b`, after exact-head and 29/29 attempt-1 resulting-main qualification.

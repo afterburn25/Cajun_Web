@@ -14,6 +14,38 @@ start_session();
 $n=0;$checks=[];
 function swok(bool $pass,string $name):void{global $n,$checks;$checks[]=['name'=>$name,'passed'=>$pass];if(!$pass)throw new RuntimeException($name);$n++;echo 'PASS '.$name.PHP_EOL;}
 function swdenied(callable $work,string $name):void{try{$work();}catch(RuntimeException|InvalidArgumentException){swok(true,$name);return;}swok(false,$name);}
+function sw_catalog_worker(string $sku):array{
+    $ini=php_ini_loaded_file();
+    if(!is_string($ini)||$ini==='')throw new RuntimeException('Software catalog worker requires the loaded native-test PHP configuration.');
+    $pipes=[];$process=proc_open([PHP_BINARY,'-c',$ini,__FILE__,'catalog-create-worker',$sku],
+        [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,null,null,['bypass_shell'=>true]);
+    if(!is_resource($process))throw new RuntimeException('Cannot start software catalog creation worker.');
+    fclose($pipes[0]);stream_set_timeout($pipes[1],30);stream_set_timeout($pipes[2],30);
+    if(trim((string)fgets($pipes[1]))!=='ready')throw new RuntimeException('Software catalog worker did not reach the shared mutex.');
+    return [$process,$pipes];
+}
+function sw_catalog_finish(array $worker):array{
+    [$process,$pipes]=$worker;$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);
+    fclose($pipes[1]);fclose($pipes[2]);$code=proc_close($process);
+    if($code!==0||$err!=='')throw new RuntimeException('Software catalog worker failed: '.$err);
+    $result=json_decode($out,true,16,JSON_THROW_ON_ERROR);
+    if(!is_array($result))throw new RuntimeException('Software catalog worker returned malformed output.');
+    return $result;
+}
+if(($argv[1]??'')==='catalog-create-worker'){
+    require_once CWP_CODE_ROOT.'/app/billing/catalog.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+    $_SESSION=['uid'=>1,'auth_version'=>str_repeat('a',32),'login_at'=>time(),'last_activity'=>time()];
+    $sku=(string)($argv[2]??'');
+    $input=['sku'=>$sku,'title'=>'Concurrent generic software','family'=>'software','status'=>'draft',
+        'term'=>'year','currency'=>'USD','amount'=>'','setup'=>'0.00','cost'=>'','provider_ref'=>'',
+        'summary'=>'','features'=>'','terms'=>'','sort_order'=>'0'];
+    echo 'ready'.PHP_EOL;flush();
+    try{$id=catalog_save(0,0,$input);$state='saved';}
+    catch(RuntimeException|InvalidArgumentException){$id=0;$state='denied';}
+    echo json_encode(['state'=>$state,'id'=>$id,'transaction'=>db()->inTransaction()],JSON_THROW_ON_ERROR);
+    exit(0);
+}
 try{
     foreach(schema_statements('swci_') as $sql)db()->exec($sql);
     foreach(default_settings() as $k=>$v)save_setting($k,$v);
@@ -136,6 +168,214 @@ try{
     swok(software_commerce_ready(),'V3 preparation can be repeated safely');
     swdenied(fn()=>cwp_test_owner_revoked(fn()=>software_commerce_prepare('')),'Software setup refuses revoked owner authority without stored changes');
 
+    $softwareDraft=static fn(string $sku,string $title,string $term,string $status='draft'):array=>[
+        'sku'=>$sku,'title'=>$title,'family'=>'software','status'=>$status,'term'=>$term,
+        'currency'=>'USD','amount'=>'','setup'=>'0.00','cost'=>'','provider_ref'=>'',
+        'summary'=>'','features'=>'','terms'=>'','sort_order'=>'0'
+    ];
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-RETAINED-NO-POLICY','Retained software without policy','software','published','once','USD',1200,0,null,'','Synthetic retained software','','Synthetic retained terms',0,1,$now,$now]);
+    $retainedProduct=(int)db()->lastInsertId();
+    $retained=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=?',[$retainedProduct]);
+    swok($retained!==null&&!software_order_offer($retained)
+        &&!in_array('SOFTWARE-RETAINED-NO-POLICY',array_column(catalog_public(),'sku'),true),
+        'Retained software without an owner-reviewed policy is hidden from public catalog and new checkout');
+    swdenied(fn()=>software_grant_manual_review(1,'SOFTWARE-RETAINED-NO-POLICY','standard','Synthetic Buyer',
+        'retained-policy.example.com',null),
+        'Retained software without an owner-reviewed policy cannot enter manual issuance review');
+    swdenied(function():void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'SOFTWARE-RETAINED-NO-POLICY','standard','Synthetic Buyer',
+            'retained-direct.example.com',null,1);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Direct grant creation cannot bypass a missing retained-product policy');
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+        [$retainedProduct,'malformed-retained','{',0,2,1,1,$now]);
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-RETAINED-MALFORMED-2','Second malformed retained software','software','published','once','USD',1300,0,null,'','Synthetic second retained software','','Synthetic retained terms',0,1,$now,$now]);
+    $retainedProductTwo=(int)db()->lastInsertId();
+    $retainedTwo=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=?',[$retainedProductTwo]);
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+        [$retainedProductTwo,'typed-malformed',json_encode(['1junk'],JSON_THROW_ON_ERROR),0,2,1,1,$now]);
+    $malformedState=software_product_policy_admin_state($retainedProduct);
+    $malformedStateTwo=software_product_policy_admin_state($retainedProductTwo);
+    $publicSkus=array_column(catalog_public(),'sku');
+    swok($malformedState['invalid']===true&&$malformedState['revision']===1
+        &&$malformedStateTwo['invalid']===true&&$malformedStateTwo['revision']===1
+        &&!software_order_offer($retained)
+        &&!software_order_offer($retainedTwo)
+        &&!in_array('SOFTWARE-RETAINED-NO-POLICY',$publicSkus,true)
+        &&!in_array('SOFTWARE-RETAINED-MALFORMED-2',$publicSkus,true),
+        'Typed and JSON-malformed policies fail closed independently while remaining reachable for owner repair');
+    swdenied(fn()=>software_grant_manual_review(1,'SOFTWARE-RETAINED-MALFORMED-2','standard','Synthetic Buyer',
+        'retained-malformed-two.example.com',null),
+        'Typed malformed dependency policy is hidden from manual issuance');
+    $retainedPolicy=software_product_policy_save($retainedProduct,1,'retained-reviewed','',0,2,$password);
+    swok($retainedPolicy['revision']===2&&software_order_offer($retained)
+        &&!software_order_offer($retainedTwo)
+        &&in_array('SOFTWARE-RETAINED-NO-POLICY',array_column(catalog_public(),'sku'),true),
+        'One malformed policy can be repaired while another malformed row remains fail closed');
+    $retainedPolicyTwo=software_product_policy_save($retainedProductTwo,1,'retained-reviewed-two','',0,2,$password);
+    swok($retainedPolicyTwo['revision']===2&&software_order_offer($retainedTwo),
+        'A second malformed policy can then be repaired without replacing its catalog identity');
+    query('UPDATE '.table('software_product_policies').' SET dependencies=?,revision=3 WHERE product_id=?',
+        [json_encode([$retainedProductTwo],JSON_THROW_ON_ERROR),$retainedProductTwo]);
+    swok(software_product_policy_admin_state($retainedProductTwo)['invalid']===true
+        &&!software_order_offer($retainedTwo)
+        &&!in_array('SOFTWARE-RETAINED-MALFORMED-2',array_column(catalog_public(),'sku'),true),
+        'Stored self-referential policy fails closed for sale, issuance and administration state');
+    query('UPDATE '.table('software_product_policies').' SET module_key=?,revision=3 WHERE product_id=?',
+        ['invalid module key',$retainedProduct]);
+    $retainedPolicy=software_product_policy_save($retainedProduct,3,'retained-reviewed','',0,2,$password);
+    swok($retainedPolicy['revision']===4&&software_order_offer($retained)&&!software_order_offer($retainedTwo),
+        'An unrelated cyclic policy remains fail closed without blocking independent owner repair');
+    $retainedPolicyTwo=software_product_policy_save($retainedProductTwo,3,'retained-reviewed-two','',0,2,$password);
+    query('UPDATE '.table('software_product_policies').' SET module_key=?,revision=5 WHERE product_id=?',
+        ['invalid module key',$retainedProductTwo]);
+    swok(software_product_policy_admin_state($retainedProductTwo)['invalid']===true&&!software_order_offer($retainedTwo),
+        'Stored malformed module key fails closed instead of appearing reviewed');
+    $retainedPolicyTwo=software_product_policy_save($retainedProductTwo,5,'retained-reviewed-two','',0,2,$password);
+    swok($retainedPolicyTwo['revision']===6&&software_order_offer($retainedTwo),
+        'Owner can repair self-cycle and module corruption without changing the retained product');
+    swdenied(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-PUBLISHED-BLOCKED','Blocked publication','month','published')),
+        'New advanced-editor software cannot bypass the private draft boundary');
+    swok(!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-PUBLISHED-BLOCKED']),
+        'Rejected initial publication creates no product, revision or policy');
+    swdenied(fn()=>cwp_test_owner_revoked(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-REVOKED-OWNER','Revoked owner','year'))),
+        'Advanced software creation refuses revoked owner authority before durable mutation');
+    swok(!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-REVOKED-OWNER']),
+        'Revoked owner cannot leave an unbound software product');
+
+    $atomicBefore=[
+        'products'=>(int)query('SELECT COUNT(*) FROM '.table('catalog_products'))->fetchColumn(),
+        'revisions'=>(int)query('SELECT COUNT(*) FROM '.table('catalog_revisions'))->fetchColumn(),
+        'audits'=>(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn(),
+        'policies'=>(int)query('SELECT COUNT(*) FROM '.table('software_product_policies'))->fetchColumn(),
+    ];
+    $triggerName=chr(96).config()['db']['prefix'].'software_policy_insert_refusal'.chr(96);
+    $policyTable=chr(96).config()['db']['prefix'].'software_product_policies'.chr(96);
+    db()->exec('CREATE TRIGGER '.$triggerName.' BEFORE INSERT ON '.$policyTable.
+        " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic policy insertion refusal'");
+    try{
+        swdenied(fn()=>catalog_save(0,0,$softwareDraft('SOFTWARE-ATOMIC-ROLLBACK','Atomic rollback','year')),
+            'Late default-policy insertion failure refuses the advanced-editor save');
+    }finally{db()->exec('DROP TRIGGER '.$triggerName);}
+    $atomicAfter=[
+        'products'=>(int)query('SELECT COUNT(*) FROM '.table('catalog_products'))->fetchColumn(),
+        'revisions'=>(int)query('SELECT COUNT(*) FROM '.table('catalog_revisions'))->fetchColumn(),
+        'audits'=>(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn(),
+        'policies'=>(int)query('SELECT COUNT(*) FROM '.table('software_product_policies'))->fetchColumn(),
+    ];
+    swok($atomicAfter===$atomicBefore&&!one('SELECT id FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-ATOMIC-ROLLBACK']),
+        'Late policy failure rolls back product, revision, audit and policy together');
+
+    $nonsoftware=$softwareDraft('ADDON-CONVERT-TO-SOFTWARE','Convertible add-on','year','published');
+    $nonsoftware['family']='addon';$nonsoftware['amount']='10.00';$nonsoftware['summary']='Synthetic add-on';$nonsoftware['terms']='Synthetic terms';
+    $conversionProduct=catalog_save(0,0,$nonsoftware);
+    $publishedConversion=$softwareDraft('SOFTWARE-CONVERTED-DRAFT','Converted software','year','published');
+    $publishedConversion['amount']='10.00';$publishedConversion['summary']='Synthetic software';$publishedConversion['terms']='Synthetic terms';
+    swdenied(fn()=>catalog_save($conversionProduct,1,$publishedConversion),
+        'Published nonsoftware cannot convert directly into published software');
+    swok(one('SELECT sku,family,status,revision FROM '.table('catalog_products').' WHERE id=?',[$conversionProduct])===
+        ['sku'=>'ADDON-CONVERT-TO-SOFTWARE','family'=>'addon','status'=>'published','revision'=>1]
+        &&!one('SELECT product_id FROM '.table('software_product_policies').' WHERE product_id=?',[$conversionProduct]),
+        'Rejected published conversion leaves the nonsoftware product and policy state exact');
+    $draftConversion=$publishedConversion;$draftConversion['status']='draft';$draftConversion['amount']='';$draftConversion['summary']='';$draftConversion['terms']='';
+    swok(catalog_save($conversionProduct,1,$draftConversion)===$conversionProduct
+        &&one('SELECT sku,family,status,revision FROM '.table('catalog_products').' WHERE id=?',[$conversionProduct])===
+        ['sku'=>'SOFTWARE-CONVERTED-DRAFT','family'=>'software','status'=>'draft','revision'=>2]
+        &&(int)software_product_policy($conversionProduct)['revision']===1,
+        'Reviewed nonsoftware conversion enters draft and creates one default policy atomically');
+
+    $concurrentSku='SOFTWARE-CONCURRENT-YEAR';
+    $workers=staff_locked(function()use($concurrentSku):array{
+        $workers=[sw_catalog_worker($concurrentSku),sw_catalog_worker($concurrentSku)];
+        usleep(300000);return $workers;
+    });
+    $workerResults=array_map('sw_catalog_finish',$workers);
+    $workerStates=array_column($workerResults,'state');sort($workerStates);
+    swok($workerStates===['denied','saved']
+        &&!in_array(true,array_column($workerResults,'transaction'),true),
+        'Two real processes serialize same-SKU creation and close both transactions');
+    $concurrentRows=all('SELECT id,revision FROM '.table('catalog_products').' WHERE sku=?',[$concurrentSku]);
+    $concurrentId=(int)($concurrentRows[0]['id']??0);
+    swok(count($concurrentRows)===1&&(int)$concurrentRows[0]['revision']===1
+        &&(int)query('SELECT COUNT(*) FROM '.table('catalog_revisions').' WHERE product_id=?',[$concurrentId])->fetchColumn()===1
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_product_policies').' WHERE product_id=? AND revision=1',[$concurrentId])->fetchColumn()===1,
+        'Concurrent same-SKU creation retains exactly one product, revision-one snapshot and default policy');
+
+    $monthlyProduct=catalog_save(0,0,$softwareDraft('SOFTWARE-GENERIC-MONTH','Generic monthly software','month'));
+    $annualProduct=catalog_save(0,0,$softwareDraft('APP-GENERIC-YEAR','Generic annual software','year'));
+    foreach([$monthlyProduct=>'month',$annualProduct=>'year'] as $genericProduct=>$genericTerm){
+        $generic=one('SELECT sku,family,status,term,revision FROM '.table('catalog_products').' WHERE id=?',[$genericProduct]);
+        $genericPolicy=software_product_policy((int)$genericProduct);
+        swok($generic&&$generic['status']==='draft'&&$generic['term']===$genericTerm
+            &&(int)$genericPolicy['revision']===1&&$genericPolicy['max_installations']===2,
+            'Any canonical '.$genericTerm.' software product receives one default policy atomically');
+    }
+    $convertedAway=$softwareDraft('APP-GENERIC-YEAR','Generic annual software','year');
+    $convertedAway['family']='addon';$convertedAway['sku']='GENERIC-YEAR-ADDON';
+    swdenied(fn()=>cwp_test_owner_revoked(fn()=>catalog_save($annualProduct,1,$convertedAway)),
+        'Conversion away from software rechecks current owner authority after locking the stored product');
+    swok(one('SELECT sku,family,term,revision FROM '.table('catalog_products').' WHERE id=?',[$annualProduct])===
+        ['sku'=>'APP-GENERIC-YEAR','family'=>'software','term'=>'year','revision'=>1],
+        'Rejected conversion preserves the annual product and its policy binding');
+    swdenied(fn()=>catalog_save($annualProduct,1,$convertedAway),
+        'Software identity cannot convert away and orphan its durable policy');
+    swok(one('SELECT sku,family,term,revision FROM '.table('catalog_products').' WHERE id=?',[$annualProduct])===
+        ['sku'=>'APP-GENERIC-YEAR','family'=>'software','term'=>'year','revision'=>1]
+        &&(int)software_product_policy($annualProduct)['revision']===1,
+        'Rejected conversion away preserves software identity and policy history');
+    $annualReview=software_grant_manual_review(1,'APP-GENERIC-YEAR','temporary','Synthetic Buyer',
+        'annual-generic.example.com',gmdate('Y-m-d H:i:s',time()+366*86400));
+    swok($annualReview['product']['billing_term']==='year'&&$annualReview['license']['type']==='temporary',
+        'Owner review binds a future annual product to a finite nonrenewing paid-through grant');
+    db()->beginTransaction();
+    $annualManual=software_grant_create(1,'APP-GENERIC-YEAR','temporary','Synthetic Buyer',
+        'annual-generic.example.com',$annualReview['license']['expires_at'],1);
+    db()->commit();
+    $annualManualRow=one('SELECT license_type,expires_at,invoice_id FROM '.table('software_entitlements').' WHERE license_id=?',[$annualManual['id']]);
+    swok($annualManualRow===['license_type'=>'temporary','expires_at'=>$annualReview['license']['expires_at'],'invoice_id'=>null]
+        &&software_grant_verdict(license_get($annualManual['key']),'annual-generic.example.com'),
+        'Owner can persist a finite nonrenewing annual license for any generic software product');
+    swdenied(fn()=>software_grant_manual_review(1,'APP-GENERIC-YEAR','standard','Synthetic Buyer',
+        'annual-perpetual.example.com',null),
+        'Annual owner-issued license cannot masquerade as a perpetual standard grant');
+    $monthlyExpiry=gmdate('Y-m-d H:i:s',time()+31*86400);
+    $monthlyReview=software_grant_manual_review(1,'SOFTWARE-GENERIC-MONTH','temporary','Synthetic Buyer',
+        'monthly-generic.example.com',$monthlyExpiry);
+    db()->beginTransaction();
+    $monthlyManual=software_grant_create(1,'SOFTWARE-GENERIC-MONTH','temporary','Synthetic Buyer',
+        'monthly-generic.example.com',$monthlyExpiry,1);
+    db()->commit();
+    swok($monthlyReview['product']['billing_term']==='month'
+        &&software_grant_verdict(license_get($monthlyManual['key']),'monthly-generic.example.com'),
+        'Owner can issue a finite monthly license for a generic current or future software product');
+    $changedMonthly=$softwareDraft('SOFTWARE-GENERIC-MONTH','Generic monthly software','year');
+    swdenied(fn()=>catalog_save($monthlyProduct,1,$changedMonthly),
+        'Used software billing cadence is immutable; switching requires a distinct product variant');
+    swok(one('SELECT term,revision FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])===
+        ['term'=>'month','revision'=>1],
+        'Rejected cadence rewrite preserves the issued license product and revision');
+
+    for($searchIndex=0;$searchIndex<101;$searchIndex++){
+        $searchSku='SOFTWARE-SCALE-'.str_pad((string)$searchIndex,3,'0',STR_PAD_LEFT);
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$searchSku,'Scale product '.str_pad((string)$searchIndex,3,'0',STR_PAD_LEFT),'software','draft','month','USD',null,0,null,'','','','',0,1,$now,$now]);
+    }
+    foreach([['SOFTWARE-SCALE-TARGET','ZZZ searchable active','draft'],['SOFTWARE-SCALE-RETIRED','ZZZ searchable retired','retired']] as [$searchSku,$searchTitle,$searchStatus]){
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$searchSku,$searchTitle,'software',$searchStatus,'year','USD',null,0,null,'','','','',0,1,$now,$now]);
+    }
+    swok(count(software_product_admin_search('',false))===100
+        &&!in_array('SOFTWARE-SCALE-TARGET',array_column(software_product_admin_search('',false),'sku'),true),
+        'Unfiltered software administration stays bounded at one hundred products');
+    swok(array_column(software_product_admin_search('SCALE-TARGET',false),'sku')===['SOFTWARE-SCALE-TARGET'],
+        'A future product beyond the first hundred remains reachable by bounded SKU search');
+    swok(software_product_admin_search('SCALE-RETIRED',false)===[]
+        &&array_column(software_product_admin_search('SCALE-RETIRED',true),'sku')===['SOFTWARE-SCALE-RETIRED'],
+        'Retired products remain searchable for policy history but not new customer issuance');
+
     $private=software_asset_private_root();
     $nonZip=$private.DIRECTORY_SEPARATOR.'synthetic-private.txt';
     file_put_contents($nonZip,'Private non-ZIP acceptance fixture');
@@ -148,8 +388,73 @@ try{
     $zip->close();
     swok(software_asset_resolve_path('synthetic-private.zip')===realpath($zipPath),
         'Private asset resolver accepts a contained ZIP file');
+
+    $adultCoreVariants=[
+        ['SOFTWARE-ADULT-CORE-LITE','once'],
+        ['SOFTWARE-ADULT-CORE-LITE-MONTH','month'],
+        ['SOFTWARE-ADULT-CORE-LITE-YEAR','year'],
+        ['SOFTWARE-ADULT-CORE-PRO','once'],
+        ['SOFTWARE-ADULT-CORE-PRO-MONTH','month'],
+        ['SOFTWARE-ADULT-CORE-PRO-YEAR','year'],
+    ];
+    $adultCoreAssets=[];$adultCoreLicenses=[];
+    foreach($adultCoreVariants as $adultCoreIndex=>[$adultCoreSku,$adultCoreTerm]){
+        $adultCoreProduct=catalog_save(0,0,$softwareDraft(
+            $adultCoreSku,'Adult Core staging variant '.($adultCoreIndex+1),$adultCoreTerm));
+        swok((int)software_product_policy($adultCoreProduct)['revision']===1,
+            'Adult Core exact SKU receives the generic default policy: '.$adultCoreSku);
+        $adultCoreAsset=software_asset_publish($adultCoreSku,'1.0.0-beta.1',
+            'Universal Adult Core staging installation',$zipPath,$password);
+        $adultCoreAssets[]=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$adultCoreAsset]);
+        $adultCoreExpiry=$adultCoreTerm==='once'?null:gmdate('Y-m-d H:i:s',time()+($adultCoreTerm==='year'?366:31)*86400);
+        db()->beginTransaction();
+        try{
+            $adultCoreLicenses[]=software_grant_create(1,$adultCoreSku,
+                $adultCoreTerm==='once'?'standard':'temporary','Adult Core staging buyer',
+                'adult-core-'.$adultCoreIndex.'.example.com',$adultCoreExpiry,1);
+            db()->commit();
+        }catch(Throwable $error){db()->rollBack();throw $error;}
+    }
+    $adultCoreIdentities=array_map(fn(array $asset):array=>[
+        $asset['version'],$asset['file_path'],$asset['sha256'],(int)$asset['byte_size']],$adultCoreAssets);
+    swok(count(array_unique(array_map(
+        fn(array $identity):string=>json_encode($identity,JSON_THROW_ON_ERROR),$adultCoreIdentities)))===1,
+        'All six Adult Core SKUs bind the same universal version, path, SHA-256 and byte size');
+    $adultCoreAccess=true;
+    foreach($adultCoreVariants as $adultCoreIndex=>[$adultCoreSku,$adultCoreTerm]){
+        $license=$adultCoreLicenses[$adultCoreIndex];
+        $adultCoreAccess=$adultCoreAccess
+            &&software_grant_verdict(license_get($license['key']),'adult-core-'.$adultCoreIndex.'.example.com')
+            &&software_asset_entitlement_authorized(1,(int)$license['id'],$adultCoreAssets[$adultCoreIndex])!==null
+            &&software_asset_entitlement_authorized(1,(int)$license['id'],
+                $adultCoreAssets[($adultCoreIndex+1)%count($adultCoreAssets)])===null;
+    }
+    swok($adultCoreAccess,
+        'All six Adult Core cadence licenses validate while cross-SKU package access is denied');
+
     query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         ['SOFTWARE-TEST','Internal test software','software','draft','once','USD',2499,0,null,'','Synthetic','','Terms',0,1,$now,$now]);
+    $softwareTestProduct=(int)db()->lastInsertId();
+    $softwareTestPolicy=software_product_policy_save($softwareTestProduct,0,'native-test','',0,2,$password);
+    swok($softwareTestPolicy['revision']===1,
+        'Native software positive controls attach an explicit owner-reviewed policy');
+    $historicalPolicy=software_entitlement_policy_snapshot('SOFTWARE-TEST',null,false,
+        new DateTimeImmutable($now,new DateTimeZone('UTC')),software_product_policy_defaults());
+    swok($historicalPolicy['policy_revision']===0&&$historicalPolicy['max_installations']===2,
+        'Retained historical purchase snapshots keep their revision-zero entitlement defaults');
+    $mistypedModulePolicy=software_product_policy_defaults();$mistypedModulePolicy['module_key']=null;
+    swdenied(fn()=>software_product_policy_purchase_snapshot($mistypedModulePolicy),
+        'A present but mistyped module key cannot masquerade as an empty legacy value');
+    swdenied(function()use($historicalPolicy):void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'SOFTWARE-TEST','standard','Synthetic Buyer',
+            'unbound-history.example.com',null,1,null,null,'',false,[
+                'module_key'=>'','dependency_skus'=>[],'update_months'=>0,
+                'max_installations'=>$historicalPolicy['max_installations'],
+                'revision'=>$historicalPolicy['policy_revision'],
+            ]);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Revision-zero purchase history cannot be injected into an owner-issued grant');
 
     $assetId=software_asset_publish('SOFTWARE-TEST','1.0.0','Native verified software ZIP',$zipPath,$password);
     $assetRow=one('SELECT sha256,byte_size,file_path,released_at,created_at FROM '.table('software_assets').' WHERE id=?',[$assetId]);
@@ -298,8 +603,12 @@ try{
     swdenied(fn()=>software_product_policy_save($product,0,'stale-write','',0,2,$password),
         'Stale software product policy revision cannot overwrite current policy');
     swdenied(fn()=>cwp_test_owner_revoked(fn()=>software_product_policy_save($product,1,'bad-password','',0,2,'')),'Software policy save refuses revoked owner role inside serialized mutation');
-    swdenied(fn()=>software_grant_create(2,'NEXUSCORE','trial','Other Buyer','manual-dependent.example.com',
-        gmdate('Y-m-d H:i:s',time()+86400),1),
+    swdenied(function():void{
+        db()->beginTransaction();
+        try{software_grant_create(2,'NEXUSCORE','trial','Other Buyer','manual-dependent.example.com',
+            gmdate('Y-m-d H:i:s',time()+86400),1);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },
         'Owner-issued ordinary software grant cannot bypass missing dependency entitlement');
 
     foreach([
@@ -400,11 +709,49 @@ try{
     $_SESSION['client_id']=1;$_SESSION['client_auth']=str_repeat('b',32);
     $_SESSION['client_last']=$_SESSION['client_login']=time();
 
+    $legacyCadenceDrift=function(string $sku,string $domain,bool $withExistingGrant)use($buyer,$now,$password):void{
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$sku,'Legacy cadence drift '.$sku,'software','published','month','USD',2700,0,null,'','Synthetic legacy cadence','','Terms',0,1,$now,$now]);
+        $productId=(int)db()->lastInsertId();
+        $policy=software_product_policy_save($productId,0,'legacy-cadence-fixture','',0,2,$password);
+        $temporaryId=null;
+        if($withExistingGrant){
+            db()->beginTransaction();
+            $temporary=software_grant_create(1,$sku,'temporary','Synthetic Buyer',$domain,gmdate('Y-m-d H:i:s',time()+86400*7),1);
+            db()->commit();$temporaryId=(int)$temporary['id'];
+        }
+        $invoiceId=software_order_place($buyer,$productId,1,1,$domain,hash('sha256','legacy cadence '.$sku),true,
+            (int)$policy['revision']);
+        query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['year',$productId]); // Simulates drift retained from source predating cadence immutability.
+        $invoice=ledger_invoice($invoiceId);
+        db()->beginTransaction();
+        ledger_insert($invoice,0,'gateway',(int)$invoice['amount_cents'],'authorize_net','Synthetic verified legacy cadence payment',gmdate('Y-m-d'));
+        query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',gmdate('Y-m-d H:i:s'),$invoiceId]);
+        db()->commit();
+        $beforeAudit=(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn();
+        $beforeTemporary=$temporaryId===null?null:one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$temporaryId]);
+        swdenied(fn()=>software_fulfill_paid_order($invoiceId),
+            ($withExistingGrant?'Paid upgrade':'Paid creation').' refuses legacy monthly/annual catalog drift');
+        $order=one('SELECT sku,billing_term,snapshot FROM '.table('software_orders').' WHERE invoice_id=?',[$invoiceId]);
+        $snapshot=json_decode((string)$order['snapshot'],true,24,JSON_THROW_ON_ERROR);
+        swok((int)query('SELECT COUNT(*) FROM '.table('software_entitlements').' WHERE invoice_id=?',[$invoiceId])->fetchColumn()===0
+            &&!one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoiceId])
+            &&!one('SELECT id FROM '.table('software_notices').' WHERE invoice_id=?',[$invoiceId])
+            &&(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn()===$beforeAudit
+            &&$order['sku']===$sku&&$order['billing_term']==='month'&&($snapshot['term']??null)==='month'
+            &&one('SELECT term FROM '.table('catalog_products').' WHERE id=?',[$productId])===['term'=>'year']
+            &&($temporaryId===null||one('SELECT l.is_active,e.* FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.id=?',[$temporaryId])===$beforeTemporary),
+            ($withExistingGrant?'Rejected upgrade':'Rejected creation').' preserves the paid order, drift evidence, existing temporary grant, audits and all license rows');
+    };
+    $legacyCadenceDrift('SOFTWARE-DRIFT-CREATE','drift-create.example.com',false);
+    $legacyCadenceDrift('SOFTWARE-DRIFT-UPGRADE','drift-upgrade.example.com',true);
+
     query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         ['SOFTWARE-RECONCILE','Charge reconciliation test','software','published','once','USD',4200,0,null,'','Synthetic charge reconciliation','','Terms',0,1,$now,$now]);
     $reconcileProduct=(int)db()->lastInsertId();
+    $reconcilePolicy=software_product_policy_save($reconcileProduct,0,'reconcile-fixture','',0,2,$password);
     $reconcileInvoice=software_order_place($buyer,$reconcileProduct,1,1,'reconcile.example.com',
-        hash('sha256','software reconcile order'),false,0);
+        hash('sha256','software reconcile order'),false,(int)$reconcilePolicy['revision']);
     $reconcileRequest=hash('sha256','software reconcile attempt');
     $reconcileCents=software_charge_prepare($reconcileInvoice,1,$reconcileRequest);
     swok($reconcileCents===4200,'Uncertain-charge fixture reserves the exact software invoice amount');
@@ -433,7 +780,7 @@ try{
         'Owner reconciliation records one immutable audit event');
 
     $webhookInvoice=software_order_place($buyer,$reconcileProduct,1,1,'webhook-one-time.example.com',
-        hash('sha256','software one-time webhook review order'),false,0);
+        hash('sha256','software one-time webhook review order'),false,(int)$reconcilePolicy['revision']);
     $webhookRequest=hash('sha256','software one-time webhook review attempt');
     $webhookCents=software_charge_prepare($webhookInvoice,1,$webhookRequest);
     $webhookDetails=[
@@ -470,7 +817,7 @@ try{
         'Sandbox one-time capture refuses amount mismatch instead of simulating payment');
 
     $webhookMismatchInvoice=software_order_place($buyer,$reconcileProduct,1,1,'webhook-mismatch.example.com',
-        hash('sha256','software one-time webhook mismatch order'),false,0);
+        hash('sha256','software one-time webhook mismatch order'),false,(int)$reconcilePolicy['revision']);
     $webhookMismatchRequest=hash('sha256','software one-time webhook mismatch attempt');
     software_charge_prepare($webhookMismatchInvoice,1,$webhookMismatchRequest);
     $crossInvoiceDetails=$webhookDetails;
@@ -499,7 +846,7 @@ try{
         'Mismatched one-time webhook cannot mark invoice paid or issue software');
 
     $reconcileInvoiceTwo=software_order_place($buyer,$reconcileProduct,1,1,'reconcile-two.example.com',
-        hash('sha256','software reconcile second order'),false,0);
+        hash('sha256','software reconcile second order'),false,(int)$reconcilePolicy['revision']);
     $reconcileRequestTwo=hash('sha256','software reconcile second attempt');
     $reconcileCentsTwo=software_charge_prepare($reconcileInvoiceTwo,1,$reconcileRequestTwo);
     software_charge_mark($reconcileInvoiceTwo,'uncertain');
@@ -552,6 +899,7 @@ try{
     query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         ['SOFTWARE-UPGRADE-AMB','Ambiguous upgrade test','software','published','once','USD',3600,0,null,'','Synthetic ambiguous upgrade','','Terms',0,1,$now,$now]);
     $ambProduct=(int)db()->lastInsertId();
+    $ambPolicy=software_product_policy_save($ambProduct,0,'ambiguous-upgrade-fixture','',0,2,$password);
     foreach(['Ambiguous Trial A','Ambiguous Trial B'] as $trialName){
         db()->beginTransaction();
         software_grant_create(1,'SOFTWARE-UPGRADE-AMB','trial',$trialName,'ambiguous-upgrade.example.com',
@@ -559,7 +907,7 @@ try{
         db()->commit();
     }
     $ambInvoice=software_order_place($buyer,$ambProduct,1,1,'ambiguous-upgrade.example.com',
-        hash('sha256','ambiguous paid trial upgrade order'),false,0);
+        hash('sha256','ambiguous paid trial upgrade order'),false,(int)$ambPolicy['revision']);
     $ambPayment=ledger_invoice($ambInvoice);
     db()->beginTransaction();
     ledger_insert($ambPayment,0,'gateway',(int)$ambPayment['amount_cents'],'authorize_net',
@@ -585,6 +933,47 @@ try{
     swok($orderedPolicy['revision']===1&&$orderedPolicy['update_months']===12
         &&$orderedPolicy['max_installations']===1&&$orderedPolicy['dependency_skus']===['SOFTWARE-TEST'],
         'Software order stores the exact entitlement policy disclosed at purchase');
+    $absentPolicyQuote=json_decode((string)$ordered['snapshot'],true,24,JSON_THROW_ON_ERROR);
+    unset($absentPolicyQuote['software_policy']);
+    $absentPolicyOrder=$ordered;$absentPolicyOrder['snapshot']=json_encode($absentPolicyQuote,JSON_THROW_ON_ERROR);
+    $absentPolicy=software_order_policy_snapshot($absentPolicyOrder);
+    swok($absentPolicy['revision']===0&&$absentPolicy['max_installations']===2
+        &&$absentPolicy['dependency_skus']===[],
+        'A genuinely absent historical order policy retains revision-zero legacy defaults');
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[$absentPolicyOrder['snapshot'],$invoice]);
+        $legacyPaidGrant=software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','new.example.com',null,
+            0,$invoice,1,'',false,$absentPolicy);
+    }finally{if(db()->inTransaction())db()->rollBack();}
+    swok($legacyPaidGrant['policy_revision']===0&&$legacyPaidGrant['max_installations']===2,
+        'Locked paid issuance preserves a genuinely absent historical order policy without changing retained data');
+    swdenied(function()use($invoice,$orderedPolicy):void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','wrong-paid-domain.example.com',null,
+            0,$invoice,1,'',false,$orderedPolicy);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Paid grant creation refuses a domain that differs from the immutable order');
+    $nullPolicyQuote=json_decode((string)$ordered['snapshot'],true,24,JSON_THROW_ON_ERROR);
+    $nullPolicyQuote['software_policy']=null;
+    $nullPolicyOrder=$ordered;$nullPolicyOrder['snapshot']=json_encode($nullPolicyQuote,JSON_THROW_ON_ERROR);
+    swdenied(fn()=>software_order_policy_snapshot($nullPolicyOrder),
+        'An explicitly null order policy cannot masquerade as absent legacy history');
+    swdenied(function()use($invoice,$orderedPolicy,$nullPolicyOrder):void{
+        db()->beginTransaction();
+        try{
+            query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[$nullPolicyOrder['snapshot'],$invoice]);
+            software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','new.example.com',null,
+                0,$invoice,1,'',false,$orderedPolicy);
+        }finally{if(db()->inTransaction())db()->rollBack();}
+    },'Paid grant binding sends an explicitly null stored policy to owner review');
+    $forgedOrderPolicy=$orderedPolicy;$forgedOrderPolicy['max_installations']=25;
+    swdenied(function()use($invoice,$forgedOrderPolicy):void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'NEXUSCORE','standard','Synthetic Buyer','new.example.com',null,
+            0,$invoice,1,'',false,$forgedOrderPolicy);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Paid grant creation refuses policy rights that differ from the locked order snapshot');
     $policy2=software_product_policy_save($product,1,'nexus-core','SOFTWARE-TEST',0,3,$password);
     swok($policy2['revision']===2&&$policy2['update_months']===0&&$policy2['max_installations']===3,
         'Owner can publish a later policy revision after an order is created');
@@ -610,8 +999,9 @@ try{
     query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         ['WEBSITE-LEGACY-SW','Legacy prefixed software','addon','published','once','USD',1500,0,null,'','Synthetic legacy','','Terms',0,1,$now,$now]);
     $legacyProduct=(int)db()->lastInsertId();
+    $legacyPolicy=software_product_policy_save($legacyProduct,0,'legacy-prefixed-fixture','',0,2,$password);
     $legacyInvoice=software_order_place($buyer,$legacyProduct,1,1,'legacy-software.example.com',
-        hash('sha256','legacy prefixed software order'),false);
+        hash('sha256','legacy prefixed software order'),false,(int)$legacyPolicy['revision']);
     swok($legacyInvoice>0,'Legacy prefixed catalog product remains orderable as software');
     $legacyIdentity=[
         'sku'=>'LEGACY-RENAMED','title'=>'Legacy prefixed software','family'=>'addon','status'=>'published','term'=>'once',
@@ -634,12 +1024,42 @@ try{
     query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         ['SOFTWARE-MONTHLY','Monthly test software','software','published','month','USD',9900,0,null,'','Synthetic recurring','','Terms',0,1,$now,$now]);
     $monthlyProduct=(int)db()->lastInsertId();
+    $monthlyPolicy=software_product_policy_save($monthlyProduct,0,'monthly-fixture','',0,2,$password);
     $monthlyInvoice=software_order_place($buyer,$monthlyProduct,1,1,'monthly.example.com',
-        hash('sha256','native monthly software order'),true);
+        hash('sha256','native monthly software order'),true,(int)$monthlyPolicy['revision']);
     swdenied(fn()=>software_subscription_enroll($buyer,$monthlyInvoice,'CARD_NUMBER','not-a-token'),
         'Malformed local subscription token is refused before enrollment reservation');
     swok(!one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$monthlyInvoice]),
         'Malformed subscription token leaves no subscription attempt row');
+
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-ANNUAL-NATIVE','Annual native test software','software','published','year','USD',10800,0,null,'','Synthetic annual recurring','','Terms',0,1,$now,$now]);
+    $annualNativeProduct=(int)db()->lastInsertId();
+    $annualNativePolicy=software_product_policy_save($annualNativeProduct,0,'annual-native-fixture','',0,2,$password);
+    $annualNativeInvoice=software_order_place($buyer,$annualNativeProduct,1,1,'annual-native.example.com',
+        hash('sha256','native annual software order'),true,(int)$annualNativePolicy['revision']);
+    $annualNativePayment=ledger_invoice($annualNativeInvoice);
+    db()->beginTransaction();
+    ledger_insert($annualNativePayment,0,'gateway',(int)$annualNativePayment['amount_cents'],'authorize_net',
+        'Synthetic verified annual acceptance receipt',gmdate('Y-m-d'));
+    query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',
+        ['paid',gmdate('Y-m-d H:i:s'),$annualNativeInvoice]);
+    db()->commit();
+    software_fulfill_paid_order($annualNativeInvoice);
+    $annualNativeEntitlement=one('SELECT e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number,l.product_id FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=?',[$annualNativeInvoice]);
+    $annualNativeSubscription=one('SELECT interval_months,status,amount_cents FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$annualNativeInvoice]);
+    $annualNativeExpiry=new DateTimeImmutable((string)$annualNativeEntitlement['expires_at'],new DateTimeZone('UTC'));
+    $annualNativeDays=(int)(new DateTimeImmutable('now',new DateTimeZone('UTC')))->diff($annualNativeExpiry)->format('%a');
+    swok((int)$annualNativeSubscription['interval_months']===12
+        &&$annualNativeSubscription['status']==='awaiting_gateway_setup'
+        &&(int)$annualNativeSubscription['amount_cents']===10800
+        &&$annualNativeEntitlement['license_type']==='temporary'
+        &&$annualNativeEntitlement['expires_at']===$annualNativeEntitlement['updates_until']
+        &&(int)$annualNativeEntitlement['invoice_id']===$annualNativeInvoice
+        &&(int)$annualNativeEntitlement['unit_number']===1
+        &&$annualNativeEntitlement['product_id']==='SOFTWARE-ANNUAL-NATIVE'
+        &&$annualNativeDays>=364&&$annualNativeDays<=366,
+        'Annual paid order persists a twelve-month subscription and exact paid-through entitlement on native storage');
 
     license_deactivate_domain((int)$dependencyGrant['id'],'dependency.example.com',1);
     swdenied(fn()=>software_charge_prepare($invoice,1,hash('sha256','dependency-missing-charge')),
@@ -1031,9 +1451,74 @@ try{
         'Recurring payment reversal moves subscription to review');
     swok(one('SELECT status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['status']==='review',
         'Recurring reversal review state is persisted');
+
+    $retirementPayment=ledger_invoice($monthlyInvoice);
+    db()->beginTransaction();
+    ledger_insert($retirementPayment,0,'gateway',(int)$retirementPayment['amount_cents'],'authorize_net',
+        'Synthetic verified pre-retirement payment',gmdate('Y-m-d'));
+    query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',
+        ['paid',gmdate('Y-m-d H:i:s'),$monthlyInvoice]);
+    db()->commit();
+    software_fulfill_paid_order($monthlyInvoice);
+    $retirementAsset=software_asset_publish('SOFTWARE-MONTHLY','retirement-1.0.0',
+        'Retirement preservation release',$zipPath,$password);
+    $retirementLicense=one('SELECT e.license_id,e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number,l.license_key,l.product_id,l.is_active FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=?',[$monthlyInvoice]);
+    $retirementAssetRow=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$retirementAsset]);
+    $retirementHistory=[
+        'order'=>one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$monthlyInvoice]),
+        'invoice'=>one('SELECT * FROM '.table('studio_invoices').' WHERE id=?',[$monthlyInvoice]),
+        'ledger'=>all('SELECT * FROM '.table('invoice_payments').' WHERE invoice_id=? ORDER BY id',[$monthlyInvoice]),
+        'license'=>$retirementLicense,
+        'domains'=>all('SELECT * FROM '.table('license_domains').' WHERE license_id=? ORDER BY id',[(int)$retirementLicense['license_id']]),
+        'asset'=>$retirementAssetRow,
+        'subscription'=>one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$monthlyInvoice]),
+        'receipts'=>all('SELECT * FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=? ORDER BY id',[$monthlyInvoice]),
+    ];
+    $retiredMonthly=$softwareDraft('SOFTWARE-MONTHLY','Monthly test software','month','retired');
+    $retiredMonthly['amount']='99.00';$retiredMonthly['summary']='Synthetic recurring';$retiredMonthly['terms']='Terms';
+    swok(catalog_save($monthlyProduct,1,$retiredMonthly)===$monthlyProduct
+        &&one('SELECT status,revision FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])===
+        ['status'=>'retired','revision'=>2],
+        'Owner retirement withdraws the software offer without deleting its identity');
+    swdenied(fn()=>software_order_place($buyer,$monthlyProduct,2,1,'retired-sale.example.com',
+        hash('sha256','retired software sale'),true,(int)$monthlyPolicy['revision']),
+        'Retired software refuses a new customer sale');
+    swdenied(fn()=>software_grant_manual_review(1,'SOFTWARE-MONTHLY','temporary','Synthetic Buyer',
+        'retired-manual.example.com',gmdate('Y-m-d H:i:s',time()+31*86400)),
+        'Retired software refuses a new manual owner grant');
+    swdenied(function():void{
+        db()->beginTransaction();
+        try{software_grant_create(1,'SOFTWARE-MONTHLY','temporary','Synthetic Buyer',
+            'retired-direct.example.com',gmdate('Y-m-d H:i:s',time()+31*86400),1);}
+        finally{if(db()->inTransaction())db()->rollBack();}
+    },'Retired software refuses a direct grant even inside the required transaction');
+    software_fulfill_paid_order($monthlyInvoice);
+    db()->beginTransaction();
+    try{$retiredBinding=software_paid_order_binding(1,'SOFTWARE-MONTHLY',$monthlyInvoice,1,true,'monthly.example.com');}
+    finally{db()->rollBack();}
+    $renewalPlan=software_subscription_renewal_grant_plan([
+        'license_type'=>$retirementLicense['license_type'],'expires_at'=>$retirementLicense['expires_at'],
+        'updates_until'=>$retirementLicense['updates_until'],'is_active'=>$retirementLicense['is_active'],'is_master'=>0,
+    ]);
+    swok($retiredBinding['billing_term']==='month'&&$renewalPlan===['extend'=>true,'review'=>false]
+        &&software_grant_verdict(license_get($retirementLicense['license_key']),'monthly.example.com')
+        &&software_asset_entitlement_authorized(1,(int)$retirementLicense['license_id'],$retirementAssetRow)!==null,
+        'Retirement preserves paid-through validation, historical fulfillment, renewal planning and exact-SKU download rights');
+    $retirementAfter=[
+        'order'=>one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$monthlyInvoice]),
+        'invoice'=>one('SELECT * FROM '.table('studio_invoices').' WHERE id=?',[$monthlyInvoice]),
+        'ledger'=>all('SELECT * FROM '.table('invoice_payments').' WHERE invoice_id=? ORDER BY id',[$monthlyInvoice]),
+        'license'=>one('SELECT e.license_id,e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number,l.license_key,l.product_id,l.is_active FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=?',[$monthlyInvoice]),
+        'domains'=>all('SELECT * FROM '.table('license_domains').' WHERE license_id=? ORDER BY id',[(int)$retirementLicense['license_id']]),
+        'asset'=>one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$retirementAsset]),
+        'subscription'=>one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$monthlyInvoice]),
+        'receipts'=>all('SELECT * FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=? ORDER BY id',[$monthlyInvoice]),
+    ];
+    swok($retirementAfter===$retirementHistory,
+        'Retirement preserves exact order, invoice, accounting, license, domain, release, subscription and receipt history');
     require __DIR__.'/software_domain_lifecycle_concurrency.php';
     software_domain_lifecycle_concurrency_checks(1,'SOFTWARE-TEST',1,'swok');
     require __DIR__.'/software_commerce_authority.php';
-    software_commerce_authority_checks('swok');
+    software_commerce_authority_checks('swok',$password);
     echo 'Software commerce native: '.$n.' checks passed'.PHP_EOL;
 }catch(Throwable $e){fwrite(STDERR,'FAIL: '.get_class($e).': '.$e->getMessage().PHP_EOL);exit(1);}

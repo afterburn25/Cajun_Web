@@ -27,12 +27,18 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
     $metadata=SoftwareLicensePolicy::issue($kind,$name,$domain,$expires,true,$issuedAt);
     $sku=strtoupper(trim($sku));
     if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku))throw new InvalidArgumentException('Unknown software SKU.');
-    $product=one('SELECT id,sku,title,family,status FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
-    $legacy=$product&&preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',(string)$product['sku'])===1;
-    if(!$product||(($product['family']??'')!=='software'&&!$legacy)){
+    $product=one('SELECT id,sku,title,family,status,term FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
+    if(!$product||!catalog_is_software_product($product)){
         throw new InvalidArgumentException('Choose a registered software catalog product.');
     }
-    $policy=software_product_policy_purchase_snapshot(software_product_policy((int)$product['id']));
+    if($product['status']==='retired')throw new InvalidArgumentException('Retired software cannot receive a new owner-issued customer license. Existing entitlements remain unchanged.');
+    $billingTerm=(string)$product['term'];
+    if(!in_array($billingTerm,['once','month','year'],true))throw new RuntimeException('Software product billing term is invalid.');
+    if(in_array($billingTerm,['month','year'],true)
+        &&($metadata['type']!==SoftwareLicensePolicy::TEMPORARY||$metadata['expires_at']===null)){
+        throw new InvalidArgumentException('Monthly and annual owner-issued licenses must be temporary with a future paid-through expiration. They do not create automatic billing.');
+    }
+    $policy=software_product_policy_current_snapshot(software_product_policy((int)$product['id']));
     if(!software_dependencies_satisfied($clientId,$policy['dependency_skus'])){
         $missing=[];
         foreach($policy['dependency_skus'] as $dependencySku){
@@ -45,7 +51,7 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
     return [
         'customer'=>['id'=>(int)$customer['id'],'name'=>(string)$customer['name']],
         'product'=>['id'=>(int)$product['id'],'sku'=>(string)$product['sku'],'title'=>(string)$product['title'],
-            'status'=>(string)$product['status']],
+            'status'=>(string)$product['status'],'billing_term'=>$billingTerm],
         'license'=>['type'=>$metadata['type'],'licensee'=>$metadata['licensee'],'domain'=>$metadata['domain'],
             'expires_at'=>$metadata['expires_at']],
         'policy'=>['revision'=>$policy['revision'],'module_key'=>$policy['module_key'],
@@ -60,11 +66,57 @@ function software_grant_manual_review_hash(array $review):string{
     return hash('sha256',json_encode($review,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
 }
 
+/**
+ * Bind paid issuance to the immutable order and its original catalog quote.
+ * Existing issued entitlements are deliberately not rewritten or revoked when
+ * a historical catalog row is discovered in a drifted state; only a missing
+ * order line fails closed for owner review.
+ */
+function software_paid_order_binding(int $clientId,string $sku,int $invoice,int $unit,bool $recurring,?string $domain):array{
+    if(!db()->inTransaction())throw new LogicException('Paid software binding requires the enclosing fulfillment transaction.');
+    if($clientId<1||$invoice<1||$unit<1)throw new InvalidArgumentException('Invalid paid software order-line identity.');
+    $order=one('SELECT client_id,product_id,sku,quantity,domain,snapshot,billing_term FROM '.table('software_orders').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
+    if(!$order)throw new RuntimeException('Paid software order history is missing. Owner review is required.');
+    try{$snapshot=json_decode((string)$order['snapshot'],true,24,JSON_THROW_ON_ERROR);}
+    catch(JsonException){throw new RuntimeException('Paid software order snapshot is invalid. Owner review is required.');}
+    $term=(string)$order['billing_term'];
+    $product=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$order['product_id']]);
+    if(!is_array($snapshot)||!$product||!catalog_is_software_product($product)
+        ||(int)$order['client_id']!==$clientId||(string)$order['sku']!==$sku
+        ||$unit>(int)$order['quantity']||!in_array($term,['once','month','year'],true)
+        ||(int)($snapshot['id']??0)!==(int)$order['product_id']
+        ||($snapshot['sku']??null)!==$sku||($snapshot['term']??null)!==$term
+        ||$domain===null||(string)$order['domain']!==$domain
+        ||(string)$product['sku']!==$sku||(string)$product['term']!==$term
+        ||$recurring!==in_array($term,['month','year'],true)){
+        throw new RuntimeException('Paid software order SKU or billing cadence is inconsistent. Preserve existing records and send this fulfillment for owner review.');
+    }
+    $storedPolicy=array_key_exists('software_policy',$snapshot)
+        ?$snapshot['software_policy']
+        :software_product_policy_defaults();
+    try{
+        if(!is_array($storedPolicy))throw new RuntimeException('Malformed stored software policy.');
+        $purchasePolicy=software_product_policy_purchase_snapshot($storedPolicy);
+    }
+    catch(RuntimeException|TypeError){throw new RuntimeException('Paid software order policy snapshot is invalid. Owner review is required.');}
+    return ['billing_term'=>$term,'product'=>$product,'purchase_policy'=>$purchasePolicy];
+}
+
+function software_paid_order_policy(array $binding,?array $supplied):array{
+    $bound=$binding['purchase_policy']??null;
+    if(!is_array($bound))throw new RuntimeException('Paid software order policy binding is missing. Owner review is required.');
+    if($supplied!==null&&software_product_policy_purchase_snapshot($supplied)!==$bound){
+        throw new RuntimeException('Paid software policy differs from the immutable order snapshot. Owner review is required.');
+    }
+    return $bound;
+}
+
 function software_grant_create(int $clientId, string $sku, string $kind, string $name,
     ?string $domain, ?string $expires, int $issuer=0, ?int $invoice=null, ?int $unit=null,
     string $purpose='', bool $recurring=false, ?array $purchasePolicy=null,
     #[\SensitiveParameter] ?string $masterPassword=null):array {
     if (!software_commerce_ready()) throw new RuntimeException('Software licensing is not prepared.');
+    if (!db()->inTransaction()) throw new LogicException('Issue grants in the enclosing locked transaction.');
     $issuedAt=new DateTimeImmutable('now',new DateTimeZone('UTC'));
     $metadata=SoftwareLicensePolicy::issue($kind,$name,$domain,$expires,$issuer>0,$issuedAt);
     $purpose=trim($purpose);
@@ -79,14 +131,31 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         throw new InvalidArgumentException('Active customer is required.');
     }
     if (!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku)) throw new InvalidArgumentException('Unknown software SKU.');
-    $product=one('SELECT id,family FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
-    $legacy=preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',$sku)===1;
-    if(!$product||(($product['family']??'')!=='software'&&!$legacy)){
+    $paidBinding=$invoice===null?null:software_paid_order_binding(
+        $clientId,$sku,$invoice,(int)$unit,$recurring,$metadata['domain']);
+    $product=$paidBinding['product']??one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
+    if(!$product||!catalog_is_software_product($product)){
         throw new InvalidArgumentException('Choose a registered software catalog product.');
     }
-    $effectivePolicy=$purchasePolicy===null
-        ? software_product_policy_purchase_snapshot(software_product_policy_for_sku($sku))
-        : software_product_policy_purchase_snapshot($purchasePolicy);
+    if($invoice===null&&$kind!==SoftwareLicensePolicy::MASTER&&$product['status']==='retired'){
+        throw new InvalidArgumentException('Retired software cannot receive a new owner-issued customer license. Existing entitlements remain unchanged.');
+    }
+    $billingTerm=(string)($paidBinding['billing_term']??$product['term']);
+    if(!in_array($billingTerm,['once','month','year'],true))throw new RuntimeException('Software product billing term is invalid.');
+    if($kind!==SoftwareLicensePolicy::MASTER){
+        if($invoice===null&&in_array($billingTerm,['month','year'],true)
+            &&($kind!==SoftwareLicensePolicy::TEMPORARY||$metadata['expires_at']===null)){
+            throw new InvalidArgumentException('Monthly and annual owner-issued licenses require a finite paid-through expiration and remain nonrenewing until purchased through customer checkout.');
+        }
+        if($invoice!==null&&$recurring!==in_array($billingTerm,['month','year'],true)){
+            throw new RuntimeException('Paid software grant cadence does not match its immutable product term.');
+        }
+    }
+    $effectivePolicy=$paidBinding!==null
+        ? software_paid_order_policy($paidBinding,$purchasePolicy)
+        : ($purchasePolicy===null
+            ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
+            : software_product_policy_current_snapshot($purchasePolicy));
     if($kind===SoftwareLicensePolicy::MASTER){
         // Internal master keys are owner-controlled QA/release keys. They remain
         // product-specific but are not constrained by customer update windows
@@ -99,7 +168,6 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         throw new RuntimeException('Required software dependencies are not currently licensed to this customer.');
     }
     $policy=software_entitlement_policy_snapshot($sku,$metadata['expires_at'],$recurring,$issuedAt,$effectivePolicy);
-    if (!db()->inTransaction()) throw new LogicException('Issue grants in the enclosing locked transaction.');
     $key=license_create($clientId,$sku,$issuer,$kind==='master');
     $license=one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$key]);
     if (!$license) throw new RuntimeException('License creation failed.');
@@ -111,7 +179,7 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         query('INSERT INTO '.table('license_domains').' (license_id,domain,is_active,registered_at) VALUES (?,?,1,?)',
             [$id,$metadata['domain'],gmdate('Y-m-d H:i:s')]);
     }
-    license_audit($issuer,'software.issue','Software license '.$id.' issued as '.$kind.' for SKU '.$sku.
+    license_audit($issuer,'software.issue','Software license '.$id.' issued as '.$kind.' for '.$billingTerm.' SKU '.$sku.
         ($kind===SoftwareLicensePolicy::MASTER?' purpose: '.$purpose:''));
     return ['id'=>$id,'key'=>$key,'type'=>$kind,'updates_until'=>$policy['updates_until'],
         'max_installations'=>$policy['max_installations'],'policy_revision'=>$policy['policy_revision']];
@@ -128,6 +196,8 @@ function software_grant_upgrade_existing(int $clientId,string $sku,string $domai
         throw new InvalidArgumentException('Invalid paid software upgrade target.');
     }
     $domain=license_canonical_domain($domain);
+    $paidBinding=software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring,$domain);
+    $purchasePolicy=software_paid_order_policy($paidBinding,$purchasePolicy);
     $candidates=all(
         'SELECT l.id,l.license_key,e.license_type,e.expires_at,e.issued_by,e.created_at '.
         'FROM '.table('website_licenses').' l '.

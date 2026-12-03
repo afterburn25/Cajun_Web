@@ -63,7 +63,7 @@ class UpgradeHarness(unittest.TestCase):
         self.ns = functions(ROOT / 'tests/software_release_125_upgrade.py', {
             'ROOT': self.root, 'QA': self.qa,
             'RUNTIME': self.root / 'test-runtime/gate', 'VERSION': '1.26.0',
-            'Path': Path, 'json': json, 'os': os, 'shutil': shutil, 'time': time,
+            'Path': Path, 'json': json, 'os': os, 're': re, 'shutil': shutil, 'time': time,
             'socket': socket, 'subprocess': subprocess, 'getpass': getpass,
             'grp': SimpleNamespace(getgrgid=lambda _: SimpleNamespace(gr_name='qa')),
             'requests': self.requests, 'organized_update': self.organized,

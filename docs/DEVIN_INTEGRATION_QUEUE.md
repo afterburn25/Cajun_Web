@@ -1,4 +1,14 @@
-> **Current queue:** issue #157 is authoritative; UX-09, then UX-08, then REL-01/1.27.0. The Codex override at the end of this retained record supersedes historical ownership and P2 ordering.
+> **Current queue (2026-12-03):** issue #157 is authoritative. First produce and verify the coordinated private CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` staging sets, then resume genuine commercial Gate 1 and Gate 2 closure. The Codex override supersedes historical ownership and P2 ordering.
+
+| Current item | Exact source/disposition | Required next action |
+| --- | --- | --- |
+| Adult Core private beta | Complete at exact main `0ec191a5`; private run `46947259086` and unpublished verified draft | Preserve exact evidence; use the universal package in CWP six-SKU staging configuration |
+| PR #419 / CWP main | Merged as `0ebe5aad`; attempt-1 Application, Diagnostic, Combined, customer/account, package and upgrade gates all pass | Preserve exact resulting-main evidence; use it as the staging base |
+| CWP private beta | PR #424 proof `0a6f1daa` is nonqualifying with installed policy-revision and customer/account synthetic-orchestration-input failures; PR #425 source `34cf459b`, proof `80cebb4a`, fixes the first but inherits the second; local child passes the corrected ten-assertion orchestration evidence self-test | Commit the copied-input/eight-count correction, rebind finite proof, require fresh hosted exact-head acceptance and review, normal merge, verify exact main, then create the separately owner-dispatched unpublished draft |
+| Plan switching / deletion / EOS | Design or policy evidence only; no safe runtime implementation | Keep explicitly unfinished in beta notes; implement under Gate 1 after staging with owner policy and full transactional/gateway/history review |
+| Older provider/P2 queue | Held | Do not merge work that invalidates current provenance; resume dependency order after staging and Gates 1/2 priorities |
+
+No public release, deployment, live payment/provider action, paid provisioning, customer message, SSH/support access or destructive production change is authorized.
 
 ## 2026-11-06 12:50 UTC — PR #367 managed-media serving proof successor
 

@@ -1,3 +1,11 @@
+## 2026-12-02 — private coordinated beta staging
+
+CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` are private evidence-collection builds, not public stable releases. Exact accepted main commits must build the archives on hosted Linux. A staging-only RSA key outside each source tree signs complete release-set manifests; its public half and fingerprint accompany the assets. The signing records must keep production, public publication and live-operation authorization false.
+
+After local and hosted verification, create an unpublished GitHub draft, upload without replacement, download every asset through authenticated GitHub access, compare every byte and rerun signature/checksum verification. Do not publish the draft, create a public tag, deploy, or treat staging acceptance as closure of the ten commercial gates. Package preparation may precede those gates because the packages are required to collect their evidence.
+
+For CWP, ship exactly the FULL-PROJECT, COMPLETE-UPLOAD and UPDATE alternatives plus manifests, directory inventories, checksum files, notes/instructions, staging public key and detached release-set signature. For Adult Core, ship one universal Lite/Pro installation ZIP and one type-bound runtime upgrade ZIP with their checksum/signature quartets, raw gate matrix, signed release set, staging public key and operator documents.
+
 ## 2026-11-06 — exact-source RC test wrapper
 
 The RC test-package workflow must package the single event checkout identified by the full `GITHUB_SHA`. It must not fetch, restore or commit files from historical feature branches, and generated-source refresh must produce no tracked or untracked drift. Pull-request and feature-branch runs may cancel superseded work; exact `main` runs must remain retained.

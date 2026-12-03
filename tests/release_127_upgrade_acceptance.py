@@ -1,4 +1,4 @@
-"""Published 1.26.1 -> 1.27.0 HTTP updater and retained SQL on loopback fixtures.
+"""Published 1.26.1/1.27.0 -> 1.28.0-beta.1 HTTP updater and retained SQL.
 
 This is NOT Apache/rewrite or real-provider acceptance. Private fixture bytes and
 credentials are never uploaded as evidence. Existing records are compared by
@@ -26,9 +26,21 @@ WORK = ROOT / 'test-runtime/release127-populated'
 OUT = ROOT / 'qa/release127-populated'
 ORIGIN = 'http://127.0.0.1:8093'
 VERSION = (ROOT / 'VERSION').read_text().strip()
+CANDIDATE_VERSION = '1.28.0-beta.1'
 BASELINE_SHA = '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'
 BASELINE_BYTES = 17_429_306
 BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
+BASELINE_PROFILES = {
+    '1.26.1': {
+        'label': '1261', 'bytes': BASELINE_BYTES, 'sha256': BASELINE_SHA,
+        'source': BASELINE_SOURCE,
+    },
+    '1.27.0': {
+        'label': '1270', 'bytes': 17_973_368,
+        'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f',
+        'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f',
+    },
+}
 MIGRATIONS = {
     'software_onboarding_version': '1', 'client_identity_schema_version': '1',
     'hosting_storefront_version': '1', 'gateway_receipts_schema_version': '1',
@@ -41,6 +53,29 @@ MIGRATIONS = {
 }
 BASELINE_MARKERS = {marker: ('1' if marker in {'mail_inbox_schema_version', 'mail_messages_schema_version'} else '')
                     for marker in MIGRATIONS}
+BASELINE_127_MARKERS = {
+    marker: ({
+        'client_identity_schema_version': '1',
+        'project_private_notes_schema_version': '1',
+        'mail_copies_schema_version': '1',
+        'mail_drafts_html_ready': '1',
+        'mail_files_schema_version': '1',
+        'mail_flags_schema_version': '1',
+        'mail_inbox_schema_version': '2',
+        'mail_messages_schema_version': '2',
+    }.get(marker, ''))
+    for marker in MIGRATIONS
+}
+BASELINE_PROFILES['1.26.1'].update({
+    'markers': BASELINE_MARKERS, 'migrations': MIGRATIONS,
+    'mail_drafts_body_html': False,
+})
+BASELINE_PROFILES['1.27.0'].update({
+    'markers': BASELINE_127_MARKERS,
+    'migrations': {marker: version for marker, version in MIGRATIONS.items()
+                   if BASELINE_127_MARKERS[marker] != version},
+    'mail_drafts_body_html': True,
+})
 DISABLED_FUNCTIONS = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
                       'stream_socket_server,stream_socket_sendto,socket_create,socket_create_pair,'
                       'socket_import_stream,socket_connect,socket_send,socket_sendto,socket_sendmsg,'
@@ -280,13 +315,20 @@ def main():
         raise SystemExit('Fresh first-attempt hosted run identity is required')
     if re.fullmatch(r'[0-9a-f]{40}', os.environ.get('CWP_SOURCE_TREE', '')) is None:
         raise SystemExit('Exact candidate tree identity is required')
-    if VERSION != '1.27.0' or WORK.exists():
-        raise SystemExit('Expected fresh 1.27.0 upgrade fixture; never overwrite evidence')
-    published = ROOT / 'test-runtime/CajunWebPro-1.26.1-COMPLETE-UPLOAD.zip'
+    if VERSION != CANDIDATE_VERSION or WORK.exists():
+        raise SystemExit('Expected fresh 1.28.0-beta.1 upgrade fixture; never overwrite evidence')
+    baseline_version = os.environ.get('CWP_UPGRADE_BASELINE', '')
+    if baseline_version not in BASELINE_PROFILES:
+        raise SystemExit('Select one exact published upgrade baseline')
+    profile = BASELINE_PROFILES[baseline_version]
+    baseline_label = profile['label']
+    baseline_markers = profile['markers']
+    pending_migrations = profile['migrations']
+    published = ROOT / f'test-runtime/CajunWebPro-{baseline_version}-COMPLETE-UPLOAD.zip'
     update = ROOT / f'dist/CajunWebPro-{VERSION}-UPDATE.zip'
     if not update.is_file():
-        raise SystemExit('Exact clean-commit 1.27.0 UPDATE package required')
-    published_bytes = published_snapshot(published, BASELINE_BYTES, BASELINE_SHA)
+        raise SystemExit('Exact clean-commit 1.28.0-beta.1 UPDATE package required')
+    published_bytes = published_snapshot(published, profile['bytes'], profile['sha256'])
     update_bytes, candidate_identity = candidate_snapshot(
         update, os.environ.get('CWP_SOURCE_SHA', ''), VERSION)
     WORK.mkdir(parents=True)
@@ -307,7 +349,7 @@ def main():
 
     complete = False
     try:
-        for baseline, initial in [('1261', '1.26.1')]:
+        for baseline, initial in [(baseline_label, baseline_version)]:
             for nested in (False, True):
                 label = baseline + ('-subfolder' if nested else '-root')
                 start = len(checks)
@@ -403,10 +445,10 @@ def main():
                     check(label + ' all preexisting SQL column values and private bytes retained', same_retained(before, after, allow_settings_additions=False))
                     check(label + ' provider credential still decrypts after update', probe(installed, 'capabilities')['provider_secret_retained'] is True)
                     markers_before = probe(installed, 'release-state')
-                    check(label + ' new optional release schemas remain absent before owner review',
-                          markers_before['markers'] == BASELINE_MARKERS
+                    check(label + ' reviewed release schema state matches the exact published baseline',
+                          markers_before['markers'] == baseline_markers
                           and markers_before['side_effect_rows'] == 0
-                          and markers_before['mail_drafts_body_html'] is False
+                          and markers_before['mail_drafts_body_html'] is profile['mail_drafts_body_html']
                           and markers_before['legacy_mail_draft'] == {
                               'present': True, 'subject': 'Published 1.26.1 retained draft',
                               'body': 'Legacy plain-text body', 'body_html': None})
@@ -437,7 +479,7 @@ def main():
                               and not BeautifulSoup(response.text, 'html.parser').select('.error'))
                         response = submit(owner, response.url, 'apply', {'backup_confirm': '1'})
                         reapplied = probe(installed, 'snapshot')
-                        check(label + ' recovered site reapplies exact 1.27.0 through owner HTTP',
+                        check(label + ' recovered site reapplies exact 1.28.0-beta.1 through owner HTTP',
                               assert_no_error(response) and '<h2>Complete</h2>' in response.text
                               and reapplied['version'] == VERSION)
                         check(label + ' reapplication preserves baseline and candidate-era records exactly',
@@ -453,16 +495,22 @@ def main():
                     else:
                         database_url = admin + '?view=studio-upgrade'
                         database_page = owner.get(database_url, timeout=120)
-                        check(label + ' every 1.27.0 release migration is offered before review', assert_no_error(database_page)
-                              and all(f'value="{marker}"' in database_page.text for marker in MIGRATIONS))
-                        response = submit(owner, database_url, 'studio_database_plan', {'database_updates[]': MIGRATIONS})
+                        check(label + ' only exact pending 1.28.0-beta.1 release migrations are offered before review',
+                              assert_no_error(database_page)
+                              and all(f'value="{marker}"' in database_page.text
+                                      for marker in pending_migrations)
+                              and all(f'value="{marker}"' not in database_page.text
+                                      for marker in MIGRATIONS if marker not in pending_migrations))
+                        response = submit(owner, database_url, 'studio_database_plan',
+                                          {'database_updates[]': pending_migrations})
                         check(label + ' owner receives one exact dependency-ordered migration review',
                               assert_no_error(response) and 'Review selected database updates' in response.text)
                         response = submit(owner, response.url, 'studio_database_apply', {'confirm': '1'})
                         apply_diagnostic = database_apply_diagnostic(response)
                         (OUT / (label + '-database-apply.json')).write_text(
                             json.dumps(apply_diagnostic, indent=2) + '\n')
-                        check(label + ' actual reviewed release migrations succeed', assert_no_error(response) and 'Database updates completed:' in response.text)
+                        check(label + ' actual reviewed release migrations succeed',
+                              assert_no_error(response) and 'Database updates completed:' in response.text)
                         release_state = probe(installed, 'release-state')
                         check(label + ' every release marker reaches its exact current version with no commercial or messaging rows',
                               release_state['markers'] == MIGRATIONS
@@ -473,19 +521,28 @@ def main():
                                   'present': True, 'subject': 'Published 1.26.1 retained draft',
                                   'body': 'Legacy plain-text body', 'body_html': None})
                         migrated = probe(installed, 'snapshot')
+                        if baseline_version == '1.26.1':
+                            retained = same_retained(
+                                candidate_data_snapshot, migrated,
+                                allow_null_columns={'mail_drafts': {'body_html'}},
+                                allow_setting_changes={
+                                    'mail_inbox_schema_version': ('1', '2'),
+                                    'mail_messages_schema_version': ('1', '2'),
+                                    'payments_schema_version': ('1', '2'),
+                                })
+                        else:
+                            retained = same_retained(
+                                candidate_data_snapshot, migrated,
+                                allow_setting_changes={
+                                    'payments_schema_version': ('1', '2'),
+                                })
                         check(label + ' additive schema preparation retains every original and candidate-era row and key',
-                              same_retained(candidate_data_snapshot, migrated,
-                                            allow_null_columns={'mail_drafts': {'body_html'}},
-                                            allow_setting_changes={
-                                                'mail_inbox_schema_version': ('1', '2'),
-                                                'mail_messages_schema_version': ('1', '2'),
-                                                'payments_schema_version': ('1', '2'),
-                                            }))
+                              retained)
                         representative = probe(installed, 'representative-data')
                         check(label + ' representative identity payment notification note and disabled-mail rows are created without transport',
                               representative.get('created') is True and representative_fixture_valid(representative))
                         representative_snapshot = probe(installed, 'snapshot')
-                        check(label + ' representative 1.27.0 records preserve all earlier retained data',
+                        check(label + ' representative 1.28.0-beta.1 records preserve all earlier retained data',
                               same_retained(migrated, representative_snapshot, allow_table_additions={
                                   'studio_client_registrations', 'studio_client_tokens', 'studio_invoices',
                                   'payment_attempts', 'payment_attempt_events', 'invoice_payments',
@@ -495,7 +552,7 @@ def main():
                                   'mail_draft_revisions', 'mail_reply_drafts',
                               }))
                         representative_replay = probe(installed, 'representative-replay')
-                        check(label + ' representative 1.27.0 replay is refused without mutation',
+                        check(label + ' representative 1.28.0-beta.1 replay is refused without mutation',
                               representative_replay.get('duplicate_refused') is True
                               and representative_replay.get('unchanged') is True
                               and representative_fixture_valid(representative_replay))
@@ -541,8 +598,9 @@ def main():
                   'source_tree': os.environ.get('CWP_SOURCE_TREE'), 'version': VERSION,
                   'candidate': candidate_identity, 'scopes': scopes, 'checks': checks,
                   'run_id': os.environ.get('CWP_RUN_ID'), 'run_attempt': os.environ.get('CWP_RUN_ATTEMPT'),
-                  'baseline_source': BASELINE_SOURCE, 'baseline_sha256': BASELINE_SHA,
-                  'scope': 'Actual published 1.26.1 installers, immutable in-process archive snapshots, populated SQL retention, interrupted owner HTTP updater, recovery/reapply, and every reviewed 1.27.0 additive migration; synthetic records and loopback only.',
+                  'baseline_version': baseline_version,
+                  'baseline_source': profile['source'], 'baseline_sha256': profile['sha256'],
+                  'scope': 'Actual published ' + baseline_version + ' installers, immutable in-process archive snapshots, populated SQL retention, interrupted owner HTTP updater, recovery/reapply, and reviewed 1.28.0-beta.1 schema state; synthetic records and loopback only.',
                   'excluded': ['live provider', 'live gateway', 'customer messages', 'production deployment', 'release publication']}
         (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps({'passed': report['passed'], 'scopes': len(scopes), 'checks': len(checks)}))

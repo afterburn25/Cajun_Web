@@ -54,6 +54,12 @@ class Guards(unittest.TestCase):
         self.assertTrue(subject.updater_retained(self.before, self.after, ['apply'], '1.25.0'))
         self.assertEqual((self.before, self.after), original)
 
+    def test_target_version_accepts_strict_beta_and_rejects_unsafe_identifiers(self):
+        self.assertEqual(subject.require_release_version('1.28.0-beta.1'),'1.28.0-beta.1')
+        for value in ('1.28.0-beta/1','1.28.0-01','1.28.0+build','1.28.0 beta'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                subject.require_release_version(value)
+
     def test_original_columns_never_change(self):
         for name, contents in self.before['tables'].items():
             for key, columns in contents['rows'].items():

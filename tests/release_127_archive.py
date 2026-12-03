@@ -1,12 +1,20 @@
 """Immutable, validated ZIP snapshots for the 1.26.1 -> 1.27.0 gates."""
 from pathlib import Path, PurePosixPath
 import hashlib
+import importlib.util
 import io
 import json
 import re
 import shutil
 import stat
 import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+_SEMVER_SPEC = importlib.util.spec_from_file_location(
+    'cwp_release_semver_archive', ROOT / 'tools/release_semver.py')
+_SEMVER = importlib.util.module_from_spec(_SEMVER_SPEC)
+_SEMVER_SPEC.loader.exec_module(_SEMVER)
+valid_release_version = _SEMVER.valid_release_version
 
 PRIVATE_GUARD = b'<?php http_response_code(404); exit; ?>\n'
 
@@ -88,7 +96,7 @@ def candidate_snapshot(path, expected_source, expected_version):
     path = Path(path)
     manifest_path = path.with_suffix('.manifest.json')
     if (re.fullmatch(r'[0-9a-f]{40}', expected_source or '') is None
-            or re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', expected_version or '') is None):
+            or not valid_release_version(expected_version)):
         raise RuntimeError('Expected candidate identity is invalid')
     if path.is_symlink() or manifest_path.is_symlink() or not path.is_file() or not manifest_path.is_file():
         raise RuntimeError('Candidate archive and manifest must be regular files')

@@ -693,7 +693,8 @@ def orchestration_evidence_checks(tmp, ctx):
     script = 'python3() { ' + shlex.quote(Path(sys.executable).as_posix()) + ' "$@"; }; set -o pipefail; ' + command
     for failing in (False, True):
         root = tmp / ('orchestration-failure' if failing else 'orchestration-success')
-        for name in ('browser_acceptance.py', 'provider_schedule_cases.py', 'browser_suite_orchestration_contract.py'):
+        for name in ('browser_acceptance.py', 'provider_schedule_cases.py',
+                     'software_commerce_cases.py', 'browser_suite_orchestration_contract.py'):
             blob(root / 'tests' / name, (ROOT / 'tests' / name).read_bytes())
         if failing:
             with (root / 'tests/provider_schedule_cases.py').open('a') as stream:
@@ -715,7 +716,7 @@ def orchestration_evidence_checks(tmp, ctx):
                                                 | a.package_source_evidence_names('build')))
         report = json.loads(transcript[len(before):])
         check('Sealed build truthfully records guard result and step outcome ' + str(failing),
-              report['passed'] is (not failing) and report['count'] == 6 and envelope['steps'] == steps)
+              report['passed'] is (not failing) and report['count'] == 8 and envelope['steps'] == steps)
     forbidden = tmp / 'orchestration-forbidden'
     blob(forbidden / 'qa/browser-suite-orchestration-contract.json', result.stdout)
     package_source_receipts(forbidden, 'build')

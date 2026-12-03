@@ -1,4 +1,4 @@
-"""Portable guards for the separately named published-v1.26.1 upgrade gate."""
+"""Portable guards for the published-v1.26.1/v1.27.0 upgrade gate."""
 from pathlib import Path
 import argparse
 import ast
@@ -10,7 +10,7 @@ import re
 import tempfile
 import zipfile
 
-from release_127_archive import extract_snapshot, retained_snapshot
+from release_127_archive import candidate_snapshot, extract_snapshot, retained_snapshot, valid_release_version
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_TARGETS = {
@@ -45,6 +45,7 @@ def main(output):
     apache = (ROOT / 'tests/release_127_apache_upgrade_acceptance.py').read_text(encoding='utf-8')
     structure = (ROOT / 'site/app/updates/structure.php').read_text(encoding='utf-8')
     loopback = (ROOT / 'tests/release_127_loopback_session.py').read_text(encoding='utf-8')
+    release128 = (ROOT / 'tests/release_128_history_guards.py').read_text(encoding='utf-8')
     history = json.loads((ROOT / 'tools/legacy-release-files.json').read_text(encoding='utf-8'))
     requirements = (ROOT / 'tools/requirements-release127.txt').read_text(encoding='utf-8')
     archive = (ROOT / 'tests/release_127_archive.py').read_text(encoding='utf-8')
@@ -110,6 +111,14 @@ def main(output):
         'qa/release127-populated/1261-subfolder-database-apply.json',
         'qa/release127-populated/1261-subfolder-after.json',
         'qa/release127-populated/1261-subfolder-server.log',
+        'qa/release127-populated/1270-root-before.json',
+        'qa/release127-populated/1270-root-database-apply.json',
+        'qa/release127-populated/1270-root-after.json',
+        'qa/release127-populated/1270-root-server.log',
+        'qa/release127-populated/1270-subfolder-before.json',
+        'qa/release127-populated/1270-subfolder-database-apply.json',
+        'qa/release127-populated/1270-subfolder-after.json',
+        'qa/release127-populated/1270-subfolder-server.log',
     }
     assigned_names = {
         node.id for node in ast.walk(acceptance_tree)
@@ -129,7 +138,7 @@ def main(output):
         node for node in acceptance_tree.body
         if (isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name)
-                    and target.id in {'MIGRATIONS', 'BASELINE_MARKERS'}
+                    and target.id in {'MIGRATIONS', 'BASELINE_MARKERS', 'BASELINE_127_MARKERS'}
                     for target in node.targets))
     ]
     marker_namespace = {}
@@ -137,22 +146,34 @@ def main(output):
                  '<release-marker-contract>', 'exec'), {'__builtins__': {}}, marker_namespace)
     release_migrations = marker_namespace.get('MIGRATIONS')
     baseline_markers = marker_namespace.get('BASELINE_MARKERS')
+    baseline_127_markers = marker_namespace.get('BASELINE_127_MARKERS')
     release_state_section = probe.partition("if($mode==='release-state'){")[2].partition(
         'echo json_encode($state,JSON_THROW_ON_ERROR);exit;')[0]
     release_state_match = re.search(r'\$markers=\[([^\]]+)\];', release_state_section)
     release_state_markers = ([] if release_state_match is None else
                              re.findall(r"'([a-z][a-z0-9_]*)'", release_state_match.group(1)))
-    check('Gate binds exact published source hash and 1.27.0 candidate',
+    check('Gate binds exact published source hash and 1.28.0-beta.1 candidate',
           "BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'" in acceptance
-          and "VERSION != '1.27.0'" in acceptance)
+          and "'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f'" in acceptance
+          and "'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f'" in acceptance
+          and "CANDIDATE_VERSION = '1.28.0-beta.1'" in acceptance
+          and 'VERSION != CANDIDATE_VERSION' in acceptance
+          and "CANDIDATE_VERSION = '1.28.0-beta.1'" in apache)
+    check('Exact published 1.27.0 inputs are fetched and byte-validated before acceptance',
+          'tools/fetch_release_128_baseline.py test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip' in workflow
+          and 'tests/release_128_history_guards.py' in workflow
+          and '--archive test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip' in workflow
+          and '--manifest test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.manifest.json' in workflow
+          and '--report qa/release128-history-guards-results.json' in workflow
+          and "if archive is None or manifest is None or not archive.is_file() or not manifest.is_file()" in release128)
     check('Fetcher pins archive bytes hash source and both asset identities',
           all(value in fetch for value in ['17_429_306', '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3',
                                             '711656635', '711656643', '3072']))
     check('Fetcher uses exact public release downloads without REST quota dependency',
           "RELEASE_BASE_URL = 'https://github.com/afterburn25/Cajun_Web/releases/download/v1.26.1/'" in fetch
           and "'api.github.com'" not in fetch)
-    check('Updater history recognizes only the exact published 1.26.1 inventory',
-          list(history)[-2:] == ['1.26.0', '1.26.1']
+    check('Updater history retains the exact published 1.26.1 inventory before 1.27.0',
+          list(history)[-3:] == ['1.26.0', '1.26.1', '1.27.0']
           and history['1.26.1']['source_commit'] == 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
           and history['1.26.1']['archive_sha256'] == '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'
           and history['1.26.1']['manifest_sha256'] == 'a903b2850ab4ff25ed94ceddd1794370341865183ee515a72bd816cd5324d0ee'
@@ -167,21 +188,38 @@ def main(output):
           and set(baseline_markers) == MARKERS
           and baseline_markers['notification_feed_version'] == ''
           and release_migrations['notification_feed_version'] == '1')
+    check('Published 1.27.0 baseline retains exact installed markers and migrates only absent schemas',
+          isinstance(baseline_127_markers, dict)
+          and set(baseline_127_markers) == MARKERS
+          and {name for name, value in baseline_127_markers.items() if value == '1'} == {
+              'client_identity_schema_version', 'project_private_notes_schema_version',
+              'mail_copies_schema_version', 'mail_drafts_html_ready',
+              'mail_files_schema_version', 'mail_flags_schema_version',
+          }
+          and baseline_127_markers['mail_inbox_schema_version'] == '2'
+          and baseline_127_markers['mail_messages_schema_version'] == '2'
+          and all(baseline_127_markers[name] == '' for name in {
+              'software_onboarding_version', 'hosting_storefront_version',
+              'gateway_receipts_schema_version', 'notification_feed_version',
+              'hosting_payments_schema_version', 'mail_replies_schema_version',
+          }))
     check('Formatted-draft migration proves the real legacy column addition and retained row',
           all(term in probe for term in ['Published 1.26.1 retained draft',
                                          "column_name=?',[$c['db']['prefix'].'mail_drafts','body_html']",
                                          "'mail_drafts_body_html'=>$htmlColumn!==null"])
           and "allow_null_columns={'mail_drafts': {'body_html'}}" in acceptance
-          and "markers_before['mail_drafts_body_html'] is False" in acceptance
+          and "markers_before['mail_drafts_body_html'] is profile['mail_drafts_body_html']" in acceptance
           and "release_state['mail_drafts_body_html'] is True" in acceptance)
     check('Retention comparison accepts only the exact reviewed existing setting transition',
           same_retained(before_retention, after_retention,
                         allow_setting_changes={marker: ('1', '2')})
           and not same_retained(before_retention, after_retention))
-    check('Release retention call allows only the three published marker upgrades',
+    check('Release retention calls allow only each baseline exact published marker upgrades',
           setting_change_allowlists == [{
               'mail_inbox_schema_version': ('1', '2'),
               'mail_messages_schema_version': ('1', '2'),
+              'payments_schema_version': ('1', '2'),
+          }, {
               'payments_schema_version': ('1', '2'),
           }])
     wrong_source = deepcopy(before_retention)
@@ -233,25 +271,53 @@ def main(output):
         destination = Path(folder) / 'installed'; destination.mkdir()
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as fixture:
-            fixture.writestr('cwp-update-1.27.0/.htaccess', b'guarded policy\n')
-            fixture.writestr('cwp-update-1.27.0/owner-update.php', b'<?php // fixture\n')
+            fixture.writestr('cwp-update-1.28.0-beta.1/.htaccess', b'guarded policy\n')
+            fixture.writestr('cwp-update-1.28.0-beta.1/owner-update.php', b'<?php // fixture\n')
         snapshot = buffer.getvalue(); extract_snapshot(snapshot, destination)
         check('Retained successor accepts one exact ordinary extracted inventory',
               retained_snapshot(snapshot, destination) is True)
-        policy = destination / 'cwp-update-1.27.0/.htaccess'; original = policy.read_bytes()
+        policy = destination / 'cwp-update-1.28.0-beta.1/.htaccess'; original = policy.read_bytes()
         policy.write_bytes(b'changed\n')
         deny('Retained successor refuses changed candidate bytes',
              lambda: retained_snapshot(snapshot, destination))
         policy.write_bytes(original)
-        extra = destination / 'cwp-update-1.27.0/unreviewed.php'; extra.write_bytes(b'unreviewed\n')
+        extra = destination / 'cwp-update-1.28.0-beta.1/unreviewed.php'; extra.write_bytes(b'unreviewed\n')
         deny('Retained successor refuses an expanded staged inventory',
              lambda: retained_snapshot(snapshot, destination))
     check('Candidate archive and manifest evidence bind expected source and version once',
           'candidate_snapshot(path, expected_source, expected_version)' in archive
+          and 'not valid_release_version(expected_version)' in archive
+          and "ROOT / 'tools/release_semver.py'" in archive
           and 'manifest_data = manifest_path.read_bytes()' in archive
           and "'manifest_sha256': hashlib.sha256(manifest_data).hexdigest()" in archive
           and "manifest['source_commit'] != expected_source" in archive
           and "manifest['version'] != expected_version" in archive)
+    with tempfile.TemporaryDirectory(prefix='cwp-release127-beta-candidate-') as folder:
+        candidate = Path(folder) / 'CajunWebPro-1.28.0-beta.1-UPDATE.zip'
+        member = 'cwp-update-1.28.0-beta.1/version.txt'
+        payload = b'1.28.0-beta.1\n'
+        with zipfile.ZipFile(candidate, 'w', zipfile.ZIP_DEFLATED) as fixture:
+            fixture.writestr(member, payload)
+        source = 'a' * 40
+        manifest = {
+            'version': '1.28.0-beta.1', 'source_commit': source,
+            'artifact': candidate.name,
+            'sha256': hashlib.sha256(candidate.read_bytes()).hexdigest(),
+            'directories': ['cwp-update-1.28.0-beta.1/'],
+            'files': {member: hashlib.sha256(payload).hexdigest()},
+        }
+        candidate.with_suffix('.manifest.json').write_text(
+            json.dumps(manifest, sort_keys=True), encoding='utf-8')
+        snapshot, identity = candidate_snapshot(candidate, source, '1.28.0-beta.1')
+        check('Candidate archive accepts strict prerelease SemVer while retaining exact manifest identity',
+              snapshot == candidate.read_bytes()
+              and identity['source_commit'] == source
+              and identity['version'] == '1.28.0-beta.1')
+        for invalid in ('1.28.0-beta.01', '01.28.0-beta.1', '1.28',
+                        '1.28.0+build', '1.28.0-beta/1',
+                        '1.2.3-' + 'a' * 59, '1.2.3-' + 'a' * 60, ''):
+            check('Candidate archive rejects unsafe or noncanonical release version ' + repr(invalid),
+                  not valid_release_version(invalid))
     check('Extraction refuses unsafe existing parents before creating descendants',
           'if destination.is_symlink() or not destination.is_dir()' in archive
           and 'Archive extraction parent is unsafe' in archive
@@ -260,6 +326,19 @@ def main(output):
           all(term in acceptance for term in ['structure_worker.php', 'Synthetic interruption after durable journal',
                                                "submit(owner, updater, 'recover'", 'reapplied',
                                                'recovery and reapply', 'same_retained']))
+    check('Candidate-era fixtures bind the exact bounded current source version without a release hardcode',
+          'function release127_current_candidate_version():string' in probe
+          and "dirname(__DIR__).'/VERSION'" in probe
+          and "$before=@lstat($path);$handle=@fopen($path,'rb');" in probe
+          and '$raw=fread($handle,67);$excess=fread($handle,1);' in probe
+          and "foreach(['dev','ino','size','mtime','ctime'] as $key)" in probe
+          and "($identity['mode']&0170000)!==0100000" in probe
+          and 'if(strlen($version)>64)' in probe
+          and 'finally{fclose($handle);}' in probe
+          and 'file_get_contents($path)' not in probe
+          and probe.count('CWP_VERSION!==release127_current_candidate_version()') == 2
+          and "CWP_VERSION!=='1.27.0'" not in probe
+          and 'Exact current candidate version is noncanonical.' in probe)
     check('Native interruption binds durable evidence and exact policy without claiming Apache enforcement',
           all(term in acceptance for term in [
               'journal_state = interrupted_journal(',
@@ -331,8 +410,10 @@ def main(output):
           and "setting($marker)!=='1'" not in probe)
     check('Gate records no-live-operation boundaries',
           all(term in acceptance for term in ['live provider', 'live gateway', 'customer messages', 'production deployment', 'release publication']))
-    check('Hosted matrix covers both PHP and database families',
-          'php: [\'8.2\', \'8.4\']' in workflow and 'database: [mariadb, mysql]' in workflow)
+    check('Hosted matrix covers both PHP/database families and both published baselines',
+          'php: [\'8.2\', \'8.4\']' in workflow and 'database: [mariadb, mysql]' in workflow
+          and workflow.count("baseline: ['1.26.1', '1.27.0']") == 2
+          and 'CWP_UPGRADE_BASELINE: ${{ matrix.baseline }}' in workflow)
     check('Development queue groups by PR or ref and preserves main runs',
           'group: release-1261-upgrade-${{ github.event.pull_request.number || github.ref }}' in workflow
           and "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in workflow)
@@ -374,7 +455,7 @@ def main(output):
     check('Standalone release workflow runs actual Apache root subfolder rewrite and nonrewrite gate',
           all(term in apache for term in ['root-rewrite', 'subfolder-rewrite',
                                           'root-no-rewrite', 'subfolder-no-rewrite',
-                                          'apache2handler', 'Starting release: 1.26.1',
+                                          'apache2handler', 'Starting release: {baseline_version}',
                                           'from release_127_loopback_session import LocalSession',
                                           'LocalSession.from_origin(origin)'])
           and 'apache-upgrade:' in workflow
@@ -446,7 +527,7 @@ def main(output):
               'qa/release127-apache/failure.txt', 'qa/release127-apache/root-rewrite.json',
               'qa/release127-apache/subfolder-no-rewrite.json',
               'qa/release127-apache/*-apache.log', 'qa/release127-apache/*-launcher.log',
-              'dist/CajunWebPro-1.27.0-UPDATE.manifest.json', 'dist/SHA256SUMS.txt'])
+              'dist/CajunWebPro-1.28.0-beta.1-UPDATE.manifest.json', 'dist/SHA256SUMS.txt'])
           and '\n            qa/release127-apache/\n' not in workflow)
     check('Loopback probe accepts only the isolated release127 prefix', "preg_match('/^ug127[rs]_$/D'" in probe)
     Path(output).write_text(json.dumps({'passed': True, 'scope': 'Portable release-127 gate and retained-archive contract; no DB, HTTP, provider, payment or deployment', 'checks': checks}, indent=2) + '\n', encoding='utf-8')

@@ -1,4 +1,4 @@
-"""Published 1.26.1 -> 1.27.0 Apache root/subfolder and rewrite topology gate.
+"""Published 1.26.1/1.27.0 -> beta Apache root/subfolder and rewrite topology gate.
 
 This complements the populated four-lane upgrade gate. It uses only loopback HTTP,
 the disposable cwp_test database, synthetic records, and disabled PHP transports.
@@ -31,7 +31,17 @@ BASELINE = ROOT / 'test-runtime/CajunWebPro-1.26.1-COMPLETE-UPLOAD.zip'
 BASELINE_BYTES = 17_429_306
 BASELINE_SHA = '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'
 BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
-CANDIDATE_VERSION = '1.27.0'
+BASELINE_PROFILES = {
+    '1.26.1': {
+        'bytes': BASELINE_BYTES, 'sha256': BASELINE_SHA, 'source': BASELINE_SOURCE,
+    },
+    '1.27.0': {
+        'bytes': 17_973_368,
+        'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f',
+        'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f',
+    },
+}
+CANDIDATE_VERSION = '1.28.0-beta.1'
 DISABLED_FUNCTIONS = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
                       'stream_socket_server,stream_socket_sendto,socket_create,socket_create_pair,'
                       'socket_import_stream,socket_connect,socket_send,socket_sendto,socket_sendmsg,'
@@ -149,9 +159,14 @@ def main():
     if re.fullmatch(r'[0-9a-f]{40}', source_tree) is None:
         raise SystemExit('Exact candidate tree identity is required')
     if (ROOT / 'VERSION').read_text(encoding='utf-8').strip() != CANDIDATE_VERSION:
-        raise SystemExit('Expected 1.27.0 candidate')
-    baseline_bytes = published_snapshot(BASELINE, BASELINE_BYTES, BASELINE_SHA)
-    updates = list((ROOT / 'dist').glob('CajunWebPro-1.27.0-UPDATE.zip'))
+        raise SystemExit('Expected 1.28.0-beta.1 candidate')
+    baseline_version = os.environ.get('CWP_UPGRADE_BASELINE', '')
+    if baseline_version not in BASELINE_PROFILES:
+        raise SystemExit('Select one exact published Apache upgrade baseline')
+    profile = BASELINE_PROFILES[baseline_version]
+    baseline = ROOT / f'test-runtime/CajunWebPro-{baseline_version}-COMPLETE-UPLOAD.zip'
+    baseline_bytes = published_snapshot(baseline, profile['bytes'], profile['sha256'])
+    updates = list((ROOT / 'dist').glob(f'CajunWebPro-{CANDIDATE_VERSION}-UPDATE.zip'))
     if len(updates) != 1 or RUNTIME.exists() or OUT.exists():
         raise SystemExit('Exact clean update and fresh Apache evidence directories are required')
     update_bytes, candidate = candidate_snapshot(
@@ -228,14 +243,14 @@ def main():
                         'seed': '1', 'preview': '1', 'private_parent': str(private_parent)})
                     result = response.json()
                     storage = fixture_storage_path(result['storage'], private_parent, web)
-                    check(label + ' actual published 1.26.1 installer succeeds',
+                    check(label + ' actual published ' + baseline_version + ' installer succeeds',
                           response.status_code == 200 and result.get('ok') is True)
                     check(label + ' installer selects external private storage',
                           storage.is_relative_to(private_parent.resolve(strict=True))
                           and not storage.is_relative_to(web.resolve(strict=True)))
                     seeded = probe(installed, 'seed')
-                    check(label + ' retained SQL and private witness originates on 1.26.1',
-                          seeded['version'] == '1.26.1' and seeded['setting'] is True
+                    check(label + ' retained SQL and private witness originates on ' + baseline_version,
+                          seeded['version'] == baseline_version and seeded['setting'] is True
                           and seeded['audit_rows'] == 1 and seeded['private_present'] is True)
                     before = probe(installed, 'snapshot')
                     login = submit(session, base + '/admin/index.php?view=login', 'login',
@@ -243,17 +258,17 @@ def main():
                     check(label + ' original owner signs in through Apache',
                           login.status_code == 200 and 'view=login' not in login.url)
                     extract_snapshot(update_bytes, installed)
-                    stage = installed / 'cwp-update-1.27.0'
+                    stage = installed / f'cwp-update-{CANDIDATE_VERSION}'
                     staged_policy = stage / '.htaccess'
                     check(label + ' staged owner directory has the exact ordinary deny policy',
                           ordinary_file_bytes(staged_policy, stage) == STAGED_POLICY)
-                    staged_manifest = base + '/cwp-update-1.27.0/manifest.php'
+                    staged_manifest = base + f'/cwp-update-{CANDIDATE_VERSION}/manifest.php'
                     check(label + ' staged nonowner file is denied while root policy is normal',
                           session.get(staged_manifest, timeout=120).status_code == 403)
-                    updater = base + '/cwp-update-1.27.0/owner-update.php'
+                    updater = base + f'/cwp-update-{CANDIDATE_VERSION}/owner-update.php'
                     review = submit(session, updater, 'inspect', {'backup_confirm': '1'})
                     check(label + ' updater reviews exact published starting release',
-                          review.status_code == 200 and 'Starting release: 1.26.1' in review.text)
+                          review.status_code == 200 and f'Starting release: {baseline_version}' in review.text)
                     normal_policy = ordinary_file_bytes(stage / 'site/.htaccess', stage)
                     interrupted = subprocess.run(
                         [str(php), *PHP_OPTIONS, 'tests/structure_worker.php', str(installed), 'apply', '2'],
@@ -263,7 +278,7 @@ def main():
                           and 'Synthetic interruption after durable journal' in interrupted.stderr)
                     journal_state = interrupted_journal(
                         storage, installed, CANDIDATE_VERSION, source_sha, normal_policy,
-                        starting_version='1.26.1')
+                        starting_version=baseline_version)
                     check(label + ' actual interrupted update retains guarded recovery evidence',
                           journal_state['state'] == 'applying'
                           and journal_state['operations']['.htaccess']['source'] == '.htaccess')
@@ -289,7 +304,7 @@ def main():
                     check(label + ' staged nonowner file remains denied after root policy restoration',
                           session.get(staged_manifest, timeout=120).status_code == 403)
                     after = probe(installed, 'snapshot')
-                    check(label + ' update reports exact 1.27.0 candidate', after['version'] == CANDIDATE_VERSION)
+                    check(label + ' update reports exact 1.28.0-beta.1 candidate', after['version'] == CANDIDATE_VERSION)
                     check(label + ' SQL private config and installed guard are retained', retained(before, after))
                     admin = session.get(base + '/admin/index.php?view=dashboard', timeout=120)
                     portal = session.get(base + '/portal/index.php', timeout=120)
@@ -299,8 +314,9 @@ def main():
                     route = session.get(base + ('/robots.txt' if rewrite else '/robots.php'), timeout=120)
                     check(label + (' rewrite route' if rewrite else ' nonrewrite route') + ' remains available',
                           route.status_code == 200 and 'User-agent:' in route.text)
-                    evidence = {'scope': label, 'prefix': prefix, 'baseline_source': BASELINE_SOURCE,
-                                'baseline_bytes': BASELINE_BYTES, 'baseline_sha256': BASELINE_SHA, 'source_sha': source_sha,
+                    evidence = {'scope': label, 'prefix': prefix, 'baseline_version': baseline_version,
+                                'baseline_source': profile['source'], 'baseline_bytes': profile['bytes'],
+                                'baseline_sha256': profile['sha256'], 'source_sha': source_sha,
                                 'before': before, 'after': after,
                                 'checks': len(checks) - scope_start, 'passed': True}
                     evidence_path = OUT / (label + '.json')
@@ -319,7 +335,7 @@ def main():
                 log = (OUT / (label + '-apache.log')).read_text(encoding='utf-8', errors='replace')
                 check(label + ' Apache log has no PHP warning or error',
                       re.search(r'PHP (?:Warning|Notice|Fatal error|Parse error|Deprecated):', log) is None)
-        check('All four 1.26.1 Apache topology scopes pass',
+        check('All four ' + baseline_version + ' Apache topology scopes pass',
               len(scopes) == 4 and {scope['scope'] for scope in scopes}
               == {'root-rewrite', 'subfolder-rewrite', 'root-no-rewrite', 'subfolder-no-rewrite'})
     except BaseException as error:
@@ -332,10 +348,11 @@ def main():
                   'candidate_version': CANDIDATE_VERSION,
                   'candidate': candidate,
                   'run_id': run_id, 'run_attempt': run_attempt,
-                  'baseline_source': BASELINE_SOURCE, 'baseline_bytes': BASELINE_BYTES,
-                  'baseline_sha256': BASELINE_SHA,
+                  'baseline_version': baseline_version,
+                  'baseline_source': profile['source'], 'baseline_bytes': profile['bytes'],
+                  'baseline_sha256': profile['sha256'],
                   'selected': selected(), 'scopes': scopes, 'checks': checks, 'failure': failure,
-                  'scope': 'Actual Apache root/subfolder rewrite/no-rewrite 1.26.1 upgrade with synthetic retained data and disabled outbound PHP transports.'}
+                  'scope': 'Actual Apache root/subfolder rewrite/no-rewrite ' + baseline_version + ' upgrade with synthetic retained data and disabled outbound PHP transports.'}
         (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         print(json.dumps({'passed': report['passed'], 'scopes': len(scopes), 'checks': len(checks)}))
 

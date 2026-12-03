@@ -10,6 +10,11 @@ require_once CWP_CODE_ROOT.'/database/schema/catalog_schema.php';
 function catalog_ready(): bool {return staff_ready()&&studio_ready()&&setting('catalog_schema_version')==='1';}
 function catalog_families(): array {return ['web-design'=>'Web design','maintenance'=>'Website care','addon'=>'Additional service','software'=>'Software product','hosting'=>'Hosting (provider pending)','domain'=>'Domain (provider pending)','vps'=>'VPS (provider pending)'];}
 function catalog_terms(): array {return ['once'=>'One-time service','month'=>'One month of service','year'=>'One year of service'];}
+/** Canonical software identity shared by catalog, licensing, onboarding and compatibility paths. */
+function catalog_is_software_product(array $product):bool{
+    $family=(string)($product['family']??'');$sku=strtoupper(trim((string)($product['sku']??'')));
+    return $family==='software'||preg_match('/^(?:SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',$sku)===1;
+}
 function catalog_audit(int $actor,string $action,string $detail): void {
     query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',[$actor,'catalog.'.$action,$detail,gmdate('Y-m-d H:i:s')]);
 }
@@ -30,25 +35,77 @@ function catalog_product_input(array $input): array {
     return $data;
 }
 function catalog_save(int $id,int $expected,array $input): int {
-    catalog_product_input($input); // Preserve validation before taking the existing lock.
-    return staff_locked(fn()=>staff_transaction(fn()=>catalog_save_in_transaction($id,$expected,$input)));
+    $candidate=catalog_product_input($input); // Preserve validation before taking the existing lock.
+    $software=catalog_is_software_product($candidate);
+    $softwarePolicyReady=false;
+    if($software){
+        // Advanced software creation is an owner-only composition boundary. A
+        // new product cannot become public before its package, policy, price,
+        // terms and release have been reviewed independently.
+        staff_require('staff.manage');staff_owner('');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+        // Existing published-version records remain editable before advanced
+        // licensing is prepared, but new software cannot be created without
+        // the atomic policy required for every current and future product.
+        // Once commerce v3 is ready, every new product starts privately.
+        $softwarePolicyReady=software_commerce_ready();
+        if($id===0&&!$softwarePolicyReady){
+            throw new InvalidArgumentException('Enable software commerce before creating or converting a software product.');
+        }
+        if($id===0&&$softwarePolicyReady&&$candidate['status']!=='draft'){
+            throw new InvalidArgumentException('New software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
+        }
+    }
+    return staff_locked(fn()=>staff_transaction(function()use($id,$expected,$input,$software):int{
+        $lockedSoftwarePolicyReady=false;
+        $productId=catalog_save_in_transaction($id,$expected,$input,$lockedSoftwarePolicyReady);
+        if(!$software||!$lockedSoftwarePolicyReady)return $productId;
+        $policy=software_product_policy($productId);
+        if((int)$policy['revision']===0){
+            $current=one('SELECT status FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$productId]);
+            // Retirement is always non-destructive and must remain available
+            // for a historical unbound product. It stops new sales but does
+            // not invent policy or revoke any existing order/license history.
+            if($id>0&&$current&&$current['status']==='retired')return $productId;
+            if(!$current||$current['status']!=='draft'){
+                throw new RuntimeException('This software product has no licensing policy. Return it to draft and let an owner attach the default policy before publication or further changes.');
+            }
+            software_product_policy_save_in_transaction($productId,0,'','',0,2,'');
+        }
+        return $productId;
+    }));
 }
 /** Internal composition point; callers must own the current staff mutex and transaction. */
-function catalog_save_in_transaction(int $id,int $expected,array $input): int {
+function catalog_save_in_transaction(int $id,int $expected,array $input,?bool &$softwarePolicyReady=null): int {
     $mutex='cwp-staff-'.substr(hash('sha256',config()['db']['name'].'|'.config()['db']['prefix']),0,40);
     if(!db()->inTransaction()||(int)query('SELECT COALESCE(IS_USED_LOCK(?),0)=CONNECTION_ID()',[$mutex])->fetchColumn()!==1)throw new LogicException('Catalog saving requires the owning account transaction.');
     $data=catalog_product_input($input);
         $actor=catalog_require();$old=$id?one('SELECT * FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$id]):null;
         if(provider_catalog_import_ready()&&$id&&provider_catalog_import_record($id)&&($data['family']!=='hosting'||!in_array($data['status'],['draft','retired'],true)))throw new InvalidArgumentException('Imported hosting products must remain hosting drafts or retired products. Changing the family cannot enable publication.');
         if(($id&&!$old)||($old&&(int)$old['revision']!==$expected)||(!$id&&$expected!==0))throw new RuntimeException('This product changed. Reload and review its latest version before saving.');
-        $oldSoftware=$old&&((($old['family']??'')==='software')
-            ||preg_match('/^(?:SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)$old['sku'])===1);
-        $newSoftware=$data['family']==='software'
-            ||preg_match('/^(?:SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',$data['sku'])===1;
+        $oldSoftware=$old&&catalog_is_software_product($old);
+        $newSoftware=catalog_is_software_product($data);
+        // Recheck current authority after locking the persisted row. This also
+        // covers conversion away from software, where the posted candidate by
+        // itself no longer carries a software identity.
+        $softwarePolicyReady=false;
+        if($oldSoftware||$newSoftware){
+            staff_require('staff.manage');staff_owner('');
+            $softwarePolicyReady=function_exists('software_commerce_ready')&&software_commerce_ready();
+            if((!$old||(!$oldSoftware&&$newSoftware))&&!$softwarePolicyReady){
+                throw new InvalidArgumentException('Enable software commerce before creating or converting a software product.');
+            }
+            if((!$old||(!$oldSoftware&&$newSoftware))&&$data['status']!=='draft'
+                &&$softwarePolicyReady){
+                throw new InvalidArgumentException('New or converted software products must start as private drafts. Review licensing, package, price, terms and release before publication.');
+            }
+            if($oldSoftware&&!$newSoftware)throw new RuntimeException('Software product identity cannot be converted away. Retire it and create a new nonsoftware SKU so its policy and customer history remain reachable.');
+        }
         if($old&&($oldSoftware||$newSoftware)
-            &&((string)$old['sku']!==$data['sku']||(string)$old['family']!==$data['family'])
+            &&((string)$old['sku']!==$data['sku']||(string)$old['family']!==$data['family']
+                ||(string)$old['term']!==$data['term'])
             &&catalog_software_identity_used($id,(string)$old['sku'])){
-            throw new RuntimeException('Software SKU and family are immutable after an order, asset, or license exists. Retire this product and create a new SKU instead.');
+            throw new RuntimeException('Software SKU, family and billing term are immutable after an order, asset, or license exists. Retire this product and create a new SKU instead.');
         }
         if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=? AND id<>?',[$data['sku'],$id]))throw new InvalidArgumentException('Another product already uses this SKU.');
         $revision=$old?(int)$old['revision']+1:1;$now=gmdate('Y-m-d H:i:s');$columns=array_keys($data);$values=array_values($data);
@@ -87,7 +144,22 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
     return false;
 }
 function catalog_public_fields(): string {return 'id,sku,title,family,term,currency,amount_cents,setup_cents,summary,features,terms,revision';}
-function catalog_public(): array {return catalog_ready()?all('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE status='published' AND family IN ('web-design','maintenance','addon','software') ORDER BY sort_order,id LIMIT 200"):[];}
+function catalog_public(): array {
+    if(!catalog_ready())return [];
+    $products=all('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE status='published' AND family IN ('web-design','maintenance','addon','software') ORDER BY sort_order,id LIMIT 200");
+    if(!$products)return $products;
+    if(!catalog_table_exists('software_product_policies')){
+        return array_values(array_filter($products,static fn(array $product):bool=>
+            !catalog_is_software_product($product)));
+    }
+    $productIds=array_map('intval',array_column(array_values(array_filter($products,
+        static fn(array $product):bool=>catalog_is_software_product($product))),'id'));
+    if(!$productIds)return $products;
+    require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+    $configured=software_product_policy_public_ready($productIds);
+    return array_values(array_filter($products,static fn(array $product):bool=>
+        !catalog_is_software_product($product)||isset($configured[(int)$product['id']])));
+}
 function catalog_quote(int $productId,int $revision,int $quantity,bool $lock=false): array {
     if($quantity<1||$quantity>100)throw new InvalidArgumentException('Choose between 1 and 100 units.');
     $p=one('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE id=? AND status='published' AND family IN ('web-design','maintenance','addon','software')".($lock?' FOR UPDATE':''),[$productId]);
