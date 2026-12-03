@@ -314,7 +314,8 @@ def main(output):
               and identity['source_commit'] == source
               and identity['version'] == '1.28.0-beta.1')
         for invalid in ('1.28.0-beta.01', '01.28.0-beta.1', '1.28',
-                        '1.28.0+build', '1.28.0-beta/1', ''):
+                        '1.28.0+build', '1.28.0-beta/1',
+                        '1.2.3-' + 'a' * 59, '1.2.3-' + 'a' * 60, ''):
             check('Candidate archive rejects unsafe or noncanonical release version ' + repr(invalid),
                   not valid_release_version(invalid))
     check('Extraction refuses unsafe existing parents before creating descendants',
@@ -328,7 +329,13 @@ def main(output):
     check('Candidate-era fixtures bind the exact bounded current source version without a release hardcode',
           'function release127_current_candidate_version():string' in probe
           and "dirname(__DIR__).'/VERSION'" in probe
-          and 'is_link($path)||!is_file($path)||filesize($path)>66' in probe
+          and "$before=@lstat($path);$handle=@fopen($path,'rb');" in probe
+          and '$raw=fread($handle,67);$excess=fread($handle,1);' in probe
+          and "foreach(['dev','ino','size','mtime','ctime'] as $key)" in probe
+          and "($identity['mode']&0170000)!==0100000" in probe
+          and 'if(strlen($version)>64)' in probe
+          and 'finally{fclose($handle);}' in probe
+          and 'file_get_contents($path)' not in probe
           and probe.count('CWP_VERSION!==release127_current_candidate_version()') == 2
           and "CWP_VERSION!=='1.27.0'" not in probe
           and 'Exact current candidate version is noncanonical.' in probe)

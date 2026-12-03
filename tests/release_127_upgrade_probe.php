@@ -24,11 +24,20 @@ function release127_table(string $name):void {
 }
 function release127_current_candidate_version():string {
     $path=dirname(__DIR__).'/VERSION';
-    if(is_link($path)||!is_file($path)||filesize($path)>66)throw new RuntimeException('Exact current candidate version is unavailable.');
-    $raw=file_get_contents($path);
+    $before=@lstat($path);$handle=@fopen($path,'rb');
+    if(!$before||!is_resource($handle))throw new RuntimeException('Exact current candidate version is unavailable.');
+    try{
+        $opened=fstat($handle);$during=@lstat($path);
+        foreach([$before,$opened,$during] as $identity)if(!$identity||($identity['mode']&0170000)!==0100000)throw new RuntimeException('Exact current candidate version is not an ordinary file.');
+        foreach(['dev','ino'] as $key)if($before[$key]!==$opened[$key]||$opened[$key]!==$during[$key])throw new RuntimeException('Exact current candidate version changed before reading.');
+        $raw=fread($handle,67);$excess=fread($handle,1);$finished=fstat($handle);$after=@lstat($path);
+        if($raw===false||$excess!==''||!$finished||!$after||($after['mode']&0170000)!==0100000)throw new RuntimeException('Exact current candidate version is unavailable.');
+        foreach(['dev','ino','size','mtime','ctime'] as $key)if($opened[$key]!==$finished[$key]||$finished[$key]!==$after[$key])throw new RuntimeException('Exact current candidate version changed while reading.');
+        if($finished['size']!==strlen($raw))throw new RuntimeException('Exact current candidate version has an invalid size.');
+    }finally{fclose($handle);}
     if($raw===false||!preg_match('/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\r?\n)?\z/',$raw,$match))throw new RuntimeException('Exact current candidate version is invalid.');
     if(isset($match[4]))foreach(explode('.',$match[4]) as $identifier)if(ctype_digit($identifier)&&strlen($identifier)>1&&$identifier[0]==='0')throw new RuntimeException('Exact current candidate version is noncanonical.');
-    return rtrim($raw,"\r\n");
+    $version=rtrim($raw,"\r\n");if(strlen($version)>64)throw new RuntimeException('Exact current candidate version is too long.');return $version;
 }
 function release127_candidate_state():array {
     $private=realpath(config()['storage']);if(!$private||is_link($private))throw new RuntimeException('Missing private fixture');
