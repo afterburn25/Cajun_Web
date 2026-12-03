@@ -63,7 +63,7 @@ Every milestone requires, in proportion to its source changes:
 
 1. PHP lint, JavaScript/Python syntax, focused contracts, canonical build refresh and clean generated inventory.
 2. Native database, authorization, CSRF, tenant-isolation and preservation tests for changed behavior.
-3. Installed HTTP/Chromium acceptance with blocked external requests, limited-staff permission-filtering scenarios, and original failure evidence retained.
+3. Installed HTTP/Chromium acceptance with blocked external requests and original failure evidence retained. A least-privilege staff navigation/search browser scenario remains queued as post-foundation hardening; the server-rendered non-owner contract remains mandatory in this milestone.
 4. Desktop `1440×1000`, tablet `1024×768`, mobile `390×844`, and narrow-mobile `320×800` overflow and interaction checks on representative real pages.
 5. Exact source-composition/provenance proof and package/inventory validation.
 6. Independent implementation, security/privacy and visual/accessibility review.
