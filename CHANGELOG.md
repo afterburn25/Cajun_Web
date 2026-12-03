@@ -4,6 +4,7 @@
 - Preserve perpetual predecessor rights without a cutoff and recurring predecessor access through its full paid-through instant.
 - Require attributed SHA-256 evidence for payment and cutover. Unknown gateway outcomes enter review and cannot silently retry or activate the target.
 - Mirror the contract into the canonical shipped application and run its focused checks in the native software-commerce workflow.
+- Extend the revision workflow's finite build guard to admit exactly the reviewed `software` mirror token alongside its historical `revisions` token while retaining the same immutable predecessor hash.
 - Keep switching inactive: database persistence, gateway coordination, entitlement mutation, interfaces and owner commercial-policy approval remain required. This does not close Gate 1 or authorize a release or live operation.
 
 ## 2026-12-02 — 1.28.0-beta.1 private staging preparation
