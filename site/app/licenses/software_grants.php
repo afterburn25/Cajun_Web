@@ -6,6 +6,7 @@ require_once CWP_CODE_ROOT.'/app/licenses/service.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_license_policy.php';
 require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 require_once CWP_CODE_ROOT.'/app/staff/accounts.php';
 
 /**
@@ -48,6 +49,7 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
         throw new RuntimeException('This customer is missing required software: '.$detail.'. Issue those customer licenses first, then review this license again.');
     }
     $release=one('SELECT id,version,title,released_at FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[$sku]);
+    if(!$release)$release=software_product_model_release_asset($sku,null,true);
     return [
         'customer'=>['id'=>(int)$customer['id'],'name'=>(string)$customer['name']],
         'product'=>['id'=>(int)$product['id'],'sku'=>(string)$product['sku'],'title'=>(string)$product['title'],
@@ -587,11 +589,12 @@ function software_grant_version_verdict(array $license,string $version):?bool {
         $sku=(string)($stored['product_id']??'');
     }
     if((int)($license['is_master']??0)===1){
-        return one('SELECT id FROM '.table('software_assets').' WHERE sku=? AND version=? LIMIT 1',[$sku,$version])
-            ? true : null;
+        $known=one('SELECT id FROM '.table('software_assets').' WHERE sku=? AND version=? LIMIT 1',[$sku,$version]);
+        return ($known||software_product_model_release_asset($sku,$version,false))?true:null;
     }
     $asset=one('SELECT released_at FROM '.table('software_assets').' WHERE sku=? AND version=? AND is_published=1 AND released_at IS NOT NULL',
         [$sku,$version]);
+    if(!$asset)$asset=software_product_model_release_asset($sku,$version,true);
     if(!$asset)return null;
     return $entitlement['updates_until']===null||(string)$asset['released_at']<=(string)$entitlement['updates_until'];
 }

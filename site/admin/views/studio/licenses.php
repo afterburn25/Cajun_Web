@@ -6,6 +6,7 @@ require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/financing.php';
 require_once CWP_CODE_ROOT.'/app/licenses/financing_offers.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 require_once CWP_CODE_ROOT.'/database/migrations/license_finance_gateway_migrate.php';
 $softwareReady=software_commerce_ready();
 $financingReady=license_financing_feature_state()===true;
@@ -444,17 +445,18 @@ Both must be present before production settings can be read; this page still off
 <p class="hint">Uncheck to register and verify the immutable ZIP as owner-private. Visibility can be changed later; the recorded file, checksum, size, SKU and version remain immutable.</p>
 <?php admin_input('current_password','Owner password','','password','required autocomplete="current-password"'); ?>
 <button class="btn gold">Record verified ZIP</button></form>
-<?php $softwareAssets=all('SELECT id,sku,version,title,sha256,byte_size,is_published,released_at,created_at FROM '.table('software_assets').' ORDER BY id DESC LIMIT 50'); ?>
+<?php $softwareAssets=all('SELECT id,sku,version,title,sha256,byte_size,is_published,released_at,created_at FROM '.table('software_assets').' ORDER BY id DESC LIMIT 50');$productModelReady=software_product_model_ready(); ?>
 <?php if($softwareAssets): ?><h3>Versioned software releases</h3><?php endif; ?>
 <?php foreach($softwareAssets as $asset): ?>
+<?php $normalizedRelease=$productModelReady?one('SELECT id,status FROM '.table('software_product_releases').' WHERE full_asset_id=? OR upgrade_asset_id=? LIMIT 2',[(int)$asset['id'],(int)$asset['id']]):null; ?>
 <div class="workspace-card">
 <p><strong><?=esc($asset['title'])?></strong> · <?=esc($asset['sku'])?> v<?=esc($asset['version'])?> · <?=number_format((int)$asset['byte_size'])?> bytes</p>
 <p><?=((int)$asset['is_published']===1?'Customer-visible':'Owner-private')?> · SHA-256 <code><?=esc($asset['sha256'])?></code> · recorded <?=esc($asset['created_at'])?> UTC<?php if($asset['released_at']!==null): ?> · first customer release <?=esc($asset['released_at'])?> UTC<?php else: ?> · never customer-released<?php endif; ?></p>
-<form method="post"><?php admin_action('software_asset_visibility'); ?>
-<input type="hidden" name="asset_id" value="<?=(int)$asset['id']?>">
+<form method="post"><?php admin_action($normalizedRelease?'software_product_release_visibility':'software_asset_visibility'); ?>
+<?php if($normalizedRelease): ?><input type="hidden" name="release_id" value="<?=(int)$normalizedRelease['id']?>"><?php else: ?><input type="hidden" name="asset_id" value="<?=(int)$asset['id']?>"><?php endif; ?>
 <input type="hidden" name="customer_visible" value="<?=((int)$asset['is_published']===1?'0':'1')?>">
 <?php admin_input('current_password','Owner password','','password','required autocomplete="current-password"'); ?>
-<button class="btn outline"><?=((int)$asset['is_published']===1?'Make owner-private':'Make customer-visible')?></button>
+<button class="btn outline"><?=((int)$asset['is_published']===1?'Make owner-private':'Make customer-visible')?><?=$normalizedRelease?' (all package roles)':''?></button>
 </form>
 </div>
 <?php endforeach; ?>
@@ -604,6 +606,12 @@ $eligibleReleases=(int)($lic['is_master']??0)===1
     ?all('SELECT version,title,released_at FROM '.table('software_assets').' WHERE sku=? ORDER BY id DESC LIMIT 5',[$lic['product_id']])
     :all('SELECT version,title,released_at FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL AND (? IS NULL OR released_at<=?) ORDER BY released_at DESC,id DESC LIMIT 5',
         [$lic['product_id'],$releaseCutoff,$releaseCutoff]);
+if(!$eligibleReleases){
+    $normalizedRelease=software_product_model_release_asset((string)$lic['product_id'],null,(int)($lic['is_master']??0)!==1);
+    if($normalizedRelease&&($releaseCutoff===null||$normalizedRelease['released_at']===null||(string)$normalizedRelease['released_at']<=$releaseCutoff)){
+        $eligibleReleases=[$normalizedRelease];
+    }
+}
 ?>
 <dt><strong><?=(int)($lic['is_master']??0)===1?'Recorded releases':'Eligible customer releases'?></strong></dt>
 <dd><?php if(!$eligibleReleases): ?><?=(int)($lic['is_master']??0)===1?'No recorded releases':'None published within this entitlement'?><?php else: ?><?php foreach($eligibleReleases as $index=>$release): ?><?=$index?' · ':''?>v<?=esc($release['version'])?><?php endforeach; ?><?php endif; ?></dd>

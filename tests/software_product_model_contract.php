@@ -110,5 +110,15 @@ $ok('Creation retains release notes, instructions and package roles in one draft
 $ok('Creation refuses dropped, duplicated or entirely disabled offers',
     str_contains($model,'$offerCount!==count($productIdsBySku)||$enabledOffers<1')
     &&str_contains($model,'A catalog offer cannot belong to two software editions.'));
+$ok('Creation contract is derived again from the locked durable draft',
+    str_contains($model,'software_onboarding_wizard_contract($reviewedDraft)!==$contract'));
+$ok('Shared release lookup uses explicit relationships and publication state',
+    str_contains($model,'function software_product_model_release_asset(')
+    &&str_contains($model,"p.package_kind=\\'full\\'")
+    &&str_contains($model,"g.status='active'")&&str_contains($model,"r.status='published'"));
+$ok('Full and upgrade visibility changes atomically through normalized release authority',
+    str_contains($model,'function software_product_model_release_visibility(')
+    &&str_contains($model,"SET is_published=1,released_at=COALESCE(released_at,?)")
+    &&str_contains($model,"SET is_published=0 WHERE id=?"));
 
 echo json_encode(['passed'=>true,'count'=>count($checks),'checks'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;

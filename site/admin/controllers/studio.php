@@ -109,6 +109,12 @@ function studio_admin_action(string $action,array $user): never {
         $changed=software_asset_visibility(gint($_POST,'asset_id',1,PHP_INT_MAX),$visible,posted('current_password',200));
         flash($changed?'Software release visibility updated.':'Software release visibility was already set that way.');
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_product_release_visibility'){
+        require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
+        $visible=gint($_POST,'customer_visible',0,1)===1;
+        $changed=software_product_model_release_visibility(gint($_POST,'release_id',1,PHP_INT_MAX),$visible,posted('current_password',200));
+        flash($changed?'Shared software release visibility updated as one unit.':'Shared software release visibility was already set that way.');
+        redirect(admin_url('studio-licenses'));
     }elseif($action==='software_subscription_charge_reconcile'){
         require_once CWP_CODE_ROOT.'/app/billing/software_subscription_settle.php';
         $state=software_subscription_charge_reconcile(
@@ -435,6 +441,7 @@ function studio_admin_action(string $action,array $user): never {
             }
         }catch(Throwable){/* Exact product title remains a safe confirmation fallback. */}
         $release=one('SELECT version,title FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[$review['product']['sku']]);
+        if(!$release)$release=software_product_model_release_asset((string)$review['product']['sku'],null,true);
         $_SESSION['license_created_confirmation']=[
             'key'=>$issued['key'],'software'=>$review['product']['title'],'edition'=>$edition,
             'license_type'=>SoftwareLicensePolicy::MASTER,'customer'=>$review['customer']['name'],'domain'=>null,'expires_at'=>null,
@@ -613,6 +620,7 @@ function studio_admin_action(string $action,array $user): never {
             $product=one('SELECT title,term FROM '.table('catalog_products').' WHERE sku=?',[strtoupper($productId)]);
             $customer=one('SELECT name FROM '.table('studio_clients').' WHERE id=?',[$customerId]);
             $release=one('SELECT version,title FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[strtoupper($productId)]);
+            if(!$release)$release=software_product_model_release_asset(strtoupper($productId),null,true);
             $edition=(string)($product['title']??$productId);
             require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
             try{

@@ -55,8 +55,11 @@ try{
         &&str_contains($service,"'group_id'=>(int)\$model['id']")
         &&str_contains($service,'non-authoritative')===false,
         'Completed private request retains a finite creation receipt rather than a runtime grouping claim');
-    foreach(['catalog_software_wizard_step','catalog_software_wizard_upload','catalog_software_wizard_create','catalog_software_wizard_discard'] as $action)
+    foreach(['catalog_software_wizard_step','catalog_software_wizard_upload','catalog_software_wizard_create','catalog_software_wizard_discard','catalog_software_wizard_resume'] as $action)
         spw_ok(str_contains($controller,"\$action==='".$action."'"),'Controller routes '.$action.' through the existing CSRF boundary');
+    spw_ok(str_contains($service,'software_product_draft_save(')&&str_contains($service,'software_product_draft_load(')
+        &&str_contains($service,'software_product_draft_discard(')&&str_contains($view,'Resume another saved draft'),
+        'Wizard drafts persist durably with optimistic save, resume and retained discard history');
     spw_ok(str_contains($service,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($view,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($actions,"str_starts_with(\$action,'catalog_software_')"),
