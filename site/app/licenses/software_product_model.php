@@ -7,7 +7,7 @@ require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 
 function software_product_model_group_key(string $value):string{
     $value=strtoupper(trim($value));
-    if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$value)){
+    if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{0,59}$/D',$value)){
         throw new InvalidArgumentException('Software identity may use letters, numbers, underscores and dashes.');
     }
     return $value;
@@ -51,7 +51,8 @@ function software_product_model_rules(array $row):array{
     ];
 }
 
-function software_product_model_group(int $groupId,bool $lock=false):array{
+/** Internal record loader. Route-facing code must use an authorized wrapper below. */
+function software_product_model_group_record(int $groupId,bool $lock=false):array{
     if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
     if($groupId<1)throw new InvalidArgumentException('Choose a software product.');
     $suffix=$lock?' FOR UPDATE':'';
@@ -63,7 +64,11 @@ function software_product_model_group(int $groupId,bool $lock=false):array{
         ||(int)$group['revision']<1){
         throw new RuntimeException('Software product organization needs review.');
     }
-    software_product_model_group_key((string)$group['group_key']);
+    $canonicalKey=software_product_model_group_key((string)$group['group_key']);
+    if(!hash_equals($canonicalKey,(string)$group['group_key'])){
+        throw new RuntimeException('Software product identity needs review.');
+    }
+    $group['group_key']=$canonicalKey;
     if(trim((string)$group['name'])===''||strlen((string)$group['name'])>120
         ||strlen((string)$group['description'])>65535||strlen((string)$group['image_ref'])>500){
         throw new RuntimeException('Software product details need review.');
@@ -144,28 +149,319 @@ function software_product_model_group(int $groupId,bool $lock=false):array{
     }
     unset($package);
 
+    $releases=all(
+        'SELECT * FROM '.table('software_product_releases').' WHERE group_id=? ORDER BY created_at,id'.($lock?' FOR UPDATE':''),
+        [$groupId]
+    );
+    if(count($releases)>500)throw new RuntimeException('Software product has too many release records.');
+    $packageKinds=[];
+    foreach($packages as $package)$packageKinds[(int)$package['asset_id'].'.'.$package['package_kind']]=true;
+    foreach($releases as &$release){
+        $full=(int)$release['full_asset_id'];$upgrade=$release['upgrade_asset_id']===null?null:(int)$release['upgrade_asset_id'];
+        if(!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',(string)$release['version'])
+            ||strlen((string)$release['release_notes'])>65535||strlen((string)$release['installation_instructions'])>65535
+            ||!in_array($release['status'],['draft','published','retired'],true)
+            ||!isset($packageKinds[$full.'.full'])||($upgrade!==null&&!isset($packageKinds[$upgrade.'.upgrade']))){
+            throw new RuntimeException('Software release record needs review.');
+        }
+        $release['id']=(int)$release['id'];$release['group_id']=$groupId;
+        $release['full_asset_id']=$full;$release['upgrade_asset_id']=$upgrade;
+    }
+    unset($release);
+
     $group['id']=$groupId;$group['revision']=(int)$group['revision'];
-    $group['editions']=$editions;$group['packages']=$packages;
+    $group['editions']=$editions;$group['packages']=$packages;$group['releases']=$releases;
     return $group;
+}
+
+function software_product_model_admin_require():array{
+    if(support_current())throw new RuntimeException('Leave support mode before viewing private software organization.');
+    $actor=staff_require('catalog.manage');staff_require('staff.manage');staff_owner('');
+    return $actor;
+}
+
+function software_product_model_group(int $groupId,bool $lock=false):array{
+    software_product_model_admin_require();
+    return software_product_model_group_record($groupId,$lock);
 }
 
 /** Return an explicit grouping context, or null for a preserved ungrouped product. */
 function software_product_model_for_product(int $productId):?array{
     if($productId<1)throw new InvalidArgumentException('Choose a software product.');
     if(!software_product_model_ready())return null;
+    software_product_model_admin_require();
     $binding=one(
         'SELECT e.group_id FROM '.table('software_product_offers').' o JOIN '.table('software_product_editions').' e ON e.id=o.edition_id WHERE o.product_id=?',
         [$productId]
     );
     if(!$binding)return null;
-    $group=software_product_model_group((int)$binding['group_id']);
+    $group=software_product_model_group_record((int)$binding['group_id']);
     foreach($group['editions'] as $edition)foreach($edition['offers'] as $offer){
         if((int)$offer['product_id']===$productId)return ['group'=>$group,'edition'=>$edition,'offer'=>$offer];
     }
     throw new RuntimeException('Software product relationship needs recovery.');
 }
 
+function software_product_model_image_ref(mixed $value):string{
+    if($value===null)return '';
+    if(!is_string($value))throw new InvalidArgumentException('Software image reference is invalid.');
+    $value=trim($value);
+    if(strlen($value)>500||str_contains($value,"\0")||str_contains($value,'\\')
+        ||str_contains($value,'..')||str_starts_with($value,'/')
+        ||($value!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/D',$value))){
+        throw new InvalidArgumentException('Software image reference is invalid.');
+    }
+    return $value;
+}
+
+function software_product_model_datetime(mixed $value,string $label):?string{
+    if($value===null||$value==='')return null;
+    if(!is_string($value))throw new InvalidArgumentException($label.' is invalid.');
+    $date=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value,new DateTimeZone('UTC'));
+    $errors=DateTimeImmutable::getLastErrors();
+    if(!$date||($errors!==false&&($errors['warning_count']||$errors['error_count']))
+        ||$date->format('Y-m-d H:i:s')!==$value){
+        throw new InvalidArgumentException($label.' is invalid.');
+    }
+    return $value;
+}
+
+/**
+ * Persist one already-validated wizard plan inside the caller's staff lock and
+ * transaction. Catalog rows, policies and assets must exist and be locked;
+ * this boundary only records their explicit generic relationships.
+ */
+function software_product_model_create_in_transaction(array $contract,array $productIdsBySku,
+    array $packageAssets,int $actorId):array{
+    $mutex='cwp-staff-'.substr(hash('sha256',config()['db']['name'].'|'.config()['db']['prefix']),0,40);
+    if(!db()->inTransaction()||(int)query('SELECT COALESCE(IS_USED_LOCK(?),0)=CONNECTION_ID()',[$mutex])->fetchColumn()!==1){
+        throw new LogicException('Software product organization requires the owning account transaction.');
+    }
+    if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
+    if(support_current())throw new RuntimeException('Leave support mode before creating software products.');
+    $actor=staff_require('catalog.manage');staff_require('staff.manage');staff_owner('');
+    if((int)$actor['id']!==$actorId||$actorId<1)throw new RuntimeException('Software product actor changed.');
+    $group=$contract['group']??null;$editions=$contract['editions']??null;
+    $release=$contract['release']??null;$plannedPackages=$contract['packages']??null;
+    if(!is_array($group)||!is_array($editions)||!array_is_list($editions)||!is_array($productIdsBySku)
+        ||!is_array($packageAssets)||!is_array($release)||!is_array($plannedPackages)
+        ||count($editions)<1||count($editions)>50){
+        throw new InvalidArgumentException('Software creation plan is invalid.');
+    }
+    software_product_model_exact_keys($contract,['editions','format','group','offers','packages','policy','release'],'Software creation plan');
+    software_product_model_exact_keys($group,['description','group_key','image_ref','name','status','support_ends_at','visibility'],'Software group plan');
+    software_product_model_exact_keys($packageAssets,['full','upgrade'],'Software package evidence');
+    if(($contract['format']??null)!==2||!is_array($contract['offers'])||!array_is_list($contract['offers'])
+        ||!is_array($contract['policy']))throw new InvalidArgumentException('Software creation plan is invalid.');
+    software_product_model_exact_keys($release,['installation_instructions','release_notes','upgrade_enabled','version'],'Software release plan');
+    software_product_model_exact_keys($plannedPackages,['full','upgrade'],'Software package plan');
+    $version=$release['version']??null;$releaseNotes=$release['release_notes']??null;
+    $instructions=$release['installation_instructions']??null;$upgradeEnabled=$release['upgrade_enabled']??null;
+    if(!is_string($version)||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version)
+        ||!is_string($releaseNotes)||strlen($releaseNotes)>65535
+        ||!is_string($instructions)||strlen($instructions)>65535||!is_bool($upgradeEnabled)){
+        throw new InvalidArgumentException('Software release plan is invalid.');
+    }
+    foreach(['full','upgrade'] as $kind){
+        $plan=$plannedPackages[$kind]??null;
+        if(!is_array($plan))throw new InvalidArgumentException('Software package plan is invalid.');
+        software_product_model_exact_keys($plan,['asset_required','enabled','role','version'],'Software package plan');
+        $expectedEnabled=$kind==='full'||$upgradeEnabled;
+        if(($plan['role']??null)!==$kind||($plan['version']??null)!==$version
+            ||($plan['enabled']??null)!==$expectedEnabled||($plan['asset_required']??null)!==$expectedEnabled){
+            throw new InvalidArgumentException('Software package plan is invalid.');
+        }
+    }
+    $key=software_product_model_group_key((string)($group['group_key']??''));
+    $name=trim((string)($group['name']??''));$description=trim((string)($group['description']??''));
+    $image=software_product_model_image_ref($group['image_ref']??null);
+    $support=software_product_model_datetime($group['support_ends_at']??null,'Software end-of-support date');
+    if($name===''||strlen($name)>120||$description===''||strlen($description)>65535
+        ||($group['status']??null)!=='draft'||($group['visibility']??null)!=='private'){
+        throw new InvalidArgumentException('New software products must have a name and description and start as private drafts.');
+    }
+    if(one('SELECT id FROM '.table('software_product_groups').' WHERE group_key=? FOR UPDATE',[$key])){
+        throw new InvalidArgumentException('A software product already uses this stable identity.');
+    }
+    $now=gmdate('Y-m-d H:i:s');
+    query('INSERT INTO '.table('software_product_groups').' (group_key,name,description,image_ref,status,visibility,support_ends_at,retired_at,revision,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?)',
+        [$key,$name,$description,$image,'draft','private',$support,null,$actorId,$actorId,$now,$now]);
+    $groupId=(int)db()->lastInsertId();$usedProducts=[];$offerCount=0;$enabledOffers=0;
+    foreach($editions as $editionIndex=>$edition){
+        if(!is_array($edition))throw new InvalidArgumentException('Software edition plan is invalid.');
+        software_product_model_exact_keys($edition,['description','edition_key','name','offers','rules','sort_order'],'Software edition plan');
+        $editionKey=software_product_model_edition_key((string)($edition['edition_key']??''));
+        $editionName=trim((string)($edition['name']??''));$editionDescription=trim((string)($edition['description']??''));
+        $sort=$edition['sort_order']??null;$offers=$edition['offers']??null;$rules=$edition['rules']??null;
+        if($editionName===''||strlen($editionName)>120||strlen($editionDescription)>65535
+            ||!is_int($sort)||$sort<0||$sort>65535||!is_array($offers)||!array_is_list($offers)
+            ||count($offers)<1||count($offers)>3||!is_array($rules)){
+            throw new InvalidArgumentException('Software edition plan is invalid.');
+        }
+        query('INSERT INTO '.table('software_product_editions').' (group_id,edition_key,name,description,status,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,1,?,?)',
+            [$groupId,$editionKey,$editionName,$editionDescription,'active',$sort,$now,$now]);
+        $editionId=(int)db()->lastInsertId();$rules['revision']=1;$normalizedRules=software_product_model_rules($rules);
+        query('INSERT INTO '.table('software_edition_rules').' (edition_id,domain_mode,max_installations,max_activations,license_duration_days,update_months,support_months,staging_domains,development_domains,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)',
+            [$editionId,$normalizedRules['domain_mode'],$normalizedRules['max_installations'],$normalizedRules['max_activations'],
+             $normalizedRules['license_duration_days'],$normalizedRules['update_months'],$normalizedRules['support_months'],
+             $normalizedRules['staging_domains'],$normalizedRules['development_domains'],$actorId,$now]);
+        $terms=[];
+        foreach($offers as $offer){
+            if(!is_array($offer)||!is_array($offer['catalog']??null)||!is_bool($offer['enabled']??null)
+                ||!is_int($offer['trial_days']??null)||$offer['trial_days']<0||$offer['trial_days']>365){
+                throw new InvalidArgumentException('Software billing offer plan is invalid.');
+            }
+            $term=software_product_model_term((string)($offer['billing_term']??''));
+            $sku=strtoupper(trim((string)($offer['catalog']['sku']??'')));
+            if(isset($terms[$term])||!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku)
+                ||($offer['catalog']['term']??null)!==$term||!isset($productIdsBySku[$sku])
+                ||!is_int($productIdsBySku[$sku])||$productIdsBySku[$sku]<1){
+                throw new InvalidArgumentException('Software billing offer plan is invalid.');
+            }
+            $productId=$productIdsBySku[$sku];
+            if(isset($usedProducts[$productId]))throw new InvalidArgumentException('A catalog offer cannot belong to two software editions.');
+            $product=one('SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$productId]);
+            if(!$product||!hash_equals($sku,(string)$product['sku'])||!catalog_is_software_product($product)
+                ||$product['status']!=='draft'||$product['term']!==$term){
+                throw new RuntimeException('Created catalog offer no longer matches the reviewed software plan.');
+            }
+            $terms[$term]=true;$usedProducts[$productId]=true;$offerCount++;
+            if($offer['enabled'])$enabledOffers++;
+            query('INSERT INTO '.table('software_product_offers').' (edition_id,product_id,billing_term,enabled,trial_days,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+                [$editionId,$productId,$term,$offer['enabled']?1:0,(int)$offer['trial_days'],count($terms)*10,$now,$now]);
+        }
+    }
+    if($offerCount!==count($productIdsBySku)||$enabledOffers<1){
+        throw new InvalidArgumentException('Software creation plan must bind every created offer and enable at least one.');
+    }
+    $boundAssets=[];
+    foreach(['full','upgrade'] as $kind){
+        $descriptor=$packageAssets[$kind]??null;
+        $assetId=is_array($descriptor)?($descriptor['id']??null):null;
+        if($assetId===null){if($kind==='full')throw new InvalidArgumentException('A full installation package is required.');continue;}
+        if(!is_array($descriptor))throw new InvalidArgumentException('Software package plan is invalid.');
+        software_product_model_exact_keys($descriptor,['byte_size','id','sha256','version'],'Software package evidence');
+        if(!is_int($assetId)||$assetId<1||isset($boundAssets[$assetId])
+            ||!is_string($descriptor['sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$descriptor['sha256'])
+            ||!is_int($descriptor['byte_size']??null)||$descriptor['byte_size']<22||($descriptor['version']??null)!==$version){
+            throw new InvalidArgumentException('Software package evidence is invalid.');
+        }
+        $asset=one('SELECT id,version,sha256,byte_size,is_published FROM '.table('software_assets').' WHERE id=? FOR UPDATE',[$assetId]);
+        if(!$asset||(int)$asset['is_published']!==0||!hash_equals($version,(string)$asset['version'])
+            ||!hash_equals($descriptor['sha256'],(string)$asset['sha256'])
+            ||(int)$asset['byte_size']!==$descriptor['byte_size']){
+            throw new RuntimeException('Software package no longer matches the private reviewed plan.');
+        }
+        $boundAssets[$assetId]=true;
+        query('INSERT INTO '.table('software_product_packages').' (group_id,asset_id,package_kind,sort_order,created_at) VALUES (?,?,?,?,?)',
+            [$groupId,$assetId,$kind,$kind==='full'?10:20,$now]);
+    }
+    if($upgradeEnabled!==isset($boundAssets[(int)($packageAssets['upgrade']['id']??0)])){
+        throw new InvalidArgumentException('The reviewed upgrade-package choice does not match retained package evidence.');
+    }
+    $fullAssetId=(int)$packageAssets['full']['id'];
+    $upgradeAssetId=$upgradeEnabled?(int)$packageAssets['upgrade']['id']:null;
+    query('INSERT INTO '.table('software_product_releases').' (group_id,version,release_notes,installation_instructions,full_asset_id,upgrade_asset_id,status,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,\'draft\',?,?,?,?)',
+        [$groupId,$version,$releaseNotes,$instructions,$fullAssetId,$upgradeAssetId,$actorId,$actorId,$now,$now]);
+    license_audit($actorId,'software.product_model.create','Software group '.$groupId.' '.$key.' with '.$offerCount.' explicit draft offers');
+    return software_product_model_group_record($groupId,true);
+}
+
+function software_product_model_exact_keys(array $value,array $allowed,string $label):void{
+    $actual=array_keys($value);sort($actual,SORT_STRING);sort($allowed,SORT_STRING);
+    if($actual!==$allowed)throw new InvalidArgumentException($label.' contains unsupported fields.');
+}
+
+function software_product_model_draft_rules(array $rules):array{
+    software_product_model_exact_keys($rules,[
+        'development_domains','domain_mode','license_duration_days','max_activations',
+        'max_installations','revision','staging_domains','support_months','update_months',
+    ],'Software edition rules');
+    if(($rules['revision']??null)!==0)throw new InvalidArgumentException('Software draft rule revision is invalid.');
+    $copy=$rules;$copy['revision']=1;$validated=software_product_model_rules($copy);$validated['revision']=0;
+    return $validated;
+}
+
+/** Finite owner-draft document; reject arbitrary session or future fields. */
+function software_product_model_draft(array $document):array{
+    software_product_model_exact_keys($document,[
+        'completed_step','description','editions','format','image_ref','name','offers',
+        'policy','release','request_key','saved_at','visibility',
+    ],'Software draft');
+    if(($document['format']??null)!==1||!is_int($document['completed_step']??null)
+        ||$document['completed_step']<0||$document['completed_step']>4
+        ||($document['visibility']??null)!=='draft'||!is_string($document['name']??null)
+        ||trim($document['name'])!==$document['name']||strlen($document['name'])>120
+        ||!is_string($document['description']??null)||strlen($document['description'])>1000
+        ||!is_array($document['editions']??null)||!array_is_list($document['editions'])
+        ||count($document['editions'])>6||!is_array($document['offers']??null)
+        ||!array_is_list($document['offers'])||count($document['offers'])>18
+        ||!is_array($document['policy']??null)||!is_array($document['release']??null)){
+        throw new InvalidArgumentException('Software draft is invalid.');
+    }
+    $document['image_ref']=software_product_model_image_ref($document['image_ref']??'');
+    $editionKeys=[];$editions=[];
+    foreach($document['editions'] as $index=>$edition){
+        if(!is_array($edition))throw new InvalidArgumentException('Software draft edition is invalid.');
+        software_product_model_exact_keys($edition,['description','key','name','rules'],'Software draft edition');
+        $key='edition-'.($index+1);
+        if(($edition['key']??null)!==$key||!is_string($edition['name']??null)
+            ||trim($edition['name'])===''||strlen($edition['name'])>60
+            ||!is_string($edition['description']??null)||strlen($edition['description'])>300
+            ||!is_array($edition['rules']??null)){
+            throw new InvalidArgumentException('Software draft edition is invalid.');
+        }
+        $editionKeys[$key]=true;$edition['rules']=software_product_model_draft_rules($edition['rules']);$editions[]=$edition;
+    }
+    $offers=[];$offerKeys=[];$perEdition=[];
+    foreach($document['offers'] as $offer){
+        if(!is_array($offer))throw new InvalidArgumentException('Software draft offer is invalid.');
+        software_product_model_exact_keys($offer,['amount_cents','billing_term','edition_key','trial_days'],'Software draft offer');
+        $key=$offer['edition_key']??null;$term=$offer['billing_term']??null;
+        if(!is_string($key)||!isset($editionKeys[$key])||!is_string($term)
+            ||!in_array($term,['once','month','year'],true)||!is_int($offer['amount_cents']??null)
+            ||$offer['amount_cents']<1||$offer['amount_cents']>99999999
+            ||!is_int($offer['trial_days']??null)||$offer['trial_days']<0||$offer['trial_days']>365
+            ||isset($offerKeys[$key.'|'.$term])){
+            throw new InvalidArgumentException('Software draft offer is invalid.');
+        }
+        $offerKeys[$key.'|'.$term]=true;$perEdition[$key]=true;$offers[]=$offer;
+    }
+    software_product_model_exact_keys($document['policy'],['dependencies','module_key'],'Software draft policy');
+    if(!is_string($document['policy']['module_key']??null)
+        ||($document['policy']['module_key']!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/D',$document['policy']['module_key']))
+        ||!is_string($document['policy']['dependencies']??null)||strlen($document['policy']['dependencies'])>1200){
+        throw new InvalidArgumentException('Software draft policy is invalid.');
+    }
+    software_product_model_exact_keys($document['release'],[
+        'installation_instructions','release_notes','upgrade_enabled','version',
+    ],'Software draft release');
+    if(!is_string($document['release']['version']??null)||strlen($document['release']['version'])>40
+        ||!is_string($document['release']['release_notes']??null)||strlen($document['release']['release_notes'])>4000
+        ||!is_string($document['release']['installation_instructions']??null)||strlen($document['release']['installation_instructions'])>8000
+        ||!is_bool($document['release']['upgrade_enabled']??null)){
+        throw new InvalidArgumentException('Software draft release is invalid.');
+    }
+    $request=$document['request_key']??null;$saved=$document['saved_at']??null;
+    if(!is_string($request)||($request!==''&&!preg_match('/^[a-f0-9]{64}$/D',$request))
+        ||!is_string($saved)||!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D',$saved)){
+        throw new InvalidArgumentException('Software draft identity is invalid.');
+    }
+    if($document['completed_step']>=1&&($document['name']===''||$document['description']===''||$editions===[])){
+        throw new InvalidArgumentException('Software draft product information is incomplete.');
+    }
+    if($document['completed_step']>=2&&(count($perEdition)!==count($editionKeys))){
+        throw new InvalidArgumentException('Software draft pricing is incomplete.');
+    }
+    if($document['completed_step']>=4&&(!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$document['release']['version'])||$request==='')){
+        throw new InvalidArgumentException('Software draft package review is incomplete.');
+    }
+    $document['editions']=$editions;$document['offers']=$offers;
+    return $document;
+}
+
 function software_product_draft_document(array $document):string{
+    $document=software_product_model_draft($document);
     try{$json=json_encode($document,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);}
     catch(JsonException){throw new InvalidArgumentException('Software draft contains unsupported values.');}
     if(strlen($json)>131072)throw new InvalidArgumentException('Software draft is too large.');
