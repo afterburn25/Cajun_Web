@@ -431,7 +431,7 @@ function setup_expected_files(): array { return [
     'assets/css/site.css'=>'ecf7a54945d89e62b86fd43741aeafbee7480a752d4133e17053ddffe251abcf',
     'assets/css/tickets.css'=>'bd67fdf732fed0bf08f2b77721713bb3b75e2827bba97910264a2f8401f9e0c1',
     'assets/js/activity.js'=>'5431861226ca77e95e0eff5752890dedae583882a241024dbfd54e9af42d9628',
-    'assets/js/admin.js'=>'8e15d615bb0c3c4534d0781e4ec21827cefd25a62f0f8b12b205d097cffc4e1e',
+    'assets/js/admin.js'=>'a6968d9f8adf4a01ccb03308d6b2f86ff39c17218114d2bef42d2f4252a3151f',
     'assets/js/authorize-net-checkout.js'=>'7ab84622c619d14a53fa559ff086c692a0cd9ad6e50185b94cc352ad097bb2ba',
     'assets/js/growth.js'=>'9cf5fcb8185c778fd836137990a59910e680148a4ecf903423d9df41f8d73243',
     'assets/js/mail-notices.js'=>'9e8cbd84a480428baa22cb3ff7b289f51ca436126bbb5aacd3712c5a2511cd01',

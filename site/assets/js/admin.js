@@ -11,22 +11,28 @@ if(navigation){
  const key='cwp:admin-navigation:v1:'+location.pathname+':'+navigation.dataset.navAccount;
  let saved={};
  try{const value=JSON.parse(localStorage.getItem(key)||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))saved=value;}catch(e){/* Native disclosures remain usable when storage is unavailable. */}
+ const snapshotGroups=()=>{
+  const state={};for(const item of groups)state[item.dataset.navGroup]=item.open;
+  saved=state;
+  try{localStorage.setItem(key,JSON.stringify(state));}catch(e){/* Preferences are optional. */}
+ };
  for(const group of groups){
   const name=group.dataset.navGroup;
   if(!group.hasAttribute('data-active')&&typeof saved[name]==='boolean')group.open=saved[name];
   group.addEventListener('toggle',()=>{
    if(search?.value.trim())return;
-   const state={};for(const item of groups)state[item.dataset.navGroup]=item.open;
-   saved=state;
-   try{localStorage.setItem(key,JSON.stringify(state));}catch(e){/* Preferences are optional. */}
+   snapshotGroups();
   });
  }
  if(search){
   search.closest('.admin-nav-search')?.removeAttribute('hidden');
   const directLinks=Array.from(navigation.children).filter(item=>item.matches('a[data-nav-item]'));
   const restoreGroup=group=>{group.hidden=false;group.open=group.hasAttribute('data-active')||(typeof saved[group.dataset.navGroup]==='boolean'&&saved[group.dataset.navGroup]);};
+  let searching=false;
   const filter=()=>{
    const query=search.value.trim().toLocaleLowerCase();let visible=0;
+   if(query&&!searching)snapshotGroups();
+   searching=!!query;
    for(const link of directLinks){const match=!query||link.dataset.navLabel.includes(query);link.hidden=!match;if(match)visible++;}
    for(const group of groups){
     const links=Array.from(group.querySelectorAll('a[data-nav-item]'));
