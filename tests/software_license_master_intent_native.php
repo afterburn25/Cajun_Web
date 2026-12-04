@@ -20,7 +20,12 @@ $testConfig['db']['prefix']=$testPrefix;$GLOBALS['cwp_config']=$testConfig;
 $_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];
 start_session();$checks=0;
 function lwi_ok(bool $pass,string $name):void{global $checks;if(!$pass)throw new RuntimeException($name);$checks++;echo 'PASS '.$name.PHP_EOL;}
-function lwi_deny(callable $work,string $name):void{try{$work();}catch(RuntimeException|InvalidArgumentException){lwi_ok(true,$name);return;}lwi_ok(false,$name);}
+function lwi_deny(callable $work,string $name):void{
+    try{$work();}
+    catch(PDOException $error){throw $error;}
+    catch(RuntimeException|InvalidArgumentException){lwi_ok(true,$name);return;}
+    lwi_ok(false,$name);
+}
 function lwi_issue(string $token,string $password,bool $forceRollback=false):array{
     $claim=software_license_master_intent_claim($token);
     if($claim['state']==='consumed')return ['created'=>false,'id'=>(int)$claim['license_id'],'replay'=>true];
@@ -106,11 +111,13 @@ try{
     echo 'Software license master intent native: '.$checks.' checks passed'.PHP_EOL;
 }finally{
     if($cleanupAllowed){
+        $cleanupErrors=[];
         foreach(array_reverse(array_keys($commerceSchema)) as $name){
-            try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){}
+            try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){$cleanupErrors[]=$name;}
         }
         foreach(array_reverse(array_keys($baseSchema)) as $name){
-            try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){}
+            try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){$cleanupErrors[]=$name;}
         }
+        if($cleanupErrors!==[])throw new RuntimeException('Native cleanup failed for: '.implode(', ',$cleanupErrors));
     }
 }
