@@ -127,7 +127,7 @@ function software_onboarding_legacy_admin_view(string $error):void{
     $key=is_string($_GET['software_upload']??null)?$_GET['software_upload']:'';
     if($key===''&&($_POST['action']??'')==='catalog_software_save'&&is_string($_POST['request_key']??null))$key=$_POST['request_key'];
     $request=null;$requestError='';if($key!=='')try{$request=software_onboarding_request($key);}catch(InvalidArgumentException|RuntimeException $exception){$requestError=$exception->getMessage();}
-    ?><details class="workspace-card" open><summary>Add a package version to one existing product</summary><h2>Add software from a ZIP</h2><p>This compatibility workflow preserves the established one-product package route.</p><?php
+    ?><details class="workspace-card" open><summary>Add a package version to one existing product</summary><h3>Upload a package version</h3><p>This compatibility workflow preserves the established one-product package route.</p><?php
     if($error!==''&&in_array((string)($_POST['action']??''),['catalog_software_upload','catalog_software_save'],true))echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     if($requestError!=='')echo '<div class="notice error" role="alert">'.esc($requestError).'</div>';
     if(!$request||$request['state']!=='review'){ ?>
