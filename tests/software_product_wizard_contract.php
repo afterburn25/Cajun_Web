@@ -19,21 +19,27 @@ try{
         &&str_contains($service,"in_array(\$term,['once','month','year'],true)"),'Generic pricing supports one-time, monthly and annual choices');
     spw_ok(str_contains($view,'Save as draft')&&str_contains($view,"software_onboarding_wizard_link(\$step-1,'Previous')")
         &&str_contains($service,"\$_SESSION['software_product_wizard']"),'Previous, next and session draft controls are explicit');
+    spw_ok(str_contains($service,"if(\$step<=3&&\$draft['request_key']!=='')")
+        &&str_contains($service,"\$draft['request_key']=''"),'Every Step 1-3 resubmission invalidates the prior upload binding before validation');
     spw_ok(str_contains($service,"staff_locked(fn()=>staff_transaction(")
         &&str_contains($service,'software_onboarding_finish_wizard($request,$inspection)')
-        &&str_contains($service,"FOR UPDATE"),'Final creation remains serialized and transactional');
+        &&str_contains($service,"FOR UPDATE")
+        &&str_contains($service,'software_onboarding_wizard_request_matches($request,$draft)'),
+        'Final creation remains serialized, transactional and bound to the reviewed plan');
     spw_ok(str_contains($service,"software_asset_inspect(\$resolved)")
         &&str_contains($service,"software_asset_insert_in_transaction")
         &&str_contains($view,'No product was published and no customer was charged.')===false,
         'Package creation retains validated private asset composition without a false success string in the form');
     spw_ok(str_contains($service,"'visibility'=>'private'")&&str_contains($service,"'status'=>'draft'")
-        &&str_contains($service,"'image_ref'=>null")&&str_contains($service,"'support_ends_at'=>null"),
-        'Normalized group projection is explicit and does not invent unsupported metadata');
+        &&str_contains($service,"'image_ref'=>\$wizard['image_ref']")&&str_contains($service,"'support_ends_at'=>"),
+        'Normalized group projection carries explicit image and support metadata');
     spw_ok(str_contains($service,"'edition_key'=>\$edition['key']")&&str_contains($service,"'offers'=>[]")
-        &&str_contains($service,"'trial_days'=>0")&&str_contains($service,"'catalog'=>\$catalog"),
-        'Edition and offer projection exposes finite model-ready fields');
-    spw_ok(str_contains($service,"'packages'=>['full'=>")&&str_contains($service,"'upgrade'=>null"),
-        'Package projection binds the supported full role and leaves unsupported upgrade role empty');
+        &&str_contains($service,"'trial_days'=>\$offer['trial_days']")&&str_contains($service,"'rules'=>\$edition['rules']")
+        &&str_contains($service,"'catalog'=>\$catalog"),'Edition, rules and offer projection expose finite model-ready fields');
+    foreach(['domain_mode','max_installations','max_activations','license_duration_days','update_months','support_months','staging_domains','development_domains','revision'] as $field)
+        spw_ok(str_contains($service,"'".$field."'=>"),'Creation plan exposes normalized edition rule '.$field);
+    spw_ok(str_contains($service,"'full'=>['enabled'=>true")&&str_contains($service,"'upgrade'=>['enabled'=>"),
+        'Package projection keeps full and upgrade roles explicit');
     spw_ok(str_contains($service,"\$metadata['created']=\$created")
         &&str_contains($service,"'offer_count'=>count(\$products)")
         &&str_contains($service,"'authority'=>'audit_only'")
@@ -46,21 +52,68 @@ try{
         'Wizard contains no Adult Core name, SKU or price special case');
     spw_ok(!preg_match('/authorize_net|software_charge_run|software_subscription_enroll|twentyi_/i',$service),
         'Wizard service performs no gateway, subscription enrollment or provider operation');
-    spw_ok(str_contains($view,'Trial offers are not created by this build')
-        &&str_contains($view,'Upgrade-package roles')&&str_contains($view,'are not fabricated here'),
-        'Unsupported trial and upgrade metadata are disclosed instead of fabricated');
+    spw_ok(str_contains($view,'Trial days are validated')&&str_contains($view,'Full and upgrade roles stay explicit')
+        &&str_contains($view,'cannot yet be created without losing policy'),
+        'Unsupported capabilities are reviewed and fail closed instead of being dropped');
+    spw_ok(str_contains($view,"\$version=\$wizardError?software_onboarding_posted('version'")
+        &&preg_match('/<input type="file" name="package"(?![^>]*\svalue=)/',$view)===1,
+        'Invalid Step-4 version text is preserved while the package input remains blank');
+    spw_ok(!str_contains($view,'complete software family'),'Wizard does not claim normalized persistence before integration');
     define('CWP_BOOT',true);define('CWP_CODE_ROOT',$root.'/site');require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
     $draft=software_onboarding_wizard_seed();$draft['completed_step']=3;$draft['name']='Future Product';$draft['description']='Generic product description';
-    $draft['editions']=[['key'=>'edition-1','name'=>'Lite','description'=>'Entry edition'],['key'=>'edition-2','name'=>'Pro','description'=>'Professional edition']];
-    $draft['offers']=[];foreach($draft['editions'] as $edition)foreach(['once'=>4900,'month'=>900,'year'=>9000] as $term=>$amount)$draft['offers'][]=['edition_key'=>$edition['key'],'billing_term'=>$term,'amount_cents'=>$amount];
-    $draft['release']=['version'=>'1.2.3'];$contract=software_onboarding_wizard_contract($draft);
+    $draft['editions']=[
+        ['key'=>'edition-1','name'=>'Lite','description'=>'Entry edition','rules'=>software_onboarding_wizard_rule_defaults()],
+        ['key'=>'edition-2','name'=>'Pro','description'=>'Professional edition','rules'=>software_onboarding_wizard_rule_defaults()],
+    ];
+    $draft['editions'][1]['rules']['max_installations']=5;$draft['editions'][1]['rules']['max_activations']=50;
+    $draft['offers']=[];foreach($draft['editions'] as $edition)foreach(['once'=>4900,'month'=>900,'year'=>9000] as $term=>$amount)$draft['offers'][]=['edition_key'=>$edition['key'],'billing_term'=>$term,'amount_cents'=>$amount,'trial_days'=>0];
+    $draft['release']=['version'=>'1.2.3','release_notes'=>'','installation_instructions'=>'','upgrade_enabled'=>false];$contract=software_onboarding_wizard_contract($draft);
     $expected=['SOFTWARE-FUTURE-PRODUCT-LITE','SOFTWARE-FUTURE-PRODUCT-LITE-MONTH','SOFTWARE-FUTURE-PRODUCT-LITE-YEAR','SOFTWARE-FUTURE-PRODUCT-PRO','SOFTWARE-FUTURE-PRODUCT-PRO-MONTH','SOFTWARE-FUTURE-PRODUCT-PRO-YEAR'];
     spw_ok(array_column($contract['offers'],'sku')===$expected&&count($contract['editions'])===2
         &&!array_filter($contract['offers'],fn(array $offer):bool=>$offer['billing_term']!==$offer['catalog']['term']),
         'Generic contract derives six exact edition and cadence rows with catalog-term parity');
+    $expectedRules=['domain_mode'=>'required','max_installations'=>2,'max_activations'=>25,'license_duration_days'=>0,
+        'update_months'=>0,'support_months'=>0,'staging_domains'=>0,'development_domains'=>0,'revision'=>0];
     spw_ok($contract['group']===['group_key'=>'future-product','name'=>'Future Product','description'=>'Generic product description','image_ref'=>null,'status'=>'draft','visibility'=>'private','support_ends_at'=>null]
-        &&$contract['packages']===['full'=>['version'=>'1.2.3','role'=>'full'],'upgrade'=>null],
-        'Generic contract keeps private draft and unsupported package fields explicit');
+        &&$contract['editions'][0]['rules']===$expectedRules
+        &&$contract['editions'][1]['rules']===array_replace($expectedRules,['max_installations'=>5,'max_activations'=>50])
+        &&$contract['packages']===['full'=>['enabled'=>true,'version'=>'1.2.3','role'=>'full','asset_required'=>true],
+            'upgrade'=>['enabled'=>false,'version'=>'1.2.3','role'=>'upgrade','asset_required'=>false]],
+        'Generic contract keeps private group, exact per-edition rules and package roles explicit');
+    spw_ok(count(software_onboarding_wizard_persistence_blockers($contract))===1,
+        'Legacy creation blocks until required normalized edition rules can be retained');
+    $invalidRules=['domain_mode'=>'wildcard','max_installations'=>0,'max_activations'=>101,
+        'license_duration_days'=>3651,'update_months'=>121,'support_months'=>121,
+        'staging_domains'=>26,'development_domains'=>26,'revision'=>1];
+    foreach($invalidRules as $field=>$invalid){$bad=$draft;$bad['editions'][0]['rules'][$field]=$invalid;
+        spw_deny(fn()=>software_onboarding_wizard_contract($bad),'Contract refuses out-of-range edition rule '.$field);}
+
+    $bound=$draft;$bound['request_key']=str_repeat('a',64);
+    $request=['request_key'=>$bound['request_key'],'metadata'=>['wizard'=>$draft,'wizard_plan_hash'=>software_onboarding_wizard_plan_hash($draft)]];
+    spw_ok(software_onboarding_wizard_request_matches($request,$bound),'Validated upload matches its exact pre-upload plan');
+    $edits=[
+        'name'=>static function(array $value):array{$value['name']='Changed Product';return $value;},
+        'price'=>static function(array $value):array{$value['offers'][0]['amount_cents']++;return $value;},
+        'policy'=>static function(array $value):array{$value['editions'][0]['rules']['max_activations']--;return $value;},
+    ];
+    foreach($edits as $label=>$edit)spw_ok(!software_onboarding_wizard_request_matches($request,$edit($bound)),
+        'Upload then Previous edit to '.$label.' invalidates review and create');
+    $tampered=$request;$tampered['metadata']['wizard']['offers'][0]['amount_cents']++;
+    spw_ok(!software_onboarding_wizard_request_matches($tampered,$bound),'Stored upload-plan drift is also refused');
+    $cleared=$bound;$cleared['request_key']='';
+    spw_ok(!software_onboarding_wizard_request_matches($request,$cleared),'Cleared request identity refuses stale Step-5 creation');
+    $capabilities=$draft;$capabilities['image_ref']='media-icon';$capabilities['offers'][0]['trial_days']=14;
+    $capabilities['editions'][0]['rules']['domain_mode']='optional';$capabilities['editions'][0]['rules']['license_duration_days']=365;
+    $capabilities['editions'][0]['rules']['support_months']=12;$capabilities['editions'][0]['rules']['staging_domains']=2;
+    $capabilities['editions'][0]['rules']['development_domains']=3;
+    $capabilities['release']=['version'=>'1.2.3','release_notes'=>'Reviewed changes','installation_instructions'=>'Install privately','upgrade_enabled'=>true];
+    $complete=software_onboarding_wizard_contract($capabilities);$blockers=software_onboarding_wizard_persistence_blockers($complete);
+    spw_ok($complete['group']['image_ref']==='media-icon'&&$complete['offers'][0]['trial_days']===14
+        &&$complete['editions'][0]['rules']['domain_mode']==='optional'&&$complete['editions'][0]['rules']['license_duration_days']===365
+        &&$complete['editions'][0]['rules']['support_months']===12&&$complete['editions'][0]['rules']['staging_domains']===2
+        &&$complete['editions'][0]['rules']['development_domains']===3&&$complete['packages']['upgrade']['enabled']
+        &&$complete['release']['release_notes']==='Reviewed changes'&&$complete['release']['installation_instructions']==='Install privately'
+        &&count($blockers)>=5,'Complete advanced plan is preserved and blocked rather than silently reduced');
     $missing=$draft;$missing['offers']=array_values(array_filter($missing['offers'],fn(array $offer):bool=>$offer['edition_key']!=='edition-2'));
     spw_deny(fn()=>software_onboarding_wizard_contract($missing),'Contract refuses an edition without an enabled offer');
     $duplicate=$draft;$duplicate['offers'][]=$duplicate['offers'][0];
