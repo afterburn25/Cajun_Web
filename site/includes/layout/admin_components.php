@@ -8,13 +8,9 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
  *
  * All values are escaped here. Callers pass plain text, never pre-rendered HTML.
  *
- * Integration status: these components are inert until the integration lead:
- * 1. requires this file from site/includes/layout/admin.php;
- * 2. maps both assets in site/includes/urls.php and tools/directory-map.json;
- * 3. emits asset('admin-components.css') and asset('admin-components.js') from
- *    admin_head(); and
- * 4. runs tools/build.py --refresh (regenerating
- *    site/install/bootstrap.generated.php) and refreshes release proof.
+ * Integration status: the Studio layout loads this helper and its two mapped
+ * assets. Individual forms opt into these components and the unsaved-change
+ * behavior explicitly; ordinary legacy forms retain their existing behavior.
  */
 
 /** $scope is a required, stable identifier for one rendered form/component instance. */

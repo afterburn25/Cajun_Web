@@ -122,8 +122,17 @@ $root = dirname(__DIR__);
 $php = file_get_contents($root . '/site/includes/layout/admin_components.php');
 $css = file_get_contents($root . '/site/assets/css/admin-components.css');
 $js = file_get_contents($root . '/site/assets/js/admin-components.js');
+$layout = file_get_contents($root . '/site/includes/layout/admin.php');
+$urls = file_get_contents($root . '/site/includes/urls.php');
+$directoryMap = file_get_contents($root . '/tools/directory-map.json');
 component_ok(is_string($php) && str_contains($php, "declare(strict_types=1)"), 'Component source must retain strict types.');
-component_ok(str_contains($php, 'these components are inert until the integration lead') && str_contains($php, "asset('admin-components.css')") && str_contains($php, 'tools/directory-map.json') && str_contains($php, 'site/install/bootstrap.generated.php') && !str_contains($php, 'layout loads this file'), 'Source must state the exact integration-lead-owned wiring and must not claim it is already loaded.');
+component_ok(str_contains($php, 'the Studio layout loads this helper')
+    &&str_contains($layout,"require_once CWP_CODE_ROOT.'/includes/layout/admin_components.php'")
+    &&str_contains($layout,"asset('admin-components.js')")
+    &&str_contains($css,'admin-context-help')
+    &&str_contains($urls,"'admin-components.js'=>'assets/js/admin-components.js'")
+    &&str_contains($directoryMap,'"assets/admin-components.css": "assets/css/admin-components.css"'),
+    'The shared helper and both assets must be wired through the installed Studio and package map.');
 component_ok(is_string($js) && !str_contains($js, 'innerHTML') && !str_contains($js, 'localStorage') && !str_contains($js, 'sessionStorage'), 'Enhancement JavaScript must not inject HTML or persist private form/help state.');
 component_ok(str_contains($js, "event.key==='Escape'") && str_contains($js, 'beforeunload') && str_contains($js, "event.pointerType==='touch'") && str_contains($js, 'textContent') === false, 'Enhancement JavaScript must support hover, touch, Escape, and unsaved-change warnings without rewriting text.');
 component_ok(str_contains($js, 'event.defaultPrevented') && str_contains($js, "'admin:form-committed'") && !str_contains($js, "form.addEventListener('formdata',clearChanged)") && str_contains($js, "querySelectorAll('[data-admin-error-summary]')"), 'Enhancements must retain dirty state for canceled FormData actions and wire every error summary.');
