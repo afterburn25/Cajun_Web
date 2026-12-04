@@ -241,7 +241,7 @@ function software_product_model_ready():bool{
 function software_product_model_prepare(#[\SensitiveParameter] string $password):void{
     if(db()->inTransaction())throw new LogicException('Prepare software product organization outside a transaction.');
     staff_locked(function()use($password):void{
-        if(support_current())throw new RuntimeException('Leave support mode before preparing software product organization.');
+        if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before preparing software product organization.');
         staff_require('catalog.manage');$actor=staff_owner($password);
         if(!catalog_ready()||!software_commerce_ready()){
             throw new RuntimeException('Prepare the catalog and software licensing first.');
