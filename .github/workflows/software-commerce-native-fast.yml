@@ -6,8 +6,12 @@ on:
     paths:
       - 'tests/software_commerce_native.php'
       - 'tests/software_license_master_intent_native.php'
+      - 'tests/software_license_master_intent_contract.php'
+      - 'tests/software_license_wizard_contract.php'
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
+      - 'site/admin/controllers/studio.php'
+      - 'site/admin/views/studio/licenses.php'
       - 'site/app/billing/software_*.php'
       - 'site/app/billing/authorize_net_*.php'
       - 'site/app/licenses/software_*.php'
@@ -23,8 +27,12 @@ on:
     paths:
       - 'tests/software_commerce_native.php'
       - 'tests/software_license_master_intent_native.php'
+      - 'tests/software_license_master_intent_contract.php'
+      - 'tests/software_license_wizard_contract.php'
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
+      - 'site/admin/controllers/studio.php'
+      - 'site/admin/views/studio/licenses.php'
       - 'site/app/billing/software_*.php'
       - 'site/app/billing/authorize_net_*.php'
       - 'site/app/licenses/software_*.php'
@@ -60,7 +68,7 @@ jobs:
       CWP_TEST_USER: cwp_test
       CWP_TEST_PASSWORD: local-ci-only
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Bind assigned database port
         run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
       - name: Install PHP runtime
@@ -76,7 +84,11 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-commerce-native-commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-commerce-native-tree.txt
-          sha256sum site/app/licenses/software_grants.php site/app/licenses/software_license_wizard.php site/admin/controllers/studio.php tests/software_commerce_native.php tests/software_license_master_intent_native.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
+          sha256sum site/app/licenses/software_grants.php site/app/licenses/software_license_wizard.php site/admin/controllers/studio.php site/admin/views/studio/licenses.php tests/software_commerce_native.php tests/software_license_master_intent_native.php tests/software_license_master_intent_contract.php tests/software_license_wizard_contract.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
+          php tests/software_license_wizard_contract.php 2>&1 | tee qa/software-commerce-native-wizard-contract.log
+          php -n tests/software_license_wizard_contract.php 2>&1 | tee qa/software-commerce-native-wizard-contract-no-ini.log
+          php tests/software_license_master_intent_contract.php 2>&1 | tee qa/software-commerce-native-master-intent-contract.log
+          php -n tests/software_license_master_intent_contract.php 2>&1 | tee qa/software-commerce-native-master-intent-contract-no-ini.log
           php tests/software_commerce_native.php 2>&1 | tee qa/software-commerce-native.log
           php tests/software_license_master_intent_native.php 2>&1 | tee qa/software-commerce-native-master-intent.log
       - name: Preserve native regression evidence

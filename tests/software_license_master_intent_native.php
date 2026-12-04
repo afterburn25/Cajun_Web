@@ -2,12 +2,21 @@
 /** Native one-use internal-master issuance boundary; disposable MariaDB only. */
 declare(strict_types=1);
 require_once __DIR__.'/current_owner_authority.php';
-if(PHP_SAPI!=='cli'||getenv('CWP_TEST_DATABASE')!=='cwp_test')exit(2);
+$testDatabase=getenv('CWP_TEST_DATABASE');$testHost=getenv('CWP_TEST_HOST');$testPort=getenv('CWP_TEST_PORT');
+if(PHP_SAPI!=='cli'||$testDatabase!=='cwp_test'||$testHost!=='127.0.0.1'
+    ||!is_string($testPort)||!preg_match('/^[1-9][0-9]{0,4}$/D',$testPort)
+    ||(int)$testPort>65535)exit(2);
 define('CWP_BOOT',true);
 require __DIR__.'/../site/includes/bootstrap.php';
 require __DIR__.'/../site/database/schema/base.php';
-$GLOBALS['cwp_config']=require __DIR__.'/../test-runtime/config-fixture.php';
-$GLOBALS['cwp_config']['db']['prefix']='slwi_';
+require __DIR__.'/../site/database/schema/software_commerce_schema.php';
+$testConfig=require __DIR__.'/../test-runtime/config-fixture.php';$testDb=$testConfig['db']??null;
+if(!is_array($testConfig)||!is_array($testDb)
+    ||($testDb['host']??null)!==$testHost||($testDb['name']??null)!==$testDatabase
+    ||(int)($testDb['port']??0)!==(int)$testPort
+    ||($testDb['user']??null)!==getenv('CWP_TEST_USER')||($testDb['pass']??null)!==getenv('CWP_TEST_PASSWORD'))exit(2);
+$testPrefix='slwi_'.bin2hex(random_bytes(6)).'_';
+$testConfig['db']['prefix']=$testPrefix;$GLOBALS['cwp_config']=$testConfig;
 $_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];
 start_session();$checks=0;
 function lwi_ok(bool $pass,string $name):void{global $checks;if(!$pass)throw new RuntimeException($name);$checks++;echo 'PASS '.$name.PHP_EOL;}
@@ -39,8 +48,19 @@ function lwi_issue(string $token,string $password,bool $forceRollback=false):arr
     }catch(Throwable $error){software_license_master_intent_release($token);throw $error;}
     software_license_master_intent_record($token,(int)$issued['id']);return $issued+['replay'=>false];
 }
+$baseSchema=schema_statements($testPrefix);$commerceSchema=software_commerce_schema($testPrefix);$cleanupAllowed=false;
 try{
-    foreach(schema_statements('slwi_') as $sql)db()->exec($sql);
+    if((string)db()->query('SELECT DATABASE()')->fetchColumn()!==$testDatabase){
+        throw new RuntimeException('Native test connection is not the exact disposable database.');
+    }
+    $targetTables=[];
+    foreach(array_merge(array_keys($baseSchema),array_keys($commerceSchema)) as $name)$targetTables[]=$testPrefix.$name;
+    $placeholders=implode(',',array_fill(0,count($targetTables),'?'));
+    $existing=all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN ('.$placeholders.')',
+        array_merge([$testDatabase],$targetTables));
+    if($existing!==[])throw new RuntimeException('Unique native-test tables already exist; refusing destructive cleanup.');
+    $cleanupAllowed=true;
+    foreach($baseSchema as $sql)db()->exec($sql);
     foreach(default_settings() as $key=>$value)save_setting($key,$value);
     foreach(['studio_schema_version'=>'2','catalog_schema_version'=>'1','license_schema_version'=>'3','license_invoice_cutover'=>'0','invoice_ledger_schema_version'=>'1'] as $key=>$value)save_setting($key,$value);
     $now=gmdate('Y-m-d H:i:s');$password='Synthetic master intent owner';
@@ -85,8 +105,12 @@ try{
         'Fresh duplicate review resolves to the durable exact tuple without another license');
     echo 'Software license master intent native: '.$checks.' checks passed'.PHP_EOL;
 }finally{
-    foreach(['software_entitlements','software_product_policies','software_purchases','software_assets','software_activation_events','software_subscriptions','software_subscription_receipts','software_payment_attempts','software_payment_reversals','software_payment_disputes','software_delivery_outbox','software_upload_requests'] as $name){
-        try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){}
+    if($cleanupAllowed){
+        foreach(array_reverse(array_keys($commerceSchema)) as $name){
+            try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){}
+        }
+        foreach(array_reverse(array_keys($baseSchema)) as $name){
+            try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){}
+        }
     }
-    foreach(array_reverse(array_keys(schema_statements('slwi_'))) as $name){try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable){}}
 }
