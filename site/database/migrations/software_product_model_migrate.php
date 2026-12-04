@@ -12,8 +12,24 @@ function software_product_model_table_present(string $name):bool{
         [config()['db']['prefix'].$name]
     );
 }
+function software_product_model_column_present(string $tableName,string $column):bool{
+    return (bool)one(
+        'SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?',
+        [config()['db']['prefix'].$tableName,$column]
+    );
+}
 
-function software_product_model_storage_valid():bool{
+function software_product_model_information_default(mixed $value):?string{
+    if($value===null)return null;
+    $value=(string)$value;
+    if(strlen($value)>=2&&$value[0]==="'"&&$value[strlen($value)-1]==="'"){
+        return str_replace("''","'",substr($value,1,-1));
+    }
+    return $value;
+}
+
+function software_product_model_storage_valid(int $version=2):bool{
+    if(!in_array($version,[1,2],true))return false;
     $prefix=config()['db']['prefix'];
     $columns=[
         'software_product_groups'=>[
@@ -95,11 +111,15 @@ function software_product_model_storage_valid():bool{
             'actor_id'=>['int unsigned','NO',null,null,null,''],
             'state'=>['varchar(20)','NO','editing','ascii','ascii_bin',''],
             'document'=>['longtext','NO',null,'utf8mb4','utf8mb4_unicode_ci',''],
+            'result'=>['longtext','YES',null,'utf8mb4','utf8mb4_unicode_ci',''],
             'revision'=>['int unsigned','NO','1',null,null,''],
             'created_at'=>['datetime','NO',null,null,null,''],
             'updated_at'=>['datetime','NO',null,null,null,''],
         ],
     ];
+    if($version===1){
+        unset($columns['software_product_releases'],$columns['software_product_drafts']['result']);
+    }
     $tables=array_map(static fn(string $name):string=>$prefix.$name,array_keys($columns));
     $marks=implode(',',array_fill(0,count($tables),'?'));
     $foundTables=all(
@@ -122,7 +142,7 @@ function software_product_model_storage_valid():bool{
     $actualColumns=[];
     foreach($foundColumns as $row){
         $actualColumns[(string)$row['TABLE_NAME']][(string)$row['COLUMN_NAME']]=[
-            strtolower((string)$row['COLUMN_TYPE']),(string)$row['IS_NULLABLE'],$row['COLUMN_DEFAULT'],
+            strtolower((string)$row['COLUMN_TYPE']),(string)$row['IS_NULLABLE'],software_product_model_information_default($row['COLUMN_DEFAULT']),
             $row['CHARACTER_SET_NAME'],$row['COLLATION_NAME'],strtolower((string)$row['EXTRA']),
         ];
     }
@@ -159,6 +179,7 @@ function software_product_model_storage_valid():bool{
             'PRIMARY'=>[0,['request_key']], 'actor_state'=>[1,['actor_id','state','updated_at']],
         ],
     ];
+    if($version===1)unset($indexes['software_product_releases']);
     $foundIndexes=all(
         'SELECT TABLE_NAME,INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART,INDEX_TYPE '.
         'FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name IN ('.$marks.') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX',
@@ -188,6 +209,10 @@ function software_product_model_storage_valid():bool{
         $prefix.'spm_release_full_asset_fk'=>[$prefix.'software_product_releases','full_asset_id',$prefix.'software_assets','id'],
         $prefix.'spm_release_upgrade_asset_fk'=>[$prefix.'software_product_releases','upgrade_asset_id',$prefix.'software_assets','id'],
     ];
+    if($version===1){
+        unset($foreignKeys[$prefix.'spm_release_group_fk'],$foreignKeys[$prefix.'spm_release_full_asset_fk'],
+            $foreignKeys[$prefix.'spm_release_upgrade_asset_fk']);
+    }
     $foundConstraints=all(
         'SELECT k.CONSTRAINT_NAME,k.TABLE_NAME,k.COLUMN_NAME,k.REFERENCED_TABLE_NAME,k.REFERENCED_COLUMN_NAME,r.DELETE_RULE,r.UPDATE_RULE '.
         'FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r '.
@@ -210,7 +235,7 @@ function software_product_model_storage_valid():bool{
 }
 
 function software_product_model_ready():bool{
-    return setting('software_product_model_version')==='1'&&software_product_model_storage_valid();
+    return setting('software_product_model_version')==='2'&&software_product_model_storage_valid(2);
 }
 
 function software_product_model_prepare(#[\SensitiveParameter] string $password):void{
@@ -223,33 +248,46 @@ function software_product_model_prepare(#[\SensitiveParameter] string $password)
         }
         $version=(string)setting('software_product_model_version');
         $pending=(string)setting('software_product_model_pending');
-        if(!in_array($version,['','1'],true)||!in_array($pending,['','1'],true)){
+        if(!in_array($version,['','1','2'],true)||!in_array($pending,['','1','2'],true)){
             throw new RuntimeException('Unknown software product organization history.');
         }
-        if($version==='1'){
-            if(!software_product_model_storage_valid()){
+        if($version==='2'){
+            if(!software_product_model_storage_valid(2)){
                 throw new RuntimeException('Software product organization storage is incomplete; preserve and review the database.');
             }
             return;
         }
+        if($version==='1'&&software_product_model_storage_valid(2)){
+            staff_transaction(function()use($actor):void{
+                save_setting('software_product_model_version','2');save_setting('software_product_model_pending','');
+                license_audit((int)$actor['id'],'software.product_model.setup','Generic software product organization version 2 recovery completed');
+            });
+            return;
+        }
+        if($version==='1'&&!software_product_model_storage_valid(1)){
+            throw new RuntimeException('Software product organization storage is incomplete; preserve and review the database.');
+        }
         $schema=software_product_model_schema(config()['db']['prefix']);
         $present=[];
         foreach(array_keys($schema) as $name)if(software_product_model_table_present($name))$present[]=$name;
-        if($present!==[]&&$pending!=='1'){
+        if($version===''&&$present!==[]&&!in_array($pending,['1','2'],true)){
             throw new RuntimeException('Unrecognized software product organization tables; preserve and review the database.');
         }
-        if($pending!=='1'){
+        if($pending!=='2'){
             staff_transaction(function()use($actor):void{
-                save_setting('software_product_model_pending','1');
-                license_audit((int)$actor['id'],'software.product_model.setup.begin','Generic software product organization preparation started');
+                save_setting('software_product_model_pending','2');
+                license_audit((int)$actor['id'],'software.product_model.setup.begin','Generic software product organization version 2 preparation started');
             });
         }
         foreach($schema as $name=>$sql)if(!software_product_model_table_present($name))db()->exec($sql);
-        if(!software_product_model_storage_valid()){
+        if(!software_product_model_column_present('software_product_drafts','result')){
+            db()->exec('ALTER TABLE '.table('software_product_drafts').' ADD COLUMN result LONGTEXT NULL AFTER document');
+        }
+        if(!software_product_model_storage_valid(2)){
             throw new RuntimeException('Software product organization storage is incomplete; preserve and review the database.');
         }
         staff_transaction(function()use($actor):void{
-            save_setting('software_product_model_version','1');
+            save_setting('software_product_model_version','2');
             save_setting('software_product_model_pending','');
             license_audit((int)$actor['id'],'software.product_model.setup','Generic software product organization enabled; existing products and licenses preserved');
         });

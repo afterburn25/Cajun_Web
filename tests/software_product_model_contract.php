@@ -35,8 +35,15 @@ $ok('Preparation requires catalog and software licensing',
 $ok('Preparation is owner and permission guarded',
     str_contains($migration,'staff_require(\'catalog.manage\');$actor=staff_owner($password)'));
 $ok('Preparation retains explicit interruption markers',
-    str_contains($migration,"save_setting('software_product_model_pending','1')")
+    str_contains($migration,"save_setting('software_product_model_pending','2')")
     &&str_contains($migration,"save_setting('software_product_model_pending','')"));
+$ok('Version 1 storage upgrades additively and interrupted version 2 can finalize',
+    str_contains($migration,"\$version==='1'&&software_product_model_storage_valid(2)")
+    &&str_contains($migration,"ALTER TABLE '.table('software_product_drafts').' ADD COLUMN result LONGTEXT NULL")
+    &&str_contains($migration,"save_setting('software_product_model_version','2')"));
+$ok('MariaDB quoted and MySQL raw information defaults normalize before exact comparison',
+    str_contains($migration,'software_product_model_information_default')
+    &&str_contains($migration,'str_replace("\'\'","\'",substr($value,1,-1))'));
 $ok('Preparation records preservation in its audit',
     str_contains($migration,'existing products and licenses preserved'));
 $ok('Readiness validates exact engines, collations, columns and ordered indexes',
@@ -60,6 +67,13 @@ $ok('Draft writes use owner permissions, a staff transaction and optimistic revi
     &&str_contains($model,"staff_require('staff.manage')")
     &&str_contains($model,'FOR UPDATE')
     &&str_contains($model,'(int)$row[\'revision\']!==$expectedRevision'));
+$ok('Draft loads revalidate finite documents and server-bind save time',
+    str_contains($model,'$row[\'document\']=software_product_model_draft($decoded)')
+    &&str_contains($model,"\$document['saved_at']=\$now"));
+$ok('Draft completion retains a nonsecret atomic replay receipt',
+    str_contains($schema,'result LONGTEXT NULL')
+    &&str_contains($model,'software_product_draft_complete_in_transaction')
+    &&str_contains($model,"SET state=\\'complete\\',result=?,revision=?,updated_at=?"));
 $ok('Discarding a draft preserves its row and audit history',
     str_contains($model,"SET state=?,revision=?,updated_at=?")
     &&!str_contains($model,'DELETE FROM '."'.table('software_product_drafts')"));
@@ -75,9 +89,14 @@ $ok('Malformed or missing edition rules fail closed',
     &&str_contains($model,'Software edition licensing rules are incomplete.'));
 $ok('Creation binds only pre-created locked draft catalog rows',
     str_contains($model,'software_product_model_create_in_transaction')
-    &&str_contains($model,"SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=? FOR UPDATE")
+    &&str_contains($model,"currency,amount_cents,setup_cents,cost_cents")
     &&str_contains($model,'$product[\'status\']!==\'draft\'')
     &&str_contains($model,'$product[\'term\']!==$term'));
+$ok('Creation binds the exact reviewed commercial and licensing policy graph',
+    str_contains($model,'catalog_product_input($offer[\'catalog\'])')
+    &&str_contains($model,"SELECT * FROM '.table('software_product_policies').' WHERE product_id=? FOR UPDATE")
+    &&str_contains($model,'$actualDependencies!==$dependencySkus')
+    &&str_contains($model,'Software offer review changed before creation.'));
 $ok('Creation requires one private full package and no published asset',
     str_contains($model,'if($kind===\'full\')throw new InvalidArgumentException(\'A full installation package is required.\')')
     &&str_contains($model,'(int)$asset[\'is_published\']!==0'));
