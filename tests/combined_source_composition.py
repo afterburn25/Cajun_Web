@@ -263,6 +263,25 @@ ADMIN_FOUNDATION_SHA256 = {
     'tests/release_cases.py': 'fdac0fa0d6857cb5ab586d09281ec9bc3f90ff9a323f64705373134ee294be43',
     'tests/revisions/workflow_contract.py': 'ffe4c31770ac73873645920a71f4eb03bc06de3c603de59a21874d44255749ec',
 }
+ADMIN_NAV_STATE_BASE = 'ad180d2cd8f8a3712c2559193ae6e75ac815480b'
+ADMIN_NAV_STATE_BASE_TREE = '5182737300555d0715d27ad0241fbe41259bc8cd'
+ADMIN_NAV_STATE_SOURCE = 'fbfa079acb53c10c29feea0208f99fbfe787592e'
+ADMIN_NAV_STATE_SOURCE_TREE = 'b26bf60147145c92ec75e10b693adca2534855bb'
+ADMIN_NAV_STATE_MODIFIED = frozenset((
+    'site/assets/js/admin.js', 'site/install/inventory.generated.php',
+    'tests/release_cases.py',
+))
+ADMIN_NAV_STATE_ADDITIONS = frozenset((
+    'tests/admin_navigation_state_contract.js',
+))
+ADMIN_NAV_STATE_PATHS = ADMIN_NAV_STATE_MODIFIED | ADMIN_NAV_STATE_ADDITIONS
+ADMIN_NAV_STATE_PROOF_PATHS = ADMIN_FOUNDATION_PROOF_PATHS
+ADMIN_NAV_STATE_SHA256 = {
+    'site/assets/js/admin.js': 'a6968d9f8adf4a01ccb03308d6b2f86ff39c17218114d2bef42d2f4252a3151f',
+    'site/install/inventory.generated.php': 'ed92efe817ea4b29c4e5aa702a7f78cfb5109109e33257479aab9bf80b553ea9',
+    'tests/admin_navigation_state_contract.js': '007458a79dcff531a71a4861f457e38c539cff570bae3d5e80ad5185a0f4c7c6',
+    'tests/release_cases.py': 'f4c2b7b060b3c50bde2dcb4fd4068621ea96656edaa6026e5803a00f84c074d5',
+}
 REL127_BASE = 'f73515c681cafc0d46fb117f0999b597fa05eed5'
 REL127_BASE_TREE = '92c64a1c204ecda4befd8e255af271390d28f6b5'
 REL127_SOURCE = '17ce86cf5c4914621c60a72393c9b724c6fbb951'
@@ -2940,7 +2959,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = 'f25161e2cc1f83fbf1f426898d69355e6fd0ce239be320b88e910260689fc175'
+REGRESSION_SHA256 = '038353ee072978c2049372d483375dde4122b749a7b17aee69a043da55eb1dcb'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3051,6 +3070,10 @@ _STAGING_BETA_PROJECTION_DEPTH = 0
 _STAGING_BETA_WORKTREE_OIDS = {}
 _STAGING_BETA_PROOF_HEAD = ''
 _STAGING_BETA_PROJECTION_ROOT_KEY = ''
+_ADMIN_NAV_STATE_PROJECTION_DEPTH = 0
+_ADMIN_NAV_STATE_WORKTREE_OIDS = {}
+_ADMIN_NAV_STATE_PROOF_HEAD = ''
+_ADMIN_NAV_STATE_PROJECTION_ROOT_KEY = ''
 _ADMIN_FOUNDATION_PROJECTION_DEPTH = 0
 _ADMIN_FOUNDATION_WORKTREE_OIDS = {}
 _ADMIN_FOUNDATION_PROOF_HEAD = ''
@@ -3444,7 +3467,7 @@ def cloud_init_diagnostic_projected_bytes(root, path, current):
                 'Current cloud-init diagnostic raw bytes changed before projection: '
                 + path)
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if current == base or current != projected_actual:
         return current
     require(current == source,
             'Current cloud-init diagnostic source changed before projection: '
@@ -3464,6 +3487,71 @@ def consultation_date_projection_active(root):
     return True
 
 
+def admin_nav_state_projection_active(root):
+    """Return root-bound authority for the reviewed navigation-state correction."""
+    if not _ADMIN_NAV_STATE_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY
+            and _ADMIN_NAV_STATE_PROOF_HEAD
+            and set(_ADMIN_NAV_STATE_WORKTREE_OIDS)
+            == ADMIN_NAV_STATE_PATHS | ADMIN_NAV_STATE_PROOF_PATHS,
+            'Administration navigation-state projection authority is not authenticated')
+    return True
+
+
+def admin_nav_state_projected_bytes(root, path, current):
+    """Restore exact failed-head bytes after authenticating the narrow correction."""
+    if (not admin_nav_state_projection_active(root)
+            or path not in ADMIN_NAV_STATE_PATHS):
+        return current
+    raw = actual_ordinary(root, path)
+    source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
+    source = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE + ':' + path)
+    require(_ADMIN_NAV_STATE_WORKTREE_OIDS.get(path) == source_entries[path][1]
+            and raw == source,
+            'Current administration navigation-state source changed before projection: '
+            + path)
+    if path in ADMIN_NAV_STATE_ADDITIONS:
+        raise AssertionError(
+            'Administration navigation-state addition is absent from the failed head: '
+            + path)
+    base = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_BASE + ':' + path)
+    if current == source:
+        return base
+    if current == base or current != raw:
+        return current
+    require(current == source,
+            'Administration navigation-state bytes changed before projection: ' + path)
+    return base
+
+
+def admin_nav_state_historical_proof_bytes(root, path, current):
+    """Expose failed-head proof bytes only to inherited exact-source validators."""
+    if (not admin_nav_state_projection_active(root)
+            or path not in ADMIN_NAV_STATE_PROOF_PATHS):
+        return current
+    raw = actual_ordinary(root, path)
+    base_entries = entries(root, ADMIN_NAV_STATE_BASE)
+    proof = raw
+    if _ADMIN_NAV_STATE_PROOF_HEAD != ADMIN_NAV_STATE_SOURCE:
+        proof_entries = entries(root, _ADMIN_NAV_STATE_PROOF_HEAD)
+        proof = git(root, 'cat-file', 'blob', _ADMIN_NAV_STATE_PROOF_HEAD + ':' + path)
+        require(_ADMIN_NAV_STATE_WORKTREE_OIDS.get(path) == proof_entries[path][1],
+                'Administration navigation-state proof identity changed: ' + path)
+    require(raw == proof and path in base_entries,
+            'Current administration navigation-state proof changed before projection: '
+            + path)
+    base = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_BASE + ':' + path)
+    if current == proof:
+        return base
+    if current == base or current != raw:
+        return current
+    require(current == proof,
+            'Administration navigation-state proof bytes changed before projection: '
+            + path)
+    return base
+
+
 def admin_foundation_projection_active(root):
     """Return root-bound authority for the exact Studio foundation range."""
     if not _ADMIN_FOUNDATION_PROJECTION_DEPTH:
@@ -3478,12 +3566,15 @@ def admin_foundation_projection_active(root):
 
 def admin_foundation_projected_bytes(root, path, current):
     """Project only authenticated implementation bytes to exact verified main."""
+    current = admin_nav_state_projected_bytes(root, path, current)
     if (not admin_foundation_projection_active(root)
             or path not in ADMIN_FOUNDATION_PATHS):
         return current
     source_entries = entries(root, ADMIN_FOUNDATION_SOURCE)
+    projected_actual = admin_nav_state_projected_bytes(
+        root, path, actual_ordinary(root, path))
     require(_ADMIN_FOUNDATION_WORKTREE_OIDS.get(path) == source_entries[path][1]
-            and actual_ordinary(root, path)
+            and projected_actual
             == git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_SOURCE + ':' + path),
             'Current administration-foundation source changed before projection: '
             + path)
@@ -3504,22 +3595,27 @@ def admin_foundation_projected_bytes(root, path, current):
 
 def admin_foundation_historical_proof_bytes(root, path, current):
     """Expose verified-main proof bytes only to nested historical validators."""
+    current = admin_nav_state_historical_proof_bytes(root, path, current)
     if (not admin_foundation_projection_active(root)
             or path not in ADMIN_FOUNDATION_PROOF_PATHS):
         return current
-    live = actual_ordinary(root, path)
+    live = admin_nav_state_historical_proof_bytes(
+        root, path, actual_ordinary(root, path))
     if _ADMIN_FOUNDATION_PROOF_HEAD != ADMIN_FOUNDATION_SOURCE:
         proof_entries = entries(root, _ADMIN_FOUNDATION_PROOF_HEAD)
         require(_ADMIN_FOUNDATION_WORKTREE_OIDS.get(path) == proof_entries[path][1],
                 'Administration-foundation proof identity changed: ' + path)
         live = git(root, 'cat-file', 'blob',
                    _ADMIN_FOUNDATION_PROOF_HEAD + ':' + path)
-        require(actual_ordinary(root, path) == live,
+        require(admin_nav_state_historical_proof_bytes(
+                    root, path, actual_ordinary(root, path)) == live,
                 'Administration-foundation proof bytes changed: ' + path)
     base = git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_BASE + ':' + path)
     if current == live:
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if (current == base
+            or current != admin_nav_state_historical_proof_bytes(
+                root, path, actual_ordinary(root, path))):
         return current
     require(current == live,
             'Administration-foundation proof changed before historical projection: '
@@ -3937,6 +4033,42 @@ def raw_current_index_entries(root):
     return index_entries
 
 
+def admin_nav_state_projected_index_entries(root, index_entries):
+    """Project authenticated implementation index entries to the failed head."""
+    if not admin_nav_state_projection_active(root):
+        return dict(index_entries)
+    projected = dict(index_entries)
+    base_entries = entries(root, ADMIN_NAV_STATE_BASE)
+    source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
+    for path in ADMIN_NAV_STATE_MODIFIED:
+        require(path in base_entries
+                and projected.get(path) == source_entries[path]
+                and _ADMIN_NAV_STATE_WORKTREE_OIDS.get(path)
+                == source_entries[path][1],
+                'Administration navigation-state modified index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in ADMIN_NAV_STATE_ADDITIONS:
+        require(projected.get(path) == source_entries[path]
+                and _ADMIN_NAV_STATE_WORKTREE_OIDS.get(path)
+                == source_entries[path][1],
+                'Administration navigation-state addition index changed: ' + path)
+        projected.pop(path, None)
+    return projected
+
+
+def admin_nav_state_historical_proof_index_entry(root, path, current):
+    """Expose one failed-head proof index entry to inherited validators."""
+    if (admin_nav_state_projection_active(root)
+            and path in ADMIN_NAV_STATE_PROOF_PATHS):
+        allowed = {entries(root, _ADMIN_NAV_STATE_PROOF_HEAD).get(path)}
+        if _ADMIN_NAV_STATE_PROOF_HEAD == ADMIN_NAV_STATE_SOURCE:
+            allowed.add(('100644', _ADMIN_NAV_STATE_WORKTREE_OIDS.get(path)))
+        require(current in allowed,
+                'Administration navigation-state proof index changed: ' + path)
+        return entries(root, ADMIN_NAV_STATE_BASE).get(path)
+    return current
+
+
 def staging_beta_projected_index_entries(root, index_entries):
     """Project one already-read index snapshot to the authenticated beta base."""
     if not staging_beta_projection_active(root):
@@ -3978,7 +4110,8 @@ def current_index_entries(root):
     """Read the authenticated projection's stage-zero identities when active."""
     return staging_beta_projected_index_entries(
         root, admin_foundation_projected_index_entries(
-            root, raw_current_index_entries(root)))
+            root, admin_nav_state_projected_index_entries(
+                root, raw_current_index_entries(root))))
 
 
 def staging_beta_historical_proof_index_entry(root, path, current):
@@ -4899,6 +5032,9 @@ def validate_application_bootstrap_source(root):
         if (admin_foundation_projection_active(root)
                 and path in ADMIN_FOUNDATION_PROOF_PATHS):
             head_expected = entries(root, _ADMIN_FOUNDATION_PROOF_HEAD).get(path)
+        if (admin_nav_state_projection_active(root)
+                and path in ADMIN_NAV_STATE_PROOF_PATHS):
+            head_expected = entries(root, _ADMIN_NAV_STATE_PROOF_HEAD).get(path)
         require(expected is not None and expected[0] == '100644'
                 and head_expected is not None and head_expected[0] == '100644'
                 and index_expected is not None and index_expected[0] == '100644'
@@ -12072,7 +12208,8 @@ def validate_pr391_recovery_successor(root):
                  | REVISION_HISTORY_PATHS
                  | {CONSULTATION_DATE_PATH}
                  | STAGING_BETA_PATHS
-                 | ADMIN_FOUNDATION_PATHS),
+                 | ADMIN_FOUNDATION_PATHS
+                 | ADMIN_NAV_STATE_PATHS),
             'Current recovery successor contains an unbound path')
 
 
@@ -13338,6 +13475,8 @@ def actual_paths(root, source_paths):
                     paths.add(target.relative_to(root).as_posix())
     admitted = {path for path in paths - NARRATIVES
                 if path in tracked or not generated_bytecode(root, path, source_paths)}
+    if _ADMIN_NAV_STATE_PROJECTION_DEPTH:
+        admitted -= ADMIN_NAV_STATE_ADDITIONS
     if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
         admitted -= CLOUD_INIT_DIAGNOSTIC_ADDITIONS
     if revision_history_projection_active(root):
@@ -13950,6 +14089,8 @@ def _verify_current(root):
     pin_head(root)
     preflight_paths, preflight_index_entries = tracked_source_preflight(
         root, proof_files)
+    preflight_index_entries = admin_nav_state_projected_index_entries(
+        root, preflight_index_entries)
     preflight_index_entries = admin_foundation_projected_index_entries(
         root, preflight_index_entries)
     preflight_index_entries = staging_beta_projected_index_entries(
@@ -16203,6 +16344,136 @@ def validate_cloud_init_diagnostic_source(root):
     return worktree_oids, proof_head
 
 
+def validate_admin_nav_state_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree):
+    """Admit the exact correction, one proof child, or tree-identical merge."""
+    values = (checkout_head, checkout_tree, proof_head, proof_tree)
+    require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
+                for value in values)
+            and all(isinstance(parents, list)
+                    and all(re.fullmatch(r'[0-9a-f]{40}', parent) is not None
+                            for parent in parents)
+                    for parents in (checkout_parents, proof_parents)),
+            'Malformed administration navigation-state checkout history')
+    if checkout_head == ADMIN_NAV_STATE_SOURCE:
+        require(checkout_parents == [ADMIN_NAV_STATE_BASE]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Administration navigation-state implementation is not exact')
+    elif len(checkout_parents) == 1:
+        require(checkout_parents == [ADMIN_NAV_STATE_SOURCE]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Administration navigation-state proof is not the direct child')
+    else:
+        require(checkout_parents == [ADMIN_FOUNDATION_BASE, proof_head]
+                and proof_parents == [ADMIN_NAV_STATE_SOURCE]
+                and checkout_tree == proof_tree,
+                'Administration navigation-state merge is not exact and tree-identical')
+    return proof_head
+
+
+def validate_admin_nav_state_source(root):
+    """Bind the narrow disclosure-state fix and its finite proof successor."""
+    root = Path(root)
+    require(git(root, 'rev-parse', ADMIN_NAV_STATE_BASE + '^{tree}')
+            .decode().strip() == ADMIN_NAV_STATE_BASE_TREE
+            and git(root, 'rev-parse', ADMIN_NAV_STATE_SOURCE + '^{tree}')
+            .decode().strip() == ADMIN_NAV_STATE_SOURCE_TREE,
+            'Administration navigation-state base or source tree changed')
+    require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_SOURCE)
+            .decode().strip().split() == [ADMIN_NAV_STATE_BASE],
+            'Administration navigation-state source is not the direct child')
+    changes = git(root, 'diff', '--name-status', '--no-renames',
+                  ADMIN_NAV_STATE_BASE, ADMIN_NAV_STATE_SOURCE).decode().splitlines()
+    expected = (['A\t' + path for path in sorted(ADMIN_NAV_STATE_ADDITIONS)]
+                + ['M\t' + path for path in sorted(ADMIN_NAV_STATE_MODIFIED)])
+    require(sorted(changes) == sorted(expected)
+            and not ADMIN_NAV_STATE_MODIFIED & ADMIN_NAV_STATE_ADDITIONS
+            and ADMIN_NAV_STATE_PATHS
+            == ADMIN_NAV_STATE_MODIFIED | ADMIN_NAV_STATE_ADDITIONS
+            and set(ADMIN_NAV_STATE_SHA256) == ADMIN_NAV_STATE_PATHS
+            and ADMIN_NAV_STATE_PROOF_PATHS
+            == frozenset((RECEIPT, VERIFIER, REGRESSION))
+            and not ADMIN_NAV_STATE_PATHS & ADMIN_NAV_STATE_PROOF_PATHS,
+            'Administration navigation-state source path set changed')
+
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    checkout_parents = checkout_parents.decode().strip().split()
+    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
+    proof_head = checkout_parents[1] if len(checkout_parents) == 2 else checkout_head
+    proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
+    proof_parents = proof_parents.decode().strip().split()
+    proof_tree = git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+    proof_head = validate_admin_nav_state_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree)
+    if proof_head != ADMIN_NAV_STATE_SOURCE:
+        proof_changes = git(root, 'diff', '--name-status', '--no-renames',
+                            ADMIN_NAV_STATE_SOURCE, proof_head).decode().splitlines()
+        require(sorted(proof_changes)
+                == ['M\t' + path for path in sorted(ADMIN_NAV_STATE_PROOF_PATHS)],
+                'Administration navigation-state proof changed nonproof source')
+
+    base_entries = entries(root, ADMIN_NAV_STATE_BASE)
+    source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
+    raw_index = raw_current_index_entries(root)
+    raw_modes = {path: row[0] for path, row in raw_index.items()}
+    require(not ADMIN_NAV_STATE_ADDITIONS & set(base_entries)
+            and ADMIN_NAV_STATE_ADDITIONS <= set(source_entries),
+            'Administration navigation-state addition origin changed')
+    worktree_oids = {}
+    for path in sorted(ADMIN_NAV_STATE_PATHS):
+        source = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE + ':' + path)
+        require(actual_ordinary(root, path) == source
+                and digest(source) == ADMIN_NAV_STATE_SHA256[path]
+                and raw_index.get(path) == source_entries[path]
+                and mode(root, path, raw_modes)
+                == source_entries[path][0] == '100644',
+                'Current administration navigation-state bytes, index or mode changed: '
+                + path)
+        if path in ADMIN_NAV_STATE_MODIFIED:
+            require(path in base_entries and base_entries[path][0] == '100644',
+                    'Administration navigation-state modified path lacks base: '
+                    + path)
+        worktree_oids[path] = source_entries[path][1]
+    proof_oids = worktree_blob_oids(root, ADMIN_NAV_STATE_PROOF_PATHS)
+    if proof_head != ADMIN_NAV_STATE_SOURCE:
+        proof_entries = entries(root, proof_head)
+        require(all(raw_index.get(path) == proof_entries[path]
+                    and proof_oids[path] == proof_entries[path][1]
+                    and proof_entries[path][0] == '100644'
+                    for path in ADMIN_NAV_STATE_PROOF_PATHS),
+                'Current administration navigation-state proof differs from commit')
+    worktree_oids.update(proof_oids)
+    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
+            'Administration navigation-state inventory is not canonical')
+
+    script = git(root, 'cat-file', 'blob',
+                 ADMIN_NAV_STATE_SOURCE + ':site/assets/js/admin.js')
+    contract = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE
+                   + ':tests/admin_navigation_state_contract.js')
+    browser = git(root, 'cat-file', 'blob',
+                  ADMIN_NAV_STATE_SOURCE + ':tests/release_cases.py')
+    require(b'const snapshotGroups=()=>{' in script
+            and b'if(query&&!searching)snapshotGroups();' in script
+            and b'searching=!!query;' in script
+            and b'if(search?.value.trim())return;' in script
+            and b'localStorage.setItem(key,JSON.stringify(state))' in script
+            and b'queueMicrotask(() => this.dispatch(\'toggle\'))' in contract
+            and b'insertFromPaste' in contract
+            and b'storageFixture(true)' in contract
+            and b'native details toggle event may not have been delivered yet' in browser
+            and b'Administration search restores the most recently saved disclosure state' in browser
+            and b'Administration paste, repeated search, and clear restore' in browser,
+            'Administration navigation-state behavior or executable evidence changed')
+    return worktree_oids, proof_head
+
+
 def validate_admin_foundation_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree):
@@ -16266,7 +16537,9 @@ def validate_admin_foundation_source(root):
             == frozenset((RECEIPT, VERIFIER, REGRESSION))
             and not ADMIN_FOUNDATION_PATHS & ADMIN_FOUNDATION_PROOF_PATHS,
             'Administration-foundation source path set changed')
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (ADMIN_NAV_STATE_BASE
+                     if admin_nav_state_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     checkout_parents = checkout_parents.decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -16285,8 +16558,14 @@ def validate_admin_foundation_source(root):
                 'Administration-foundation proof changed implementation or unrelated source')
     base_entries = entries(root, ADMIN_FOUNDATION_BASE)
     source_entries = entries(root, ADMIN_FOUNDATION_SOURCE)
-    raw_index = admin_foundation_projected_index_entries(
+    raw_index = admin_nav_state_projected_index_entries(
         root, raw_current_index_entries(root))
+    for path in ADMIN_NAV_STATE_PROOF_PATHS:
+        historical = admin_nav_state_historical_proof_index_entry(
+            root, path, raw_index.get(path))
+        if historical is not None:
+            raw_index[path] = historical
+    raw_index = admin_foundation_projected_index_entries(root, raw_index)
     raw_modes = {name: row[0] for name, row in raw_index.items()}
     require(not ADMIN_FOUNDATION_ADDITIONS & set(base_entries)
             and ADMIN_FOUNDATION_ADDITIONS <= set(source_entries),
@@ -16294,7 +16573,8 @@ def validate_admin_foundation_source(root):
     worktree_oids = {}
     for path in sorted(ADMIN_FOUNDATION_PATHS):
         source = git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        require(admin_nav_state_projected_bytes(
+                    root, path, actual_ordinary(root, path)) == source
                 and digest(source) == ADMIN_FOUNDATION_SHA256[path]
                 and raw_index.get(path) == source_entries[path]
                 and mode(root, path, raw_modes)
@@ -16305,7 +16585,10 @@ def validate_admin_foundation_source(root):
             require(path in base_entries and base_entries[path][0] == '100644',
                     'Administration-foundation modified path lacks its base: ' + path)
         worktree_oids[path] = source_entries[path][1]
-    proof_oids = worktree_blob_oids(root, ADMIN_FOUNDATION_PROOF_PATHS)
+    proof_oids = (dict((path, entries(root, ADMIN_NAV_STATE_BASE)[path][1])
+                       for path in ADMIN_FOUNDATION_PROOF_PATHS)
+                  if admin_nav_state_projection_active(root)
+                  else worktree_blob_oids(root, ADMIN_FOUNDATION_PROOF_PATHS))
     if proof_head != ADMIN_FOUNDATION_SOURCE:
         proof_entries = entries(root, proof_head)
         require(all(raw_index.get(path) == proof_entries[path]
@@ -16314,7 +16597,9 @@ def validate_admin_foundation_source(root):
                     for path in ADMIN_FOUNDATION_PROOF_PATHS),
                 'Current administration-foundation proof differs from exact commit')
     worktree_oids.update(proof_oids)
-    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
+    require(admin_nav_state_projected_bytes(
+                root, INVENTORY, actual_ordinary(root, INVENTORY))
+            == canonical_inventory(root),
             'Administration-foundation installer inventory is not canonical')
     layout = git(root, 'cat-file', 'blob',
                  ADMIN_FOUNDATION_SOURCE + ':site/includes/layout/admin.php')
@@ -16487,6 +16772,21 @@ def staging_beta_descendant(root):
     require(ancestry.returncode in {0, 1} and not ancestry.stdout
             and not ancestry.stderr,
             'Could not classify staging-beta checkout ancestry')
+    return ancestry.returncode == 0
+
+
+def admin_nav_state_descendant(root):
+    """Classify only complete ancestry from the reviewed navigation correction."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         ADMIN_NAV_STATE_SOURCE, 'HEAD'], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify administration navigation-state checkout ancestry')
     return ancestry.returncode == 0
 
 
@@ -16903,6 +17203,45 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def admin_nav_state_projection(root):
+    """Project only the exact navigation-state correction to its failed head."""
+    global _ADMIN_NAV_STATE_PROJECTION_DEPTH
+    global _ADMIN_NAV_STATE_WORKTREE_OIDS
+    global _ADMIN_NAV_STATE_PROOF_HEAD
+    global _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_ADMIN_NAV_STATE_PROJECTION_DEPTH == 0
+            and not _ADMIN_NAV_STATE_WORKTREE_OIDS
+            and not _ADMIN_NAV_STATE_PROOF_HEAD
+            and not _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY,
+            'Nested administration navigation-state projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_ADMIN_NAV_STATE_WORKTREE_OIDS,
+         _ADMIN_NAV_STATE_PROOF_HEAD) = validate_admin_nav_state_source(root)
+        _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY = root_key(root)
+        _ADMIN_NAV_STATE_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        _ADMIN_NAV_STATE_PROJECTION_DEPTH = 0
+        current_oids, current_proof_head = validate_admin_nav_state_source(root)
+        require(root_key(root) == _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY
+                and current_oids == _ADMIN_NAV_STATE_WORKTREE_OIDS
+                and current_proof_head == _ADMIN_NAV_STATE_PROOF_HEAD,
+                'Administration navigation-state source changed during projection')
+    finally:
+        _ADMIN_NAV_STATE_PROJECTION_DEPTH = 0
+        _ADMIN_NAV_STATE_WORKTREE_OIDS = {}
+        _ADMIN_NAV_STATE_PROOF_HEAD = ''
+        _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY = ''
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def admin_foundation_projection(root):
     """Project only the exact reviewed Studio foundation to verified main."""
     global _ADMIN_FOUNDATION_PROJECTION_DEPTH
@@ -16911,6 +17250,12 @@ def admin_foundation_projection(root):
     global _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY
     global _CURRENT_INDEX_MODES
     root = Path(root)
+    if (not admin_nav_state_projection_active(root)
+            and admin_nav_state_descendant(root)):
+        with admin_nav_state_projection(root):
+            with admin_foundation_projection(root):
+                yield
+        return
     require(_ADMIN_FOUNDATION_PROJECTION_DEPTH == 0
             and not _ADMIN_FOUNDATION_WORKTREE_OIDS
             and not _ADMIN_FOUNDATION_PROOF_HEAD
@@ -17297,21 +17642,28 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with admin_foundation_projection(root):
-                with staging_beta_projection(root):
-                    with consultation_date_projection(root):
-                        with revision_history_projection(root):
-                            with cloud_init_diagnostic_projection(root):
-                                with application_bootstrap_projection(root):
-                                    with resulting_main_diagnostic_project_progress_projection(root):
-                                        with mail_schema_count_fix_projection(root):
-                                            with project_workflow_projection(root):
-                                                with notification_acceptance_projection(root):
-                                                    with cloud_init_terminal_projection(root):
-                                                        with project_progress_projection(root):
-                                                            with release_127_projection(root):
-                                                                checks = _verify_current(root)
+            with admin_nav_state_projection(root):
+                with admin_foundation_projection(root):
+                    with staging_beta_projection(root):
+                        with consultation_date_projection(root):
+                            with revision_history_projection(root):
+                                with cloud_init_diagnostic_projection(root):
+                                    with application_bootstrap_projection(root):
+                                        with resulting_main_diagnostic_project_progress_projection(root):
+                                            with mail_schema_count_fix_projection(root):
+                                                with project_workflow_projection(root):
+                                                    with notification_acceptance_projection(root):
+                                                        with cloud_init_terminal_projection(root):
+                                                            with project_progress_projection(root):
+                                                                with release_127_projection(root):
+                                                                    checks = _verify_current(root)
     return [
+        {'name': 'Exact administration navigation-state successor binds '
+                 + str(len(ADMIN_NAV_STATE_MODIFIED)) + ' modified paths and '
+                 + str(len(ADMIN_NAV_STATE_ADDITIONS)) + ' disjoint addition',
+         'passed': True},
+        {'name': 'The navigation-state proof changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact Studio administration foundation binds '
                  + str(len(ADMIN_FOUNDATION_MODIFIED)) + ' modified paths and '
                  + str(len(ADMIN_FOUNDATION_ADDITIONS)) + ' disjoint addition',
