@@ -33,6 +33,8 @@ try{
         'Domain verdict and update cutoff remain mandatory');
     ssp_ok(str_contains($access,'array_slice($legacy,0,125)')&&str_contains($access,'array_slice($normalized,0,125)'),
         'Bounded portal discovery reserves capacity for retained and normalized products');
+    ssp_ok(substr_count($access,'(e.invoice_id IS NULL),l.id LIMIT 250')===2,
+        'Portal discovery prefers paid purchase-unit evidence before owner-issued access for the same package');
     ssp_ok(str_contains($portal,'software_asset_candidates_for_client($clientId)')
         &&str_contains($portal,'software_asset_entitlement_authorized($clientId'),
         'Portal discovery reuses centralized candidates and endpoint-grade authorization');
