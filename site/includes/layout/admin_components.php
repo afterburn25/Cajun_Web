@@ -7,26 +7,47 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
  * Reusable Studio administration components.
  *
  * All values are escaped here. Callers pass plain text, never pre-rendered HTML.
- * The shared administration layout loads this file and its companion assets.
+ *
+ * Integration status: these components are inert until the integration lead:
+ * 1. requires this file from site/includes/layout/admin.php;
+ * 2. maps both assets in site/includes/urls.php and tools/directory-map.json;
+ * 3. emits asset('admin-components.css') and asset('admin-components.js') from
+ *    admin_head(); and
+ * 4. runs tools/build.py --refresh (regenerating
+ *    site/install/bootstrap.generated.php) and refreshes release proof.
  */
 
-function admin_component_identifier(string $name): string {
+/** $scope is a required, stable identifier for one rendered form/component instance. */
+function admin_component_identifier(string $scope, string $name): string {
+    if ($scope === '' || strlen($scope) > 80 || preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:\-]*$/D', $scope) !== 1) {
+        throw new InvalidArgumentException('The administration component scope is invalid.');
+    }
     if ($name === '' || strlen($name) > 160 || preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:\-\[\]]*$/D', $name) !== 1) {
         throw new InvalidArgumentException('The administration field name is invalid.');
     }
-    $stem = strtolower(preg_replace('/[^A-Za-z0-9]+/', '-', $name) ?? 'field');
+    $stem = strtolower(preg_replace('/[^A-Za-z0-9]+/', '-', $scope . '-' . $name) ?? 'field');
     $stem = trim(substr($stem, 0, 48), '-');
-    return 'admin-' . ($stem !== '' ? $stem : 'field') . '-' . substr(hash('sha256', $name), 0, 10);
+    return 'admin-' . ($stem !== '' ? $stem : 'field') . '-' . substr(hash('sha256', $scope . "\0" . $name), 0, 10);
 }
 
 function admin_component_safe_href(string $href): string {
     $href = trim($href);
-    if ($href === '' || strlen($href) > 2048 || preg_match('/[\x00-\x1F\x7F]/', $href) === 1) return '';
+    if ($href === '' || strlen($href) > 2048 || preg_match('/[\x00-\x1F\x7F\x5C]/', $href) === 1) return '';
     if ($href[0] === '#') return $href;
-    if ($href[0] === '/') return str_starts_with($href, '//') || str_starts_with($href, '/\\') ? '' : $href;
+    if ($href[0] === '/') return str_starts_with($href, '//') ? '' : $href;
+    return '';
+}
+
+function admin_component_documentation_href(string $href): string {
+    $local = admin_component_safe_href($href);
+    if ($local !== '') return $local;
+    $href = trim($href);
+    if ($href === '' || strlen($href) > 2048 || preg_match('/[\x00-\x1F\x7F\x5C]/', $href) === 1) return '';
     $parts = parse_url($href);
-    if (!is_array($parts) || !in_array(strtolower((string)($parts['scheme'] ?? '')), ['http', 'https'], true)) return '';
-    return isset($parts['host']) && (string)$parts['host'] !== '' ? $href : '';
+    if (!is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https') return '';
+    if (isset($parts['user']) || isset($parts['pass']) || (isset($parts['port']) && (int)$parts['port'] !== 443)) return '';
+    $trustedHosts = ['cajunwebpro.com', 'www.cajunwebpro.com', 'docs.cajunwebpro.com'];
+    return in_array(strtolower((string)($parts['host'] ?? '')), $trustedHosts, true) ? $href : '';
 }
 
 function admin_component_attributes(array $attributes): string {
@@ -63,7 +84,7 @@ function admin_component_help(
         'consequence' => 'Important consequence',
         'external' => 'External setup',
     ];
-    $href = admin_component_safe_href($documentationHref);
+    $href = admin_component_documentation_href($documentationHref);
     ?><details class="admin-context-help">
         <summary aria-label="Help: <?=esc($label)?>"><span aria-hidden="true">?</span><span class="sr-only"><?=esc($label)?></span></summary>
         <div class="admin-context-help__popover" role="note">
@@ -105,6 +126,7 @@ function admin_component_field_messages(string $id, string $hint, string $error)
 }
 
 function admin_component_input(
+    string $scope,
     string $name,
     string $label,
     mixed $value = '',
@@ -116,7 +138,7 @@ function admin_component_input(
 ): void {
     $types = ['text', 'email', 'url', 'tel', 'number', 'date', 'datetime-local', 'search', 'password', 'file'];
     if (!in_array($type, $types, true)) throw new InvalidArgumentException('The administration input type is not supported.');
-    $id = admin_component_identifier($name);
+    $id = admin_component_identifier($scope, $name);
     $required = !empty($attributes['required']);
     $describedBy = admin_component_descriptions($id, $hint, $error);
     if ($describedBy !== '') $attributes['aria-describedby'] = trim($describedBy . ' ' . (string)($attributes['aria-describedby'] ?? ''));
@@ -128,6 +150,7 @@ function admin_component_input(
 }
 
 function admin_component_textarea(
+    string $scope,
     string $name,
     string $label,
     mixed $value = '',
@@ -136,7 +159,7 @@ function admin_component_textarea(
     string $error = '',
     ?array $help = null
 ): void {
-    $id = admin_component_identifier($name);
+    $id = admin_component_identifier($scope, $name);
     $required = !empty($attributes['required']);
     $describedBy = admin_component_descriptions($id, $hint, $error);
     if ($describedBy !== '') $attributes['aria-describedby'] = trim($describedBy . ' ' . (string)($attributes['aria-describedby'] ?? ''));
@@ -148,6 +171,7 @@ function admin_component_textarea(
 }
 
 function admin_component_select(
+    string $scope,
     string $name,
     string $label,
     array $options,
@@ -157,7 +181,7 @@ function admin_component_select(
     string $error = '',
     ?array $help = null
 ): void {
-    $id = admin_component_identifier($name);
+    $id = admin_component_identifier($scope, $name);
     $required = !empty($attributes['required']);
     $describedBy = admin_component_descriptions($id, $hint, $error);
     if ($describedBy !== '') $attributes['aria-describedby'] = trim($describedBy . ' ' . (string)($attributes['aria-describedby'] ?? ''));
@@ -172,6 +196,7 @@ function admin_component_select(
 }
 
 function admin_component_checkbox(
+    string $scope,
     string $name,
     string $label,
     bool $checked = false,
@@ -179,7 +204,7 @@ function admin_component_checkbox(
     string $hint = '',
     ?array $help = null
 ): void {
-    $id = admin_component_identifier($name);
+    $id = admin_component_identifier($scope, $name);
     ?><div class="admin-field admin-field--check"><div class="admin-field__heading"><label for="<?=esc($id)?>"><input id="<?=esc($id)?>" name="<?=esc($name)?>" type="checkbox" value="<?=esc($value)?>"<?=$checked ? ' checked' : ''?><?=$hint !== '' ? ' aria-describedby="' . esc($id) . '-hint"' : ''?>> <span><?=esc($label)?></span></label><?php
     if (is_array($help) && trim((string)($help['summary'] ?? '')) !== '') admin_component_help((string)($help['label'] ?? $label), (string)$help['summary'], is_array($help['details'] ?? null) ? $help['details'] : [], is_string($help['href'] ?? null) ? $help['href'] : '');
     ?></div><?php if ($hint !== ''): ?><p class="admin-field__hint" id="<?=esc($id)?>-hint"><?=esc($hint)?></p><?php endif; ?></div><?php
@@ -194,12 +219,13 @@ function admin_component_notice(string $kind, string $title, string $message, ar
     <?php endforeach; ?></div><?php endif; ?></section><?php
 }
 
-function admin_component_error_summary(string $title, array $errors): void {
+function admin_component_error_summary(string $scope, string $title, array $errors): void {
     static $sequence = 0;
+    admin_component_identifier($scope, 'error-summary');
     $items = [];
     foreach ($errors as $name => $message) {
         if (!is_string($name) || !is_string($message) || trim($message) === '') continue;
-        try { $items[] = ['id' => admin_component_identifier($name), 'message' => trim($message)]; } catch (InvalidArgumentException) { continue; }
+        try { $items[] = ['id' => admin_component_identifier($scope, $name), 'message' => trim($message)]; } catch (InvalidArgumentException) { continue; }
     }
     if (!$items) return;
     $sequence++; $titleId = 'admin-error-summary-title-' . $sequence;

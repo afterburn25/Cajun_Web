@@ -47,10 +47,14 @@ document.addEventListener('keydown',event=>{
 for(const form of document.querySelectorAll('form[data-admin-unsaved-warning]')){
  let changed=false;
  const markChanged=()=>{changed=true;form.dataset.unsaved='true';};
+ const clearChanged=()=>{changed=false;delete form.dataset.unsaved;};
+ const clearAfterUncanceled=event=>setTimeout(()=>{if(!event.defaultPrevented)clearChanged();},0);
  form.addEventListener('input',markChanged);
  form.addEventListener('change',markChanged);
- form.addEventListener('submit',()=>{changed=false;delete form.dataset.unsaved;});
- form.addEventListener('reset',()=>{changed=false;delete form.dataset.unsaved;});
+ form.addEventListener('submit',clearAfterUncanceled);
+ form.addEventListener('reset',clearAfterUncanceled);
+ form.addEventListener('formdata',clearChanged);
+ form.addEventListener('admin:form-committed',clearChanged);
  window.addEventListener('beforeunload',event=>{
   if(!changed)return;
   event.preventDefault();
@@ -58,10 +62,12 @@ for(const form of document.querySelectorAll('form[data-admin-unsaved-warning]'))
  });
 }
 
-const errorSummary=document.querySelector('[data-admin-error-summary]');
-if(errorSummary){
- errorSummary.focus({preventScroll:true});
- errorSummary.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+const errorSummaries=Array.from(document.querySelectorAll('[data-admin-error-summary]'));
+for(const [summaryIndex,errorSummary] of errorSummaries.entries()){
+ if(summaryIndex===0){
+  errorSummary.focus({preventScroll:true});
+  errorSummary.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ }
  for(const link of errorSummary.querySelectorAll('a[href^="#"]')){
   link.addEventListener('click',event=>{
    const id=link.getAttribute('href')?.slice(1);
