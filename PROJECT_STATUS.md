@@ -1,3 +1,15 @@
+# Current status — 2026-12-03 — administration redesign priority
+
+- Exact verified main is `493eeb7c6b23ee0310d03f14e34f39bea657e41d`, tree `556c409764b8ff8f2ff60af997e94e05446c1b8a`. Its resulting-main cohort completed 57/57 natural workflows on attempt 1.
+- Private Cajun Web Pro `1.28.0-beta.1` staging is complete. Workflow `47189220272` created unpublished draft release `468265097`; all 21 assets were fetched back and reverified. Do not replace or republish those bytes.
+- The owner-approved immediate priority is the ten-milestone CajunWebPro Studio administration redesign, targeting a separate private `1.28.0-beta.2` only after every milestone is normally integrated and resulting main is qualified.
+- Active Milestone 1 branch: `codex/admin-redesign-foundation-20261203`, based directly on exact main. Scope is limited to the shared administration route map, permission-filtered navigation search, breadcrumbs, page descriptions, contextual help, design-system primitives, responsive acceptance and exact documentation. It changes no licensing, billing, schema, authorization or live-operation behavior.
+- Draft PR #433 and its plan-switching source/proof lineage remain separate Gate 1 work. Do not activate a plan-switching interface or merge that work through the administration-foundation milestone.
+- Authoritative queue: issue #157. Coordinator record: PR #340. The detailed implemented/queued/blocked matrix is in `docs/ADMINISTRATION_REDESIGN.md`.
+- No live payment/refund, provider write or provisioning, customer message, SSH/support access, destructive production-data change, production deployment, public stable publication or replacement of the beta.1 draft is authorized.
+
+Historical status follows. Its priority and checkpoint statements do not supersede this prefix.
+
 # Current status — 2026-12-03 — coordinated private beta staging
 
 - Adult Core `1.0.0-beta.1` is complete from exact main `0ec191a5e000bf64c9d8f61022ecfc16412d834b`; private draft run `46947259086` built, signed, downloaded and reverified its universal install and upgrade sets. The draft remains unpublished and collaborator-private.
