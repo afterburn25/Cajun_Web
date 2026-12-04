@@ -63,6 +63,44 @@ try{
     soon_ok((int)$asset['is_published']===0&&$asset['released_at']===null&&!preg_match('~^(?:[A-Za-z]:[\\\\/]|/)~',(string)$asset['file_path']),'Package is owner-private and stores only a relative private reference');
     $policy=software_product_policy((int)$product['id']);soon_ok($policy['module_key']==='native-onboard'&&$policy['max_installations']===2&&$policy['update_months']===0,'Default license settings and detected module key save atomically');
     soon_ok(software_asset_resolve_path((string)$asset['file_path'])!==null,'Saved private asset resolves to the exact retained ZIP');
+
+    $wizard=software_onboarding_wizard_seed();
+    $wizard['completed_step']=3;$wizard['name']='Wizard Suite';$wizard['description']='Generic wizard-created software family.';
+    $wizard['editions']=[
+        ['key'=>'edition-1','name'=>'Lite','description'=>'Entry edition'],
+        ['key'=>'edition-2','name'=>'Pro','description'=>'Professional edition'],
+    ];
+    $wizard['offers']=[];
+    foreach($wizard['editions'] as $edition)foreach(['once'=>4900,'month'=>900,'year'=>9000] as $term=>$amount)$wizard['offers'][]=[
+        'edition_key'=>$edition['key'],'billing_term'=>$term,'amount_cents'=>$amount];
+    $wizard['policy']=['module_key'=>'wizard-suite','dependencies'=>'','update_months'=>12,'max_installations'=>3];
+    $wizard['release']=['version'=>'2.0.0'];
+    $wizardZip=$temporary.DIRECTORY_SEPARATOR.'wizard-universal.zip';soon_zip($wizardZip,['title'=>'Wizard Suite','version'=>'2.0.0'],'universal');
+    $wizardRequest=software_onboarding_stage($wizardZip,'wizard-universal.zip',false,0,$wizard);
+    $wizardResult=software_onboarding_finish($wizardRequest['request_key'],[]);
+    soon_ok($wizardResult['variant_count']===6&&count($wizardResult['product_ids'])===6&&count($wizardResult['asset_ids'])===6,
+        'Five-step creation makes every enabled edition and billing offering in one result');
+    $wizardRows=all('SELECT sku,term,status,amount_cents FROM '.table('catalog_products').' WHERE id IN ('.implode(',',array_fill(0,6,'?')).') ORDER BY sku',$wizardResult['product_ids']);
+    $wizardSkus=['SOFTWARE-WIZARD-SUITE-LITE','SOFTWARE-WIZARD-SUITE-LITE-MONTH','SOFTWARE-WIZARD-SUITE-LITE-YEAR','SOFTWARE-WIZARD-SUITE-PRO','SOFTWARE-WIZARD-SUITE-PRO-MONTH','SOFTWARE-WIZARD-SUITE-PRO-YEAR'];sort($wizardSkus);
+    soon_ok(array_column($wizardRows,'sku')===$wizardSkus&&!array_filter($wizardRows,fn(array $row):bool=>$row['status']!=='draft'||!in_array($row['term'],['once','month','year'],true)||(int)$row['amount_cents']<1),
+        'Generic names produce six stable private variants with explicit configured prices');
+    $wizardAssets=all('SELECT sku,version,file_path,sha256,byte_size,is_published FROM '.table('software_assets').' WHERE id IN ('.implode(',',array_fill(0,6,'?')).') ORDER BY sku',$wizardResult['asset_ids']);
+    $shared=array_unique(array_map(fn(array $row):string=>json_encode([$row['version'],$row['file_path'],$row['sha256'],(int)$row['byte_size']],JSON_THROW_ON_ERROR),$wizardAssets));
+    soon_ok(count($shared)===1&&!array_filter($wizardAssets,fn(array $row):bool=>(int)$row['is_published']!==0),
+        'Every wizard variant binds the same owner-private universal package bytes');
+    $wizardPolicies=array_map(fn(int $id):array=>software_product_policy($id),$wizardResult['product_ids']);
+    soon_ok(!array_filter($wizardPolicies,fn(array $row):bool=>$row['module_key']!=='wizard-suite'||$row['update_months']!==12||$row['max_installations']!==3),
+        'Wizard copies one reviewed generic policy to every generated offering');
+    $completedWizard=software_onboarding_request($wizardRequest['request_key']);
+    soon_ok($completedWizard['state']==='complete'&&($completedWizard['metadata']['created']['offer_count']??0)===6
+        &&($completedWizard['metadata']['created']['authority']??'')==='audit_only'
+        &&($completedWizard['metadata']['created']['runtime_grouping']??true)===false
+        &&$completedWizard['metadata']['created']['product_ids']===$wizardResult['product_ids'],
+        'Completed upload retains a finite non-authoritative creation snapshot for audit and replay');
+    $wizardReplay=software_onboarding_finish($wizardRequest['request_key'],[]);
+    soon_ok($wizardReplay['reused']&&$wizardReplay['product_ids']===$wizardResult['product_ids']
+        &&(int)query('SELECT COUNT(*) FROM '.table('catalog_products')." WHERE sku LIKE 'SOFTWARE-WIZARD-SUITE-%'")->fetchColumn()===6,
+        'Exact reviewed wizard replay is inert and creates no duplicate offering');
     $fill=[];$params=[];$tuple='('.implode(',',array_fill(0,17,'?')).')';
     for($i=0;$i<501;$i++){
         $fill[]=$tuple;$label=str_pad((string)$i,3,'0',STR_PAD_LEFT);
