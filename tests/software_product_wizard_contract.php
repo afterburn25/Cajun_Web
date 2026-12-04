@@ -22,11 +22,13 @@ try{
         &&str_contains($service,"\$_SESSION['software_product_wizard']"),'Previous, next and session draft controls are explicit');
     $stepRead=strpos($service,"\$step=gint(\$input,'wizard_step',1,4);");
     $requestClear=strpos($service,"if(\$draft['request_key']!=='')",$stepRead===false?0:$stepRead);
-    $targetRead=strpos($service,"\$target=gint(\$input,'wizard_target',1,5,\$step);",$requestClear===false?0:$requestClear);
+    $stepDemotion=strpos($service,"\$draft['completed_step']=min((int)\$draft['completed_step'],3);",$requestClear===false?0:$requestClear);
+    $targetRead=strpos($service,"\$target=gint(\$input,'wizard_target',1,5,\$step);",$stepDemotion===false?0:$stepDemotion);
     $uploadFunction=strpos($service,'function software_onboarding_wizard_upload_file(');
     $uploadStep=strpos($service,'$draft=software_onboarding_wizard_step($input);',$uploadFunction===false?0:$uploadFunction);
     $uploadRead=strpos($service,'$full=software_onboarding_upload_file($field,0,$draft);',$uploadStep===false?0:$uploadStep);
-    spw_ok($stepRead!==false&&$requestClear!==false&&$targetRead!==false&&$stepRead<$requestClear&&$requestClear<$targetRead
+    spw_ok($stepRead!==false&&$requestClear!==false&&$stepDemotion!==false&&$targetRead!==false
+        &&$stepRead<$requestClear&&$requestClear<$stepDemotion&&$stepDemotion<$targetRead
         &&$uploadFunction!==false&&$uploadStep!==false&&$uploadRead!==false&&$uploadStep<$uploadRead,
         'Every Step 1-4 resubmission invalidates the prior upload binding before further validation or upload');
     spw_ok(str_contains($service,"staff_locked(fn()=>staff_transaction(")

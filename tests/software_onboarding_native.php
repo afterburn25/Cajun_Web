@@ -116,6 +116,7 @@ try{
     catch(InvalidArgumentException $error){
         $failedValidation=software_onboarding_wizard_session();
         soon_ok(str_contains($error->getMessage(),'supported release version')&&$failedValidation['request_key']===''
+            &&$failedValidation['completed_step']===3
             &&!software_onboarding_wizard_request_matches($wizardRequest,$failedValidation),
             'Failed Step-4 validation invalidates stale creation authority before validating release fields');
     }
@@ -129,6 +130,7 @@ try{
     catch(InvalidArgumentException $error){
         $failedReplacement=software_onboarding_wizard_session();$retainedRequest=software_onboarding_request($wizardRequest['request_key']);
         soon_ok(str_contains($error->getMessage(),'Choose a ZIP package')&&$failedReplacement['request_key']===''
+            &&$failedReplacement['completed_step']===3
             &&$failedReplacement['release']===['version'=>'2.0.1','release_notes'=>'Replacement notes',
                 'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>true]
             &&$retainedRequest['state']==='complete'&&!software_onboarding_wizard_request_matches($retainedRequest,$failedReplacement),

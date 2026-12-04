@@ -284,7 +284,8 @@ function software_onboarding_wizard_step(array $input):array{
     // validating another field or reading another upload. A failed Step 4
     // replacement must never leave the previous request eligible for creation.
     if($draft['request_key']!==''){
-        $draft['request_key']='';$draft=software_onboarding_wizard_store($draft);
+        $draft['request_key']='';$draft['completed_step']=min((int)$draft['completed_step'],3);
+        $draft=software_onboarding_wizard_store($draft);
     }
     $target=gint($input,'wizard_target',1,5,$step);
     if($target>$step+1)throw new InvalidArgumentException('Complete each software step in order.');
