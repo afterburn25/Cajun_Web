@@ -243,7 +243,7 @@ try{
         'Verified annual normalized purchase snapshots exact rules, authorizes the shared package and replays without a second license');
     db()->beginTransaction();
     try{
-        $historicalTrial=software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TRIAL,'Normalized Customer',
+        $historicalTrial=software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TEMPORARY,'Normalized Customer',
             'history-one.example.com',gmdate('Y-m-d H:i:s',time()+86400*7),1);
         query('UPDATE '.table('software_entitlements').' SET edition_rules=NULL,max_activations=NULL WHERE license_id=?',[(int)$historicalTrial['id']]);
         db()->commit();
@@ -266,7 +266,7 @@ try{
     spmn_refuse(fn()=>software_fulfill_paid_order($historyInvoice),
         'Paid conversion refuses a historical trial that already exceeds the purchased lifetime activation limit','lifetime activation limit');
     $historicalAfter=one('SELECT license_type,invoice_id,unit_number,edition_rules,max_activations FROM '.table('software_entitlements').' WHERE license_id=?',[(int)$historicalTrial['id']]);
-    spmn_ok($historicalAfter['license_type']===SoftwareLicensePolicy::TRIAL&&$historicalAfter['invoice_id']===null
+    spmn_ok($historicalAfter['license_type']===SoftwareLicensePolicy::TEMPORARY&&$historicalAfter['invoice_id']===null
         &&$historicalAfter['unit_number']===null&&$historicalAfter['edition_rules']===null
         &&$historicalAfter['max_activations']===null
         &&(int)query('SELECT COUNT(*) FROM '.table('software_entitlements').' WHERE invoice_id=?',[$historyInvoice])->fetchColumn()===0

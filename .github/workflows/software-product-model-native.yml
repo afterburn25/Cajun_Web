@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - main
-      - 'codex/**'
     paths:
       - 'site/app/licenses/software_product_model.php'
       - 'site/app/licenses/software_asset_access.php'
