@@ -65,7 +65,11 @@ function spmn_draft(string $request,string $name='Native Product Model'):array{
         'image_ref'=>'','visibility'=>'draft','editions'=>[['key'=>'edition-1','name'=>'Pro','description'=>'Synthetic Pro edition',
             'rules'=>['domain_mode'=>'required','max_installations'=>2,'max_activations'=>3,'license_duration_days'=>0,
                 'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>0]]],
-        'offers'=>[['edition_key'=>'edition-1','billing_term'=>'once','amount_cents'=>9900,'trial_days'=>0]],
+        'offers'=>[
+            ['edition_key'=>'edition-1','billing_term'=>'once','amount_cents'=>9900,'trial_days'=>0],
+            ['edition_key'=>'edition-1','billing_term'=>'month','amount_cents'=>900,'trial_days'=>0],
+            ['edition_key'=>'edition-1','billing_term'=>'year','amount_cents'=>9000,'trial_days'=>0],
+        ],
         'policy'=>['module_key'=>'native.model','dependencies'=>''],'release'=>['version'=>'1.0.0',
             'release_notes'=>'Synthetic native release','installation_instructions'=>'Install the synthetic package.',
             'upgrade_enabled'=>true],'request_key'=>$request,'saved_at'=>'2026-01-01 00:00:00'];
@@ -95,39 +99,22 @@ try{
         ['Owner','product-model@example.invalid',password_hash('Synthetic product model owner',PASSWORD_DEFAULT),$auth,$now]);
     staff_seed_owner(1);$_SESSION=['uid'=>1,'auth_version'=>$auth,'login_at'=>time(),'last_activity'=>time()];
     require_once CWP_CODE_ROOT.'/app/support/sessions.php';
-    require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
 
     spmn_ok(software_commerce_ready()&&software_product_model_ready(),
         'Exact native storage is ready without migration or schema drift');
 
     $rules=['domain_mode'=>'required','max_installations'=>2,'max_activations'=>3,'license_duration_days'=>0,
         'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>0];
-    $catalogs=[
-        'SOFTWARE-NATIVE-PRO'=>spmn_catalog('SOFTWARE-NATIVE-PRO','once','99.00'),
-        'SOFTWARE-NATIVE-PRO-MONTH'=>spmn_catalog('SOFTWARE-NATIVE-PRO-MONTH','month','9.00'),
-        'SOFTWARE-NATIVE-PRO-YEAR'=>spmn_catalog('SOFTWARE-NATIVE-PRO-YEAR','year','90.00'),
-    ];
-    $productIds=[];$offerPlans=[];$variants=[];
-    foreach($catalogs as $sku=>$catalog){
-        $productIds[$sku]=spmn_product($catalog,$rules);$term=$catalog['term'];
-        $offerPlans[]=['billing_term'=>$term,'enabled'=>true,'trial_days'=>0,'catalog'=>$catalog];
-        $variants[]=['edition_key'=>'PRO','edition_name'=>'Pro','edition_description'=>'Synthetic Pro edition',
-            'billing_term'=>$term,'amount_cents'=>(int)round((float)$catalog['amount']*100),'trial_days'=>0,
-            'rules'=>$rules,'sku'=>$sku,'catalog'=>$catalog];
+    $draftKey=bin2hex(random_bytes(32));$draft=spmn_draft($draftKey);$contract=software_onboarding_wizard_contract($draft);
+    $productIds=[];foreach($contract['offers'] as $variant){
+        $productIds[$variant['sku']]=spmn_product($variant['catalog'],$rules);
     }
     $fullAsset=spmn_asset('SOFTWARE-NATIVE-UNIVERSAL','1.0.0',str_repeat('b',64),2200);
     $upgradeAsset=spmn_asset('SOFTWARE-NATIVE-UNIVERSAL-UPGRADE','1.0.0',str_repeat('c',64),1100);
-    $contract=['format'=>2,'group'=>['group_key'=>'NATIVE_SUITE','name'=>'Native Product Model',
-        'description'=>'Synthetic native product model graph','image_ref'=>null,'status'=>'draft','visibility'=>'private','support_ends_at'=>null],
-        'editions'=>[['edition_key'=>'PRO','name'=>'Pro','description'=>'Synthetic Pro edition','sort_order'=>0,
-            'rules'=>$rules,'offers'=>$offerPlans]],'offers'=>$variants,'policy'=>['module_key'=>'native.model','dependencies'=>''],
-        'packages'=>['full'=>['enabled'=>true,'version'=>'1.0.0','role'=>'full','asset_required'=>true],
-            'upgrade'=>['enabled'=>true,'version'=>'1.0.0','role'=>'upgrade','asset_required'=>true]],
-        'release'=>['version'=>'1.0.0','release_notes'=>'Synthetic native release',
-            'installation_instructions'=>'Install the synthetic package.','upgrade_enabled'=>true]];
     $assets=['full'=>['id'=>$fullAsset,'version'=>'1.0.0','sha256'=>str_repeat('b',64),'byte_size'=>2200],
         'upgrade'=>['id'=>$upgradeAsset,'version'=>'1.0.0','sha256'=>str_repeat('c',64),'byte_size'=>1100]];
-    $draftKey=bin2hex(random_bytes(32));$saved=software_product_draft_save($draftKey,0,spmn_draft($draftKey));
+    $saved=software_product_draft_save($draftKey,0,$draft);
     $draftRow=one('SELECT document FROM '.table('software_product_drafts').' WHERE request_key=?',[$draftKey]);
     $completion=['draft_key'=>$draftKey,'expected_revision'=>$saved['revision'],'document_hash'=>hash('sha256',(string)$draftRow['document'])];
 
@@ -139,7 +126,7 @@ try{
         'Refused graph creation leaves no partial group rows');
 
     $created=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
-    spmn_ok($created['group_key']==='NATIVE_SUITE'&&count($created['editions'])===1
+    spmn_ok($created['group_key']==='NATIVE-PRODUCT-MODEL'&&count($created['editions'])===1
         &&count($created['editions'][0]['offers'])===3&&count($created['packages'])===2&&count($created['releases'])===1,
         'One locked transaction creates the exact group, edition, three-term offers, packages and release graph');
     spmn_ok(array_column($created['editions'][0]['offers'],'billing_term')===['once','month','year']
@@ -159,8 +146,8 @@ try{
 
     foreach($productIds as $sku=>$productId){
         $resolved=software_product_model_for_product($productId);
-        spmn_ok($resolved!==null&&$resolved['group']['group_key']==='NATIVE_SUITE'
-            &&$resolved['edition']['edition_key']==='PRO'&&$resolved['offer']['sku']===$sku,
+        spmn_ok($resolved!==null&&$resolved['group']['group_key']==='NATIVE-PRODUCT-MODEL'
+            &&$resolved['edition']['edition_key']==='EDITION-1'&&$resolved['offer']['sku']===$sku,
             'Exact product identity resolves its normalized offer '.$sku);
     }
     $unbound=spmn_product(spmn_catalog('SOFTWARE-NATIVE-UNBOUND','once','1.00'),$rules);
