@@ -85,6 +85,28 @@ if(sidebar&&btn){
  sync();
 }
 
+for(const fieldset of document.querySelectorAll('[data-software-editions]')){
+ const cards=Array.from(fieldset.querySelectorAll('[data-software-edition]'));
+ const add=fieldset.querySelector('[data-software-edition-add]');
+ const count=fieldset.querySelector('[data-software-edition-count]');
+ const status=fieldset.querySelector('[data-software-edition-status]');
+ if(!add||!count||cards.length!==6)continue;
+ const initial=Number.parseInt(count.value,10);
+ cards.forEach((card,index)=>{card.hidden=index>=(Number.isInteger(initial)&&initial>=1&&initial<=cards.length?initial:1);});
+ const sync=()=>{
+  const visible=cards.filter(card=>!card.hidden).length;
+  count.value=String(visible);
+  add.hidden=visible>=cards.length;
+  if(status)status.textContent=visible+' of '+cards.length+' edition slots shown.';
+ };
+ add.addEventListener('click',()=>{
+  const next=cards.find(card=>card.hidden);if(!next)return;
+  next.hidden=false;sync();
+  const input=next.querySelector('input[name^="edition_name_"]');if(input)input.focus();
+ });
+ sync();
+}
+
 for(const form of document.querySelectorAll('form[data-software-package-upload]')){
  const progress=form.querySelector('[data-upload-progress]');
  const status=form.querySelector('[data-upload-status]');
@@ -95,7 +117,8 @@ for(const form of document.querySelectorAll('form[data-software-package-upload]'
   request.upload.addEventListener('progress',e=>{if(e.lengthComputable&&progress){progress.value=Math.round(e.loaded/e.total*100);if(status)status.textContent='Uploading package… '+progress.value+'%';}});
   request.addEventListener('load',()=>{
    const target=new URL(request.responseURL||window.location.href,window.location.href);
-   if(request.status>=200&&request.status<400&&target.origin===window.location.origin&&target.searchParams.has('software_upload')){
+   if(request.status>=200&&request.status<400&&target.origin===window.location.origin
+    &&(target.searchParams.has('software_upload')||target.searchParams.has('software_wizard_upload'))){
     if(status)status.textContent='Upload complete. Loading review…';window.location.assign(target.href);return;
    }
    let message='The package could not be uploaded. Choose the ZIP again to retry.';

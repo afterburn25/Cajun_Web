@@ -120,6 +120,12 @@ jobs:
             qa/Software-Commerce-Mobile.png
             qa/Software-Onboarding-Review-Desktop.png
             qa/Software-Onboarding-Review-Mobile.png
+            qa/Software-Product-Wizard-Step-*-Desktop.png
+            qa/Software-Product-Wizard-Step-*-Mobile.png
+            qa/Software-License-Wizard-Step-*-Desktop.png
+            qa/Software-License-Wizard-Step-*-Mobile.png
+            qa/Software-License-Wizard-Confirmation-Desktop.png
+            qa/Software-License-Wizard-Confirmation-Mobile.png
             qa/fresh-install-result.json
           retention-days: 14
           if-no-files-found: warn

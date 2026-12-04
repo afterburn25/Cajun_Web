@@ -48,7 +48,7 @@ function software_onboarding_wizard_admin_view(string $error):void{
     if($step>(int)$draft['completed_step']+1)$step=(int)$draft['completed_step']+1;
     $step=max(1,min(5,$step));
     $wizardError=$error!==''&&str_starts_with((string)($_POST['action']??''),'catalog_software_wizard_');
-    ?><section class="admin-form-section" id="software-product-wizard"><header><h2>Create software product</h2><p>Prepare editions, billing offers, licensing rules and shared private package roles without entering internal product codes.</p></header>
+    ?><section class="admin-form-section" id="software-onboarding"><header><h2>Create software product</h2><p>Prepare editions, billing offers, licensing rules and shared private package roles without entering internal product codes.</p></header>
     <?php software_onboarding_wizard_steps($step);if($wizardError): ?><div class="notice error" role="alert"><?=esc($error)?></div><?php endif; ?>
     <div class="workspace-grid"><div><?php
     if($step===1):
@@ -62,12 +62,18 @@ function software_onboarding_wizard_admin_view(string $error):void{
         admin_input('image_ref','Image / icon reference',$imageRef,'text','maxlength="255" placeholder="reviewed-media-id"');
         admin_select('visibility','Product visibility',['draft'=>'Private draft — publish only after release review'],'draft'); ?>
         <p class="hint">Use only an identifier from a reviewed media library, never a URL or path. The identifier is retained on the normalized software product.</p>
-        <fieldset><legend>Available editions <?php admin_help('Editions','An edition is a customer-facing version of the same software, such as Standard or Pro. Billing choices are configured separately in the next step.'); ?></legend>
+        <?php $editionCount=max(1,min(6,count($draft['editions'])));
+        if($wizardError&&is_string($_POST['edition_count']??null)&&preg_match('/^[1-6]$/D',$_POST['edition_count']))$editionCount=(int)$_POST['edition_count']; ?>
+        <fieldset data-software-editions><legend>Available editions <?php admin_help('Editions','An edition is a customer-facing version of the same software, such as Standard or Pro. Billing choices are configured separately in the next step.'); ?></legend>
+        <input type="hidden" name="edition_count" value="<?=$editionCount?>" data-software-edition-count>
+        <div class="workspace-grid" id="software-edition-list" data-software-edition-list>
         <?php for($index=0;$index<6;$index++): $edition=$draft['editions'][$index]??['name'=>'','description'=>''];
             $editionName=$wizardError?software_onboarding_posted('edition_name_'.$index,$edition['name']):$edition['name'];
             $editionDescription=$wizardError?software_onboarding_posted('edition_description_'.$index,$edition['description']):$edition['description']; ?>
-            <div class="workspace-card"><strong>Edition <?=$index+1?></strong><?php admin_input('edition_name_'.$index,'Edition name',$editionName,'text','maxlength="60" '.($index===0?'required':''));admin_input('edition_description_'.$index,'Short edition description',$editionDescription,'text','maxlength="300"'); ?></div>
-        <?php endfor; ?></fieldset>
+            <div class="workspace-card software-edition-card" data-software-edition="<?=$index?>" data-software-edition-configured="<?=$index<$editionCount?'true':'false'?>"><strong>Edition <?=$index+1?></strong><?php admin_input('edition_name_'.$index,'Edition name',$editionName,'text','maxlength="60" '.($index===0?'required':''));admin_input('edition_description_'.$index,'Short edition description',$editionDescription,'text','maxlength="300"'); ?></div>
+        <?php endfor; ?></div>
+        <div class="admin-page-actions" style="justify-content:flex-start"><button class="btn outline" type="button" data-software-edition-add aria-controls="software-edition-list"<?=$editionCount>=6?' hidden':''?>>Add another edition</button><span class="hint" data-software-edition-status aria-live="polite"><?=$editionCount?> of 6 edition slots shown.</span></div>
+        <noscript><p class="hint">JavaScript is unavailable, so all six optional edition slots are shown. Leave unused edition names blank.</p></noscript></fieldset>
         <?php software_onboarding_wizard_form_actions(1,2); ?></form>
     <?php elseif($step===2): ?>
         <form method="post"><?php admin_action('catalog_software_wizard_step');studio_hidden('wizard_step',2); ?>
@@ -127,7 +133,8 @@ function software_onboarding_legacy_admin_view(string $error):void{
     $key=is_string($_GET['software_upload']??null)?$_GET['software_upload']:'';
     if($key===''&&($_POST['action']??'')==='catalog_software_save'&&is_string($_POST['request_key']??null))$key=$_POST['request_key'];
     $request=null;$requestError='';if($key!=='')try{$request=software_onboarding_request($key);}catch(InvalidArgumentException|RuntimeException $exception){$requestError=$exception->getMessage();}
-    ?><details class="workspace-card" open><summary>Add a package version to one existing product</summary><h3>Upload a package version</h3><p>This compatibility workflow preserves the established one-product package route.</p><?php
+    $legacyOpen=$key!==''||($error!==''&&in_array((string)($_POST['action']??''),['catalog_software_upload','catalog_software_save'],true));
+    ?><details class="workspace-card"<?=$legacyOpen?' open':''?>><summary>Existing product package tools (advanced)</summary><h3>Add a package version to one existing product</h3><p>This compatibility workflow preserves the established one-product package route. Ordinary new products should use the guided wizard above.</p><?php
     if($error!==''&&in_array((string)($_POST['action']??''),['catalog_software_upload','catalog_software_save'],true))echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     if($requestError!=='')echo '<div class="notice error" role="alert">'.esc($requestError).'</div>';
     if(!$request||$request['state']!=='review'){ ?>
@@ -145,12 +152,13 @@ function software_onboarding_legacy_admin_view(string $error):void{
     <?php } ?></details><?php
 }
 function software_onboarding_admin_view(array $user,string $error):void{
-    $canManage=staff_can('staff.manage',$user); ?><section class="workspace-card" id="software-onboarding"><h2>Add software from a ZIP</h2><p>The guided wizard prepares a reviewed software creation plan; the compatibility uploader below remains available for one existing product.</p><?php
+    $canManage=staff_can('staff.manage',$user); ?><section class="workspace-card" id="software-onboarding-intro"><h2>Add software</h2><p>Use the guided creation flow for a new product. Existing-product package maintenance remains available in the advanced section below.</p><?php
     if(support_current()||array_key_exists('support',$_GET)){echo '<p>Leave client support before managing private software packages.</p></section>';return;}
     if(!$canManage){echo '<p>Owner access is required for private software packages and license settings.</p></section>';return;}
     if(!software_commerce_ready()){echo '<p>Enable software commerce from Licenses &amp; software before using guided creation.</p></section>';return;}
     if(!software_onboarding_ready()||!software_product_model_ready()){ ?><p>This adds private staging and normalized software organization tables. Existing products, packages, licenses, prices and publication settings remain unchanged.</p><form method="post"><?php admin_action('catalog_software_prepare');admin_input('owner_password','Owner password','','password','required autocomplete="current-password"');admin_check('confirm','I have a current database and private-file backup.',false); ?><button class="btn gold">Enable guided software creation</button></form></section><?php return;}
     $done=is_string($_GET['onboarding_done']??null)?$_GET['onboarding_done']:'';$variants=is_string($_GET['onboarding_variants']??null)?(int)$_GET['onboarding_variants']:0;
-    if($done!==''&&preg_match('/^[1-9][0-9]{0,9}$/D',$done)){ ?><div class="notice success"><strong>Draft software product saved.</strong> <?=max(1,$variants)?> offering(s) and their owner-private package bindings were saved without publishing or charging.</div><p class="button-row"><a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#license-create">Issue a license</a><a class="btn outline" href="<?=esc(admin_url('catalog',['software_product'=>$done]))?>#software-onboarding">Add another version</a><a class="btn outline" href="<?=esc(admin_url('catalog',['id'=>$done]))?>#product-editor">Review price and publication</a></p><?php }
-    software_onboarding_legacy_admin_view($error); ?></section><?php software_onboarding_wizard_admin_view($error);
+    if($done!==''&&preg_match('/^[1-9][0-9]{0,9}$/D',$done)){ ?><div class="notice success"><strong>Draft software product saved.</strong> <?=max(1,$variants)?> offering(s) and their owner-private package bindings were saved without publishing or charging.</div><p class="button-row"><a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#license-create">Issue a license</a><a class="btn outline" href="<?=esc(admin_url('catalog',['software_product'=>$done]))?>#software-existing-package-tools">Add another version</a><a class="btn outline" href="<?=esc(admin_url('catalog',['id'=>$done]))?>#product-editor">Review price and publication</a></p><?php }
+    ?></section><?php software_onboarding_wizard_admin_view($error); ?>
+    <section class="admin-form-section" id="software-existing-package-tools"><header><h2>Existing software packages</h2><p>Open these advanced compatibility tools only when maintaining a product that already exists.</p></header><?php software_onboarding_legacy_admin_view($error); ?></section><?php
 }

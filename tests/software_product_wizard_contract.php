@@ -10,12 +10,33 @@ try{
     $service=spw_source('site/app/licenses/software_onboarding.php');
     $controller=spw_source('site/admin/controllers/catalog.php');
     $actions=spw_source('site/admin/controllers/actions.php');
+    $adminJs=spw_source('site/assets/js/admin.js');
+    $licenseView=spw_source('site/admin/views/studio/licenses.php');
     foreach(['Product information','Pricing and billing','Licensing rules','Packages and releases','Review and create'] as $heading)
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
     spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
         &&str_contains($view,'aria-current="step"'),'Wizard uses the shared accessible five-step component');
     spw_ok(str_contains($view,"admin_help('Editions'")&&str_contains($view,"admin_help('Installation limit'")
         &&str_contains($view,"admin_help('Update entitlement'"),'Wizard uses keyboard and touch accessible shared help');
+    spw_ok(str_contains($view,'data-software-editions')&&str_contains($view,'data-software-edition-count')
+        &&str_contains($view,'data-software-edition-add')&&str_contains($view,'Add another edition')
+        &&str_contains($view,'data-software-edition-configured='),
+        'Product step renders only configured edition cards with an explicit bounded add control');
+    spw_ok(str_contains($view,'all six optional edition slots are shown')
+        &&str_contains($adminJs,'cards.forEach((card,index)=>{card.hidden=index>='),
+        'No-script product creation keeps all six edition slots available');
+    spw_ok(str_contains($adminJs,"cards.length!==6")&&str_contains($adminJs,"next.hidden=false;sync()")
+        &&str_contains($adminJs,"input.focus()")&&str_contains($adminJs,"add.hidden=visible>=cards.length"),
+        'Edition add control reveals one bounded slot, updates status and moves keyboard focus');
+    spw_ok(str_contains($view,'Existing product package tools (advanced)')
+        &&str_contains($view,"\$legacyOpen?' open':''")
+        &&str_contains($controller,"'software_wizard_upload'=>\$request['request_key']")
+        &&str_contains($adminJs,"target.searchParams.has('software_wizard_upload')")
+        &&str_contains($controller,'id="catalog-advanced-tools"')
+        &&str_contains($controller,'Advanced and existing-product tools')
+        &&str_contains($licenseView,'Advanced quick issue for experienced administrators')
+        &&!str_contains($licenseView,'<details open><summary>Quick issue for experienced administrators'),
+        'Compatibility upload, provider import, explicit SKU editing and quick issue stay available behind advanced boundaries without sharing the wizard review query');
     spw_ok(str_contains($view,"['once'=>'One-time','month'=>'Monthly','year'=>'Annual']")
         &&str_contains($service,"in_array(\$term,['once','month','year'],true)"),'Generic pricing supports one-time, monthly and annual choices');
     spw_ok(str_contains($view,'Save as draft')&&str_contains($view,"software_onboarding_wizard_link(\$step-1,'Previous')")

@@ -350,7 +350,7 @@ Both must be present before production settings can be read; this page still off
 <?php if($wizardStep>1): ?><form method="post" class="admin-page-actions" style="justify-content:flex-start;margin-top:16px"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step',(string)$wizardStep);?><button class="btn outline" name="wizard_move" value="back">Previous</button><button class="btn outline" name="wizard_move" value="restart">Start over</button></form><?php endif; ?>
 </section>
 <?php endif; ?>
-<details open><summary>Quick issue for experienced administrators</summary><p class="hint">This retained one-page path uses the same exact review and issuance controls. The guided wizard above is recommended for ordinary administration.</p>
+<details><summary>Advanced quick issue for experienced administrators</summary><p class="hint">This retained one-page path uses the same exact review and issuance controls. The guided wizard above is recommended for ordinary administration.</p>
 <?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong><?=$softwareProductSearch===''?'No registered software is available.':'No active software product matches this search.'?></strong> <?=$softwareProductSearch===''?'<a href="'.esc(admin_url('catalog',['new_family'=>'software'])).'#software-onboarding">Add software from a ZIP</a>, then return here.':'Clear or refine the software search above.'?></p>
 <?php elseif(!$softwareCustomers): ?><p class="notice info"><strong>No active customer is available.</strong> <a href="<?=esc(admin_url('studio-clients'))?>">Create or reactivate a customer</a>, then return here.</p>
 <?php else: ?>
