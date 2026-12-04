@@ -12,7 +12,7 @@ $ok=static function(string $name,bool $condition)use(&$checks):void{
 
 $ok('Schema is generic and contains no Adult Core identity',
     !str_contains(strtolower($schema),'adult core')&&!str_contains($schema,'SOFTWARE-ADULT'));
-foreach(['software_product_groups','software_product_editions','software_product_offers','software_product_packages','software_product_drafts'] as $table){
+foreach(['software_product_groups','software_product_editions','software_edition_rules','software_product_offers','software_product_packages','software_product_drafts'] as $table){
     $ok('Schema declares '.$table,str_contains($schema,"'".$table."'=>"));
 }
 $ok('Offers bind one catalog product exactly once',str_contains($schema,'UNIQUE catalog_product(product_id)'));
@@ -20,7 +20,7 @@ $ok('Each edition has at most one offer per billing term',str_contains($schema,'
 $ok('Packages bind to groups independently of billing offers',
     str_contains($schema,"'software_product_packages'")
     &&str_contains($schema,'PRIMARY KEY (group_id,asset_id,package_kind)'));
-$ok('All relationship foreign keys preserve history',substr_count($schema,'ON DELETE RESTRICT ON UPDATE RESTRICT')===5);
+$ok('All relationship foreign keys preserve history',substr_count($schema,'ON DELETE RESTRICT ON UPDATE RESTRICT')===6);
 $ok('Draft keys are exact ASCII identities',
     str_contains($schema,'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY'));
 $ok('Preparation refuses unrecognized pre-existing storage',
@@ -52,5 +52,13 @@ $ok('Discarding a draft preserves its row and audit history',
     &&!str_contains($model,'DELETE FROM '."'.table('software_product_drafts')"));
 $ok('Runtime supports one-time, monthly and annual terms generically',
     str_contains($model,"['once','month','year']"));
+$ok('Edition rules retain every guided licensing dimension',
+    str_contains($schema,'domain_mode')&&str_contains($schema,'max_installations')
+    &&str_contains($schema,'max_activations')&&str_contains($schema,'license_duration_days')
+    &&str_contains($schema,'update_months')&&str_contains($schema,'support_months')
+    &&str_contains($schema,'staging_domains')&&str_contains($schema,'development_domains'));
+$ok('Malformed or missing edition rules fail closed',
+    str_contains($model,'software_product_model_rules')
+    &&str_contains($model,'Software edition licensing rules are incomplete.'));
 
 echo json_encode(['passed'=>true,'count'=>count($checks),'checks'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;
