@@ -246,7 +246,7 @@ function setup_expected_files(): array { return [
     'app/licenses/fulfill.php'=>'bdfa8e208c01e07281b560c306ac44127068e5df65747dd6dceaa11249b1e978',
     'app/licenses/legacy.php'=>'875542e05b93685659f0be81115b143c5ef224dde1515f4cbf9cf021272ee5dd',
     'app/licenses/service.php'=>'6ee4263b6f432b7a3949b26f190cca183456b0efb9e113eaa5ccacb7d0773dc0',
-    'app/licenses/software_asset_access.php'=>'f416d4e6b42b91debf1a3e75c08167ada92ab1625c1ff48ea9b109b813536ce7',
+    'app/licenses/software_asset_access.php'=>'0ba475a283be9ba7d32518c3834ecf0103b042d64c31d2d68310347ebcea2b1a',
     'app/licenses/software_assets.php'=>'0deb8582f67c2272b101b5e6ce5ea19973cba32c7235277a25f54aa43982155e',
     'app/licenses/software_fulfill.php'=>'2cd7a4ad6a8b21d5611235b8388a3cb6c0445c064c32b2966b661439b3692cdc',
     'app/licenses/software_grants.php'=>'b8387984c43721bba54005a2b0db46ed1143559e2d98368e624d88fd302ff56b',
