@@ -1165,8 +1165,8 @@ def run_browser(env, browser):
     quick_issue.locator('[name=domain]').fill('invalid domain')
     quick_issue.get_by_role('button',name='Review customer license').click()
     license_wizard=p.locator('#license-create');quick_issue=license_wizard.locator('details').filter(has_text='Advanced quick issue').first
-    expect(p.get_by_role('alert')).to_be_visible()
-    check('Quick-issue validation reopens its Advanced boundary with corrective values visible',
+    expect(p.get_by_role('alert')).to_contain_text('Invalid installation domain.')
+    check('Quick-issue validation overrides the stale stored review and reopens current corrective values',
           quick_issue.evaluate('element => element.open')
           and quick_issue.locator('[name=product_id]').input_value()=='SOFTWARE-HTTP-ACCEPT'
           and quick_issue.locator('[name=customer_id]').input_value()=='1'

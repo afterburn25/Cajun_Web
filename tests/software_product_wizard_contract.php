@@ -53,9 +53,10 @@ try{
         &&str_contains($controller,'id="catalog-advanced-tools" tabindex="-1" data-admin-deep-link-target')
         &&str_contains($controller,'id="product-editor" tabindex="-1" data-admin-deep-link-target'),
         'Accessible deep links move focus to their visible wizard, package or catalog target');
-    spw_ok(str_contains($licenseView,"\$quickIssueOpen=\$error!==''&&(\$_POST['action']??'')==='software_license_review'")
-        &&str_contains($licenseView,"<details<?=\$quickIssueOpen?' open':''?>><summary>Advanced quick issue"),
-        'Quick-issue validation errors reopen the advanced form with its posted values visible');
+    spw_ok(str_contains($licenseView,"\$quickIssueRecovery=\$error!==''&&is_string(\$_POST['action']??null)&&\$_POST['action']==='software_license_review'")
+        &&str_contains($licenseView,'if($quickIssueRecovery)return is_string($_POST[$name]??null)?$_POST[$name]:$fallback;')
+        &&str_contains($licenseView,"<details<?=\$quickIssueRecovery?' open':''?>><summary>Advanced quick issue"),
+        'Quick-issue validation errors override stale review input and reopen the current corrective form');
     spw_ok(str_contains($view,"['once'=>'One-time','month'=>'Monthly','year'=>'Annual']")
         &&str_contains($service,"in_array(\$term,['once','month','year'],true)"),'Generic pricing supports one-time, monthly and annual choices');
     spw_ok(str_contains($view,'Save as draft')&&str_contains($view,"software_onboarding_wizard_link(\$step-1,'Previous')")

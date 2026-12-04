@@ -88,12 +88,19 @@ try{
 $licenseReview=is_array($_SESSION['software_license_review']??null)?$_SESSION['software_license_review']:null;
 $licenseReviewSnapshot=is_array($licenseReview['snapshot']??null)?$licenseReview['snapshot']:null;
 $licenseReviewInput=is_array($licenseReview['input']??null)?$licenseReview['input']:[];
+$quickIssueRecovery=$error!==''&&is_string($_POST['action']??null)&&$_POST['action']==='software_license_review';
+$licenseField=static function(string $name,string $fallback='')use($quickIssueRecovery,$licenseReviewInput):string{
+    if($quickIssueRecovery)return is_string($_POST[$name]??null)?$_POST[$name]:$fallback;
+    $reviewed=$licenseReviewInput[$name]??null;
+    if(is_string($reviewed)||is_int($reviewed))return (string)$reviewed;
+    return is_string($_POST[$name]??null)?$_POST[$name]:$fallback;
+};
 $licenseForm=[
-    'product_id'=>(string)($licenseReviewInput['product_id']??(is_string($_POST['product_id']??null)?$_POST['product_id']:'')),
-    'customer_id'=>(string)($licenseReviewInput['customer_id']??(is_string($_POST['customer_id']??null)?$_POST['customer_id']:'')),
-    'license_type'=>(string)($licenseReviewInput['license_type']??(is_string($_POST['license_type']??null)?$_POST['license_type']:'standard')),
-    'domain'=>(string)($licenseReviewInput['domain']??(is_string($_POST['domain']??null)?$_POST['domain']:'')),
-    'expires_at'=>isset($licenseReviewInput['expires_at'])&&is_string($licenseReviewInput['expires_at'])?str_replace(' ','T',substr($licenseReviewInput['expires_at'],0,16)):(is_string($_POST['expires_at']??null)?$_POST['expires_at']:''),
+    'product_id'=>$licenseField('product_id'),
+    'customer_id'=>$licenseField('customer_id'),
+    'license_type'=>$licenseField('license_type','standard'),
+    'domain'=>$licenseField('domain'),
+    'expires_at'=>str_replace(' ','T',substr($licenseField('expires_at'),0,16)),
 ];
 if(isset($_SESSION['license_key_created'])){
     $created=is_array($_SESSION['license_created_confirmation']??null)?$_SESSION['license_created_confirmation']:null;
@@ -350,8 +357,7 @@ Both must be present before production settings can be read; this page still off
 <?php if($wizardStep>1): ?><form method="post" class="admin-page-actions" style="justify-content:flex-start;margin-top:16px"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step',(string)$wizardStep);?><button class="btn outline" name="wizard_move" value="back">Previous</button><button class="btn outline" name="wizard_move" value="restart">Start over</button></form><?php endif; ?>
 </section>
 <?php endif; ?>
-<?php $quickIssueOpen=$error!==''&&($_POST['action']??'')==='software_license_review'; ?>
-<details<?=$quickIssueOpen?' open':''?>><summary>Advanced quick issue for experienced administrators</summary><p class="hint">This retained one-page path uses the same exact review and issuance controls. The guided wizard above is recommended for ordinary administration.</p>
+<details<?=$quickIssueRecovery?' open':''?>><summary>Advanced quick issue for experienced administrators</summary><p class="hint">This retained one-page path uses the same exact review and issuance controls. The guided wizard above is recommended for ordinary administration.</p>
 <?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong><?=$softwareProductSearch===''?'No registered software is available.':'No active software product matches this search.'?></strong> <?=$softwareProductSearch===''?'<a href="'.esc(admin_url('catalog',['software_wizard_step'=>1])).'#software-onboarding">Add software with the guided wizard</a>, then return here.':'Clear or refine the software search above.'?></p>
 <?php elseif(!$softwareCustomers): ?><p class="notice info"><strong>No active customer is available.</strong> <a href="<?=esc(admin_url('studio-clients'))?>">Create or reactivate a customer</a>, then return here.</p>
 <?php else: ?>

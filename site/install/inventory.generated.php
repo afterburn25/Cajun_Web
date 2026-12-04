@@ -134,7 +134,7 @@ function setup_expected_files(): array { return [
     'admin/views/studio/history.php'=>'f1faabb1d8915d57d96a272d9f1510ef7f116bd74cb15edfb882ede5436fa2da',
     'admin/views/studio/job.php'=>'71733278f153dca00e973b203eb528c0454b0a73255d3cb44b7998ccad53ffee',
     'admin/views/studio/license_overview.php'=>'8bf6a301d845d59acb4c796ba25847fd2577799f5d441fff817ce42c5fc68271',
-    'admin/views/studio/licenses.php'=>'06dbc736f4f66e1910b455ac6d879de06e8a42983dc6f9f47457386ec533e571',
+    'admin/views/studio/licenses.php'=>'41fe92cbaac396664e1161a1a62e3cd2fc2658724777ff348c153f10b8c621ca',
     'admin/views/studio/pipeline.php'=>'f630ec6c4650b5a06039558e133550c8bcf1d975581e94f1789f495dac4f4e1b',
     'admin/views/studio/portfolio.php'=>'01def50c10d9054aaa221b133ee8952a408fc91a7022986977dd6c484f01c84a',
     'admin/views/studio/prices.php'=>'79e0bc964b3e1cb206cc94d427752b44c6ab5b10290b1fa0fd42045025cb061b',
