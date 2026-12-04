@@ -53,7 +53,6 @@ for(const form of document.querySelectorAll('form[data-admin-unsaved-warning]'))
  form.addEventListener('change',markChanged);
  form.addEventListener('submit',clearAfterUncanceled);
  form.addEventListener('reset',clearAfterUncanceled);
- form.addEventListener('formdata',clearChanged);
  form.addEventListener('admin:form-committed',clearChanged);
  window.addEventListener('beforeunload',event=>{
   if(!changed)return;

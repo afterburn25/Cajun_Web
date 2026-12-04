@@ -74,7 +74,7 @@ def run(output_dir: Path) -> dict:
             product_name = product_form.locator('input[name="software_name"]')
             product_name.fill('Changed product')
             assert product_form.get_attribute('data-unsaved') == 'true'
-            product_form.evaluate("node=>node.addEventListener('submit',event=>event.preventDefault(),{once:true})")
+            product_form.evaluate("node=>node.addEventListener('submit',event=>{new FormData(node);event.preventDefault();},{once:true})")
             product_form.locator('button[type="submit"]').click()
             page.wait_for_timeout(20)
             assert product_form.get_attribute('data-unsaved') == 'true'
@@ -84,7 +84,19 @@ def run(output_dir: Path) -> dict:
             assert product_form.get_attribute('data-unsaved') == 'true'
             product_form.evaluate("node=>node.dispatchEvent(new CustomEvent('admin:form-committed'))")
             assert product_form.get_attribute('data-unsaved') is None
-            passed('Canceled submit and reset retain dirty state until an explicit committed hook')
+            passed('Canceled FormData submit and reset retain dirty state until an explicit committed hook')
+
+            product_name.fill('Reset through the native form')
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.locator('button[type="reset"]').click()
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') is None
+            product_name.fill('Ready for an uncanceled submit')
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') is None
+            passed('Uncanceled reset and submit clear dirty state after event cancellation is settled')
 
             for width, height in VIEWPORTS:
                 page.set_viewport_size({'width': width, 'height': height})
@@ -114,6 +126,33 @@ def run(output_dir: Path) -> dict:
                 passed('Native contextual-help disclosure remains usable without JavaScript at 320px')
             finally:
                 no_script_context.close()
+
+            touch_context = browser.new_context(
+                has_touch=True,
+                is_mobile=True,
+                viewport={'width': 320, 'height': 720},
+            )
+            touch = touch_context.new_page()
+            try:
+                touch.set_default_timeout(5000)
+                touch.set_content(html, wait_until='load')
+                touch_help = touch.locator('.admin-context-help').first
+                touch_summary = touch.locator('.admin-context-help > summary').first
+                assert touch_help.get_attribute('open') is None
+                assert touch_summary.get_attribute('aria-expanded') == 'false'
+                box = touch_summary.bounding_box()
+                assert box and box['width'] >= 44 and box['height'] >= 44
+                touch_summary.tap()
+                assert touch_help.get_attribute('open') is not None
+                assert touch_summary.get_attribute('aria-expanded') == 'true'
+                touch.locator('h1').tap()
+                assert touch_help.get_attribute('open') is None
+                assert touch_summary.get_attribute('aria-expanded') == 'false'
+                overflow = touch.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
+                assert overflow <= 1, f'320px touch fixture overflows by {overflow}px'
+                passed('Touch-enabled mobile tap opens and dismisses contextual help at 320px')
+            finally:
+                touch_context.close()
         finally:
             browser.close()
     return {'passed': True, 'checks': checks, 'screenshots': [str(output_dir / f'admin-components-{width}.png') for width, _ in VIEWPORTS]}
