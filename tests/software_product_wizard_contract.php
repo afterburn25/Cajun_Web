@@ -19,8 +19,15 @@ try{
         &&str_contains($service,"in_array(\$term,['once','month','year'],true)"),'Generic pricing supports one-time, monthly and annual choices');
     spw_ok(str_contains($view,'Save as draft')&&str_contains($view,"software_onboarding_wizard_link(\$step-1,'Previous')")
         &&str_contains($service,"\$_SESSION['software_product_wizard']"),'Previous, next and session draft controls are explicit');
-    spw_ok(str_contains($service,"if(\$step<=3&&\$draft['request_key']!=='')")
-        &&str_contains($service,"\$draft['request_key']=''"),'Every Step 1-3 resubmission invalidates the prior upload binding before validation');
+    $stepRead=strpos($service,"\$step=gint(\$input,'wizard_step',1,4);");
+    $requestClear=strpos($service,"if(\$draft['request_key']!=='')",$stepRead===false?0:$stepRead);
+    $targetRead=strpos($service,"\$target=gint(\$input,'wizard_target',1,5,\$step);",$requestClear===false?0:$requestClear);
+    $uploadFunction=strpos($service,'function software_onboarding_wizard_upload_file(');
+    $uploadStep=strpos($service,'$draft=software_onboarding_wizard_step($input);',$uploadFunction===false?0:$uploadFunction);
+    $uploadRead=strpos($service,'$request=software_onboarding_upload_file($field,0,$draft);',$uploadStep===false?0:$uploadStep);
+    spw_ok($stepRead!==false&&$requestClear!==false&&$targetRead!==false&&$stepRead<$requestClear&&$requestClear<$targetRead
+        &&$uploadFunction!==false&&$uploadStep!==false&&$uploadRead!==false&&$uploadStep<$uploadRead,
+        'Every Step 1-4 resubmission invalidates the prior upload binding before further validation or upload');
     spw_ok(str_contains($service,"staff_locked(fn()=>staff_transaction(")
         &&str_contains($service,'software_onboarding_finish_wizard($request,$inspection)')
         &&str_contains($service,"FOR UPDATE")
@@ -95,11 +102,18 @@ try{
         'name'=>static function(array $value):array{$value['name']='Changed Product';return $value;},
         'price'=>static function(array $value):array{$value['offers'][0]['amount_cents']++;return $value;},
         'policy'=>static function(array $value):array{$value['editions'][0]['rules']['max_activations']--;return $value;},
+        'release version'=>static function(array $value):array{$value['release']['version']='1.2.4';return $value;},
+        'release notes'=>static function(array $value):array{$value['release']['release_notes']='Changed notes';return $value;},
+        'installation instructions'=>static function(array $value):array{$value['release']['installation_instructions']='Changed instructions';return $value;},
+        'upgrade package role'=>static function(array $value):array{$value['release']['upgrade_enabled']=true;return $value;},
     ];
     foreach($edits as $label=>$edit)spw_ok(!software_onboarding_wizard_request_matches($request,$edit($bound)),
         'Upload then Previous edit to '.$label.' invalidates review and create');
     $tampered=$request;$tampered['metadata']['wizard']['offers'][0]['amount_cents']++;
     spw_ok(!software_onboarding_wizard_request_matches($tampered,$bound),'Stored upload-plan drift is also refused');
+    $tamperedRelease=$request;$tamperedRelease['metadata']['wizard']['release']['release_notes']='Stored notes drift';
+    spw_ok(!software_onboarding_wizard_request_matches($tamperedRelease,$bound),
+        'Stored release and package-role drift is also refused');
     $cleared=$bound;$cleared['request_key']='';
     spw_ok(!software_onboarding_wizard_request_matches($request,$cleared),'Cleared request identity refuses stale Step-5 creation');
     $capabilities=$draft;$capabilities['image_ref']='media-icon';$capabilities['offers'][0]['trial_days']=14;
