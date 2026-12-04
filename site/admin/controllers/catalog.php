@@ -14,7 +14,34 @@ function catalog_admin_action(string $action,array $user): never {
     check_csrf();
     if($action==='catalog_software_prepare'){
         if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Confirm that you have a current database and private-file backup.');
-        software_onboarding_prepare();flash('Guided software uploads enabled. Existing products and packages were preserved.');redirect(admin_url('catalog').'#software-onboarding');
+        software_product_model_prepare(posted('owner_password',1000));software_onboarding_prepare();
+        flash('Guided software creation and normalized product organization enabled. Existing products, packages and licenses were preserved.');redirect(admin_url('catalog').'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_step'){
+        $draft=software_onboarding_wizard_step($_POST);$target=gint($_POST,'wizard_target',1,5,(int)$draft['completed_step']+1);
+        flash($target<=(int)$draft['completed_step']?'Software draft saved.':'Software draft saved. Continue with the next step.');
+        redirect(admin_url('catalog',['software_wizard_step'=>$target]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_upload'){
+        $request=software_onboarding_wizard_upload_file('package',$_POST);
+        redirect(admin_url('catalog',['software_wizard_step'=>5,'software_upload'=>$request['request_key']]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_create'){
+        $draft=software_onboarding_wizard_session();$requestKey=posted('request_key',64);
+        if($draft['request_key']===''||!hash_equals($draft['request_key'],$requestKey))throw new InvalidArgumentException('Reload the reviewed software draft before creating it.');
+        $result=software_onboarding_finish($requestKey,[]);software_onboarding_wizard_clear();
+        flash($result['variant_count'].' private draft offering(s) created with the validated universal package. No product was published and no customer was charged.');
+        redirect(admin_url('catalog',['id'=>$result['product_id'],'onboarding_done'=>$result['product_id'],'onboarding_variants'=>$result['variant_count']]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_discard'){
+        if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Confirm discarding the current software wizard draft.');
+        software_onboarding_wizard_discard();flash('Software wizard draft discarded. Private upload history remains available to bounded expiry cleanup.');
+        redirect(admin_url('catalog',['software_wizard_step'=>1]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_resume'){
+        $draft=software_onboarding_wizard_resume(posted('draft_key',64));
+        flash('Saved software draft loaded.');
+        redirect(admin_url('catalog',['software_wizard_step'=>min(5,(int)$draft['completed_step']+1)]).'#software-onboarding');
     }
     if($action==='catalog_software_upload'){
         $request=software_onboarding_upload_file('package',gint($_POST,'software_product',0,9999999,0));redirect(admin_url('catalog',['software_upload'=>$request['request_key']]).'#software-onboarding');

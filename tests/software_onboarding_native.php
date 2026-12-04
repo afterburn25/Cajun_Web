@@ -42,6 +42,8 @@ try{
     $jobSource=file_get_contents(CWP_CODE_ROOT.'/app/jobs/run.php');
     soon_ok(is_string($jobSource)&&str_contains($jobSource,'software_onboarding_cleanup_expired(false)'),'Shared-host CLI runner invokes bounded software staging expiry without browser authority');
     software_commerce_prepare($password);
+    software_product_model_prepare($password);
+    soon_ok(software_product_model_ready(),'Owner preparation creates generic software product organization storage');
     soon_ok(!software_onboarding_ready(),'Guided uploads require explicit owner preparation');
     software_onboarding_prepare();soon_ok(software_onboarding_ready(),'Owner preparation creates durable upload staging');
     software_onboarding_prepare();soon_ok(software_onboarding_ready(),'Guided upload preparation is idempotent');
@@ -63,6 +65,77 @@ try{
     soon_ok((int)$asset['is_published']===0&&$asset['released_at']===null&&!preg_match('~^(?:[A-Za-z]:[\\\\/]|/)~',(string)$asset['file_path']),'Package is owner-private and stores only a relative private reference');
     $policy=software_product_policy((int)$product['id']);soon_ok($policy['module_key']==='native-onboard'&&$policy['max_installations']===2&&$policy['update_months']===0,'Default license settings and detected module key save atomically');
     soon_ok(software_asset_resolve_path((string)$asset['file_path'])!==null,'Saved private asset resolves to the exact retained ZIP');
+
+    $wizard=software_onboarding_wizard_seed();
+    $wizard['completed_step']=3;$wizard['name']='Wizard Suite';$wizard['description']='Generic wizard-created software family.';
+    $wizard['editions']=[
+        ['key'=>'edition-1','name'=>'Lite','description'=>'Entry edition','rules'=>software_onboarding_wizard_rule_defaults()],
+        ['key'=>'edition-2','name'=>'Pro','description'=>'Professional edition','rules'=>software_onboarding_wizard_rule_defaults()],
+    ];
+    $wizard['offers']=[];
+    foreach($wizard['editions'] as $edition)foreach(['once'=>4900,'month'=>900,'year'=>9000] as $term=>$amount)$wizard['offers'][]=[
+        'edition_key'=>$edition['key'],'billing_term'=>$term,'amount_cents'=>$amount,'trial_days'=>0];
+    foreach($wizard['editions'] as &$edition){$edition['rules']['max_installations']=3;$edition['rules']['update_months']=12;}unset($edition);
+    $wizard['policy']=['module_key'=>'wizard-suite','dependencies'=>''];
+    $wizard['release']=['version'=>'2.0.0','release_notes'=>'','installation_instructions'=>'','upgrade_enabled'=>false];
+    $wizard=software_onboarding_wizard_store($wizard);
+    $wizardZip=$temporary.DIRECTORY_SEPARATOR.'wizard-universal.zip';soon_zip($wizardZip,['title'=>'Wizard Suite','version'=>'2.0.0'],'universal');
+    $wizardRequest=software_onboarding_stage($wizardZip,'wizard-universal.zip',false,0,$wizard);
+    $wizard['completed_step']=4;$wizard['request_key']=$wizardRequest['request_key'];$wizard=software_onboarding_wizard_store($wizard);
+    $identity=$_SESSION['software_product_wizard_identity'];$metadata=$wizardRequest['metadata'];
+    $metadata['package_role']='full';$metadata['counterpart_request_key']=null;
+    $metadata['draft_key']=$identity['request_key'];$metadata['draft_revision']=$identity['revision'];
+    $metadata['draft_document_hash']=$identity['document_hash'];
+    query('UPDATE '.table('software_upload_requests').' SET metadata=? WHERE id=?',
+        [json_encode($metadata,JSON_THROW_ON_ERROR),(int)$wizardRequest['id']]);
+    $wizardRequest=software_onboarding_request($wizardRequest['request_key']);
+    soon_ok(($wizardRequest['metadata']['wizard_plan_hash']??'')===software_onboarding_wizard_plan_hash($wizard)
+        &&software_onboarding_wizard_request_matches($wizardRequest,$wizard),
+        'Validated upload is bound to the canonical pre-upload commercial and licensing plan');
+    $wizardCreated=software_onboarding_finish($wizardRequest['request_key'],[]);
+    soon_ok($wizardCreated['variant_count']===6&&count($wizardCreated['product_ids'])===6
+        &&count($wizardCreated['asset_ids'])===1&&$wizardCreated['group_id']>0&&$wizardCreated['release_id']>0,
+        'Wizard atomically creates two editions, all six generic billing offers and one shared package release');
+    $wizardGroup=software_product_model_group_record((int)$wizardCreated['group_id']);
+    soon_ok(count($wizardGroup['editions'])===2
+        &&array_map(static fn(array $edition):array=>array_column($edition['offers'],'billing_term'),$wizardGroup['editions'])
+            ===[['once','month','year'],['once','month','year']]
+        &&count($wizardGroup['packages'])===1&&count($wizardGroup['releases'])===1,
+        'Created graph retains both edition policies, one-time, monthly and annual offers, and the shared universal package');
+    $wizardReplay=software_onboarding_finish($wizardRequest['request_key'],[]);
+    soon_ok($wizardReplay['reused']&&$wizardReplay['group_id']===$wizardCreated['group_id']
+        &&$wizardReplay['release_id']===$wizardCreated['release_id']
+        &&(int)query('SELECT COUNT(*) FROM '.table('catalog_products')." WHERE sku LIKE 'SOFTWARE-WIZARD-SUITE-%'")->fetchColumn()===6,
+        'Completed wizard replay returns the retained graph and creates no duplicate offer');
+    software_onboarding_wizard_clear();$wizard['request_key']=$wizardRequest['request_key'];
+    $_SESSION['software_product_wizard']=$wizard;
+    try{software_onboarding_wizard_step([
+        'wizard_step'=>'4','wizard_target'=>'5','version'=>'not a version','release_notes'=>'Invalid replacement',
+        'installation_instructions'=>'Do not retain the old binding',
+    ]);soon_ok(false,'Failed replacement validation cannot retain the previous package binding');}
+    catch(InvalidArgumentException $error){
+        $failedValidation=software_onboarding_wizard_session();
+        soon_ok(str_contains($error->getMessage(),'supported release version')&&$failedValidation['request_key']===''
+            &&$failedValidation['completed_step']===3
+            &&!software_onboarding_wizard_request_matches($wizardRequest,$failedValidation),
+            'Failed Step-4 validation invalidates stale creation authority before validating release fields');
+    }
+    software_onboarding_wizard_clear();$wizard['request_key']=$wizardRequest['request_key'];
+    $_SESSION['software_product_wizard']=$wizard;
+    $_FILES['package']=['error'=>UPLOAD_ERR_NO_FILE,'tmp_name'=>'','name'=>''];
+    try{software_onboarding_wizard_upload_file('package',[
+        'wizard_step'=>'4','wizard_target'=>'5','version'=>'2.0.1','release_notes'=>'Replacement notes',
+        'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>'1',
+    ]);soon_ok(false,'Failed replacement upload cannot retain the previous package binding');}
+    catch(InvalidArgumentException $error){
+        $failedReplacement=software_onboarding_wizard_session();$retainedRequest=software_onboarding_request($wizardRequest['request_key']);
+        soon_ok(str_contains($error->getMessage(),'Choose a ZIP package')&&$failedReplacement['request_key']===''
+            &&$failedReplacement['completed_step']===3
+            &&$failedReplacement['release']===['version'=>'2.0.1','release_notes'=>'Replacement notes',
+                'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>true]
+            &&$retainedRequest['state']==='complete'&&!software_onboarding_wizard_request_matches($retainedRequest,$failedReplacement),
+            'Failed replacement upload preserves completed private history but invalidates stale creation authority');
+    }finally{unset($_FILES['package']);}
     $fill=[];$params=[];$tuple='('.implode(',',array_fill(0,17,'?')).')';
     for($i=0;$i<501;$i++){
         $fill[]=$tuple;$label=str_pad((string)$i,3,'0',STR_PAD_LEFT);

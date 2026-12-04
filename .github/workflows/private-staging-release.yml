@@ -108,6 +108,14 @@ jobs:
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 21
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
+      - name: Retain verified staging packages as a downloadable Actions artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CajunWebPro-1.28.0-beta.1-private-staging-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
       - name: Create an unpublished collaborator-private draft and upload without replacement
         id: draft
         env:
