@@ -67,10 +67,10 @@ lw_refuse(fn()=>software_license_wizard_rules_assert(
     software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-MONTH')['product'],'temporary','example.com','2026-03-15 00:00:00',
     new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC'))),
     'Finite manual expiration cannot exceed normalized edition cap','30 days');
-software_license_wizard_rules_assert(
+lw_refuse(fn()=>software_license_wizard_rules_assert(
     software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-MONTH')['product'],'temporary','example.com','2026-01-30 00:00:00',
-    new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC')));
-lw_ok(true,'Finite manual expiration within normalized edition cap is accepted');
+    new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC'))),
+    'Finite manual expiration within normalized edition cap still refuses unsnapshotted rule dimensions','cannot snapshot');
 $policyProducts=array_map(static function(array $product):array{
     $product['license_policy']=['revision'=>2,'max_installations'=>3,'update_months'=>12];return $product;
 },lw_products());
@@ -87,52 +87,66 @@ lw_refuse(fn()=>software_license_wizard_rules_assert(
 software_license_wizard_rules_assert(
     software_license_wizard_selected_for_product($unsupported,'SOFTWARE-FIXTURE-ONCE')['product'],'master',null,null);
 lw_ok(true,'Internal master explicitly bypasses customer domain and duration rules');
+$unsupportedDimensions=software_license_wizard_selected_for_product($catalog,'SOFTWARE-FIXTURE-ONCE')['product'];
+lw_refuse(fn()=>software_license_wizard_rules_assert($unsupportedDimensions,'standard','example.com',null),
+    'Activation support environment allowances and normalized revision fail closed until snapshotted','cannot snapshot');
 $corrupt=software_license_wizard_default_state();$corrupt['software_key']=['not'=>'a string'];
 lw_ok(software_license_wizard_normalize_state($catalog,$corrupt)['step']===1,
     'Corrupt session values reset safely instead of reaching array offsets');
 
-$_SESSION=[];$state=software_license_wizard_state($catalog);$token=$state['token'];
-$state=software_license_wizard_transition($catalog,['wizard_token'=>$token,'wizard_step'=>'1','wizard_move'=>'next','software_key'=>'suite']);
+$manualRelationships=array_map(static function(array $relationship):array{$relationship['rules']=null;return $relationship;},$relationships);
+$manualCatalog=software_license_wizard_catalog(lw_products(),$manualRelationships);
+$_SESSION=[];$state=software_license_wizard_state($manualCatalog);$token=$state['token'];
+$state=software_license_wizard_transition($manualCatalog,['wizard_token'=>$token,'wizard_step'=>'1','wizard_move'=>'next','software_key'=>'suite']);
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$state;
-$state=software_license_wizard_transition($catalog,['wizard_token'=>$token,'wizard_step'=>'2','wizard_move'=>'next','edition_key'=>'lite']);
+$state=software_license_wizard_transition($manualCatalog,['wizard_token'=>$token,'wizard_step'=>'2','wizard_move'=>'next','edition_key'=>'lite']);
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$state;
-$state=software_license_wizard_transition($catalog,['wizard_token'=>$token,'wizard_step'=>'3','wizard_move'=>'next','product_id'=>'SOFTWARE-FIXTURE-ONCE','license_type'=>'standard']);
+$state=software_license_wizard_transition($manualCatalog,['wizard_token'=>$token,'wizard_step'=>'3','wizard_move'=>'next','product_id'=>'SOFTWARE-FIXTURE-ONCE','license_type'=>'standard']);
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$state;
-$state=software_license_wizard_transition($catalog,['wizard_token'=>$token,'wizard_step'=>'4','wizard_move'=>'next','customer_id'=>'7','licensee_name'=>'Fixture Customer']);
+$state=software_license_wizard_transition($manualCatalog,['wizard_token'=>$token,'wizard_step'=>'4','wizard_move'=>'next','customer_id'=>'7','licensee_name'=>'Fixture Customer']);
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$state;
-$state=software_license_wizard_transition($catalog,['wizard_token'=>$token,'wizard_step'=>'5','wizard_move'=>'next','domain'=>'www.example.com','expires_at'=>'']);
-$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$state;$review=software_license_wizard_review_values($catalog,$state);
+$state=software_license_wizard_transition($manualCatalog,['wizard_token'=>$token,'wizard_step'=>'5','wizard_move'=>'next','domain'=>'www.example.com','expires_at'=>'']);
+$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$state;$review=software_license_wizard_review_values($manualCatalog,$state);
 lw_ok($state['step']===6&&$review['product']['sku']==='SOFTWARE-FIXTURE-ONCE'&&$state['domain']==='www.example.com',
     'Six-step lifetime flow retains exact product, customer and domain for final review');
 lw_ok($review['renewal']==='One-time; no automatic renewal','One-time summary does not imply subscription enrollment');
+
+$many=[];for($index=1;$index<=101;$index++)$many[]=['id'=>$index,'sku'=>'SOFTWARE-BOUND-'.str_pad((string)$index,3,'0',STR_PAD_LEFT),
+    'title'=>'Bound product '.$index,'term'=>'once','status'=>'published'];
+$bounded=software_license_wizard_catalog($many);$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=software_license_wizard_default_state();
+$boundedState=$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION];
+$boundedState=software_license_wizard_transition($bounded,['wizard_token'=>$boundedState['token'],'wizard_step'=>'1','wizard_move'=>'next',
+    'software_key'=>'','catalog_sku'=>'SOFTWARE-BOUND-101']);
+lw_ok($boundedState['catalog_sku']==='SOFTWARE-BOUND-101'&&$boundedState['software_key']==='product:101'&&$boundedState['step']===2,
+    'Exact SKU flow selects an eligible product beyond the bounded first 100');
 
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=software_license_wizard_default_state();
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]['software_key']='suite';
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]['edition_key']='lite';
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]['step']=3;
 $monthly=$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION];
-lw_refuse(fn()=>software_license_wizard_transition($catalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'3','wizard_move'=>'next',
+lw_refuse(fn()=>software_license_wizard_transition($manualCatalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'3','wizard_move'=>'next',
     'product_id'=>'SOFTWARE-FIXTURE-MONTH','license_type'=>'standard']),
     'Monthly manual flow refuses a perpetual license','paid-through');
-$monthly=software_license_wizard_transition($catalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'3','wizard_move'=>'next',
+$monthly=software_license_wizard_transition($manualCatalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'3','wizard_move'=>'next',
     'product_id'=>'SOFTWARE-FIXTURE-MONTH','license_type'=>'temporary']);
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$monthly;
-$monthly=software_license_wizard_transition($catalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'4','wizard_move'=>'next',
+$monthly=software_license_wizard_transition($manualCatalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'4','wizard_move'=>'next',
     'customer_id'=>'8','licensee_name'=>'']);
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$monthly;
 $future=(new DateTimeImmutable('+7 days',new DateTimeZone('UTC')))->format('Y-m-d\TH:i');
-$monthly=software_license_wizard_transition($catalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'5','wizard_move'=>'next',
+$monthly=software_license_wizard_transition($manualCatalog,['wizard_token'=>$monthly['token'],'wizard_step'=>'5','wizard_move'=>'next',
     'domain'=>'monthly.example.com','expires_at'=>$future]);
 lw_ok($monthly['step']===6&&$monthly['license_type']==='temporary',
     'Monthly manual flow accepts only a finite paid-through entitlement');
-lw_refuse(function()use($catalog,$monthly){$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$monthly;
-    software_license_wizard_transition($catalog,['wizard_token'=>str_repeat('0',64),'wizard_step'=>'6','wizard_move'=>'back']);},
+lw_refuse(function()use($manualCatalog,$monthly){$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$monthly;
+    software_license_wizard_transition($manualCatalog,['wizard_token'=>str_repeat('0',64),'wizard_step'=>'6','wizard_move'=>'back']);},
     'Wizard refuses a stale or forged session token','another tab');
 
 $master=software_license_wizard_default_state();$master['software_key']='suite';$master['edition_key']='pro';$master['product_id']='SOFTWARE-FIXTURE-YEAR';
 $master['license_type']='master';$master['customer_id']=9;$master['licensee_name']='Internal QA';$master['step']=5;
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$master;
-$master=software_license_wizard_transition($catalog,['wizard_token'=>$master['token'],'wizard_step'=>'5','wizard_move'=>'next',
+$master=software_license_wizard_transition($manualCatalog,['wizard_token'=>$master['token'],'wizard_step'=>'5','wizard_move'=>'next',
     'master_purpose'=>'Controlled staging release validation']);
 lw_ok($master['step']===6&&$master['domain']===''&&$master['expires_at']===''&&strlen($master['master_purpose'])>=10,
     'Internal staging master remains purpose-recorded and non-domain-bound');
@@ -164,10 +178,17 @@ lw_ok(str_contains($helper,"function_exists('software_product_model_for_product'
     &&str_contains($helper,'$group[\'group_key\']')&&str_contains($helper,'$edition[\'edition_key\']')
     &&str_contains($helper,'$offer[\'product_id\']')&&str_contains($helper,'$offer[\'billing_term\']'),
     'Current adapter feature-detects and translates the exact normalized product-model API');
+lw_ok(str_contains($helper,'function software_license_wizard_current_catalog(string $exactSku=')
+    &&str_contains($helper,"WHERE sku=? AND status<>'retired'")
+    &&str_contains($view,'Or enter an exact software SKU'),
+    'Bounded exact-SKU lookup reaches later products while retaining retired filtering');
 lw_ok(str_contains($helper,"software_license_wizard_rules(\$edition['rules']??null,true)")
     &&str_contains($helper,"['required','optional','none']")
     &&str_contains($helper,"'license_duration_days'=>[0,3650]"),
     'Bound normalized edition requires the exact typed rules contract');
+lw_ok(str_contains($helper,'activation, support, staging, development and rule-revision terms')
+    &&str_contains($view,'cannot snapshot all of them exactly'),
+    'Unsupported normalized dimensions are described truthfully and fail closed');
 lw_ok(!preg_match('/charge|gateway|subscription_create|send.*mail/i',$helper),
     'Wizard helper contains no charge, gateway, subscription-creation or customer-message operation');
 
