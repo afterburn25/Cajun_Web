@@ -8,7 +8,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $user=require_admin();
     $permission=staff_action_permission($action);if($permission!==null)staff_require($permission);
     // Enforce the support boundary before dispatch, including alternate admin views.
-    if((str_starts_with($action,'software_')||str_starts_with($action,'studio_license_')||str_starts_with($action,'studio_domain_'))
+    if((str_starts_with($action,'software_')||str_starts_with($action,'catalog_software_')||str_starts_with($action,'studio_license_')||str_starts_with($action,'studio_domain_'))
         && (support_current()||array_key_exists('support',$_GET))){
         throw new RuntimeException('Leave client support before managing licenses or software.');
     }

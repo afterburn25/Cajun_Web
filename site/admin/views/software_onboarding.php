@@ -143,7 +143,7 @@ function software_onboarding_legacy_admin_view(string $error):void{
 }
 function software_onboarding_admin_view(array $user,string $error):void{
     $canManage=staff_can('staff.manage',$user); ?><section class="workspace-card" id="software-onboarding"><h2>Add software from a ZIP</h2><p>The guided wizard prepares a reviewed software creation plan; the compatibility uploader below remains available for one existing product.</p><?php
-    if(support_current()){echo '<p>Leave client support before managing private software packages.</p></section>';return;}
+    if(support_current()||array_key_exists('support',$_GET)){echo '<p>Leave client support before managing private software packages.</p></section>';return;}
     if(!$canManage){echo '<p>Owner access is required for private software packages and license settings.</p></section>';return;}
     if(!software_commerce_ready()){echo '<p>Enable software commerce from Licenses &amp; software before using guided creation.</p></section>';return;}
     if(!software_onboarding_ready()){ ?><p>This adds one private staging table. Existing products, packages, licenses, prices and publication settings remain unchanged.</p><form method="post"><?php admin_action('catalog_software_prepare');admin_check('confirm','I have a current database and private-file backup.',false); ?><button class="btn gold">Enable guided software creation</button></form></section><?php return;}
