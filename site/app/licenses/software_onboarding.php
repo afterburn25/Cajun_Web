@@ -8,7 +8,7 @@ require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 
 function software_onboarding_require():array{
     if(!software_onboarding_ready())throw new RuntimeException('Prepare guided software uploads first.');
-    if(support_current())throw new RuntimeException('Leave support mode before managing software packages.');
+    if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before managing software packages.');
     staff_require('catalog.manage');staff_require('staff.manage');
     return staff_owner('');
 }
@@ -304,6 +304,10 @@ function software_onboarding_wizard_step(array $input):array{
 }
 function software_onboarding_wizard_rules(mixed $rules):array{
     if(!is_array($rules))throw new InvalidArgumentException('Software edition rules are invalid.');
+    $expected=['domain_mode','max_installations','max_activations','license_duration_days','update_months',
+        'support_months','staging_domains','development_domains','revision'];
+    $actual=array_keys($rules);sort($expected,SORT_STRING);sort($actual,SORT_STRING);
+    if($actual!==$expected)throw new InvalidArgumentException('Software edition rules are invalid.');
     $domain=$rules['domain_mode']??null;$installations=$rules['max_installations']??null;
     $activations=$rules['max_activations']??null;$duration=$rules['license_duration_days']??null;
     $updates=$rules['update_months']??null;$support=$rules['support_months']??null;
