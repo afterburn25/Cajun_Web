@@ -23,6 +23,10 @@ function lw_products():array{return [
     ['id'=>12,'sku'=>'SOFTWARE-FIXTURE-MONTH','title'=>'Fixture Suite monthly','term'=>'month','status'=>'published'],
     ['id'=>13,'sku'=>'SOFTWARE-FIXTURE-YEAR','title'=>'Unrelated title','term'=>'year','status'=>'published'],
 ];}
+function lw_rules(array $changes=[]):array{return array_replace([
+    'domain_mode'=>'required','max_installations'=>2,'max_activations'=>5,'license_duration_days'=>0,
+    'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>1,
+],$changes);}
 
 $fallback=software_license_wizard_catalog(lw_products());
 lw_ok(count($fallback['groups'])===3,'Current-schema fallback keeps every independent product separate');
@@ -32,9 +36,9 @@ lw_ok(!isset($fallback['groups']['product:11']['editions']['product:11']['offers
     'Fallback never infers a relationship from similar names or SKU prefixes');
 
 $relationships=[
-    ['software_key'=>'suite','software_name'=>'Fixture Suite','edition_key'=>'lite','edition_name'=>'Lite','product_id'=>11,'billing_term'=>'once'],
-    ['software_key'=>'suite','software_name'=>'Fixture Suite','edition_key'=>'lite','edition_name'=>'Lite','product_id'=>12,'billing_term'=>'month'],
-    ['software_key'=>'suite','software_name'=>'Fixture Suite','edition_key'=>'pro','edition_name'=>'Pro','product_id'=>13,'billing_term'=>'year'],
+    ['software_key'=>'suite','software_name'=>'Fixture Suite','edition_key'=>'lite','edition_name'=>'Lite','product_id'=>11,'billing_term'=>'once','rules'=>lw_rules()],
+    ['software_key'=>'suite','software_name'=>'Fixture Suite','edition_key'=>'lite','edition_name'=>'Lite','product_id'=>12,'billing_term'=>'month','rules'=>lw_rules()],
+    ['software_key'=>'suite','software_name'=>'Fixture Suite','edition_key'=>'pro','edition_name'=>'Pro','product_id'=>13,'billing_term'=>'year','rules'=>lw_rules()],
 ];
 $catalog=software_license_wizard_catalog(lw_products(),$relationships);
 lw_ok(count($catalog['groups'])===1&&count($catalog['groups']['suite']['editions'])===2,
@@ -48,6 +52,41 @@ lw_refuse(fn()=>software_license_wizard_catalog(lw_products(),[$relationships[0]
     'Relationship refuses duplicate product assignment','duplicated');
 lw_refuse(fn()=>software_license_wizard_catalog(lw_products(),array_slice($relationships,0,2)),
     'Relationship refuses incomplete product coverage','cover every');
+lw_refuse(fn()=>software_license_wizard_rules(null,true),'Bound normalized edition refuses missing rules','missing');
+lw_refuse(fn()=>software_license_wizard_rules(lw_rules(['staging_domains'=>true]),true),
+    'Bound normalized edition refuses non-integer allowance counts','invalid');
+lw_refuse(fn()=>software_license_wizard_rules(lw_rules()+['future_dimension'=>1],true),
+    'Bound normalized edition refuses unknown unenforced rule dimensions','invalid');
+$finite=software_license_wizard_catalog(lw_products(),array_map(static function(array $relationship):array{
+    $relationship['rules']=lw_rules(['license_duration_days'=>30]);return $relationship;
+},$relationships));
+lw_refuse(fn()=>software_license_wizard_rules_assert(
+    software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-ONCE')['product'],'standard','example.com',null),
+    'Positive edition duration refuses a perpetual standard license','finite');
+lw_refuse(fn()=>software_license_wizard_rules_assert(
+    software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-MONTH')['product'],'temporary','example.com','2026-03-15 00:00:00',
+    new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC'))),
+    'Finite manual expiration cannot exceed normalized edition cap','30 days');
+software_license_wizard_rules_assert(
+    software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-MONTH')['product'],'temporary','example.com','2026-01-30 00:00:00',
+    new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC')));
+lw_ok(true,'Finite manual expiration within normalized edition cap is accepted');
+$policyProducts=array_map(static function(array $product):array{
+    $product['license_policy']=['revision'=>2,'max_installations'=>3,'update_months'=>12];return $product;
+},lw_products());
+$policyMismatch=software_license_wizard_catalog($policyProducts,$relationships);
+lw_refuse(fn()=>software_license_wizard_rules_assert(
+    software_license_wizard_selected_for_product($policyMismatch,'SOFTWARE-FIXTURE-ONCE')['product'],'standard','example.com',null),
+    'Edition installation cap cannot drift from stored entitlement policy','differ');
+$unsupported=software_license_wizard_catalog(lw_products(),array_map(static function(array $relationship):array{
+    $relationship['rules']=lw_rules(['domain_mode'=>'optional']);return $relationship;
+},$relationships));
+lw_refuse(fn()=>software_license_wizard_rules_assert(
+    software_license_wizard_selected_for_product($unsupported,'SOFTWARE-FIXTURE-ONCE')['product'],'standard','example.com',null),
+    'Optional normalized domain mode fails closed until resolver integration','cannot safely represent');
+software_license_wizard_rules_assert(
+    software_license_wizard_selected_for_product($unsupported,'SOFTWARE-FIXTURE-ONCE')['product'],'master',null,null);
+lw_ok(true,'Internal master explicitly bypasses customer domain and duration rules');
 $corrupt=software_license_wizard_default_state();$corrupt['software_key']=['not'=>'a string'];
 lw_ok(software_license_wizard_normalize_state($catalog,$corrupt)['step']===1,
     'Corrupt session values reset safely instead of reaching array offsets');
@@ -125,6 +164,10 @@ lw_ok(str_contains($helper,"function_exists('software_product_model_for_product'
     &&str_contains($helper,'$group[\'group_key\']')&&str_contains($helper,'$edition[\'edition_key\']')
     &&str_contains($helper,'$offer[\'product_id\']')&&str_contains($helper,'$offer[\'billing_term\']'),
     'Current adapter feature-detects and translates the exact normalized product-model API');
+lw_ok(str_contains($helper,"software_license_wizard_rules(\$edition['rules']??null,true)")
+    &&str_contains($helper,"['required','optional','none']")
+    &&str_contains($helper,"'license_duration_days'=>[0,3650]"),
+    'Bound normalized edition requires the exact typed rules contract');
 lw_ok(!preg_match('/charge|gateway|subscription_create|send.*mail/i',$helper),
     'Wizard helper contains no charge, gateway, subscription-creation or customer-message operation');
 
