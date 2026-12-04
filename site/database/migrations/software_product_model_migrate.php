@@ -28,6 +28,12 @@ function software_product_model_information_default(mixed $value):?string{
     return $value;
 }
 
+/** MariaDB retains legacy integer display widths; MySQL 8 omits them. Width is not storage semantics. */
+function software_product_model_information_type(mixed $value):string{
+    $value=strtolower((string)$value);
+    return preg_replace('/\b(tinyint|smallint|mediumint|int|bigint)\([0-9]+\)/D','$1',$value)??$value;
+}
+
 function software_product_model_storage_valid(int $version=2):bool{
     if(!in_array($version,[1,2],true))return false;
     $prefix=config()['db']['prefix'];
@@ -142,7 +148,7 @@ function software_product_model_storage_valid(int $version=2):bool{
     $actualColumns=[];
     foreach($foundColumns as $row){
         $actualColumns[(string)$row['TABLE_NAME']][(string)$row['COLUMN_NAME']]=[
-            strtolower((string)$row['COLUMN_TYPE']),(string)$row['IS_NULLABLE'],software_product_model_information_default($row['COLUMN_DEFAULT']),
+            software_product_model_information_type($row['COLUMN_TYPE']),(string)$row['IS_NULLABLE'],software_product_model_information_default($row['COLUMN_DEFAULT']),
             $row['CHARACTER_SET_NAME'],$row['COLLATION_NAME'],strtolower((string)$row['EXTRA']),
         ];
     }

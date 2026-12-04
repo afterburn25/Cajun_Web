@@ -44,6 +44,10 @@ $ok('Version 1 storage upgrades additively and interrupted version 2 can finaliz
 $ok('MariaDB quoted and MySQL raw information defaults normalize before exact comparison',
     str_contains($migration,'software_product_model_information_default')
     &&str_contains($migration,'str_replace("\'\'","\'",substr($value,1,-1))'));
+$ok('MariaDB integer display widths normalize without weakening signedness or type checks',
+    str_contains($migration,'software_product_model_information_type')
+    &&str_contains($migration,'(tinyint|smallint|mediumint|int|bigint)\([0-9]+\)')
+    &&str_contains($migration,"software_product_model_information_type(\$row['COLUMN_TYPE'])"));
 $ok('Preparation records preservation in its audit',
     str_contains($migration,'existing products and licenses preserved'));
 $ok('Readiness validates exact engines, collations, columns and ordered indexes',
