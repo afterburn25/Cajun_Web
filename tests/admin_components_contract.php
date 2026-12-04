@@ -41,12 +41,19 @@ component_ok(str_contains($help, 'aria-label="Help: Domain lock &lt;unsafe&gt;"'
 component_ok(!str_contains($help, '<unsafe>') && str_contains($help, 'Important consequence'), 'Context help text must be escaped and structured.');
 component_ok(str_contains($help, 'href="/docs/licensing?topic=domain&amp;safe=1"'), 'Local documentation links must remain available.');
 
+$trustedHelp = component_render(fn() => admin_component_help('Trusted guide', 'A trusted external guide.', [], 'https://docs.cajunwebpro.com/licensing'));
+component_ok(str_contains($trustedHelp, 'href="https://docs.cajunwebpro.com/licensing"') && str_contains($trustedHelp, 'rel="noopener noreferrer"'), 'Allowlisted HTTPS documentation links may open safely.');
+
 $unsafeHelp = component_render(fn() => admin_component_help('Unsafe', 'No link should render.', [], 'javascript:alert(1)'));
 component_ok(!str_contains($unsafeHelp, 'javascript:') && !str_contains($unsafeHelp, '<a '), 'Unsafe help links must be rejected.');
 component_ok(admin_component_safe_href('//evil.example/help') === '' && admin_component_safe_href('/\\evil.example/help') === '', 'Protocol-relative and backslash-prefixed help links must be rejected.');
 component_ok(admin_component_safe_href("/docs/help\njavascript:alert(1)") === '', 'Help links containing control characters must be rejected.');
+component_ok(admin_component_safe_href('https://cajunwebpro.com/docs') === '' && admin_component_safe_href('http://cajunwebpro.com/docs') === '', 'Ordinary actions must reject every absolute URL.');
+component_ok(admin_component_documentation_href('https://evil.example/docs') === '' && admin_component_documentation_href('http://docs.cajunwebpro.com/docs') === '', 'Documentation links must reject arbitrary hosts and plaintext HTTP.');
+component_ok(admin_component_documentation_href('https://cajunwebpro.com.evil.example/docs') === '' && admin_component_documentation_href('https://cajunwebpro.com@evil.example/docs') === '', 'Documentation allowlisting must compare the parsed exact host.');
 
 $field = component_render(fn() => admin_component_input(
+    'product-form',
     'domain_name',
     'Registered domain <name>',
     'example.test"><script>alert(1)</script>',
@@ -62,20 +69,28 @@ component_ok(str_contains($field, 'required') && str_contains($field, '(required
 component_ok(!str_contains($field, '<script>') && !str_contains($field, 'onclick=') && !str_contains($field, 'style='), 'Field values and attributes must not admit HTML or event handlers.');
 component_ok(str_contains($field, '&lt;script&gt;alert(1)&lt;/script&gt;'), 'Submitted values must survive validation as escaped text.');
 
-$password = component_render(fn() => admin_component_input('account_password', 'Password', 'must-not-render', 'password', ['autocomplete' => 'new-password']));
+$password = component_render(fn() => admin_component_input('account-form', 'account_password', 'Password', 'must-not-render', 'password', ['autocomplete' => 'new-password']));
 component_ok(!str_contains($password, 'must-not-render') && str_contains($password, 'autocomplete="new-password"'), 'Password values must never be reflected.');
 
-$select = component_render(fn() => admin_component_select('license_type', 'License type', ['annual' => 'Annual', 'trial' => '<Trial>'], 'annual', ['required' => true]));
+$select = component_render(fn() => admin_component_select('license-form', 'license_type', 'License type', ['annual' => 'Annual', 'trial' => '<Trial>'], 'annual', ['required' => true]));
 component_ok(str_contains($select, 'value="annual" selected') && str_contains($select, '&lt;Trial&gt;'), 'Select choices must preserve selection and escape labels.');
 
-$check = component_render(fn() => admin_component_checkbox('domain_lock', 'Restrict to one domain', true, 'yes', 'Recommended for single-site licenses.'));
+$check = component_render(fn() => admin_component_checkbox('license-form', 'domain_lock', 'Restrict to one domain', true, 'yes', 'Recommended for single-site licenses.'));
 component_ok(str_contains($check, 'type="checkbox"') && str_contains($check, 'checked') && str_contains($check, 'aria-describedby='), 'Checkboxes must expose state and guidance.');
 
-$summary = component_render(fn() => admin_component_error_summary('Review these fields', ['domain_name' => 'Enter a valid domain.', 'bad name' => 'Must be ignored.']));
+$summary = component_render(fn() => admin_component_error_summary('product-form', 'Review these fields', ['domain_name' => 'Enter a valid domain.', 'bad name' => 'Must be ignored.']));
 component_ok(substr_count($summary, '<li>') === 1 && str_contains($summary, 'tabindex="-1"') && str_contains($summary, 'data-admin-error-summary'), 'Error summary must target only valid fields and receive focus.');
+component_ok(str_contains($summary, 'href="#' . admin_component_identifier('product-form', 'domain_name') . '"'), 'Error summaries must target fields in their stable form scope.');
+
+$sameNameA = component_render(fn() => admin_component_input('product-form', 'title', 'First title'));
+$sameNameB = component_render(fn() => admin_component_input('release-form', 'title', 'Second title'));
+preg_match('/\sid="([^"]+)"/', $sameNameA, $scopeA);
+preg_match('/\sid="([^"]+)"/', $sameNameB, $scopeB);
+component_ok(($scopeA[1] ?? '') !== '' && ($scopeB[1] ?? '') !== '' && $scopeA[1] !== $scopeB[1], 'Duplicate ordinary names in separate stable scopes must not duplicate IDs.');
 
 $notice = component_render(fn() => admin_component_notice('error', 'Could not save', 'Correct the highlighted fields; no changes were saved.', [
     ['href' => '#product-information', 'label' => 'Review product'],
+    ['href' => 'https://docs.cajunwebpro.com/licensing', 'label' => 'External links need the documentation component'],
     ['href' => 'data:text/html,unsafe', 'label' => 'Unsafe'],
 ]));
 component_ok(str_contains($notice, 'role="alert"') && substr_count($notice, '<a ') === 1, 'Error notices must announce corrections and reject unsafe actions.');
@@ -94,19 +109,24 @@ $licenseWizard = component_render(fn() => admin_component_wizard_steps(['Softwar
 component_ok(str_contains($licenseWizard, 'admin-wizard-progress--6') && substr_count($licenseWizard, '<li ') === 6, 'Wizard progress must support the six-step license flow.');
 
 $invalid = false;
-try { admin_component_input('bad name', 'Bad'); } catch (InvalidArgumentException) { $invalid = true; }
+try { admin_component_input('test-form', 'bad name', 'Bad'); } catch (InvalidArgumentException) { $invalid = true; }
 component_ok($invalid, 'Invalid field identifiers must fail closed.');
 $invalid = false;
-try { admin_component_input('safe', 'Bad', '', 'hidden'); } catch (InvalidArgumentException) { $invalid = true; }
+try { admin_component_input('test-form', 'safe', 'Bad', '', 'hidden'); } catch (InvalidArgumentException) { $invalid = true; }
 component_ok($invalid, 'Unsupported input types must fail closed.');
+$invalid = false;
+try { admin_component_input('bad scope', 'safe', 'Bad'); } catch (InvalidArgumentException) { $invalid = true; }
+component_ok($invalid, 'Missing or unstable component scopes must fail closed.');
 
 $root = dirname(__DIR__);
 $php = file_get_contents($root . '/site/includes/layout/admin_components.php');
 $css = file_get_contents($root . '/site/assets/css/admin-components.css');
 $js = file_get_contents($root . '/site/assets/js/admin-components.js');
 component_ok(is_string($php) && str_contains($php, "declare(strict_types=1)"), 'Component source must retain strict types.');
+component_ok(str_contains($php, 'these components are inert until the integration lead') && str_contains($php, "asset('admin-components.css')") && str_contains($php, 'tools/directory-map.json') && str_contains($php, 'site/install/bootstrap.generated.php') && !str_contains($php, 'layout loads this file'), 'Source must state the exact integration-lead-owned wiring and must not claim it is already loaded.');
 component_ok(is_string($js) && !str_contains($js, 'innerHTML') && !str_contains($js, 'localStorage') && !str_contains($js, 'sessionStorage'), 'Enhancement JavaScript must not inject HTML or persist private form/help state.');
 component_ok(str_contains($js, "event.key==='Escape'") && str_contains($js, 'beforeunload') && str_contains($js, "event.pointerType==='touch'") && str_contains($js, 'textContent') === false, 'Enhancement JavaScript must support hover, touch, Escape, and unsaved-change warnings without rewriting text.');
+component_ok(str_contains($js, 'event.defaultPrevented') && str_contains($js, "'admin:form-committed'") && str_contains($js, "querySelectorAll('[data-admin-error-summary]')"), 'Enhancements must retain dirty state for canceled actions and wire every error summary.');
 component_ok(is_string($css) && str_contains($css, ':focus-visible') && str_contains($css, '@media(hover:hover)') && str_contains($css, '@media(max-width:760px)') && str_contains($css, 'prefers-reduced-motion'), 'Component styles must cover keyboard, hover, touch/mobile, and reduced motion.');
 component_ok(contrast_ratio('#f4d37c', '#0a1a2b') >= 4.5 && contrast_ratio('#dce7f0', '#10263a') >= 4.5, 'Primary help colors must meet WCAG AA contrast.');
 

@@ -38,6 +38,15 @@ def run(output_dir: Path) -> dict:
             page = browser.new_page(viewport={'width': 1440, 'height': 1000})
             page.set_default_timeout(5000)
             page.set_content(html, wait_until='load')
+            error_summaries = page.locator('[data-admin-error-summary]')
+            assert error_summaries.count() == 2
+            assert error_summaries.first.evaluate('(node)=>node===document.activeElement')
+            scoped_inputs = page.locator('input[name="software_name"]')
+            assert scoped_inputs.count() == 2
+            scoped_ids = scoped_inputs.evaluate_all('(nodes)=>nodes.map(node=>node.id)')
+            assert len(set(scoped_ids)) == 2 and all(scoped_ids)
+            passed('Stable form scopes keep repeated ordinary field names and error targets unique')
+
             summary = page.locator('.admin-context-help > summary').first
             popover = page.locator('.admin-context-help__popover').first
             summary.hover()
@@ -55,10 +64,27 @@ def run(output_dir: Path) -> dict:
             assert summary.evaluate('(node)=>node===document.activeElement')
             passed('Keyboard Escape closes help and restores focus')
 
-            error_link = page.locator('[data-admin-error-summary] a').first
-            error_link.click()
-            assert page.locator('input[name="software_name"]').evaluate('(node)=>node===document.activeElement')
-            passed('Error summary moves focus to the invalid field')
+            error_summaries.nth(0).locator('a').first.click()
+            assert page.locator('form[data-fixture-form="product"] input[name="software_name"]').evaluate('(node)=>node===document.activeElement')
+            error_summaries.nth(1).locator('a').first.click()
+            assert page.locator('form[data-fixture-form="release"] input[name="software_name"]').evaluate('(node)=>node===document.activeElement')
+            passed('Every error summary moves focus to its scoped invalid field while initial focus remains first')
+
+            product_form = page.locator('form[data-fixture-form="product"]')
+            product_name = product_form.locator('input[name="software_name"]')
+            product_name.fill('Changed product')
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.addEventListener('submit',event=>event.preventDefault(),{once:true})")
+            product_form.locator('button[type="submit"]').click()
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.addEventListener('reset',event=>event.preventDefault(),{once:true})")
+            product_form.locator('button[type="reset"]').click()
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.dispatchEvent(new CustomEvent('admin:form-committed'))")
+            assert product_form.get_attribute('data-unsaved') is None
+            passed('Canceled submit and reset retain dirty state until an explicit committed hook')
 
             for width, height in VIEWPORTS:
                 page.set_viewport_size({'width': width, 'height': height})
@@ -71,7 +97,7 @@ def run(output_dir: Path) -> dict:
                 page.screenshot(path=output_dir / f'admin-components-{width}.png', full_page=True)
                 passed(f'Component fixture fits {width}px viewport')
 
-            no_script_context = browser.new_context(java_script_enabled=False, viewport={'width': 390, 'height': 844})
+            no_script_context = browser.new_context(java_script_enabled=False, viewport={'width': 320, 'height': 720})
             no_script = no_script_context.new_page()
             try:
                 no_script.set_default_timeout(5000)
@@ -83,7 +109,9 @@ def run(output_dir: Path) -> dict:
                 no_script_popover = no_script.locator('.admin-context-help__popover').first
                 assert no_script_popover.evaluate('(node)=>node.getBoundingClientRect().width') > 0
                 assert no_script_popover.is_visible()
-                passed('Native contextual-help disclosure remains usable without JavaScript')
+                overflow = no_script.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
+                assert overflow <= 1, f'320px no-JavaScript fixture overflows by {overflow}px'
+                passed('Native contextual-help disclosure remains usable without JavaScript at 320px')
             finally:
                 no_script_context.close()
         finally:
