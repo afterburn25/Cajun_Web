@@ -6,6 +6,8 @@ $canClients=staff_can('clients.manage',$user);
 $canCatalog=staff_can('catalog.manage',$user);
 $canPayments=staff_can('payments.manage',$user);
 $isOwner=staff_can('staff.manage',$user);
+$studioReady=studio_ready();
+$canReadStudio=$canClients&&$studioReady;
 $fresh=(int)one("SELECT COUNT(*) AS n FROM ".table('leads')." WHERE status='new'")['n'];
 $portfolio=(int)one('SELECT COUNT(*) AS n FROM '.table('projects'))['n'];
 $services=(int)one('SELECT COUNT(*) AS n FROM '.table('services'))['n'];
@@ -13,11 +15,11 @@ $testimonials=(int)one('SELECT COUNT(*) AS n FROM '.table('testimonials'))['n'];
 $realProjects=(int)one("SELECT COUNT(*) AS n FROM ".table('projects')." WHERE status='published' AND is_demo=0")['n'];
 
 $activeClients=$activeProjects=$outstandingInvoices=$pendingReviews=$pendingInvites=$expiredInvites=0;
-if($canClients){
+if($canReadStudio){
     $activeClients=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1')['n'];
     $activeProjects=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_jobs')." WHERE stage IN ('discovery','design','development','review','care')")['n'];
     $outstandingInvoices=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_invoices')." WHERE status='issued'")['n'];
-    $pendingReviews=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_versions')." WHERE decision='pending'")['n'];
+    $pendingReviews=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_versions')." v WHERE v.decision='pending' AND NOT EXISTS (SELECT 1 FROM ".table('studio_versions')." newer WHERE newer.job_id=v.job_id AND newer.kind=v.kind AND newer.version_no>v.version_no)")['n'];
     $pendingInvites=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1 AND invite_hash IS NOT NULL AND invite_expires>=?',[time()])['n'];
     $expiredInvites=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1 AND invite_hash IS NOT NULL AND invite_expires<?',[time()])['n'];
 }
@@ -31,9 +33,9 @@ $metrics=[
 
 $attention=[];
 if($fresh>0)$attention[]=['New project inquiries',$fresh.' waiting for review','leads'];
-if($canClients&&$pendingReviews>0)$attention[]=['Pending client reviews',$pendingReviews.' design or proposal version'.($pendingReviews===1?'':'s').' awaiting a decision','studio-clients'];
-if($canClients&&$outstandingInvoices>0)$attention[]=['Outstanding invoices',$outstandingInvoices.' issued invoice'.($outstandingInvoices===1?'':'s').' not recorded as paid or void',$canPayments?'invoice-payments':'studio-clients'];
-if($canClients&&$expiredInvites>0)$attention[]=['Expired client invitations',$expiredInvites.' invitation'.($expiredInvites===1?' needs':'s need').' a deliberate reissue','studio-clients'];
+if($canReadStudio&&$pendingReviews>0)$attention[]=['Pending client reviews',$pendingReviews.' design or proposal version'.($pendingReviews===1?'':'s').' awaiting a decision','studio-clients'];
+if($canReadStudio&&$outstandingInvoices>0)$attention[]=['Outstanding invoices',$outstandingInvoices.' issued invoice'.($outstandingInvoices===1?'':'s').' not recorded as paid or void',$canPayments?'invoice-payments':'studio-clients'];
+if($canReadStudio&&$expiredInvites>0)$attention[]=['Expired client invitations',$expiredInvites.' invitation'.($expiredInvites===1?' needs':'s need').' a deliberate reissue','studio-clients'];
 if($isOwner&&is_file(CWP_ROOT.'/install.php'))$attention[]=['Installer file remains on the server','The installer is blocked, but its physical file still needs removal','health'];
 
 $tableExists=static function(string $name):bool{
@@ -43,10 +45,10 @@ $tableExists=static function(string $name):bool{
 };
 $probe=static function(callable $check):bool{
     try{return $check()===true;}
-    catch(Throwable $error){report_error($error);return false;}
+    catch(Throwable){return false;}
 };
 $emailAccepted=setting('email_mode')!=='disabled'
-    &&one("SELECT id FROM ".table('audit')." WHERE action='email.test' ORDER BY id DESC LIMIT 1")!==null;
+    &&one("SELECT t.id FROM ".table('audit')." t WHERE t.action='email.test' AND t.id>COALESCE((SELECT MAX(c.id) FROM ".table('audit')." c WHERE c.action='email.configure'),0) ORDER BY t.id DESC LIMIT 1")!==null;
 $sandboxAuthenticated=$isOwner&&$probe(static function():bool{
     return payments_ready()&&(payments_gateway('sandbox')['validation']??'')==='authenticated';
 });
@@ -58,12 +60,10 @@ $softwareCatalog=$isOwner&&$probe(static function()use($tableExists):bool{
     return setting('software_commerce_version')==='3'&&$tableExists('software_product_policies')
         &&one('SELECT product_id FROM '.table('software_product_policies').' ORDER BY product_id LIMIT 1')!==null;
 });
-$providerConnected=$isOwner&&$probe(static function():bool{
-    if(!function_exists('provider_settings_ready')||!provider_settings_ready())return false;
-    foreach(all('SELECT id FROM '.table('provider_profiles').' WHERE enabled=1 ORDER BY id LIMIT 25') as $profile){
-        if(provider_checks_current_success((string)$profile['id']))return true;
-    }
-    return false;
+$providerConnected=$isOwner&&$probe(static function()use($tableExists):bool{
+    if(!function_exists('provider_settings_ready')||!provider_settings_ready()
+        ||!$tableExists('provider_checks')||!$tableExists('provider_check_results'))return false;
+    return one('SELECT p.id FROM (SELECT id,revision FROM '.table('provider_profiles')." WHERE enabled=1 AND credentials<>'' ORDER BY id LIMIT 25) p JOIN ".table('provider_checks').' c ON c.id=(SELECT latest.id FROM '.table('provider_checks').' latest WHERE latest.profile_id=p.id ORDER BY latest.started_epoch DESC,latest.id DESC LIMIT 1) JOIN '.table('provider_check_results')." r ON r.id=c.id WHERE c.profile_revision=p.revision AND r.state='verified' AND r.result_code='connected' AND r.finished_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ".table('provider_checks').' tied WHERE tied.profile_id=p.id AND tied.started_epoch=c.started_epoch AND tied.id<>c.id) LIMIT 1')!==null;
 });
 
 $setup=[
@@ -92,7 +92,7 @@ $setupDone=count(array_filter($setup,static fn(array $item):bool=>$item[1]));
 
 <div class="dashboard-columns">
 <section class="admin-card"><div class="card-header"><h2>Recent conversations</h2><a href="<?=esc(admin_url('leads'))?>">View all ↗</a></div><?php $recent=all('SELECT * FROM '.table('leads').' ORDER BY id DESC LIMIT 5');if(!$recent):?><div class="quiet-empty"><?=icon('mail')?><h3>Your next inquiry starts here.</h3><p>Messages from your project form will appear in this private inbox.</p><a href="<?=esc(page_url('contact'))?>" target="_blank" rel="noopener">Open project form ↗</a></div><?php else:foreach($recent as $lead):?><a class="recent-row" href="<?=esc(admin_url('lead',['id'=>$lead['id']]))?>"><div><strong><?=esc($lead['name'])?></strong><span><?=esc($lead['service'])?> · <?=format_date($lead['created_at'])?></span></div><?=badge($lead['status'])?></a><?php endforeach;endif;?></section>
-<section class="admin-card"><div class="card-header"><h2>Workspace status</h2></div><dl class="health-list"><?php if($canClients):?><div><dt>Active clients</dt><dd><?=number_format($activeClients)?></dd></div><div><dt>Active projects</dt><dd><?=number_format($activeProjects)?></dd></div><div><dt>Outstanding invoices</dt><dd><?=number_format($outstandingInvoices)?></dd></div><div><dt>Pending client invitations</dt><dd><?=number_format($pendingInvites)?></dd></div><?php endif;?><div><dt>Website mode</dt><dd><?=setting('site_published')==='1'?'Search indexing enabled':'Private preview'?></dd></div><div><dt>Email transport</dt><dd><?=$emailAccepted?'Accepted test retained':(setting('email_mode')==='disabled'?'Disabled':'Configured; test not retained')?></dd></div><div><dt>Connection</dt><dd><?=https_request()?'HTTPS':'HTTP development / review required'?></dd></div></dl></section>
+<section class="admin-card"><div class="card-header"><h2>Workspace status</h2></div><dl class="health-list"><?php if($canReadStudio):?><div><dt>Active clients</dt><dd><?=number_format($activeClients)?></dd></div><div><dt>Active projects</dt><dd><?=number_format($activeProjects)?></dd></div><div><dt>Outstanding invoices</dt><dd><?=number_format($outstandingInvoices)?></dd></div><div><dt>Pending client invitations</dt><dd><?=number_format($pendingInvites)?></dd></div><?php endif;?><div><dt>Website mode</dt><dd><?=setting('site_published')==='1'?'Search indexing enabled':'Private preview'?></dd></div><div><dt>Email transport</dt><dd><?=$emailAccepted?'Accepted test retained':(setting('email_mode')==='disabled'?'Disabled':'Configured; test not retained')?></dd></div><div><dt>Connection</dt><dd><?=https_request()?'HTTPS':'HTTP development / review required'?></dd></div></dl></section>
 </div>
 
 <section class="admin-card"><div class="card-header"><h2>Portfolio collection</h2><a href="<?=esc(admin_url('projects'))?>">Manage portfolio ↗</a></div><div class="admin-project-grid"><?php $projects=all('SELECT * FROM '.table('projects').' ORDER BY sort_order,id LIMIT 3');foreach($projects as $project):?><a class="admin-project-tile" href="<?=esc(admin_url('project',['id'=>$project['id']]))?>"><img src="<?=esc(image_url($project))?>" alt="<?=esc($project['title'])?>" width="500" height="280" loading="lazy"><div><h3><?=esc($project['title'])?></h3><span><?=$project['is_demo']?'Design concept':'Client project'?> · <?=esc($project['status'])?></span></div></a><?php endforeach;if(!$projects):?><p class="hint">Add your first portfolio project to start this collection.</p><?php endif;?></div></section>
