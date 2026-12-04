@@ -258,6 +258,13 @@ function studio_admin_action(string $action,array $user): never {
         software_commerce_prepare(posted('current_password',200));
         flash('Software license and purchase storage is prepared. Existing licenses were retained.');
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_license_wizard'){
+        if(support_current())throw new RuntimeException('Leave client support before preparing a customer license.');
+        staff_require('staff.manage');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        $catalog=software_license_wizard_current_catalog();
+        $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=software_license_wizard_transition($catalog,$_POST);
+        redirect(admin_url('studio-licenses',['license_wizard'=>(string)$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]['step']]).'#license-create');
     }elseif($action==='software_license_review'){
         if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
         staff_require('staff.manage');
@@ -284,6 +291,8 @@ function studio_admin_action(string $action,array $user): never {
         redirect(admin_url('studio-licenses',['license_review'=>'1']).'#license-create');
     }elseif($action==='software_license_review_clear'){
         unset($_SESSION['software_license_review']);
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        software_license_wizard_reset();
         redirect(admin_url('studio-licenses').'#license-create');
     }elseif($action==='software_license_issue'){
         if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
@@ -341,6 +350,24 @@ function studio_admin_action(string $action,array $user): never {
         unset($_SESSION['software_license_review']);
         $_SESSION['license_key_created']=$result['key'];
         $_SESSION['license_created_summary']=$current['product']['title'].' issued to '.$current['customer']['name'].' for '.$current['license']['domain'];
+        $edition=$current['product']['title'];
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        try{
+            $wizardCatalog=software_license_wizard_current_catalog();
+            $wizardState=software_license_wizard_state($wizardCatalog);
+            if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===$current['product']['sku']){
+                $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
+            }
+        }catch(Throwable){/* Confirmation retains the exact product title when no grouping snapshot is available. */}
+        $_SESSION['license_created_confirmation']=[
+            'key'=>$result['key'],'software'=>$current['product']['title'],'edition'=>$edition,
+            'license_type'=>$current['license']['type'],'customer'=>$current['customer']['name'],
+            'domain'=>$current['license']['domain'],'expires_at'=>$current['license']['expires_at'],
+            'activation_status'=>'Active','billing_term'=>$current['product']['billing_term'],
+            'package'=>$current['release']===null?null:['version'=>$current['release']['version'],'title'=>$current['release']['title']],
+            'instructions'=>'Give the key to the named customer through an owner-approved private channel. The customer can sign in to the portal to download an entitled package; no message was sent automatically.',
+        ];
+        software_license_wizard_reset();
         redirect(admin_url('studio-licenses').'#license-register');
     }elseif($action==='software_license_lifecycle'){
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
@@ -505,7 +532,33 @@ function studio_admin_action(string $action,array $user): never {
             }
             $key=license_create($customerId,$productId,(int)$user['id'],isset($_POST['master'])&&$_POST['master']==='1');
         }
-        $_SESSION['license_key_created']=$key;$target='studio-licenses';
+        $_SESSION['license_key_created']=$key;
+        if($advanced){
+            $product=one('SELECT title,term FROM '.table('catalog_products').' WHERE sku=?',[strtoupper($productId)]);
+            $customer=one('SELECT name FROM '.table('studio_clients').' WHERE id=?',[$customerId]);
+            $release=one('SELECT version,title FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[strtoupper($productId)]);
+            $edition=(string)($product['title']??$productId);
+            require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+            try{
+                $wizardCatalog=software_license_wizard_current_catalog();
+                $wizardState=software_license_wizard_state($wizardCatalog);
+                if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===strtoupper($productId)){
+                    $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
+                }
+            }catch(Throwable){/* A created key must remain displayable if optional grouping is unavailable. */}
+            $_SESSION['license_created_confirmation']=[
+                'key'=>$key,'software'=>(string)($product['title']??$productId),'edition'=>$edition,
+                'license_type'=>$kind,'customer'=>(string)($customer['name']??'Internal reference customer'),
+                'domain'=>$domain,'expires_at'=>$expiry,'activation_status'=>'Active',
+                'billing_term'=>(string)($product['term']??'once'),
+                'package'=>$release?['version'=>(string)$release['version'],'title'=>(string)$release['title']]:null,
+                'instructions'=>$master
+                    ?'Store this internal key in the approved staging secret location. Never deliver it through a customer portal, bundle, email, or public documentation.'
+                    :'Give the key to the named customer through an owner-approved private channel. No message was sent automatically.',
+            ];
+            software_license_wizard_reset();
+        }
+        $target='studio-licenses';
     }elseif($action==='studio_license_deactivate'){
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
         $id=gint($_POST,'id',1,2147483647);if(!one('SELECT id FROM '.table('website_licenses').' WHERE id=?',[$id]))throw new InvalidArgumentException('License not found.');
