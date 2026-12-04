@@ -16,12 +16,12 @@ if (!is_string($css) || !is_string($js)) throw new RuntimeException('Administrat
 </style></head><body><main class="fixture">
 <div class="fixture-grid"><section class="fixture-card"><div class="fixture-heading"><h1>Create software product</h1><?php admin_component_help('Create software product', 'Use one guided flow for editions, billing, licensing, and shared packages.', ['why'=>'This keeps related offerings together.','external'=>'A payment provider is required only for online purchases.']); ?></div>
 <?php admin_component_wizard_steps(['Product', 'Pricing', 'Licensing', 'Packages', 'Review'], 2); ?>
-<?php admin_component_error_summary('Review these fields', ['software_name'=>'Enter a software name.']); ?>
-<form data-admin-unsaved-warning>
-<?php admin_component_input('software_name', 'Software name', 'Example product', 'text', ['required'=>true,'maxlength'=>120], 'Customers see this name.', 'Enter a software name.', ['summary'=>'Choose a clear customer-facing name.']); ?>
-<?php admin_component_textarea('description', 'Description', 'A concise product description.', ['maxlength'=>1200], 'Explain who this software is for.'); ?>
-<?php admin_component_select('visibility', 'Visibility', ['draft'=>'Private draft','published'=>'Visible to customers'], 'draft', [], 'Publishing does not enable payments.'); ?>
-<?php admin_component_checkbox('trial_available', 'Offer a trial', false, '1', 'Trial duration and restrictions are configured in Licensing.'); ?>
-<button class="btn gold" type="submit">Continue to Pricing</button></form></section>
-<aside class="fixture-card"><?php admin_component_context_panel('Product summary', 'The review step will show every edition and offering.', ['2 editions','One-time, monthly, and annual options','One shared installer']); ?><?php admin_component_notice('warning', 'No payments enabled', 'Pricing may be prepared without contacting a payment provider.'); ?></aside></div>
+<?php admin_component_error_summary('product-form', 'Review these fields', ['software_name'=>'Enter a software name.']); ?>
+<form data-admin-unsaved-warning data-fixture-form="product">
+<?php admin_component_input('product-form', 'software_name', 'Software name', 'Example product', 'text', ['required'=>true,'maxlength'=>120], 'Customers see this name.', 'Enter a software name.', ['summary'=>'Choose a clear customer-facing name.']); ?>
+<?php admin_component_textarea('product-form', 'description', 'Description', 'A concise product description.', ['maxlength'=>1200], 'Explain who this software is for.'); ?>
+<?php admin_component_select('product-form', 'visibility', 'Visibility', ['draft'=>'Private draft','published'=>'Visible to customers'], 'draft', [], 'Publishing does not enable payments.'); ?>
+<?php admin_component_checkbox('product-form', 'trial_available', 'Offer a trial', false, '1', 'Trial duration and restrictions are configured in Licensing.'); ?>
+<button class="btn gold" type="submit">Continue to Pricing</button><button class="btn outline" type="reset">Reset</button></form></section>
+<aside class="fixture-card"><?php admin_component_error_summary('release-form', 'Review the release', ['software_name'=>'Enter a release display name.']); ?><form data-admin-unsaved-warning data-fixture-form="release"><?php admin_component_input('release-form', 'software_name', 'Release display name', 'Example release', 'text', ['required'=>true], 'This ordinary name is intentionally repeated in a separate scope.', 'Enter a release display name.'); ?></form><?php admin_component_context_panel('Product summary', 'The review step will show every edition and offering.', ['2 editions','One-time, monthly, and annual options','One shared installer']); ?><?php admin_component_notice('warning', 'No payments enabled', 'Pricing may be prepared without contacting a payment provider.'); ?></aside></div>
 </main><script><?=$js?></script></body></html>
