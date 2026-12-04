@@ -52,6 +52,8 @@ mi_refuse(fn()=>software_license_master_intent_claim($expired['token'],3001),'Re
 $controller=file_get_contents(CWP_CODE_ROOT.'/admin/controllers/studio.php');
 $view=file_get_contents(CWP_CODE_ROOT.'/admin/views/studio/licenses.php');
 $helper=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php');
+$native=file_get_contents(__DIR__.'/software_license_master_intent_native.php');
+$workflow=file_get_contents(dirname(__DIR__).'/.github/workflows/software-commerce-native-fast.yml');
 mi_ok(is_string($controller)&&str_contains($controller,"elseif(\$action==='software_license_master_issue')")
     &&str_contains($controller,'software_license_master_intent_claim($token)')
     &&str_contains($controller,'software_license_master_existing_id($review)')
@@ -70,5 +72,22 @@ mi_ok(str_contains($helper,'software_license_wizard_rules_assert')
     &&str_contains($controller,'software_license_wizard_rules_assert')
     &&str_contains($helper,'activation, support, staging, development and rule-revision terms'),
     'Supported normalized rules are enforced and unsnapshotted dimensions fail closed at review and final issuance');
+mi_ok(is_string($native)&&str_contains($native,'$testHost!==\'127.0.0.1\'')
+    &&str_contains($native,'($testDb[\'name\']??null)!==$testDatabase')
+    &&str_contains($native,'$testPrefix=\'slwi_\'.bin2hex(random_bytes(6)).\'_\'')
+    &&str_contains($native,'information_schema.TABLES')
+    &&str_contains($native,'if($existing!==[])throw new RuntimeException')
+    &&str_contains($native,'if($cleanupAllowed){'),
+    'Native master issuance uses an exact disposable loopback connection and cleans only a unique empty prefix');
+mi_ok(is_string($workflow)
+    &&substr_count($workflow,"      - 'site/admin/controllers/studio.php'")===2
+    &&substr_count($workflow,"      - 'site/admin/views/studio/licenses.php'")===2
+    &&substr_count($workflow,"      - 'tests/software_license_master_intent_contract.php'")===2
+    &&substr_count($workflow,"      - 'tests/software_license_wizard_contract.php'")===2
+    &&str_contains($workflow,'actions/checkout@11d5960a326750d5838078e36cf38b85af677262')
+    &&!str_contains($workflow,'actions/checkout@v4')
+    &&str_contains($workflow,'php -n tests/software_license_master_intent_contract.php')
+    &&str_contains($workflow,'php -n tests/software_license_wizard_contract.php'),
+    'Focused workflow admits route, view and contracts, executes portable checks and pins checkout');
 
 echo json_encode(['passed'=>true,'count'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;
