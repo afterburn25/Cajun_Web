@@ -144,10 +144,16 @@ def run(output_dir: Path) -> dict:
                 assert box and box['width'] >= 44 and box['height'] >= 44
                 touch_summary.tap()
                 assert touch_help.get_attribute('open') is not None
-                assert touch_summary.get_attribute('aria-expanded') == 'true'
+                touch.wait_for_function(
+                    '(node)=>node.getAttribute("aria-expanded")==="true"',
+                    arg=touch_summary.element_handle(),
+                )
                 touch.locator('h1').tap()
                 assert touch_help.get_attribute('open') is None
-                assert touch_summary.get_attribute('aria-expanded') == 'false'
+                touch.wait_for_function(
+                    '(node)=>node.getAttribute("aria-expanded")==="false"',
+                    arg=touch_summary.element_handle(),
+                )
                 overflow = touch.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
                 assert overflow <= 1, f'320px touch fixture overflows by {overflow}px'
                 passed('Touch-enabled mobile tap opens and dismisses contextual help at 320px')
