@@ -107,6 +107,8 @@ try{
         &&$wizardReplay['release_id']===$wizardCreated['release_id']
         &&(int)query('SELECT COUNT(*) FROM '.table('catalog_products')." WHERE sku LIKE 'SOFTWARE-WIZARD-SUITE-%'")->fetchColumn()===6,
         'Completed wizard replay returns the retained graph and creates no duplicate offer');
+    software_onboarding_wizard_clear();$wizard['request_key']=$wizardRequest['request_key'];
+    $_SESSION['software_product_wizard']=$wizard;
     try{software_onboarding_wizard_step([
         'wizard_step'=>'4','wizard_target'=>'5','version'=>'not a version','release_notes'=>'Invalid replacement',
         'installation_instructions'=>'Do not retain the old binding',
@@ -117,7 +119,8 @@ try{
             &&!software_onboarding_wizard_request_matches($wizardRequest,$failedValidation),
             'Failed Step-4 validation invalidates stale creation authority before validating release fields');
     }
-    $wizard['request_key']=$wizardRequest['request_key'];$_SESSION['software_product_wizard']=$wizard;
+    software_onboarding_wizard_clear();$wizard['request_key']=$wizardRequest['request_key'];
+    $_SESSION['software_product_wizard']=$wizard;
     $_FILES['package']=['error'=>UPLOAD_ERR_NO_FILE,'tmp_name'=>'','name'=>''];
     try{software_onboarding_wizard_upload_file('package',[
         'wizard_step'=>'4','wizard_target'=>'5','version'=>'2.0.1','release_notes'=>'Replacement notes',
