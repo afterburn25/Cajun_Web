@@ -67,7 +67,8 @@ mi_ok(str_contains($view,'Exact internal purpose')&&str_contains($view,'Monthly 
     &&str_contains($view,'Not applicable to this internal master key'),
     'Review and confirmation show exact purpose and accurate master cadence semantics');
 mi_ok(str_contains($helper,'software_license_wizard_rules_assert')
-    &&str_contains($controller,'software_license_wizard_rules_assert'),
-    'Normalized edition domain and duration rules are enforced at review and final issuance');
+    &&str_contains($controller,'software_license_wizard_rules_assert')
+    &&str_contains($helper,'activation, support, staging, development and rule-revision terms'),
+    'Supported normalized rules are enforced and unsnapshotted dimensions fail closed at review and final issuance');
 
 echo json_encode(['passed'=>true,'count'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;

@@ -5,6 +5,7 @@ on:
       - feature/software-license-commerce-20261025
     paths:
       - 'tests/software_commerce_native.php'
+      - 'tests/software_license_master_intent_native.php'
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
       - 'site/app/billing/software_*.php'
@@ -21,6 +22,7 @@ on:
       - 'chatgpt/**'
     paths:
       - 'tests/software_commerce_native.php'
+      - 'tests/software_license_master_intent_native.php'
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
       - 'site/app/billing/software_*.php'
@@ -74,8 +76,9 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-commerce-native-commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-commerce-native-tree.txt
-          sha256sum site/app/licenses/software_grants.php tests/software_commerce_native.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
+          sha256sum site/app/licenses/software_grants.php site/app/licenses/software_license_wizard.php site/admin/controllers/studio.php tests/software_commerce_native.php tests/software_license_master_intent_native.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
           php tests/software_commerce_native.php 2>&1 | tee qa/software-commerce-native.log
+          php tests/software_license_master_intent_native.php 2>&1 | tee qa/software-commerce-native-master-intent.log
       - name: Preserve native regression evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -262,7 +262,8 @@ function studio_admin_action(string $action,array $user): never {
         if(support_current())throw new RuntimeException('Leave client support before preparing a customer license.');
         staff_require('staff.manage');
         require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
-        $catalog=software_license_wizard_current_catalog();
+        $lookup=is_string($_POST['catalog_sku']??null)?trim($_POST['catalog_sku']):'';
+        $catalog=software_license_wizard_current_catalog($lookup!==''?$lookup:software_license_wizard_session_sku());
         $next=software_license_wizard_transition($catalog,$_POST);
         software_license_master_intent_reset();
         if(($next['step']??0)===6&&($next['license_type']??'')===SoftwareLicensePolicy::MASTER){
@@ -283,7 +284,8 @@ function studio_admin_action(string $action,array $user): never {
         }
         $normalizedExpiry=$rawExpiry===''?null:str_replace('T',' ',$rawExpiry).(strlen($rawExpiry)===16?':00':'');
         require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
-        $rulesProduct=software_license_wizard_selected_for_product(software_license_wizard_current_catalog(),strtoupper(posted('product_id',60)))['product'];
+        $reviewSku=strtoupper(posted('product_id',60));
+        $rulesProduct=software_license_wizard_selected_for_product(software_license_wizard_current_catalog($reviewSku),$reviewSku)['product'];
         software_license_wizard_rules_assert($rulesProduct,posted('license_type',20),posted('domain',253),$normalizedExpiry);
         $review=software_grant_manual_review(
             gint($_POST,'customer_id',1,2147483647),posted('product_id',60),posted('license_type',20),
@@ -341,7 +343,7 @@ function studio_admin_action(string $action,array $user): never {
                     (string)$input['license_type'],(string)$input['licensee_name'],
                     $input['domain'],$input['expires_at']);
                 require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
-                $rulesProduct=software_license_wizard_selected_for_product(software_license_wizard_current_catalog(),(string)$input['product_id'])['product'];
+                $rulesProduct=software_license_wizard_selected_for_product(software_license_wizard_current_catalog((string)$input['product_id']),(string)$input['product_id'])['product'];
                 software_license_wizard_rules_assert($rulesProduct,(string)$input['license_type'],
                     is_string($input['domain'])?$input['domain']:null,$input['expires_at']);
                 if($current['release']===null){
@@ -368,7 +370,7 @@ function studio_admin_action(string $action,array $user): never {
         $edition=$current['product']['title'];
         require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
         try{
-            $wizardCatalog=software_license_wizard_current_catalog();
+            $wizardCatalog=software_license_wizard_current_catalog((string)$current['product']['sku']);
             $wizardState=software_license_wizard_state($wizardCatalog);
             if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===$current['product']['sku']){
                 $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
@@ -427,7 +429,7 @@ function studio_admin_action(string $action,array $user): never {
         $review=$issued['review'];$_SESSION['license_key_created']=$issued['key'];
         $edition=$review['product']['title'];
         try{
-            $wizardCatalog=software_license_wizard_current_catalog();$wizardState=software_license_wizard_state($wizardCatalog);
+            $wizardCatalog=software_license_wizard_current_catalog((string)$review['product']['sku']);$wizardState=software_license_wizard_state($wizardCatalog);
             if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===$review['product']['sku']){
                 $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
             }
@@ -614,7 +616,7 @@ function studio_admin_action(string $action,array $user): never {
             $edition=(string)($product['title']??$productId);
             require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
             try{
-                $wizardCatalog=software_license_wizard_current_catalog();
+                $wizardCatalog=software_license_wizard_current_catalog(strtoupper($productId));
                 $wizardState=software_license_wizard_state($wizardCatalog);
                 if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===strtoupper($productId)){
                     $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];

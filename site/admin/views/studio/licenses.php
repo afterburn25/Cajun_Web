@@ -62,8 +62,12 @@ if($softwareReady){
         try{software_product_policy_current_snapshot(software_product_policy((int)$product['id']));return true;}
         catch(Throwable){return false;}
     }));
-    try{$licenseWizardCatalog=software_license_wizard_current_catalog();$licenseWizard=software_license_wizard_state($licenseWizardCatalog);$licenseMasterIntent=software_license_master_intent_current();}
-    catch(Throwable){$licenseWizardCatalog=['groups'=>[],'products'=>[]];$licenseWizard=software_license_wizard_default_state();}
+    try{$licenseWizardCatalog=software_license_wizard_current_catalog(software_license_wizard_session_sku());$licenseWizard=software_license_wizard_state($licenseWizardCatalog);$licenseMasterIntent=software_license_master_intent_current();}
+    catch(Throwable){
+        software_license_wizard_reset();$licenseMasterIntent=null;
+        try{$licenseWizardCatalog=software_license_wizard_current_catalog();$licenseWizard=software_license_wizard_state($licenseWizardCatalog);}
+        catch(Throwable){$licenseWizardCatalog=['groups'=>[],'products'=>[]];$licenseWizard=software_license_wizard_default_state();}
+    }
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];
 $financeOffers=$financeOffersReady?license_finance_offer_list_admin():[];
@@ -300,8 +304,9 @@ Both must be present before production settings can be read; this page still off
 <p><?=esc([1=>'Choose the software this key will authorize.',2=>'Choose the customer-facing edition. Current ungrouped catalog products remain separate and are never guessed from their names or internal codes.',3=>'Choose the billing option and the kind of license to create.',4=>'Associate the license with an active customer record.',5=>'Set the domain and expiration, or document the controlled purpose for an internal staging key.',6=>'Review every value. The next action still performs a fresh policy and release review before an ordinary customer key is created.'][$wizardStep])?></p></header>
 <?php if($wizardStep===1): ?>
 <form method="post"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','1'); ?>
-<label>Software<select name="software_key" required><option value="">Choose software…</option><?php foreach($licenseWizardCatalog['groups'] as $group): ?><option value="<?=esc($group['key'])?>"<?=$licenseWizard['software_key']===$group['key']?' selected':''?>><?=esc($group['name'])?></option><?php endforeach; ?></select></label>
-<p class="hint">Only active software with a valid owner-reviewed license policy appears here. Internal product codes are intentionally hidden.</p><button class="btn gold" name="wizard_move" value="next">Continue to edition</button></form>
+<label>Software<select name="software_key"><option value="">Choose from the first 100 active products…</option><?php foreach($licenseWizardCatalog['groups'] as $group): ?><option value="<?=esc($group['key'])?>"<?=$licenseWizard['software_key']===$group['key']?' selected':''?>><?=esc($group['name'])?></option><?php endforeach; ?></select></label>
+<label>Or enter an exact software SKU<input name="catalog_sku" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9_-]{1,59}" value="<?=esc((string)$licenseWizard['catalog_sku'])?>" placeholder="SOFTWARE-PRODUCT-YEAR"></label>
+<p class="hint">The exact-SKU lookup makes every current or future active software product reachable without loading an unbounded catalog. Retired products and products without a valid owner-reviewed license policy remain unavailable.</p><button class="btn gold" name="wizard_move" value="next">Continue to edition</button></form>
 <?php elseif($wizardStep===2): $wizardGroup=$licenseWizardCatalog['groups'][$licenseWizard['software_key']]; ?>
 <form method="post"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','2'); ?>
 <p class="admin-callout"><strong><?=esc($wizardGroup['name'])?></strong><br>Choose one edition. The current compatibility adapter shows each independent catalog product as its own edition until normalized group relationships are installed.</p>
@@ -317,7 +322,7 @@ Both must be present before production settings can be read; this page still off
 <label>Customer<select name="customer_id" required><option value="">Choose an active customer…</option><?php foreach($softwareCustomers as $id=>$name): ?><option value="<?=(int)$id?>"<?=$licenseWizard['customer_id']===(int)$id?' selected':''?>><?=esc($name)?></option><?php endforeach; ?></select></label>
 <label>Licensee display name <span class="hint">Optional; defaults to the selected customer.</span><input name="licensee_name" maxlength="190" value="<?=esc((string)$licenseWizard['licensee_name'])?>"></label>
 <p><a class="btn outline" href="<?=esc(admin_url('studio-clients'))?>">Create a new customer</a></p><p class="hint">Creating a customer is a separate protected workflow. Return here afterward; this wizard keeps only nonsecret selections in your administrator session.</p><button class="btn gold" name="wizard_move" value="next">Continue to restrictions</button></form>
-<?php elseif($wizardStep===5): $wizardSelected=software_license_wizard_selected($licenseWizardCatalog,$licenseWizard);$wizardRules=$wizardSelected['edition']['rules'];$wizardRulesBlocked=$licenseWizard['license_type']!=='master'&&is_array($wizardRules)&&($wizardRules['domain_mode']!=='required'||($wizardRules['license_duration_days']>0&&$licenseWizard['license_type']==='standard')); ?>
+<?php elseif($wizardStep===5): $wizardSelected=software_license_wizard_selected($licenseWizardCatalog,$licenseWizard);$wizardRules=$wizardSelected['edition']['rules'];$wizardRulesBlocked=$licenseWizard['license_type']!=='master'&&is_array($wizardRules); ?>
 <form method="post"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','5'); ?>
 <?php if($licenseWizard['license_type']==='master'): ?>
 <p class="notice warning"><strong>Internal staging master.</strong> This product-specific key authorizes any domain and must never be delivered through a customer portal, bundle, email, or public document.</p>
@@ -328,6 +333,7 @@ Both must be present before production settings can be read; this page still off
 <label>Expiration in UTC <span class="hint"><?=$licenseWizard['license_type']==='standard'?'Lifetime licenses must leave this blank.':'Required and must be in the future.'?></span><input type="datetime-local" name="expires_at"<?=$licenseWizard['license_type']==='standard'?'':' required'?> value="<?=esc((string)$licenseWizard['expires_at'])?>"></label>
 <?php if(is_array($wizardRules)&&$wizardRules['domain_mode']!=='required'): ?><p class="notice warning">This edition uses optional or domain-free licensing. Current manual entitlement storage cannot represent that rule safely, so issuance remains unavailable pending resolver integration.</p>
 <?php elseif(is_array($wizardRules)&&$wizardRules['license_duration_days']>0): ?><p class="notice info">This edition limits a manual license to <?=(int)$wizardRules['license_duration_days']?> days from issuance. Choose Trial or Temporary and keep the expiration within that cap.</p><?php endif; ?>
+<?php if(is_array($wizardRules)): ?><p class="notice warning">This normalized edition also carries activation, support, staging, development and rule-revision terms. Current manual entitlement storage cannot snapshot all of them exactly, so customer issuance remains unavailable until resolver and entitlement storage integration is complete. Existing licenses are unchanged.</p><?php endif; ?>
 <p class="admin-callout"><strong>Installation and update limits</strong><br>The final review loads the current saved product policy and latest approved release. This wizard does not override those owner-reviewed rules.</p>
 <?php endif; ?><button class="btn gold" name="wizard_move" value="next"<?=$wizardRulesBlocked?' disabled':''?>>Continue to review</button></form>
 <?php else: $wizardReview=software_license_wizard_review_values($licenseWizardCatalog,$licenseWizard);$wizardCustomer=$softwareCustomers[$licenseWizard['customer_id']]??null; ?>
