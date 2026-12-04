@@ -12,7 +12,7 @@ $ok=static function(string $name,bool $condition)use(&$checks):void{
 
 $ok('Schema is generic and contains no Adult Core identity',
     !str_contains(strtolower($schema),'adult core')&&!str_contains($schema,'SOFTWARE-ADULT'));
-foreach(['software_product_groups','software_product_editions','software_edition_rules','software_product_offers','software_product_packages','software_product_drafts'] as $table){
+foreach(['software_product_groups','software_product_editions','software_edition_rules','software_product_offers','software_product_packages','software_product_releases','software_product_drafts'] as $table){
     $ok('Schema declares '.$table,str_contains($schema,"'".$table."'=>"));
 }
 $ok('Offers bind one catalog product exactly once',str_contains($schema,'UNIQUE catalog_product(product_id)'));
@@ -20,7 +20,12 @@ $ok('Each edition has at most one offer per billing term',str_contains($schema,'
 $ok('Packages bind to groups independently of billing offers',
     str_contains($schema,"'software_product_packages'")
     &&str_contains($schema,'PRIMARY KEY (group_id,asset_id,package_kind)'));
-$ok('All relationship foreign keys preserve history',substr_count($schema,'ON DELETE RESTRICT ON UPDATE RESTRICT')===6);
+$ok('All relationship foreign keys preserve history',substr_count($schema,'ON DELETE RESTRICT ON UPDATE RESTRICT')===9);
+$ok('Release metadata retains shared full and optional upgrade package evidence',
+    str_contains($schema,"'software_product_releases'")&&str_contains($schema,'release_notes TEXT NOT NULL')
+    &&str_contains($schema,'installation_instructions TEXT NOT NULL')
+    &&str_contains($schema,'full_asset_id BIGINT UNSIGNED NOT NULL')
+    &&str_contains($schema,'upgrade_asset_id BIGINT UNSIGNED NULL'));
 $ok('Draft keys are exact ASCII identities',
     str_contains($schema,'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY'));
 $ok('Preparation refuses unrecognized pre-existing storage',
@@ -34,6 +39,14 @@ $ok('Preparation retains explicit interruption markers',
     &&str_contains($migration,"save_setting('software_product_model_pending','')"));
 $ok('Preparation records preservation in its audit',
     str_contains($migration,'existing products and licenses preserved'));
+$ok('Readiness validates exact engines, collations, columns and ordered indexes',
+    str_contains($migration,'ENGINE,TABLE_COLLATION')
+    &&str_contains($migration,'COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,CHARACTER_SET_NAME,COLLATION_NAME,EXTRA')
+    &&str_contains($migration,'SEQ_IN_INDEX,COLUMN_NAME,SUB_PART,INDEX_TYPE'));
+$ok('Readiness validates exact foreign-key endpoints and restrictive actions',
+    str_contains($migration,'REFERENCED_TABLE_NAME,k.REFERENCED_COLUMN_NAME')
+    &&str_contains($migration,"\$prefix.'spm_release_upgrade_asset_fk'")
+    &&str_contains($migration,"\$row['DELETE_RULE']!=='RESTRICT'||\$row['UPDATE_RULE']!=='RESTRICT'"));
 $ok('No destructive SQL is present',
     preg_match('/\b(?:DROP|TRUNCATE|DELETE\s+FROM)\b/i',$schema."\n".$migration)!==1);
 $ok('Runtime grouping never parses a SKU or title',
@@ -60,5 +73,23 @@ $ok('Edition rules retain every guided licensing dimension',
 $ok('Malformed or missing edition rules fail closed',
     str_contains($model,'software_product_model_rules')
     &&str_contains($model,'Software edition licensing rules are incomplete.'));
+$ok('Creation binds only pre-created locked draft catalog rows',
+    str_contains($model,'software_product_model_create_in_transaction')
+    &&str_contains($model,"SELECT id,sku,family,status,term FROM '.table('catalog_products').' WHERE id=? FOR UPDATE")
+    &&str_contains($model,'$product[\'status\']!==\'draft\'')
+    &&str_contains($model,'$product[\'term\']!==$term'));
+$ok('Creation requires one private full package and no published asset',
+    str_contains($model,'if($kind===\'full\')throw new InvalidArgumentException(\'A full installation package is required.\')')
+    &&str_contains($model,'(int)$asset[\'is_published\']!==0'));
+$ok('Creation binds package bytes and version to the reviewed exact evidence',
+    str_contains($model,'SELECT id,version,sha256,byte_size,is_published')
+    &&str_contains($model,"hash_equals(\$descriptor['sha256'],(string)\$asset['sha256'])")
+    &&str_contains($model,"(int)\$asset['byte_size']!==\$descriptor['byte_size']"));
+$ok('Creation retains release notes, instructions and package roles in one draft release',
+    str_contains($model,"INSERT INTO '.table('software_product_releases')")
+    &&str_contains($model,'$releaseNotes,$instructions,$fullAssetId,$upgradeAssetId'));
+$ok('Creation refuses dropped, duplicated or entirely disabled offers',
+    str_contains($model,'$offerCount!==count($productIdsBySku)||$enabledOffers<1')
+    &&str_contains($model,'A catalog offer cannot belong to two software editions.'));
 
 echo json_encode(['passed'=>true,'count'=>count($checks),'checks'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;
