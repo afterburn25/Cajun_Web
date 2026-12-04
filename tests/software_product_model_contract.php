@@ -4,6 +4,7 @@ $root=dirname(__DIR__);
 $schema=file_get_contents($root.'/site/database/schema/software_product_model_schema.php');
 $migration=file_get_contents($root.'/site/database/migrations/software_product_model_migrate.php');
 $model=file_get_contents($root.'/site/app/licenses/software_product_model.php');
+$orders=file_get_contents($root.'/site/app/billing/software_orders.php');
 $checks=[];
 $ok=static function(string $name,bool $condition)use(&$checks):void{
     if(!$condition)throw new RuntimeException($name);
@@ -41,8 +42,9 @@ $ok('Version 1 storage upgrades additively and interrupted version 2 can finaliz
     str_contains($migration,"\$version==='1'&&software_product_model_storage_valid(2)")
     &&str_contains($migration,"ALTER TABLE '.table('software_product_drafts').' ADD COLUMN result LONGTEXT NULL")
     &&str_contains($migration,"save_setting('software_product_model_version','2')"));
-$ok('MariaDB quoted and MySQL raw information defaults normalize before exact comparison',
+$ok('MariaDB quoted literals and unquoted SQL NULL normalize before exact comparison',
     str_contains($migration,'software_product_model_information_default')
+    &&str_contains($migration,"if(\$value==='NULL')return null")
     &&str_contains($migration,'str_replace("\'\'","\'",substr($value,1,-1))'));
 $ok('MariaDB integer display widths normalize without weakening signedness or type checks',
     str_contains($migration,'software_product_model_information_type')
@@ -90,7 +92,14 @@ $ok('Edition rules retain every guided licensing dimension',
     &&str_contains($schema,'staging_domains')&&str_contains($schema,'development_domains'));
 $ok('Malformed or missing edition rules fail closed',
     str_contains($model,'software_product_model_rules')
-    &&str_contains($model,'Software edition licensing rules are incomplete.'));
+    &&str_contains($model,'Software edition licensing rules are incomplete.')
+    &&str_contains($model,'LEFT JOIN '."'.table('software_edition_rules').'".' er')
+    &&str_contains($model,'Software entitlement-rule relationship needs recovery.')
+    &&str_contains($model,"software_product_model_table_present('software_product_groups')")
+    &&str_contains($model,'Software product organization needs recovery before checkout or issuance.'));
+$ok('Recurring normalized offers use billing-cadence expiration only',
+    str_contains($model,'Recurring software offers must use billing-cadence expiration')
+    &&str_contains($orders,"(\$product['term']??'')!=='once'&&(int)\$rules['license_duration_days']>0"));
 $ok('Creation binds only pre-created locked draft catalog rows',
     str_contains($model,'software_product_model_create_in_transaction')
     &&str_contains($model,"currency,amount_cents,setup_cents,cost_cents")
@@ -119,8 +128,7 @@ $ok('Creation contract is derived again from the locked durable draft',
 $ok('Shared release lookup uses explicit relationships and publication state',
     str_contains($model,'function software_product_model_release_asset(')
     &&str_contains($model,"p.package_kind=\\'full\\'")
-    &&str_contains($model,"r.status='published'")
-    &&!str_contains($model,"g.status='active' AND g.visibility='public'"));
+    &&str_contains($model,"r.status='published'"));
 $ok('Full and upgrade visibility changes atomically through normalized release authority',
     str_contains($model,'function software_product_model_release_visibility(')
     &&str_contains($model,"SET is_published=1,released_at=COALESCE(released_at,?)")

@@ -21,10 +21,10 @@ function software_commerce_ready(): bool {
 
     $columns=all(
         'SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.columns WHERE table_schema=DATABASE() AND '.
-        '((table_name=? AND column_name IN (?,?,?,?)) OR (table_name=? AND column_name=?) OR '.
+        '((table_name=? AND column_name IN (?,?,?,?,?,?)) OR (table_name=? AND column_name=?) OR '.
         '(table_name=? AND column_name IN (?,?,?,?,?,?,?,?)))',
         [
-            $prefix.'software_entitlements','purpose','updates_until','max_installations','policy_revision',
+            $prefix.'software_entitlements','purpose','updates_until','max_installations','max_activations','policy_revision','edition_rules',
             $prefix.'software_assets','released_at',
             $prefix.'software_product_policies','product_id','module_key','dependencies','update_months',
             'max_installations','revision','updated_by','updated_at'
@@ -36,7 +36,9 @@ function software_commerce_ready(): bool {
         $prefix.'software_entitlements.purpose',
         $prefix.'software_entitlements.updates_until',
         $prefix.'software_entitlements.max_installations',
+        $prefix.'software_entitlements.max_activations',
         $prefix.'software_entitlements.policy_revision',
+        $prefix.'software_entitlements.edition_rules',
         $prefix.'software_assets.released_at',
         $prefix.'software_product_policies.product_id',
         $prefix.'software_product_policies.module_key',
@@ -87,6 +89,12 @@ function software_commerce_add_v3_entitlement_columns(): void {
     if(!software_commerce_column_present('software_entitlements','policy_revision')){
         db()->exec('ALTER TABLE '.$table.' ADD COLUMN policy_revision INT UNSIGNED NOT NULL DEFAULT 0 AFTER max_installations');
     }
+    if(!software_commerce_column_present('software_entitlements','max_activations')){
+        db()->exec('ALTER TABLE '.$table.' ADD COLUMN max_activations SMALLINT UNSIGNED NULL AFTER max_installations');
+    }
+    if(!software_commerce_column_present('software_entitlements','edition_rules')){
+        db()->exec('ALTER TABLE '.$table.' ADD COLUMN edition_rules LONGTEXT NULL AFTER policy_revision');
+    }
     if(!software_commerce_index_present('software_entitlements','update_lookup')){
         db()->exec('ALTER TABLE '.$table.' ADD INDEX update_lookup (updates_until)');
     }
@@ -107,7 +115,7 @@ function software_commerce_verify_v3(array $schema): void {
             throw new RuntimeException('Software v3 storage is incomplete; preserve the database.');
         }
     }
-    foreach(['purpose','updates_until','max_installations','policy_revision'] as $column){
+    foreach(['purpose','updates_until','max_installations','max_activations','policy_revision','edition_rules'] as $column){
         if(!software_commerce_column_present('software_entitlements',$column)){
             throw new RuntimeException('Software v3 entitlement metadata is incomplete; preserve the database.');
         }

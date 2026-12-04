@@ -22,6 +22,9 @@ function software_product_model_column_present(string $tableName,string $column)
 function software_product_model_information_default(mixed $value):?string{
     if($value===null)return null;
     $value=(string)$value;
+    // MariaDB exposes a SQL NULL default as the unquoted token NULL while a
+    // literal string is quoted. Preserve that distinction before unquoting.
+    if($value==='NULL')return null;
     if(strlen($value)>=2&&$value[0]==="'"&&$value[strlen($value)-1]==="'"){
         return str_replace("''","'",substr($value,1,-1));
     }
@@ -241,7 +244,8 @@ function software_product_model_storage_valid(int $version=2):bool{
 }
 
 function software_product_model_ready():bool{
-    return setting('software_product_model_version')==='2'&&software_product_model_storage_valid(2);
+    return setting('software_product_model_version')==='2'
+        &&setting('software_product_model_pending')===''&&software_product_model_storage_valid(2);
 }
 
 function software_product_model_prepare(#[\SensitiveParameter] string $password):void{
@@ -261,6 +265,10 @@ function software_product_model_prepare(#[\SensitiveParameter] string $password)
             if(!software_product_model_storage_valid(2)){
                 throw new RuntimeException('Software product organization storage is incomplete; preserve and review the database.');
             }
+            if($pending!=='')staff_transaction(function()use($actor):void{
+                save_setting('software_product_model_pending','');
+                license_audit((int)$actor['id'],'software.product_model.recovery','Cleared completed software product organization preparation marker');
+            });
             return;
         }
         if($version==='1'&&software_product_model_storage_valid(2)){

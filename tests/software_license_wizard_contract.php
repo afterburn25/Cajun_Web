@@ -67,10 +67,10 @@ lw_refuse(fn()=>software_license_wizard_rules_assert(
     software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-MONTH')['product'],'temporary','example.com','2026-03-15 00:00:00',
     new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC'))),
     'Finite manual expiration cannot exceed normalized edition cap','30 days');
-lw_refuse(fn()=>software_license_wizard_rules_assert(
+software_license_wizard_rules_assert(
     software_license_wizard_selected_for_product($finite,'SOFTWARE-FIXTURE-MONTH')['product'],'temporary','example.com','2026-01-30 00:00:00',
-    new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC'))),
-    'Finite manual expiration within normalized edition cap still refuses unsnapshotted rule dimensions','cannot snapshot');
+    new DateTimeImmutable('2026-01-01 00:00:00',new DateTimeZone('UTC')));
+lw_ok(true,'Finite manual expiration within normalized edition cap is accepted for exact snapshot issuance');
 $policyProducts=array_map(static function(array $product):array{
     $product['license_policy']=['revision'=>2,'max_installations'=>3,'update_months'=>12];return $product;
 },lw_products());
@@ -87,9 +87,9 @@ lw_refuse(fn()=>software_license_wizard_rules_assert(
 software_license_wizard_rules_assert(
     software_license_wizard_selected_for_product($unsupported,'SOFTWARE-FIXTURE-ONCE')['product'],'master',null,null);
 lw_ok(true,'Internal master explicitly bypasses customer domain and duration rules');
-$unsupportedDimensions=software_license_wizard_selected_for_product($catalog,'SOFTWARE-FIXTURE-ONCE')['product'];
-lw_refuse(fn()=>software_license_wizard_rules_assert($unsupportedDimensions,'standard','example.com',null),
-    'Activation support environment allowances and normalized revision fail closed until snapshotted','cannot snapshot');
+$supportedDimensions=software_license_wizard_selected_for_product($catalog,'SOFTWARE-FIXTURE-ONCE')['product'];
+software_license_wizard_rules_assert($supportedDimensions,'standard','example.com',null);
+lw_ok(true,'Activation, support, environment allowances and normalized revision are accepted for exact snapshot issuance');
 $corrupt=software_license_wizard_default_state();$corrupt['software_key']=['not'=>'a string'];
 lw_ok(software_license_wizard_normalize_state($catalog,$corrupt)['step']===1,
     'Corrupt session values reset safely instead of reaching array offsets');
@@ -154,6 +154,8 @@ lw_ok($master['step']===6&&$master['domain']===''&&$master['expires_at']===''&&s
 $view=file_get_contents(CWP_CODE_ROOT.'/admin/views/studio/licenses.php');
 $controller=file_get_contents(CWP_CODE_ROOT.'/admin/controllers/studio.php');
 $helper=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php');
+$grants=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_grants.php');
+$schema=file_get_contents(CWP_CODE_ROOT.'/database/schema/software_commerce_schema.php');
 lw_ok(is_string($view)&&str_contains($view,'--admin-step-count:6')&&str_contains($view,'Step <?=$wizardStep?> of 6')
     &&str_contains($view,"admin_action('software_license_wizard')")&&str_contains($view,"admin_action('software_license_review')"),
     'Administration view provides six guided steps and preserves exact review action');
@@ -186,9 +188,11 @@ lw_ok(str_contains($helper,"software_license_wizard_rules(\$edition['rules']??nu
     &&str_contains($helper,"['required','optional','none']")
     &&str_contains($helper,"'license_duration_days'=>[0,3650]"),
     'Bound normalized edition requires the exact typed rules contract');
-lw_ok(str_contains($helper,'activation, support, staging, development and rule-revision terms')
-    &&str_contains($view,'cannot snapshot all of them exactly'),
-    'Unsupported normalized dimensions are described truthfully and fail closed');
+lw_ok(str_contains($helper,'complete normalized rule document is snapshotted')
+    &&str_contains($view,'exact edition rule revision')
+    &&is_string($grants)&&str_contains($grants,'edition_rules')&&str_contains($grants,'max_activations')
+    &&is_string($schema)&&str_contains($schema,'edition_rules LONGTEXT NULL'),
+    'Supported normalized dimensions are described truthfully and retained in entitlement storage');
 lw_ok(!preg_match('/charge|gateway|subscription_create|send.*mail/i',$helper),
     'Wizard helper contains no charge, gateway, subscription-creation or customer-message operation');
 

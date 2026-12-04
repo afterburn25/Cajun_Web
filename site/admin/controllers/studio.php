@@ -364,7 +364,7 @@ function studio_admin_action(string $action,array $user): never {
                 $result=software_grant_create((int)$input['customer_id'],(string)$input['product_id'],
                     (string)$input['license_type'],(string)$input['licensee_name'],
                     $input['domain'],$input['expires_at'],
-                    (int)$user['id'],null,null,'',false,$current['policy']);
+                    (int)$user['id'],null,null,'',false,$current['policy'],null,$current['edition_rules']);
                 db()->commit();
                 return ['result'=>$result,'current'=>$current];
             }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
@@ -574,27 +574,7 @@ function studio_admin_action(string $action,array $user): never {
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
         $advanced=software_commerce_ready()&&array_key_exists('license_type',$_POST);
         if($advanced){
-            require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
-            $kind=posted('license_type',20);$licensee=posted('licensee_name',190);
-            $master=$kind==='master';
-            if($master)throw new InvalidArgumentException('Use the guided internal master review so the exact one-use issuance intent is preserved.');
-            $purpose='';$masterPassword=null;
-            if($master){
-                staff_require('staff.manage');
-                $masterPassword=posted('current_password',200);
-                staff_owner($masterPassword); // refuse before opening the issuance transaction
-                $purpose=posted('master_purpose',200);
-            }
-            $domain=$master?null:posted('domain',253);
-            $raw=posted('expires_at',19);
-            $expiry=$raw!==''?str_replace('T',' ',$raw).':00':null;
-            if(db()->inTransaction())throw new LogicException('License issuance owns its transaction.');
-            db()->beginTransaction();
-            try{
-                $result=software_grant_create($customerId,strtoupper($productId),$kind,$licensee,$domain,$expiry,
-                    (int)$user['id'],null,null,$purpose,false,null,$masterPassword);
-                db()->commit();$key=$result['key'];
-            }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+            throw new InvalidArgumentException('Use the guided software license review so the exact product, customer, rules and one-use issuance intent are preserved.');
         }else{
             $manual=in_array($productId,['restaurant','salon','generic'],true);
             $catalog=one('SELECT sku,family FROM '.table('catalog_products').' WHERE sku=?',[$productId]);

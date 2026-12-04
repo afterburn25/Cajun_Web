@@ -74,6 +74,14 @@ routing_ok(str_contains($issueBranch,"posted('confirm',1)!=='1'")
     &&strpos($issueBranch,'software_grant_manual_review(')<strpos($issueBranch,'software_grant_create(')
     &&strpos($issueBranch,'software_grant_create(')<strpos($issueBranch,'db()->commit()'),
     'Issuance requires confirmation, exact session token and a fresh review inside the mutation transaction');
+$legacyCreateStart=strpos($studio,"}elseif(\$action==='studio_license_create')");
+$legacyCreateEnd=strpos($studio,"}elseif(\$action===",$legacyCreateStart+1);
+$legacyCreateBranch=substr($studio,$legacyCreateStart,$legacyCreateEnd-$legacyCreateStart);
+routing_ok($legacyCreateStart!==false
+    &&str_contains($legacyCreateBranch,'if($advanced){')
+    &&str_contains($legacyCreateBranch,'Use the guided software license review')
+    &&!str_contains($legacyCreateBranch,'software_grant_create('),
+    'Legacy license route cannot bypass the guided reviewed software issuance authority');
 routing_ok(
     str_contains($products,'return staff_locked(fn()=>staff_transaction(fn()=>software_product_policy_save_in_transaction(')
     &&str_contains($assets,'return staff_locked(fn()=>staff_transaction(function()use($assetId,$customerVisible,$password):bool{'),
