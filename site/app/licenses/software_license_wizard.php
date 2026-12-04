@@ -384,7 +384,10 @@ function software_license_wizard_rules_assert(array $product,string $kind,?strin
             throw new InvalidArgumentException('This edition limits manual licenses to '.$days.' days from issuance.');
         }
     }
-    throw new RuntimeException('This normalized edition also has activation, support, staging, development and rule-revision terms that manual entitlement storage cannot snapshot yet. Complete resolver and entitlement storage integration before issuance.');
+    // The complete normalized rule document is snapshotted with the new
+    // entitlement. Runtime installation and lifetime-activation limits use
+    // that immutable copy; support/environment allowances remain retained
+    // entitlement metadata for the licensed product.
 }
 
 function software_license_wizard_normalize_state(array $catalog,mixed $stored):array{

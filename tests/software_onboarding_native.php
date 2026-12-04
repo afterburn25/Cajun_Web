@@ -76,9 +76,17 @@ try{
     foreach($wizard['editions'] as &$edition){$edition['rules']['max_installations']=3;$edition['rules']['update_months']=12;}unset($edition);
     $wizard['policy']=['module_key'=>'wizard-suite','dependencies'=>''];
     $wizard['release']=['version'=>'2.0.0','release_notes'=>'','installation_instructions'=>'','upgrade_enabled'=>false];
+    $wizard=software_onboarding_wizard_store($wizard);
     $wizardZip=$temporary.DIRECTORY_SEPARATOR.'wizard-universal.zip';soon_zip($wizardZip,['title'=>'Wizard Suite','version'=>'2.0.0'],'universal');
     $wizardRequest=software_onboarding_stage($wizardZip,'wizard-universal.zip',false,0,$wizard);
-    $wizard['request_key']=$wizardRequest['request_key'];$_SESSION['software_product_wizard']=$wizard;
+    $wizard['completed_step']=4;$wizard['request_key']=$wizardRequest['request_key'];$wizard=software_onboarding_wizard_store($wizard);
+    $identity=$_SESSION['software_product_wizard_identity'];$metadata=$wizardRequest['metadata'];
+    $metadata['package_role']='full';$metadata['counterpart_request_key']=null;
+    $metadata['draft_key']=$identity['request_key'];$metadata['draft_revision']=$identity['revision'];
+    $metadata['draft_document_hash']=$identity['document_hash'];
+    query('UPDATE '.table('software_upload_requests').' SET metadata=? WHERE id=?',
+        [json_encode($metadata,JSON_THROW_ON_ERROR),(int)$wizardRequest['id']]);
+    $wizardRequest=software_onboarding_request($wizardRequest['request_key']);
     soon_ok(($wizardRequest['metadata']['wizard_plan_hash']??'')===software_onboarding_wizard_plan_hash($wizard)
         &&software_onboarding_wizard_request_matches($wizardRequest,$wizard),
         'Validated upload is bound to the canonical pre-upload commercial and licensing plan');

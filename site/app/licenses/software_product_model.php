@@ -139,12 +139,20 @@ function software_product_model_group_record(int $groupId,bool $lock=false):arra
         [$groupId]
     );
     if(count($packages)>500)throw new RuntimeException('Software product has too many package releases.');
+    $packageIdentity=null;
     foreach($packages as &$package){
         if(!in_array($package['package_kind'],['full','upgrade'],true)||$package['sku']===null
             ||!preg_match('/^[a-f0-9]{64}$/D',(string)$package['sha256'])||(int)$package['byte_size']<22
             ||!in_array((int)$package['is_published'],[0,1],true)){
             throw new RuntimeException('Software package relationship needs review.');
         }
+        if(!preg_match('/^SOFTWARE-PACKAGE-([A-F0-9]{24})-(FULL|UPGRADE)$/D',(string)$package['sku'],$identity)
+            ||strtolower($identity[2])!==$package['package_kind']
+            ||($packageIdentity!==null&&!hash_equals($packageIdentity,$identity[1]))
+            ||one('SELECT group_id FROM '.table('software_product_packages').' WHERE asset_id=? AND group_id<>? LIMIT 1',[(int)$package['asset_id'],$groupId])){
+            throw new RuntimeException('Software package role relationship needs review.');
+        }
+        $packageIdentity=$identity[1];
         $package['group_id']=$groupId;$package['asset_id']=(int)$package['asset_id'];
         $package['is_published']=(int)$package['is_published']===1;
     }
@@ -211,6 +219,31 @@ function software_product_model_for_product(int $productId):?array{
     throw new RuntimeException('Software product relationship needs recovery.');
 }
 
+/** Immutable entitlement-rule source for one explicit normalized offer. */
+function software_product_model_entitlement_rules_for_product(int $productId,bool $sellableOnly=false):?array{
+    if($productId<1)throw new InvalidArgumentException('Software product is required.');
+    if(!software_product_model_ready()){
+        if(setting('software_product_model_version')!==''||setting('software_product_model_pending')!==''
+            ||software_product_model_table_present('software_product_groups')){
+            throw new RuntimeException('Software product organization needs recovery before checkout or issuance.');
+        }
+        return null;
+    }
+    $rows=all('SELECT er.*,o.id AS offer_id,o.enabled AS offer_enabled,e.status AS edition_status,'.
+        'g.status AS group_status,g.visibility AS group_visibility FROM '.table('software_product_offers').' o '.
+        'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
+        'JOIN '.table('software_product_groups').' g ON g.id=e.group_id '.
+        'LEFT JOIN '.table('software_edition_rules').' er ON er.edition_id=e.id '.
+        'WHERE o.product_id=? LIMIT 2',[$productId]);
+    if($rows===[])return null;
+    if(count($rows)!==1||$rows[0]['edition_id']===null){
+        throw new RuntimeException('Software entitlement-rule relationship needs recovery.');
+    }
+    if($sellableOnly&&((int)$rows[0]['offer_enabled']!==1||$rows[0]['edition_status']!=='active'
+        ||$rows[0]['group_status']!=='active'||$rows[0]['group_visibility']!=='public'))return null;
+    return software_product_model_rules($rows[0]);
+}
+
 /** Customer-safe full-package lookup for one exact catalog offer; never infer groups from SKU text. */
 function software_product_model_release_asset(string $sku,?string $version=null,bool $publishedOnly=true):?array{
     $sku=strtoupper(trim($sku));
@@ -249,12 +282,13 @@ function software_product_model_release_asset(string $sku,?string $version=null,
 /** Publish or withdraw every package role for one normalized release as a single reviewed unit. */
 function software_product_model_release_visibility(int $releaseId,bool $customerVisible,#[\SensitiveParameter]string $password):bool{
     if($releaseId<1)throw new InvalidArgumentException('Choose a software release.');
+    require_once CWP_CODE_ROOT.'/app/licenses/software_assets.php';
     return staff_locked(fn()=>staff_transaction(function()use($releaseId,$customerVisible,$password):bool{
         $actor=software_product_model_admin_require();staff_owner($password);
         $release=one('SELECT * FROM '.table('software_product_releases').' WHERE id=? FOR UPDATE',[$releaseId]);
         if(!$release)throw new InvalidArgumentException('Software release not found.');
         $group=one('SELECT * FROM '.table('software_product_groups').' WHERE id=? FOR UPDATE',[(int)$release['group_id']]);
-        if(!$group||$group['status']==='retired')throw new RuntimeException('Retired software cannot change release visibility.');
+        if(!$group||($customerVisible&&$group['status']==='retired'))throw new RuntimeException('Retired software cannot publish a release.');
         $graph=software_product_model_group_record((int)$group['id']);
         $graphRelease=null;foreach($graph['releases'] as $candidate)if((int)$candidate['id']===$releaseId){$graphRelease=$candidate;break;}
         if($graphRelease===null)throw new RuntimeException('Software release relationship needs recovery.');
@@ -266,12 +300,21 @@ function software_product_model_release_visibility(int $releaseId,bool $customer
             $binding=one('SELECT package_kind FROM '.table('software_product_packages').' WHERE group_id=? AND asset_id=?',[(int)$group['id'],$id]);
             $expectedKind=$id===(int)$release['full_asset_id']?'full':'upgrade';
             if(!$binding||$binding['package_kind']!==$expectedKind)throw new RuntimeException('Software release package evidence needs recovery.');
+            if($customerVisible){
+                $path=software_asset_resolve_path((string)$asset['file_path']);
+                $digest=$path===null?false:hash_file('sha256',$path);
+                if($path===null||filesize($path)!==(int)$asset['byte_size']
+                    ||!is_string($digest)||!hash_equals((string)$asset['sha256'],$digest)){
+                    throw new RuntimeException('Software release package bytes need recovery before publication.');
+                }
+            }
             $assets[]=$asset;
         }
         $target=$customerVisible?'published':'draft';
         $otherPublished=!$customerVisible&&(bool)one("SELECT id FROM ".table('software_product_releases')." WHERE group_id=? AND status='published' AND id<>? LIMIT 1",[(int)$group['id'],$releaseId]);
-        $groupStatus=($customerVisible||$otherPublished)?'active':'draft';
-        $groupVisibility=($customerVisible||$otherPublished)?'public':'private';
+        $retired=$group['status']==='retired';
+        $groupStatus=$retired?'retired':(($customerVisible||$otherPublished)?'active':'draft');
+        $groupVisibility=$retired?'private':(($customerVisible||$otherPublished)?'public':'private');
         $already=$release['status']===$target&&$group['status']===$groupStatus&&$group['visibility']===$groupVisibility;
         foreach($assets as $asset)$already=$already&&((int)$asset['is_published']===($customerVisible?1:0));
         if($already)return false;
@@ -462,6 +505,9 @@ function software_product_model_create_in_transaction(array $contract,array $pro
                 ||($offer['catalog']['term']??null)!==$term||!isset($productIdsBySku[$sku])
                 ||!is_int($productIdsBySku[$sku])||$productIdsBySku[$sku]<1){
                 throw new InvalidArgumentException('Software billing offer plan is invalid.');
+            }
+            if($offer['enabled']&&$term!=='once'&&$normalizedRules['license_duration_days']>0){
+                throw new InvalidArgumentException('Recurring software offers must use billing-cadence expiration rather than a fixed edition duration.');
             }
             $variant=$reviewedVariants[$sku]??null;
             if(!is_array($variant)||($variant['edition_key']??null)!==$editionKey

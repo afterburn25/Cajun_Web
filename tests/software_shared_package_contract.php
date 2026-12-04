@@ -46,8 +46,8 @@ try{
     ssp_ok(str_contains($model,'function software_product_model_release_visibility(')
         &&str_contains($model,"SET is_published=1,released_at=COALESCE(released_at,?)")
         &&str_contains($model,"SET is_published=0 WHERE id=?")
-        &&str_contains($model,"\$groupStatus=(\$customerVisible||\$otherPublished)?'active':'draft'")
-        &&str_contains($model,"\$groupVisibility=(\$customerVisible||\$otherPublished)?'public':'private'"),
+        &&str_contains($model,"\$groupStatus=\$retired?'retired':((\$customerVisible||\$otherPublished)?'active':'draft')")
+        &&str_contains($model,"\$groupVisibility=\$retired?'private':((\$customerVisible||\$otherPublished)?'public':'private')"),
         'Normalized release publication changes group, release and every package role atomically');
     ssp_ok(str_contains($model,"SOFTWARE-PACKAGE-([A-F0-9]{24})-(FULL|UPGRADE)")
         &&str_contains($model,'Software package is already bound to another product group.'),

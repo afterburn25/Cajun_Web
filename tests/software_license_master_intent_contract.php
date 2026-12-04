@@ -60,18 +60,20 @@ mi_ok(is_string($controller)&&str_contains($controller,"elseif(\$action==='softw
     &&str_contains($controller,'hash_equals((string)$intent[\'review_hash\']')
     &&str_contains($controller,"if(!\$issued['created'])"),
     'Controller binds, atomically checks and idempotently consumes the exact review');
-mi_ok(str_contains($controller,"if(\$master)throw new InvalidArgumentException('Use the guided internal master review")
+mi_ok(str_contains($controller,"if(\$advanced){")
+    &&str_contains($controller,"Use the guided software license review so the exact product, customer, rules and one-use issuance intent are preserved")
     &&str_contains($view,"admin_action('software_license_master_issue')")
     &&!str_contains($view,"admin_action('studio_license_create');studio_hidden('license_type','master')"),
-    'Generic advanced create and retained quick form cannot bypass one-use master review');
+    'Legacy advanced create and retained quick form cannot bypass guided one-use software review');
 mi_ok(str_contains($view,'Exact internal purpose')&&str_contains($view,'Monthly catalog association')
     &&str_contains($view,'no purchase, subscription, or renewal was created')
     &&str_contains($view,'Not applicable to this internal master key'),
     'Review and confirmation show exact purpose and accurate master cadence semantics');
 mi_ok(str_contains($helper,'software_license_wizard_rules_assert')
     &&str_contains($controller,'software_license_wizard_rules_assert')
-    &&str_contains($helper,'activation, support, staging, development and rule-revision terms'),
-    'Supported normalized rules are enforced and unsnapshotted dimensions fail closed at review and final issuance');
+    &&str_contains($helper,'complete normalized rule document is snapshotted')
+    &&str_contains($controller,"\$current['edition_rules']"),
+    'Supported normalized rules are enforced and passed to exact snapshot issuance');
 mi_ok(is_string($native)&&str_contains($native,'$testHost!==\'127.0.0.1\'')
     &&str_contains($native,'($testDb[\'name\']??null)!==$testDatabase')
     &&str_contains($native,'$testPrefix=\'slwi_\'.bin2hex(random_bytes(6)).\'_\'')
