@@ -48,7 +48,7 @@ function software_onboarding_wizard_admin_view(string $error):void{
     if($step>(int)$draft['completed_step']+1)$step=(int)$draft['completed_step']+1;
     $step=max(1,min(5,$step));
     $wizardError=$error!==''&&str_starts_with((string)($_POST['action']??''),'catalog_software_wizard_');
-    ?><section class="admin-form-section" id="software-onboarding"><header><h2>Create software product</h2><p>Prepare editions, billing offers, licensing rules and shared private package roles without entering internal product codes.</p></header>
+    ?><section class="admin-form-section" id="software-onboarding" tabindex="-1" data-admin-deep-link-target><header><h2>Create software product</h2><p>Prepare editions, billing offers, licensing rules and shared private package roles without entering internal product codes.</p></header>
     <?php software_onboarding_wizard_steps($step);if($wizardError): ?><div class="notice error" role="alert"><?=esc($error)?></div><?php endif; ?>
     <div class="workspace-grid"><div><?php
     if($step===1):
@@ -133,7 +133,8 @@ function software_onboarding_legacy_admin_view(string $error):void{
     $key=is_string($_GET['software_upload']??null)?$_GET['software_upload']:'';
     if($key===''&&($_POST['action']??'')==='catalog_software_save'&&is_string($_POST['request_key']??null))$key=$_POST['request_key'];
     $request=null;$requestError='';if($key!=='')try{$request=software_onboarding_request($key);}catch(InvalidArgumentException|RuntimeException $exception){$requestError=$exception->getMessage();}
-    $legacyOpen=$key!==''||($error!==''&&in_array((string)($_POST['action']??''),['catalog_software_upload','catalog_software_save'],true));
+    $boundProduct=is_string($_GET['software_product']??null)&&preg_match('/^[1-9][0-9]{0,9}$/D',$_GET['software_product'])===1;
+    $legacyOpen=$key!==''||$boundProduct||($error!==''&&in_array((string)($_POST['action']??''),['catalog_software_upload','catalog_software_save'],true));
     ?><details class="workspace-card"<?=$legacyOpen?' open':''?>><summary>Existing product package tools (advanced)</summary><h3>Add a package version to one existing product</h3><p>This compatibility workflow preserves the established one-product package route. Ordinary new products should use the guided wizard above.</p><?php
     if($error!==''&&in_array((string)($_POST['action']??''),['catalog_software_upload','catalog_software_save'],true))echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     if($requestError!=='')echo '<div class="notice error" role="alert">'.esc($requestError).'</div>';
@@ -160,5 +161,5 @@ function software_onboarding_admin_view(array $user,string $error):void{
     $done=is_string($_GET['onboarding_done']??null)?$_GET['onboarding_done']:'';$variants=is_string($_GET['onboarding_variants']??null)?(int)$_GET['onboarding_variants']:0;
     if($done!==''&&preg_match('/^[1-9][0-9]{0,9}$/D',$done)){ ?><div class="notice success"><strong>Draft software product saved.</strong> <?=max(1,$variants)?> offering(s) and their owner-private package bindings were saved without publishing or charging.</div><p class="button-row"><a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#license-create">Issue a license</a><a class="btn outline" href="<?=esc(admin_url('catalog',['software_product'=>$done]))?>#software-existing-package-tools">Add another version</a><a class="btn outline" href="<?=esc(admin_url('catalog',['id'=>$done]))?>#product-editor">Review price and publication</a></p><?php }
     ?></section><?php software_onboarding_wizard_admin_view($error); ?>
-    <section class="admin-form-section" id="software-existing-package-tools"><header><h2>Existing software packages</h2><p>Open these advanced compatibility tools only when maintaining a product that already exists.</p></header><?php software_onboarding_legacy_admin_view($error); ?></section><?php
+    <section class="admin-form-section" id="software-existing-package-tools" tabindex="-1" data-admin-deep-link-target><header><h2>Existing software packages</h2><p>Open these advanced compatibility tools only when maintaining a product that already exists.</p></header><?php software_onboarding_legacy_admin_view($error); ?></section><?php
 }

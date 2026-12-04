@@ -350,8 +350,9 @@ Both must be present before production settings can be read; this page still off
 <?php if($wizardStep>1): ?><form method="post" class="admin-page-actions" style="justify-content:flex-start;margin-top:16px"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step',(string)$wizardStep);?><button class="btn outline" name="wizard_move" value="back">Previous</button><button class="btn outline" name="wizard_move" value="restart">Start over</button></form><?php endif; ?>
 </section>
 <?php endif; ?>
-<details><summary>Advanced quick issue for experienced administrators</summary><p class="hint">This retained one-page path uses the same exact review and issuance controls. The guided wizard above is recommended for ordinary administration.</p>
-<?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong><?=$softwareProductSearch===''?'No registered software is available.':'No active software product matches this search.'?></strong> <?=$softwareProductSearch===''?'<a href="'.esc(admin_url('catalog',['new_family'=>'software'])).'#software-onboarding">Add software from a ZIP</a>, then return here.':'Clear or refine the software search above.'?></p>
+<?php $quickIssueOpen=$error!==''&&($_POST['action']??'')==='software_license_review'; ?>
+<details<?=$quickIssueOpen?' open':''?>><summary>Advanced quick issue for experienced administrators</summary><p class="hint">This retained one-page path uses the same exact review and issuance controls. The guided wizard above is recommended for ordinary administration.</p>
+<?php if(!$softwareLicenseProducts): ?><p class="notice info"><strong><?=$softwareProductSearch===''?'No registered software is available.':'No active software product matches this search.'?></strong> <?=$softwareProductSearch===''?'<a href="'.esc(admin_url('catalog',['software_wizard_step'=>1])).'#software-onboarding">Add software with the guided wizard</a>, then return here.':'Clear or refine the software search above.'?></p>
 <?php elseif(!$softwareCustomers): ?><p class="notice info"><strong>No active customer is available.</strong> <a href="<?=esc(admin_url('studio-clients'))?>">Create or reactivate a customer</a>, then return here.</p>
 <?php else: ?>
 <form method="post" data-customer-license-review>
@@ -391,7 +392,7 @@ Both must be present before production settings can be read; this page still off
 <dt><strong>Required software</strong></dt><dd><?=$reviewPolicy['dependency_skus']?esc(implode(', ',$reviewPolicy['dependency_skus'])):'None'?></dd>
 <dt><strong>Approved customer release</strong></dt><dd><?=$reviewRelease?'v'.esc($reviewRelease['version']).' · '.esc($reviewRelease['title']):'No customer-visible release yet'?></dd>
 </dl>
-<?php if(!$reviewRelease): ?><p class="notice warning"><strong>License issuance is unavailable until a customer release is approved.</strong> <a href="<?=esc(admin_url('catalog',['software_product'=>$licenseReviewSnapshot['product']['id']]))?>#software-onboarding">Add another version</a> or review an existing private release below.</p>
+<?php if(!$reviewRelease): ?><p class="notice warning"><strong>License issuance is unavailable until a customer release is approved.</strong> <a href="<?=esc(admin_url('catalog',['software_product'=>$licenseReviewSnapshot['product']['id']]))?>#software-existing-package-tools">Add another version</a> or review an existing private release below.</p>
 <?php else: ?><form method="post"><?php admin_action('software_license_issue');studio_hidden('review_token',$licenseReview['token']);admin_check('confirm','I reviewed this customer, product, billing cadence, domain and license policy. Issue this license without a charge, automatic renewal, or message.',false);?><button class="btn gold">5. Issue reviewed license</button></form><?php endif; ?>
 <form method="post"><?php admin_action('software_license_review_clear');?><button class="btn outline">Start over</button></form>
 </article>

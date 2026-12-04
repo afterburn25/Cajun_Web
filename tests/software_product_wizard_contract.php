@@ -37,6 +37,25 @@ try{
         &&str_contains($licenseView,'Advanced quick issue for experienced administrators')
         &&!str_contains($licenseView,'<details open><summary>Quick issue for experienced administrators'),
         'Compatibility upload, provider import, explicit SKU editing and quick issue stay available behind advanced boundaries without sharing the wizard review query');
+    spw_ok(substr_count($controller,"#software-existing-package-tools")>=2
+        &&str_contains($controller,"'software_product'=>\$result['product_id']")
+        &&str_contains($licenseView,"#software-existing-package-tools\">Add another version")
+        &&str_contains($view,'$key!==\'\'||$boundProduct')
+        &&substr_count($view,'tabindex="-1" data-admin-deep-link-target')>=2,
+        'Legacy upload, save and add-version routes visibly open and target the existing-package boundary');
+    spw_ok(str_contains($controller,"['software_wizard_step'=>1]))?>#software-onboarding")
+        &&str_contains($controller,"(\$newFamily!==''&&\$newFamily!=='software')")
+        &&str_contains($licenseView,"['software_wizard_step'=>1])).'#software-onboarding")
+        &&!str_contains($licenseView,"['new_family'=>'software']"),
+        'Ordinary Add software actions target only the guided wizard instead of opening legacy catalog tools');
+    spw_ok(str_contains($adminJs,"target?.matches('[data-admin-deep-link-target]')")
+        &&str_contains($adminJs,'target.focus({preventScroll:true})')
+        &&str_contains($controller,'id="catalog-advanced-tools" tabindex="-1" data-admin-deep-link-target')
+        &&str_contains($controller,'id="product-editor" tabindex="-1" data-admin-deep-link-target'),
+        'Accessible deep links move focus to their visible wizard, package or catalog target');
+    spw_ok(str_contains($licenseView,"\$quickIssueOpen=\$error!==''&&(\$_POST['action']??'')==='software_license_review'")
+        &&str_contains($licenseView,"<details<?=\$quickIssueOpen?' open':''?>><summary>Advanced quick issue"),
+        'Quick-issue validation errors reopen the advanced form with its posted values visible');
     spw_ok(str_contains($view,"['once'=>'One-time','month'=>'Monthly','year'=>'Annual']")
         &&str_contains($service,"in_array(\$term,['once','month','year'],true)"),'Generic pricing supports one-time, monthly and annual choices');
     spw_ok(str_contains($view,'Save as draft')&&str_contains($view,"software_onboarding_wizard_link(\$step-1,'Previous')")

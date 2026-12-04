@@ -107,6 +107,12 @@ for(const fieldset of document.querySelectorAll('[data-software-editions]')){
  sync();
 }
 
+if(location.hash){
+ let target=null;
+ try{target=document.querySelector(location.hash);}catch(e){/* Ignore malformed external fragments. */}
+ if(target?.matches('[data-admin-deep-link-target]'))requestAnimationFrame(()=>target.focus({preventScroll:true}));
+}
+
 for(const form of document.querySelectorAll('form[data-software-package-upload]')){
  const progress=form.querySelector('[data-upload-progress]');
  const status=form.querySelector('[data-upload-status]');
