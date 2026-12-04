@@ -86,6 +86,30 @@ try{
     catch(RuntimeException $error){soon_ok(str_contains($error->getMessage(),'normalized persistence')
         &&(int)query('SELECT COUNT(*) FROM '.table('catalog_products')." WHERE sku LIKE 'SOFTWARE-WIZARD-SUITE-%'")->fetchColumn()===0,
         'Wizard refuses creation before normalized edition rules can be retained and creates no partial rows');}
+    try{software_onboarding_wizard_step([
+        'wizard_step'=>'4','wizard_target'=>'5','version'=>'not a version','release_notes'=>'Invalid replacement',
+        'installation_instructions'=>'Do not retain the old binding',
+    ]);soon_ok(false,'Failed replacement validation cannot retain the previous package binding');}
+    catch(InvalidArgumentException $error){
+        $failedValidation=software_onboarding_wizard_session();
+        soon_ok(str_contains($error->getMessage(),'supported release version')&&$failedValidation['request_key']===''
+            &&!software_onboarding_wizard_request_matches($wizardRequest,$failedValidation),
+            'Failed Step-4 validation invalidates stale creation authority before validating release fields');
+    }
+    $wizard['request_key']=$wizardRequest['request_key'];$_SESSION['software_product_wizard']=$wizard;
+    $_FILES['package']=['error'=>UPLOAD_ERR_NO_FILE,'tmp_name'=>'','name'=>''];
+    try{software_onboarding_wizard_upload_file('package',[
+        'wizard_step'=>'4','wizard_target'=>'5','version'=>'2.0.1','release_notes'=>'Replacement notes',
+        'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>'1',
+    ]);soon_ok(false,'Failed replacement upload cannot retain the previous package binding');}
+    catch(InvalidArgumentException $error){
+        $failedReplacement=software_onboarding_wizard_session();$retainedRequest=software_onboarding_request($wizardRequest['request_key']);
+        soon_ok(str_contains($error->getMessage(),'Choose a ZIP package')&&$failedReplacement['request_key']===''
+            &&$failedReplacement['release']===['version'=>'2.0.1','release_notes'=>'Replacement notes',
+                'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>true]
+            &&$retainedRequest['state']==='review'&&!software_onboarding_wizard_request_matches($retainedRequest,$failedReplacement),
+            'Failed replacement upload preserves private history but invalidates stale creation authority');
+    }finally{unset($_FILES['package']);}
     $fill=[];$params=[];$tuple='('.implode(',',array_fill(0,17,'?')).')';
     for($i=0;$i<501;$i++){
         $fill[]=$tuple;$label=str_pad((string)$i,3,'0',STR_PAD_LEFT);
