@@ -51,6 +51,7 @@ $softwarePolicyProducts=[];
 $softwareLicenseProducts=[];
 $licenseWizardCatalog=['groups'=>[],'products'=>[]];
 $licenseWizard=software_license_wizard_default_state();
+$licenseMasterIntent=null;
 $softwareProductSearch=is_string($_GET['software_product_search']??null)?trim($_GET['software_product_search']):'';
 if(strlen($softwareProductSearch)>80||str_contains($softwareProductSearch,"\0"))$softwareProductSearch='';
 if($softwareReady){
@@ -61,7 +62,7 @@ if($softwareReady){
         try{software_product_policy_current_snapshot(software_product_policy((int)$product['id']));return true;}
         catch(Throwable){return false;}
     }));
-    try{$licenseWizardCatalog=software_license_wizard_current_catalog();$licenseWizard=software_license_wizard_state($licenseWizardCatalog);}
+    try{$licenseWizardCatalog=software_license_wizard_current_catalog();$licenseWizard=software_license_wizard_state($licenseWizardCatalog);$licenseMasterIntent=software_license_master_intent_current();}
     catch(Throwable){$licenseWizardCatalog=['groups'=>[],'products'=>[]];$licenseWizard=software_license_wizard_default_state();}
 }
 $financeCandidates=$financeOffersReady?license_finance_offer_candidates():[];
@@ -102,11 +103,12 @@ if(isset($_SESSION['license_key_created'])){
         <dl>
         <dt><strong>Software</strong></dt><dd><?=esc((string)$created['software'])?></dd>
         <dt><strong>Edition</strong></dt><dd><?=esc((string)$created['edition'])?></dd>
-        <dt><strong>Billing option</strong></dt><dd><?=esc(match($created['billing_term']??'once'){'month'=>'Monthly paid-through','year'=>'Annual paid-through',default=>'One-time'})?><?=(($created['billing_term']??'once')==='once')?'':' · no automatic renewal was enrolled'?></dd>
+        <dt><strong>Billing option</strong></dt><dd><?php if(($created['license_type']??'')===SoftwareLicensePolicy::MASTER): ?><?=esc(match($created['billing_term']??'once'){'month'=>'Monthly catalog association','year'=>'Annual catalog association',default=>'One-time catalog association'})?> · internal key only; no purchase, subscription, or renewal was created<?php else: ?><?=esc(match($created['billing_term']??'once'){'month'=>'Monthly paid-through','year'=>'Annual paid-through',default=>'One-time'})?><?=(($created['billing_term']??'once')==='once')?'':' · no automatic renewal was enrolled'?><?php endif; ?></dd>
         <dt><strong>License type</strong></dt><dd><?=esc(ucwords(str_replace('_',' ',(string)$created['license_type'])))?></dd>
         <dt><strong>Customer / reference account</strong></dt><dd><?=esc((string)$created['customer'])?></dd>
         <dt><strong>Registered domain</strong></dt><dd><?=esc(is_string($created['domain']??null)&&$created['domain']!==''?$created['domain']:'Not domain-bound')?></dd>
-        <dt><strong>Expiration</strong></dt><dd><?=esc(is_string($created['expires_at']??null)&&$created['expires_at']!==''?$created['expires_at'].' UTC':'No expiration')?></dd>
+        <dt><strong>Expiration</strong></dt><dd><?=($created['license_type']??'')===SoftwareLicensePolicy::MASTER?'Not applicable to this internal master key':esc(is_string($created['expires_at']??null)&&$created['expires_at']!==''?$created['expires_at'].' UTC':'No expiration')?></dd>
+        <?php if(($created['license_type']??'')===SoftwareLicensePolicy::MASTER): ?><dt><strong>Exact internal purpose</strong></dt><dd><?=esc((string)($created['purpose']??''))?></dd><?php endif; ?>
         <dt><strong>Activation status</strong></dt><dd><span class="status-badge active"><?=esc((string)$created['activation_status'])?></span></dd>
         <dt><strong>Installation package</strong></dt><dd><?=$package?'v'.esc((string)$package['version']).' · '.esc((string)$package['title']):'No approved customer package is currently available'?></dd>
         </dl><p><strong>Installation instructions:</strong> <?=esc((string)$created['instructions'])?></p>
@@ -315,7 +317,7 @@ Both must be present before production settings can be read; this page still off
 <label>Customer<select name="customer_id" required><option value="">Choose an active customer…</option><?php foreach($softwareCustomers as $id=>$name): ?><option value="<?=(int)$id?>"<?=$licenseWizard['customer_id']===(int)$id?' selected':''?>><?=esc($name)?></option><?php endforeach; ?></select></label>
 <label>Licensee display name <span class="hint">Optional; defaults to the selected customer.</span><input name="licensee_name" maxlength="190" value="<?=esc((string)$licenseWizard['licensee_name'])?>"></label>
 <p><a class="btn outline" href="<?=esc(admin_url('studio-clients'))?>">Create a new customer</a></p><p class="hint">Creating a customer is a separate protected workflow. Return here afterward; this wizard keeps only nonsecret selections in your administrator session.</p><button class="btn gold" name="wizard_move" value="next">Continue to restrictions</button></form>
-<?php elseif($wizardStep===5): $wizardSelected=software_license_wizard_selected($licenseWizardCatalog,$licenseWizard); ?>
+<?php elseif($wizardStep===5): $wizardSelected=software_license_wizard_selected($licenseWizardCatalog,$licenseWizard);$wizardRules=$wizardSelected['edition']['rules'];$wizardRulesBlocked=$licenseWizard['license_type']!=='master'&&is_array($wizardRules)&&($wizardRules['domain_mode']!=='required'||($wizardRules['license_duration_days']>0&&$licenseWizard['license_type']==='standard')); ?>
 <form method="post"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','5'); ?>
 <?php if($licenseWizard['license_type']==='master'): ?>
 <p class="notice warning"><strong>Internal staging master.</strong> This product-specific key authorizes any domain and must never be delivered through a customer portal, bundle, email, or public document.</p>
@@ -324,14 +326,18 @@ Both must be present before production settings can be read; this page still off
 <label>Registered domain<input name="domain" maxlength="253" required value="<?=esc((string)$licenseWizard['domain'])?>" placeholder="example.com"></label>
 <p class="hint">Domain Lock restricts this license to the specified website. Use the customer’s ASCII/Punycode domain without a path.</p>
 <label>Expiration in UTC <span class="hint"><?=$licenseWizard['license_type']==='standard'?'Lifetime licenses must leave this blank.':'Required and must be in the future.'?></span><input type="datetime-local" name="expires_at"<?=$licenseWizard['license_type']==='standard'?'':' required'?> value="<?=esc((string)$licenseWizard['expires_at'])?>"></label>
+<?php if(is_array($wizardRules)&&$wizardRules['domain_mode']!=='required'): ?><p class="notice warning">This edition uses optional or domain-free licensing. Current manual entitlement storage cannot represent that rule safely, so issuance remains unavailable pending resolver integration.</p>
+<?php elseif(is_array($wizardRules)&&$wizardRules['license_duration_days']>0): ?><p class="notice info">This edition limits a manual license to <?=(int)$wizardRules['license_duration_days']?> days from issuance. Choose Trial or Temporary and keep the expiration within that cap.</p><?php endif; ?>
 <p class="admin-callout"><strong>Installation and update limits</strong><br>The final review loads the current saved product policy and latest approved release. This wizard does not override those owner-reviewed rules.</p>
-<?php endif; ?><button class="btn gold" name="wizard_move" value="next">Continue to review</button></form>
+<?php endif; ?><button class="btn gold" name="wizard_move" value="next"<?=$wizardRulesBlocked?' disabled':''?>>Continue to review</button></form>
 <?php else: $wizardReview=software_license_wizard_review_values($licenseWizardCatalog,$licenseWizard);$wizardCustomer=$softwareCustomers[$licenseWizard['customer_id']]??null; ?>
 <div class="admin-summary-panel"><h3>License summary</h3><dl>
-<dt><strong>Software</strong></dt><dd><?=esc($wizardReview['software']['name'])?></dd><dt><strong>Edition</strong></dt><dd><?=esc($wizardReview['edition']['name'])?></dd><dt><strong>Billing option</strong></dt><dd><?=esc($wizardReview['billing_label'])?></dd><dt><strong>License type</strong></dt><dd><?=esc($licenseWizard['license_type']==='master'?'Internal staging master':ucfirst((string)$licenseWizard['license_type']))?></dd><dt><strong>Customer / reference account</strong></dt><dd><?=esc((string)($wizardCustomer??'Customer is no longer active'))?></dd><dt><strong>Domain</strong></dt><dd><?=esc($licenseWizard['domain']!==''?$licenseWizard['domain']:'Not domain-bound')?></dd><dt><strong>Expiration</strong></dt><dd><?=esc($licenseWizard['expires_at']!==''?$licenseWizard['expires_at'].' UTC':'No expiration')?></dd><dt><strong>Renewal</strong></dt><dd><?=esc($wizardReview['renewal'])?></dd>
+<dt><strong>Software</strong></dt><dd><?=esc($wizardReview['software']['name'])?></dd><dt><strong>Edition</strong></dt><dd><?=esc($wizardReview['edition']['name'])?></dd><dt><strong>Billing option</strong></dt><dd><?=esc($wizardReview['billing_label'])?></dd><dt><strong>License type</strong></dt><dd><?=esc($licenseWizard['license_type']==='master'?'Internal staging master':ucfirst((string)$licenseWizard['license_type']))?></dd><dt><strong>Customer / reference account</strong></dt><dd><?=esc((string)($wizardCustomer??'Customer is no longer active'))?></dd><dt><strong>Domain</strong></dt><dd><?=esc($licenseWizard['domain']!==''?$licenseWizard['domain']:'Not domain-bound')?></dd><dt><strong>Expiration</strong></dt><dd><?=esc($licenseWizard['license_type']==='master'?'Not applicable to this internal master key':($licenseWizard['expires_at']!==''?$licenseWizard['expires_at'].' UTC':'No expiration'))?></dd><dt><strong>Renewal</strong></dt><dd><?=esc($wizardReview['renewal'])?></dd>
+<?php if($licenseWizard['license_type']==='master'): ?><dt><strong>Exact internal purpose</strong></dt><dd><?=esc($licenseWizard['master_purpose'])?></dd><?php endif; ?>
 </dl>
 <?php if($wizardCustomer===null): ?><p class="notice warning">The selected customer is no longer active. Go back and choose an active customer.</p>
-<?php elseif($licenseWizard['license_type']==='master'): ?><form method="post"><?php admin_action('studio_license_create');studio_hidden('license_type','master');studio_hidden('product_id',$licenseWizard['product_id']);studio_hidden('customer_id',(string)$licenseWizard['customer_id']);studio_hidden('licensee_name',$licenseWizard['licensee_name']!==''?$licenseWizard['licensee_name']:'CajunWebPro internal staging');studio_hidden('master_purpose',$licenseWizard['master_purpose']);admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Generate internal staging key</button></form>
+<?php elseif($licenseWizard['license_type']==='master'&&is_array($licenseMasterIntent)&&software_license_master_intent_matches_state($licenseMasterIntent,$licenseWizard)): ?><form method="post"><?php admin_action('software_license_master_issue');studio_hidden('master_review_token',$licenseMasterIntent['token']);admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');admin_check('confirm','I reviewed this exact product, reference customer, licensee, purpose and current policy. Issue one internal key without a purchase, subscription, message or provider operation.',false);?><button class="btn gold">Issue this exact internal staging key</button></form>
+<?php elseif($licenseWizard['license_type']==='master'): ?><p class="notice warning">This internal master review expired or changed. Go back and review the restrictions again before issuing a key.</p>
 <?php else: ?><form method="post"><?php admin_action('software_license_review');studio_hidden('product_id',$licenseWizard['product_id']);studio_hidden('customer_id',(string)$licenseWizard['customer_id']);studio_hidden('license_type',$licenseWizard['license_type']);studio_hidden('licensee_name',$licenseWizard['licensee_name']);studio_hidden('domain',$licenseWizard['domain']);studio_hidden('expires_at',$licenseWizard['expires_at']);?><p class="hint">Continue to a fresh exact policy/release review. A key is created only after the separate confirmation on that review.</p><button class="btn gold">Continue to exact policy review</button></form><?php endif; ?></div>
 <?php endif; ?>
 <?php if($wizardStep>1): ?><form method="post" class="admin-page-actions" style="justify-content:flex-start;margin-top:16px"><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step',(string)$wizardStep);?><button class="btn outline" name="wizard_move" value="back">Previous</button><button class="btn outline" name="wizard_move" value="restart">Start over</button></form><?php endif; ?>
@@ -383,14 +389,7 @@ Both must be present before production settings can be read; this page still off
 <form method="post"><?php admin_action('software_license_review_clear');?><button class="btn outline">Start over</button></form>
 </article>
 <?php endif; ?>
-<?php if(staff_can('staff.manage')): ?><details><summary>Internal master license (owner-only)</summary><p>Master keys are for internal QA and release validation. They authorize any domain for the selected product and are never shown or delivered in a customer portal.</p>
-<form method="post"><?php admin_action('studio_license_create');studio_hidden('license_type','master'); ?>
-<label>Software product<select name="product_id" required><option value="">Choose registered software…</option><?php foreach($softwareLicenseProducts as $product): ?><option value="<?=esc($product['sku'])?>"><?=esc($product['title'].' · '.$product['sku'])?></option><?php endforeach; ?></select></label>
-<label>Reference customer <span class="hint">Required by the retained license record; this key is not delivered.</span><select name="customer_id" required><option value="">Choose an active customer…</option><?php foreach($softwareCustomers as $id=>$name): ?><option value="<?=esc($id)?>"><?=esc($name)?></option><?php endforeach; ?></select></label>
-<label>Internal licensee name<input type="text" name="licensee_name" maxlength="190" required value="CajunWebPro internal QA"></label>
-<?php admin_input('master_purpose','Owner-reviewed purpose','','text','required minlength="10" maxlength="200" placeholder="Internal QA, release validation, or another owner-approved purpose"'); ?>
-<?php admin_input('current_password','Current owner password','','password','required autocomplete="current-password"'); ?>
-<button class="btn outline">Create internal master key</button></form></details><?php endif; ?>
+<?php if(staff_can('staff.manage')): ?><details><summary>Internal master license (owner-only)</summary><p>Use the guided wizard above and choose “Internal staging master.” It binds one exact product, reference customer, licensee, purpose and current policy to a one-use owner review before any key is created.</p></details><?php endif; ?>
 <?php else: ?>
 <form method="post"><?php admin_action('studio_license_create'); ?>
 <label for="customer_id">Customer</label><select name="customer_id" id="customer_id" required><option value="">Choose a customer…</option><?php foreach($customers as $id=>$name): ?><option value="<?=esc($id)?>"><?=esc($name)?></option><?php endforeach; ?></select>
