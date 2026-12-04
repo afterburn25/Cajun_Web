@@ -227,6 +227,38 @@ STAGING_BETA_ADDITIONS = frozenset((
 ))
 STAGING_BETA_PATHS = STAGING_BETA_MODIFIED | STAGING_BETA_ADDITIONS
 STAGING_BETA_PROOF_PATHS = CONSULTATION_DATE_PROOF_PATHS
+ADMIN_FOUNDATION_BASE = '493eeb7c6b23ee0310d03f14e34f39bea657e41d'
+ADMIN_FOUNDATION_BASE_TREE = '556c409764b8ff8f2ff60af997e94e05446c1b8a'
+ADMIN_FOUNDATION_COMPONENTS = (
+    ('a2df0938d8804fab04a741f1de4efd2bcdca69c2',
+     '5a1c4207af24284fd67f952be26b903f0457fdbc'),
+    ('ac4c1cc1884d502d25be5579ce773744610c14f7',
+     '24feba31bc7f0ce6e5eb3f3dde09aa19a4dfb1cc'),
+)
+ADMIN_FOUNDATION_SOURCE = '31bb347faa956cb637902ce664a78aad4b7425fb'
+ADMIN_FOUNDATION_SOURCE_TREE = '0ea2fbe5f8df9661a00130b75c85766d270038b9'
+ADMIN_FOUNDATION_MODIFIED = frozenset((
+    'PROJECT_STATUS.md', 'SESSION_HANDOFF.md',
+    'docs/DEVIN_INTEGRATION_QUEUE.md', 'site/assets/css/admin.css',
+    'site/assets/js/admin.js', 'site/includes/layout/admin.php',
+    'site/install/inventory.generated.php',
+    'tests/licensing_workspace_contract.php', 'tests/release_cases.py',
+))
+ADMIN_FOUNDATION_ADDITIONS = frozenset(('docs/ADMINISTRATION_REDESIGN.md',))
+ADMIN_FOUNDATION_PATHS = ADMIN_FOUNDATION_MODIFIED | ADMIN_FOUNDATION_ADDITIONS
+ADMIN_FOUNDATION_PROOF_PATHS = STAGING_BETA_PROOF_PATHS
+ADMIN_FOUNDATION_SHA256 = {
+    'PROJECT_STATUS.md': 'b55709b096c606931aed0d0f0666b9e75d084cdba90d505dcaf07935beec40fd',
+    'SESSION_HANDOFF.md': '82abafc06c56168c033252d96e7cd8b3428d82438f57abc5813bf8ee9d23952c',
+    'docs/ADMINISTRATION_REDESIGN.md': '452ee9d76e46ce0f7f049207a7acbcb8b3e53a6b7a528e8f0eb510a19d964db2',
+    'docs/DEVIN_INTEGRATION_QUEUE.md': '1ab22cf4922897040218304d2cda504b3fcdc9b3cba728556c2510596244ac1a',
+    'site/assets/css/admin.css': '194f1e2a71a2d5b322ad154ecaa3adf2c0e03f6d7b017faffe8d83f343ad0c69',
+    'site/assets/js/admin.js': '8e15d615bb0c3c4534d0781e4ec21827cefd25a62f0f8b12b205d097cffc4e1e',
+    'site/includes/layout/admin.php': '4b02e235dba55fba560b321f5a9ebae4e919d6058a217c8165efbe2569bbbc20',
+    'site/install/inventory.generated.php': 'b7ae79e06d6473a30d9f119e879579cae7c17013669c0fec2e3f51ff3ea84680',
+    'tests/licensing_workspace_contract.php': '3529ddacb6bba621704028db853e1d8fbe1cbe1b77bd3ea4dbf0b337cc0a5c27',
+    'tests/release_cases.py': 'fdac0fa0d6857cb5ab586d09281ec9bc3f90ff9a323f64705373134ee294be43',
+}
 REL127_BASE = 'f73515c681cafc0d46fb117f0999b597fa05eed5'
 REL127_BASE_TREE = '92c64a1c204ecda4befd8e255af271390d28f6b5'
 REL127_SOURCE = '17ce86cf5c4914621c60a72393c9b724c6fbb951'
@@ -2904,7 +2936,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '1c1501e598dfd844dfd5c451a31368844d3b8e4218e32616528268528a07be06'
+REGRESSION_SHA256 = 'f25161e2cc1f83fbf1f426898d69355e6fd0ce239be320b88e910260689fc175'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3015,6 +3047,10 @@ _STAGING_BETA_PROJECTION_DEPTH = 0
 _STAGING_BETA_WORKTREE_OIDS = {}
 _STAGING_BETA_PROOF_HEAD = ''
 _STAGING_BETA_PROJECTION_ROOT_KEY = ''
+_ADMIN_FOUNDATION_PROJECTION_DEPTH = 0
+_ADMIN_FOUNDATION_WORKTREE_OIDS = {}
+_ADMIN_FOUNDATION_PROOF_HEAD = ''
+_ADMIN_FOUNDATION_PROJECTION_ROOT_KEY = ''
 _REVISION_HISTORY_PROJECTION_DEPTH = 0
 _REVISION_HISTORY_WORKTREE_OIDS = {}
 _REVISION_HISTORY_PROOF_HEAD = ''
@@ -3424,6 +3460,69 @@ def consultation_date_projection_active(root):
     return True
 
 
+def admin_foundation_projection_active(root):
+    """Return root-bound authority for the exact Studio foundation range."""
+    if not _ADMIN_FOUNDATION_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY
+            and _ADMIN_FOUNDATION_PROOF_HEAD
+            and set(_ADMIN_FOUNDATION_WORKTREE_OIDS)
+            == ADMIN_FOUNDATION_PATHS | ADMIN_FOUNDATION_PROOF_PATHS,
+            'Administration-foundation projection authority is not authenticated')
+    return True
+
+
+def admin_foundation_projected_bytes(root, path, current):
+    """Project only authenticated implementation bytes to exact verified main."""
+    if (not admin_foundation_projection_active(root)
+            or path not in ADMIN_FOUNDATION_PATHS):
+        return current
+    source_entries = entries(root, ADMIN_FOUNDATION_SOURCE)
+    require(_ADMIN_FOUNDATION_WORKTREE_OIDS.get(path) == source_entries[path][1]
+            and actual_ordinary(root, path)
+            == git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_SOURCE + ':' + path),
+            'Current administration-foundation source changed before projection: '
+            + path)
+    if path in ADMIN_FOUNDATION_ADDITIONS:
+        raise AssertionError(
+            'Administration-foundation addition is absent from verified main: ' + path)
+    source = git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_SOURCE + ':' + path)
+    base = git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_BASE + ':' + path)
+    if current == source:
+        return base
+    if current == base or current != actual_ordinary(root, path):
+        return current
+    require(current == source,
+            'Current administration-foundation bytes changed before predecessor projection: '
+            + path)
+    return base
+
+
+def admin_foundation_historical_proof_bytes(root, path, current):
+    """Expose verified-main proof bytes only to nested historical validators."""
+    if (not admin_foundation_projection_active(root)
+            or path not in ADMIN_FOUNDATION_PROOF_PATHS):
+        return current
+    live = actual_ordinary(root, path)
+    if _ADMIN_FOUNDATION_PROOF_HEAD != ADMIN_FOUNDATION_SOURCE:
+        proof_entries = entries(root, _ADMIN_FOUNDATION_PROOF_HEAD)
+        require(_ADMIN_FOUNDATION_WORKTREE_OIDS.get(path) == proof_entries[path][1],
+                'Administration-foundation proof identity changed: ' + path)
+        live = git(root, 'cat-file', 'blob',
+                   _ADMIN_FOUNDATION_PROOF_HEAD + ':' + path)
+        require(actual_ordinary(root, path) == live,
+                'Administration-foundation proof bytes changed: ' + path)
+    base = git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_BASE + ':' + path)
+    if current == live:
+        return base
+    if current == base or current != actual_ordinary(root, path):
+        return current
+    require(current == live,
+            'Administration-foundation proof changed before historical projection: '
+            + path)
+    return base
+
+
 def staging_beta_projection_active(root):
     """Return root-bound authority for the exact 1.28.0-beta.1 source range."""
     if not _STAGING_BETA_PROJECTION_DEPTH:
@@ -3438,13 +3537,16 @@ def staging_beta_projection_active(root):
 
 def staging_beta_projected_bytes(root, path, current):
     """Restore exact qualified-main bytes after authenticating the beta range."""
+    current = admin_foundation_projected_bytes(root, path, current)
+    current = admin_foundation_historical_proof_bytes(root, path, current)
     if (not staging_beta_projection_active(root)
             or path not in STAGING_BETA_PATHS | STAGING_BETA_PROOF_PATHS):
         return current
     source_entries = entries(root, STAGING_BETA_SOURCE)
     if path in STAGING_BETA_ADDITIONS:
         require(_STAGING_BETA_WORKTREE_OIDS.get(path) == source_entries[path][1]
-                and actual_ordinary(root, path)
+                and admin_foundation_projected_bytes(
+                    root, path, actual_ordinary(root, path))
                 == git(root, 'cat-file', 'blob', STAGING_BETA_SOURCE + ':' + path),
                 'Current staging-beta addition changed before projection: ' + path)
         raise AssertionError('Staging-beta addition is absent from the predecessor: ' + path)
@@ -3452,27 +3554,38 @@ def staging_beta_projected_bytes(root, path, current):
     if path in STAGING_BETA_MODIFIED:
         live_source = git(root, 'cat-file', 'blob', STAGING_BETA_SOURCE + ':' + path)
         require(_STAGING_BETA_WORKTREE_OIDS.get(path) == source_entries[path][1]
-                and actual_ordinary(root, path) == live_source,
+                and admin_foundation_projected_bytes(
+                    root, path, actual_ordinary(root, path)) == live_source,
                 'Current staging-beta source changed before projection: ' + path)
     else:
         require(path in STAGING_BETA_PROOF_PATHS,
                 'Unknown staging-beta projected path')
         if _STAGING_BETA_PROOF_HEAD == STAGING_BETA_SOURCE:
+            historical = admin_foundation_historical_proof_bytes(
+                root, path, actual_ordinary(root, path))
             require(_STAGING_BETA_WORKTREE_OIDS.get(path)
-                    == worktree_blob_oids(root, (path,))[path],
+                    == git(root, 'rev-parse', STAGING_BETA_SOURCE + ':' + path)
+                    .decode().strip()
+                    and historical == git(root, 'cat-file', 'blob',
+                                          STAGING_BETA_SOURCE + ':' + path),
                     'Uncommitted staging-beta proof changed before projection: ' + path)
-            live_source = actual_ordinary(root, path)
+            live_source = historical
         else:
             proof_entries = entries(root, _STAGING_BETA_PROOF_HEAD)
             live_source = git(root, 'cat-file', 'blob',
                               _STAGING_BETA_PROOF_HEAD + ':' + path)
             require(_STAGING_BETA_WORKTREE_OIDS.get(path) == proof_entries[path][1]
-                    and actual_ordinary(root, path) == live_source,
+                    and admin_foundation_historical_proof_bytes(
+                        root, path, actual_ordinary(root, path)) == live_source,
                     'Current staging-beta proof changed before projection: ' + path)
     base = git(root, 'cat-file', 'blob', STAGING_BETA_BASE + ':' + path)
     if current == live_source:
         return base
-    if current == base or current != actual_ordinary(root, path):
+    projected_actual = admin_foundation_projected_bytes(
+        root, path, actual_ordinary(root, path))
+    projected_actual = admin_foundation_historical_proof_bytes(
+        root, path, projected_actual)
+    if current == base or current != projected_actual:
         return current
     require(current == live_source,
             'Current staging-beta bytes changed before predecessor projection: ' + path)
@@ -3481,6 +3594,7 @@ def staging_beta_projected_bytes(root, path, current):
 
 def staging_beta_ordinary_projected_bytes(root, path, current):
     """Project implementation bytes while leaving the live self-bound proof visible."""
+    current = admin_foundation_projected_bytes(root, path, current)
     if path in STAGING_BETA_PROOF_PATHS:
         return current
     return staging_beta_projected_bytes(root, path, current)
@@ -3498,11 +3612,13 @@ def consultation_date_projected_bytes(root, path, current):
     source = git(root, 'cat-file', 'blob',
                  CONSULTATION_DATE_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', CONSULTATION_DATE_BASE + ':' + path)
+    projected_actual = admin_foundation_projected_bytes(
+        root, path, actual_ordinary(root, path))
     if current == source:
-        require(actual_ordinary(root, path) == source,
+        require(projected_actual == source,
                 'Current consultation-date raw bytes changed before projection')
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if current == base or current != projected_actual:
         return current
     require(current == source,
             'Current consultation-date source changed before projection')
@@ -3831,10 +3947,34 @@ def staging_beta_projected_index_entries(root, index_entries):
     return projected
 
 
+def admin_foundation_projected_index_entries(root, index_entries):
+    """Project an authenticated current index snapshot to exact verified main."""
+    if not admin_foundation_projection_active(root):
+        return dict(index_entries)
+    projected = dict(index_entries)
+    base_entries = entries(root, ADMIN_FOUNDATION_BASE)
+    for path in ADMIN_FOUNDATION_MODIFIED | ADMIN_FOUNDATION_PROOF_PATHS:
+        require(path in base_entries,
+                'Administration-foundation predecessor lacks projected path: ' + path)
+        projected[path] = base_entries[path]
+    for path in ADMIN_FOUNDATION_ADDITIONS:
+        projected.pop(path, None)
+    return projected
+
+
+def admin_foundation_historical_proof_index_entry(root, path, current):
+    """Expose one verified-main proof entry only to nested historical checks."""
+    if (admin_foundation_projection_active(root)
+            and path in ADMIN_FOUNDATION_PROOF_PATHS):
+        return entries(root, ADMIN_FOUNDATION_BASE).get(path)
+    return current
+
+
 def current_index_entries(root):
     """Read the authenticated projection's stage-zero identities when active."""
     return staging_beta_projected_index_entries(
-        root, raw_current_index_entries(root))
+        root, admin_foundation_projected_index_entries(
+            root, raw_current_index_entries(root)))
 
 
 def staging_beta_historical_proof_index_entry(root, path, current):
@@ -11924,7 +12064,8 @@ def validate_pr391_recovery_successor(root):
                  | CLOUD_INIT_DIAGNOSTIC_PATHS
                  | REVISION_HISTORY_PATHS
                  | {CONSULTATION_DATE_PATH}
-                 | STAGING_BETA_PATHS),
+                 | STAGING_BETA_PATHS
+                 | ADMIN_FOUNDATION_PATHS),
             'Current recovery successor contains an unbound path')
 
 
@@ -13202,6 +13343,8 @@ def actual_paths(root, source_paths):
         admitted -= REL127_ADDITIONS
     if _STAGING_BETA_PROJECTION_DEPTH:
         admitted -= STAGING_BETA_ADDITIONS
+    if _ADMIN_FOUNDATION_PROJECTION_DEPTH:
+        admitted -= ADMIN_FOUNDATION_ADDITIONS
     return admitted
 
 
@@ -13800,6 +13943,8 @@ def _verify_current(root):
     pin_head(root)
     preflight_paths, preflight_index_entries = tracked_source_preflight(
         root, proof_files)
+    preflight_index_entries = admin_foundation_projected_index_entries(
+        root, preflight_index_entries)
     preflight_index_entries = staging_beta_projected_index_entries(
         root, preflight_index_entries)
     require(set(preflight_paths) <= {RECEIPT, VERIFIER, REGRESSION},
@@ -15963,7 +16108,9 @@ def validate_cloud_init_diagnostic_source(root):
             == ['M\ttests/account_notification_workflow_contract.py'],
             'Cloud-init diagnostic source or correction changed another path')
 
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (ADMIN_FOUNDATION_BASE
+                     if admin_foundation_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     if revision_history_projection_active(root):
         require(_REVISION_HISTORY_PROOF_HEAD
                 and set(_REVISION_HISTORY_WORKTREE_OIDS)
@@ -16049,6 +16196,141 @@ def validate_cloud_init_diagnostic_source(root):
     return worktree_oids, proof_head
 
 
+def validate_admin_foundation_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree):
+    """Admit exact source preparation, one proof child, or tree-identical merge."""
+    values = (checkout_head, checkout_tree, proof_head, proof_tree)
+    require(all(re.fullmatch(r'[0-9a-f]{40}', value) is not None
+                for value in values)
+            and all(isinstance(parents, list)
+                    and all(re.fullmatch(r'[0-9a-f]{40}', parent) is not None
+                            for parent in parents)
+                    for parents in (checkout_parents, proof_parents)),
+            'Malformed administration-foundation checkout history')
+    if checkout_head == ADMIN_FOUNDATION_SOURCE:
+        require(checkout_parents == [ADMIN_FOUNDATION_COMPONENTS[-1][0]]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Administration-foundation implementation is not the exact source checkpoint')
+    elif len(checkout_parents) == 1:
+        require(checkout_parents == [ADMIN_FOUNDATION_SOURCE]
+                and proof_head == checkout_head
+                and proof_parents == checkout_parents
+                and proof_tree == checkout_tree,
+                'Administration-foundation proof is not the exact direct successor')
+    else:
+        require(checkout_parents == [ADMIN_FOUNDATION_BASE, proof_head]
+                and proof_parents == [ADMIN_FOUNDATION_SOURCE]
+                and checkout_tree == proof_tree,
+                'Administration-foundation merge is not exact and tree-identical')
+    return proof_head
+
+
+def validate_admin_foundation_source(root):
+    """Bind the reviewed Studio shell range and its finite proof successor."""
+    root = Path(root)
+    require(git(root, 'rev-parse', ADMIN_FOUNDATION_BASE + '^{tree}')
+            .decode().strip() == ADMIN_FOUNDATION_BASE_TREE
+            and git(root, 'rev-parse', ADMIN_FOUNDATION_SOURCE + '^{tree}')
+            .decode().strip() == ADMIN_FOUNDATION_SOURCE_TREE,
+            'Administration-foundation base or source tree identity changed')
+    parent = ADMIN_FOUNDATION_BASE
+    for commit, tree in ADMIN_FOUNDATION_COMPONENTS:
+        require(git(root, 'rev-parse', commit + '^{tree}').decode().strip() == tree
+                and git(root, 'show', '-s', '--format=%P', commit)
+                .decode().strip().split() == [parent],
+                'Administration-foundation component chain changed: ' + commit)
+        parent = commit
+    require(git(root, 'show', '-s', '--format=%P', ADMIN_FOUNDATION_SOURCE)
+            .decode().strip().split() == [parent],
+            'Administration-foundation source is not the exact reviewed child')
+    changes = git(root, 'diff', '--name-status', '--no-renames',
+                  ADMIN_FOUNDATION_BASE, ADMIN_FOUNDATION_SOURCE).decode().splitlines()
+    expected = (['A\t' + path for path in sorted(ADMIN_FOUNDATION_ADDITIONS)]
+                + ['M\t' + path for path in sorted(ADMIN_FOUNDATION_MODIFIED)])
+    require(sorted(changes) == sorted(expected)
+            and not ADMIN_FOUNDATION_MODIFIED & ADMIN_FOUNDATION_ADDITIONS
+            and ADMIN_FOUNDATION_PATHS
+            == ADMIN_FOUNDATION_MODIFIED | ADMIN_FOUNDATION_ADDITIONS
+            and set(ADMIN_FOUNDATION_SHA256) == ADMIN_FOUNDATION_PATHS
+            and ADMIN_FOUNDATION_PROOF_PATHS
+            == frozenset((RECEIPT, VERIFIER, REGRESSION))
+            and not ADMIN_FOUNDATION_PATHS & ADMIN_FOUNDATION_PROOF_PATHS,
+            'Administration-foundation source path set changed')
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    checkout_parents = checkout_parents.decode().strip().split()
+    checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
+    proof_head = checkout_parents[1] if len(checkout_parents) == 2 else checkout_head
+    proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
+    proof_parents = proof_parents.decode().strip().split()
+    proof_tree = git(root, 'rev-parse', proof_head + '^{tree}').decode().strip()
+    proof_head = validate_admin_foundation_checkout_history(
+        checkout_head, checkout_parents, checkout_tree,
+        proof_head, proof_parents, proof_tree)
+    if proof_head != ADMIN_FOUNDATION_SOURCE:
+        proof_changes = git(root, 'diff', '--name-status', '--no-renames',
+                            ADMIN_FOUNDATION_SOURCE, proof_head).decode().splitlines()
+        require(sorted(proof_changes)
+                == ['M\t' + path for path in sorted(ADMIN_FOUNDATION_PROOF_PATHS)],
+                'Administration-foundation proof changed implementation or unrelated source')
+    base_entries = entries(root, ADMIN_FOUNDATION_BASE)
+    source_entries = entries(root, ADMIN_FOUNDATION_SOURCE)
+    raw_index = admin_foundation_projected_index_entries(
+        root, raw_current_index_entries(root))
+    raw_modes = {name: row[0] for name, row in raw_index.items()}
+    require(not ADMIN_FOUNDATION_ADDITIONS & set(base_entries)
+            and ADMIN_FOUNDATION_ADDITIONS <= set(source_entries),
+            'Administration-foundation additions do not originate in exact source')
+    worktree_oids = {}
+    for path in sorted(ADMIN_FOUNDATION_PATHS):
+        source = git(root, 'cat-file', 'blob', ADMIN_FOUNDATION_SOURCE + ':' + path)
+        require(actual_ordinary(root, path) == source
+                and digest(source) == ADMIN_FOUNDATION_SHA256[path]
+                and raw_index.get(path) == source_entries[path]
+                and mode(root, path, raw_modes)
+                == source_entries[path][0] == '100644',
+                'Current administration-foundation source bytes, index or mode changed: '
+                + path)
+        if path in ADMIN_FOUNDATION_MODIFIED:
+            require(path in base_entries and base_entries[path][0] == '100644',
+                    'Administration-foundation modified path lacks its base: ' + path)
+        worktree_oids[path] = source_entries[path][1]
+    proof_oids = worktree_blob_oids(root, ADMIN_FOUNDATION_PROOF_PATHS)
+    if proof_head != ADMIN_FOUNDATION_SOURCE:
+        proof_entries = entries(root, proof_head)
+        require(all(raw_index.get(path) == proof_entries[path]
+                    and proof_oids[path] == proof_entries[path][1]
+                    and proof_entries[path][0] == '100644'
+                    for path in ADMIN_FOUNDATION_PROOF_PATHS),
+                'Current administration-foundation proof differs from exact commit')
+    worktree_oids.update(proof_oids)
+    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
+            'Administration-foundation installer inventory is not canonical')
+    layout = git(root, 'cat-file', 'blob',
+                 ADMIN_FOUNDATION_SOURCE + ':site/includes/layout/admin.php')
+    script = git(root, 'cat-file', 'blob',
+                 ADMIN_FOUNDATION_SOURCE + ':site/assets/js/admin.js')
+    style = git(root, 'cat-file', 'blob',
+                ADMIN_FOUNDATION_SOURCE + ':site/assets/css/admin.css')
+    require(layout.count(b'data-admin-nav-search') >= 2
+            and b'class="admin-nav-search" role="search" hidden' in layout
+            and b'function admin_navigation_selected' in layout
+            and b'function admin_breadcrumbs' in layout
+            and b'function admin_help' in layout
+            and b'data-nav-item' in layout
+            and b"querySelectorAll('a[data-nav-item]')" in script
+            and b"search.closest('.admin-nav-search')?.removeAttribute('hidden')" in script
+            and b'localStorage.setItem(key,JSON.stringify(state))' in script
+            and b'saved=state' in script and b'textContent=' in script
+            and b'innerHTML' not in script
+            and b'.admin-body .sr-only' in style,
+            'Administration-foundation accessibility or private search boundary changed')
+    return worktree_oids, proof_head
+
+
 def validate_staging_beta_checkout_history(
         checkout_head, checkout_parents, checkout_tree,
         proof_head, proof_parents, proof_tree):
@@ -16113,7 +16395,9 @@ def validate_staging_beta_source(root):
             and {path for path, status in statuses.items() if status == 'A'}
             == STAGING_BETA_ADDITIONS,
             'Staging-beta source path set changed')
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (ADMIN_FOUNDATION_BASE
+                     if admin_foundation_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     checkout_parents = checkout_parents.decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -16133,14 +16417,16 @@ def validate_staging_beta_source(root):
                 'Staging-beta proof changed implementation or unrelated source')
     base_entries = entries(root, STAGING_BETA_BASE)
     source_entries = entries(root, STAGING_BETA_SOURCE)
-    raw_index = raw_current_index_entries(root)
+    raw_index = admin_foundation_projected_index_entries(
+        root, raw_current_index_entries(root))
     require(not STAGING_BETA_ADDITIONS & set(base_entries)
             and STAGING_BETA_ADDITIONS <= set(source_entries),
             'Staging-beta additions do not originate in the exact source range')
     worktree_oids = {}
     for path in sorted(STAGING_BETA_PATHS):
         source = git(root, 'cat-file', 'blob', STAGING_BETA_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        require(admin_foundation_projected_bytes(
+                    root, path, actual_ordinary(root, path)) == source
                 and raw_index.get(path) == source_entries[path]
                 and mode(root, path, {name: row[0] for name, row in raw_index.items()})
                 == source_entries[path][0],
@@ -16148,11 +16434,17 @@ def validate_staging_beta_source(root):
         if path in STAGING_BETA_MODIFIED:
             require(path in base_entries, 'Staging-beta modified path lacks its base: ' + path)
         worktree_oids[path] = source_entries[path][1]
-    proof_oids = worktree_blob_oids(root, STAGING_BETA_PROOF_PATHS)
+    proof_oids = (dict((path, entries(root, ADMIN_FOUNDATION_BASE)[path][1])
+                       for path in STAGING_BETA_PROOF_PATHS)
+                  if admin_foundation_projection_active(root)
+                  else worktree_blob_oids(root, STAGING_BETA_PROOF_PATHS))
     if proof_head != STAGING_BETA_SOURCE:
         proof_entries = entries(root, proof_head)
         require(all(raw_index.get(path) == proof_entries[path]
                     and proof_oids[path] == proof_entries[path][1]
+                    and admin_foundation_historical_proof_bytes(
+                        root, path, actual_ordinary(root, path))
+                    == git(root, 'cat-file', 'blob', proof_head + ':' + path)
                     for path in STAGING_BETA_PROOF_PATHS),
                 'Current staging-beta proof differs from its exact commit')
     worktree_oids.update(proof_oids)
@@ -16188,6 +16480,22 @@ def staging_beta_descendant(root):
     require(ancestry.returncode in {0, 1} and not ancestry.stdout
             and not ancestry.stderr,
             'Could not classify staging-beta checkout ancestry')
+    return ancestry.returncode == 0
+
+
+def admin_foundation_descendant(root):
+    """Classify ancestry only; exact topology is still enforced on projection entry."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         ADMIN_FOUNDATION_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify administration-foundation checkout ancestry')
     return ancestry.returncode == 0
 
 
@@ -16588,6 +16896,45 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def admin_foundation_projection(root):
+    """Project only the exact reviewed Studio foundation to verified main."""
+    global _ADMIN_FOUNDATION_PROJECTION_DEPTH
+    global _ADMIN_FOUNDATION_WORKTREE_OIDS
+    global _ADMIN_FOUNDATION_PROOF_HEAD
+    global _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY
+    global _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_ADMIN_FOUNDATION_PROJECTION_DEPTH == 0
+            and not _ADMIN_FOUNDATION_WORKTREE_OIDS
+            and not _ADMIN_FOUNDATION_PROOF_HEAD
+            and not _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY,
+            'Nested administration-foundation projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_ADMIN_FOUNDATION_WORKTREE_OIDS,
+         _ADMIN_FOUNDATION_PROOF_HEAD) = validate_admin_foundation_source(root)
+        _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY = root_key(root)
+        _ADMIN_FOUNDATION_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        _ADMIN_FOUNDATION_PROJECTION_DEPTH = 0
+        current_oids, current_proof_head = validate_admin_foundation_source(root)
+        require(root_key(root) == _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY
+                and current_oids == _ADMIN_FOUNDATION_WORKTREE_OIDS
+                and current_proof_head == _ADMIN_FOUNDATION_PROOF_HEAD,
+                'Administration-foundation source changed during projection')
+    finally:
+        _ADMIN_FOUNDATION_PROJECTION_DEPTH = 0
+        _ADMIN_FOUNDATION_WORKTREE_OIDS = {}
+        _ADMIN_FOUNDATION_PROOF_HEAD = ''
+        _ADMIN_FOUNDATION_PROJECTION_ROOT_KEY = ''
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def staging_beta_projection(root):
     """Project only the exact reviewed beta range for inherited validators."""
     global _STAGING_BETA_PROJECTION_DEPTH
@@ -16595,6 +16942,12 @@ def staging_beta_projection(root):
     global _STAGING_BETA_PROOF_HEAD
     global _STAGING_BETA_PROJECTION_ROOT_KEY
     root = Path(root)
+    if (not admin_foundation_projection_active(root)
+            and admin_foundation_descendant(root)):
+        with admin_foundation_projection(root):
+            with staging_beta_projection(root):
+                yield
+        return
     require(_STAGING_BETA_PROJECTION_DEPTH == 0
             and not _STAGING_BETA_WORKTREE_OIDS
             and not _STAGING_BETA_PROOF_HEAD
@@ -16937,20 +17290,27 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with staging_beta_projection(root):
-                with consultation_date_projection(root):
-                    with revision_history_projection(root):
-                        with cloud_init_diagnostic_projection(root):
-                            with application_bootstrap_projection(root):
-                                with resulting_main_diagnostic_project_progress_projection(root):
-                                    with mail_schema_count_fix_projection(root):
-                                        with project_workflow_projection(root):
-                                            with notification_acceptance_projection(root):
-                                                with cloud_init_terminal_projection(root):
-                                                    with project_progress_projection(root):
-                                                        with release_127_projection(root):
-                                                            checks = _verify_current(root)
+            with admin_foundation_projection(root):
+                with staging_beta_projection(root):
+                    with consultation_date_projection(root):
+                        with revision_history_projection(root):
+                            with cloud_init_diagnostic_projection(root):
+                                with application_bootstrap_projection(root):
+                                    with resulting_main_diagnostic_project_progress_projection(root):
+                                        with mail_schema_count_fix_projection(root):
+                                            with project_workflow_projection(root):
+                                                with notification_acceptance_projection(root):
+                                                    with cloud_init_terminal_projection(root):
+                                                        with project_progress_projection(root):
+                                                            with release_127_projection(root):
+                                                                checks = _verify_current(root)
     return [
+        {'name': 'Exact Studio administration foundation binds '
+                 + str(len(ADMIN_FOUNDATION_MODIFIED)) + ' modified paths and '
+                 + str(len(ADMIN_FOUNDATION_ADDITIONS)) + ' disjoint addition',
+         'passed': True},
+        {'name': 'The administration-foundation proof changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact qualified-main-to-beta source range binds '
                  + str(len(STAGING_BETA_MODIFIED)) + ' modified paths and '
                  + str(len(STAGING_BETA_ADDITIONS)) + ' disjoint additions',
