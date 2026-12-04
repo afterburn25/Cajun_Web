@@ -18,6 +18,7 @@ function software_product_model_storage_valid():bool{
     $columns=[
         'software_product_groups'=>['id','group_key','name','description','image_ref','status','visibility','support_ends_at','retired_at','revision','created_by','updated_by','created_at','updated_at'],
         'software_product_editions'=>['id','group_id','edition_key','name','description','status','sort_order','revision','created_at','updated_at'],
+        'software_edition_rules'=>['edition_id','domain_mode','max_installations','max_activations','license_duration_days','update_months','support_months','staging_domains','development_domains','revision','updated_by','updated_at'],
         'software_product_offers'=>['id','edition_id','product_id','billing_term','enabled','trial_days','sort_order','created_at','updated_at'],
         'software_product_packages'=>['group_id','asset_id','package_kind','sort_order','created_at'],
         'software_product_drafts'=>['request_key','actor_id','state','document','revision','created_at','updated_at'],
@@ -36,6 +37,7 @@ function software_product_model_storage_valid():bool{
     $requiredIndexes=[
         $prefix.'software_product_groups.group_identity',
         $prefix.'software_product_editions.group_edition',
+        $prefix.'software_edition_rules.PRIMARY',
         $prefix.'software_product_offers.catalog_product',
         $prefix.'software_product_offers.edition_term',
         $prefix.'software_product_packages.PRIMARY',
@@ -51,6 +53,7 @@ function software_product_model_storage_valid():bool{
 
     $requiredConstraints=[
         $prefix.'spm_edition_group_fk',
+        $prefix.'spm_rules_edition_fk',
         $prefix.'spm_offer_edition_fk',
         $prefix.'spm_offer_product_fk',
         $prefix.'spm_package_group_fk',

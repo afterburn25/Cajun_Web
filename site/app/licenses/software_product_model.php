@@ -28,6 +28,29 @@ function software_product_model_term(string $value):string{
     return $value;
 }
 
+function software_product_model_rules(array $row):array{
+    $domain=(string)($row['domain_mode']??'');
+    $installations=(int)($row['max_installations']??0);
+    $activations=(int)($row['max_activations']??0);
+    $duration=(int)($row['license_duration_days']??-1);
+    $updates=(int)($row['update_months']??-1);
+    $support=(int)($row['support_months']??-1);
+    $staging=(int)($row['staging_domains']??-1);
+    $development=(int)($row['development_domains']??-1);
+    $revision=(int)($row['revision']??0);
+    if(!in_array($domain,['none','optional','required'],true)
+        ||$installations<1||$installations>25||$activations<1||$activations>100
+        ||$duration<0||$duration>3650||$updates<0||$updates>120||$support<0||$support>120
+        ||$staging<0||$staging>25||$development<0||$development>25||$revision<1){
+        throw new RuntimeException('Software edition licensing rules need review.');
+    }
+    return [
+        'domain_mode'=>$domain,'max_installations'=>$installations,'max_activations'=>$activations,
+        'license_duration_days'=>$duration,'update_months'=>$updates,'support_months'=>$support,
+        'staging_domains'=>$staging,'development_domains'=>$development,'revision'=>$revision,
+    ];
+}
+
 function software_product_model_group(int $groupId,bool $lock=false):array{
     if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
     if($groupId<1)throw new InvalidArgumentException('Choose a software product.');
@@ -61,6 +84,21 @@ function software_product_model_group(int $groupId,bool $lock=false):array{
         $edition['id']=$id;$edition['group_id']=$groupId;$edition['edition_key']=$key;$edition['offers']=[];
     }
     unset($edition);
+
+    if($editionIds){
+        $ids=array_keys($editionIds);$marks=implode(',',array_fill(0,count($ids),'?'));
+        $rules=all('SELECT * FROM '.table('software_edition_rules').' WHERE edition_id IN ('.$marks.')'.($lock?' FOR UPDATE':''),$ids);
+        $seenRules=[];
+        foreach($rules as $rule){
+            $editionId=(int)$rule['edition_id'];
+            if(!isset($editionIds[$editionId])||isset($seenRules[$editionId])){
+                throw new RuntimeException('Software edition licensing rules need recovery.');
+            }
+            $seenRules[$editionId]=true;
+            $editions[$editionIds[$editionId]]['rules']=software_product_model_rules($rule);
+        }
+        if(count($seenRules)!==count($editionIds))throw new RuntimeException('Software edition licensing rules are incomplete.');
+    }
 
     if($editionIds){
         $ids=array_keys($editionIds);$marks=implode(',',array_fill(0,count($ids),'?'));
