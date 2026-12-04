@@ -223,13 +223,15 @@ function software_onboarding_wizard_image_ref(mixed $value):string{
 }
 function software_onboarding_wizard_step(array $input):array{
     software_onboarding_require();$draft=software_onboarding_wizard_session();
-    $step=gint($input,'wizard_step',1,4);$target=gint($input,'wizard_target',1,5,$step);
-    if($target>$step+1)throw new InvalidArgumentException('Complete each software step in order.');
-    // Any attempt to edit pre-upload terms invalidates the reviewed package binding,
-    // including a submission that later fails field validation.
-    if($step<=3&&$draft['request_key']!==''){
+    $step=gint($input,'wizard_step',1,4);
+    // Every wizard resubmission invalidates the reviewed package binding before
+    // validating another field or reading another upload. A failed Step 4
+    // replacement must never leave the previous request eligible for creation.
+    if($draft['request_key']!==''){
         $draft['request_key']='';$draft=software_onboarding_wizard_store($draft);
     }
+    $target=gint($input,'wizard_target',1,5,$step);
+    if($target>$step+1)throw new InvalidArgumentException('Complete each software step in order.');
     if($step===1){
         $draft['name']=software_onboarding_wizard_scalar($input['software_name']??'',120,'the software name',true);
         $draft['description']=software_onboarding_wizard_scalar($input['software_description']??'',1000,'the software description',true);
@@ -297,7 +299,7 @@ function software_onboarding_wizard_step(array $input):array{
             'installation_instructions'=>software_onboarding_wizard_text($input['installation_instructions']??'',8000,'the installation instructions'),
             'upgrade_enabled'=>($input['upgrade_enabled']??'')==='1'];
     }
-    if($step<=3)$draft['request_key']='';
+    $draft['request_key']='';
     return software_onboarding_wizard_store($draft);
 }
 function software_onboarding_wizard_rules(mixed $rules):array{
@@ -372,10 +374,20 @@ function software_onboarding_wizard_stored(array $draft,bool $requireComplete=tr
             'upgrade_enabled'=>$upgrade],'request_key'=>$request,
         'saved_at'=>is_string($draft['saved_at']??null)?substr($draft['saved_at'],0,19):$seed['saved_at']];
 }
+function software_onboarding_wizard_package_roles(array $release):array{
+    $version=$release['version']??null;$upgrade=$release['upgrade_enabled']??null;
+    if(!is_string($version)||!is_bool($upgrade))throw new InvalidArgumentException('Software package roles are invalid.');
+    return [
+        'full'=>['enabled'=>true,'version'=>$version,'role'=>'full','asset_required'=>true],
+        'upgrade'=>['enabled'=>$upgrade,'version'=>$version,'role'=>'upgrade','asset_required'=>$upgrade],
+    ];
+}
 function software_onboarding_wizard_plan_hash(array $wizard):string{
     $stored=software_onboarding_wizard_stored($wizard,false);
-    $plan=['format'=>2,'name'=>$stored['name'],'description'=>$stored['description'],'image_ref'=>$stored['image_ref'],
-        'visibility'=>$stored['visibility'],'editions'=>$stored['editions'],'offers'=>$stored['offers'],'policy'=>$stored['policy']];
+    $plan=['format'=>3,'name'=>$stored['name'],'description'=>$stored['description'],'image_ref'=>$stored['image_ref'],
+        'visibility'=>$stored['visibility'],'editions'=>$stored['editions'],'offers'=>$stored['offers'],
+        'policy'=>$stored['policy'],'release'=>$stored['release'],
+        'packages'=>software_onboarding_wizard_package_roles($stored['release'])];
     return hash('sha256',json_encode($plan,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
 }
 function software_onboarding_wizard_request_matches(array $request,array $draft):bool{
@@ -423,11 +435,7 @@ function software_onboarding_wizard_contract(array $wizard):array{
             'status'=>'draft','visibility'=>'private','support_ends_at'=>null,
         ],'editions'=>array_values($editions),'offers'=>$variants,'policy'=>[
             'module_key'=>$wizard['policy']['module_key'],'dependencies'=>$wizard['policy']['dependencies'],
-        ],'packages'=>[
-            'full'=>['enabled'=>true,'version'=>$wizard['release']['version'],'role'=>'full','asset_required'=>true],
-            'upgrade'=>['enabled'=>$wizard['release']['upgrade_enabled'],'version'=>$wizard['release']['version'],
-                'role'=>'upgrade','asset_required'=>$wizard['release']['upgrade_enabled']],
-        ],
+        ],'packages'=>software_onboarding_wizard_package_roles($wizard['release']),
         'release'=>$wizard['release']];
 }
 function software_onboarding_wizard_persistence_blockers(array $contract):array{
