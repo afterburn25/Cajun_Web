@@ -6,14 +6,24 @@ on:
       - 'codex/**'
     paths:
       - 'site/app/licenses/software_product_model.php'
+      - 'site/app/licenses/software_asset_access.php'
+      - 'site/app/licenses/software_onboarding.php'
+      - 'site/database/migrations/software_product_model_migrate.php'
+      - 'site/database/schema/software_product_model_schema.php'
       - 'tests/software_product_model_native.php'
+      - 'tests/software_shared_package_contract.php'
       - '.github/workflows/software-product-model-native.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'site/app/licenses/software_product_model.php'
+      - 'site/app/licenses/software_asset_access.php'
+      - 'site/app/licenses/software_onboarding.php'
+      - 'site/database/migrations/software_product_model_migrate.php'
+      - 'site/database/schema/software_product_model_schema.php'
       - 'tests/software_product_model_native.php'
+      - 'tests/software_shared_package_contract.php'
       - '.github/workflows/software-product-model-native.yml'
   workflow_dispatch:
 permissions:
@@ -71,7 +81,8 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-product-model/commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-product-model/tree.txt
-          sha256sum site/app/licenses/software_product_model.php tests/software_product_model_native.php .github/workflows/software-product-model-native.yml > qa/software-product-model/source.sha256
+          sha256sum site/app/licenses/software_product_model.php site/app/licenses/software_asset_access.php site/app/licenses/software_onboarding.php site/database/migrations/software_product_model_migrate.php site/database/schema/software_product_model_schema.php tests/software_product_model_native.php tests/software_shared_package_contract.php .github/workflows/software-product-model-native.yml > qa/software-product-model/source.sha256
+          php tests/software_shared_package_contract.php | tee qa/software-product-model/shared-package.log
           php -l tests/software_product_model_native.php | tee qa/software-product-model/lint.log
           php tests/software_product_model_native.php 2>&1 | tee qa/software-product-model/native.log
       - name: Preserve exact native evidence

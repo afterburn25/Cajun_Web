@@ -225,14 +225,17 @@ function software_product_model_release_asset(string $sku,?string $version=null,
         }
         return null;
     }
+    // Current storefront availability must not revoke a previously issued
+    // paid-through entitlement. Customer resolution is bound to the exact
+    // offer relationship and still requires a published release and asset.
     $conditions=$publishedOnly
-        ?" AND g.status='active' AND g.visibility='public' AND r.status='published' AND a.is_published=1 AND a.released_at IS NOT NULL"
+        ?" AND r.status='published' AND a.is_published=1 AND a.released_at IS NOT NULL"
         :'';
     $parameters=[$sku];$versionCondition='';
     if($version!==null){$versionCondition=' AND r.version=?';$parameters[]=$version;}
     $rows=all('SELECT a.*,g.id AS group_id,r.id AS release_id,\'full\' AS package_kind FROM '.table('catalog_products').' c '.
-        'JOIN '.table('software_product_offers').' o ON o.product_id=c.id AND o.enabled=1 '.
-        'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id AND e.status=\'active\' '.
+        'JOIN '.table('software_product_offers').' o ON o.product_id=c.id '.
+        'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
         'JOIN '.table('software_product_groups').' g ON g.id=e.group_id '.
         'JOIN '.table('software_product_releases').' r ON r.group_id=g.id '.
         'JOIN '.table('software_product_packages').' p ON p.group_id=g.id AND p.package_kind=\'full\' AND p.asset_id=r.full_asset_id '.
@@ -252,6 +255,9 @@ function software_product_model_release_visibility(int $releaseId,bool $customer
         if(!$release)throw new InvalidArgumentException('Software release not found.');
         $group=one('SELECT * FROM '.table('software_product_groups').' WHERE id=? FOR UPDATE',[(int)$release['group_id']]);
         if(!$group||$group['status']==='retired')throw new RuntimeException('Retired software cannot change release visibility.');
+        $graph=software_product_model_group_record((int)$group['id']);
+        $graphRelease=null;foreach($graph['releases'] as $candidate)if((int)$candidate['id']===$releaseId){$graphRelease=$candidate;break;}
+        if($graphRelease===null)throw new RuntimeException('Software release relationship needs recovery.');
         $ids=[(int)$release['full_asset_id']];if($release['upgrade_asset_id']!==null)$ids[]=(int)$release['upgrade_asset_id'];
         sort($ids,SORT_NUMERIC);$assets=[];
         foreach($ids as $id){
@@ -262,7 +268,11 @@ function software_product_model_release_visibility(int $releaseId,bool $customer
             if(!$binding||$binding['package_kind']!==$expectedKind)throw new RuntimeException('Software release package evidence needs recovery.');
             $assets[]=$asset;
         }
-        $target=$customerVisible?'published':'draft';$already=$release['status']===$target;
+        $target=$customerVisible?'published':'draft';
+        $otherPublished=!$customerVisible&&(bool)one("SELECT id FROM ".table('software_product_releases')." WHERE group_id=? AND status='published' AND id<>? LIMIT 1",[(int)$group['id'],$releaseId]);
+        $groupStatus=($customerVisible||$otherPublished)?'active':'draft';
+        $groupVisibility=($customerVisible||$otherPublished)?'public':'private';
+        $already=$release['status']===$target&&$group['status']===$groupStatus&&$group['visibility']===$groupVisibility;
         foreach($assets as $asset)$already=$already&&((int)$asset['is_published']===($customerVisible?1:0));
         if($already)return false;
         $now=gmdate('Y-m-d H:i:s');
@@ -271,12 +281,9 @@ function software_product_model_release_visibility(int $releaseId,bool $customer
             else query('UPDATE '.table('software_assets').' SET is_published=0 WHERE id=?',[(int)$asset['id']]);
         }
         query('UPDATE '.table('software_product_releases').' SET status=?,updated_by=?,updated_at=? WHERE id=?',[$target,(int)$actor['id'],$now,$releaseId]);
-        if($customerVisible){
-            query("UPDATE ".table('software_product_groups')." SET status='active',visibility='public',revision=revision+1,updated_by=?,updated_at=? WHERE id=?",
-                [(int)$actor['id'],$now,(int)$group['id']]);
-        }elseif(!one("SELECT id FROM ".table('software_product_releases')." WHERE group_id=? AND status='published' AND id<>? LIMIT 1",[(int)$group['id'],$releaseId])){
-            query("UPDATE ".table('software_product_groups')." SET status='draft',visibility='private',revision=revision+1,updated_by=?,updated_at=? WHERE id=?",
-                [(int)$actor['id'],$now,(int)$group['id']]);
+        if($group['status']!==$groupStatus||$group['visibility']!==$groupVisibility){
+            query('UPDATE '.table('software_product_groups').' SET status=?,visibility=?,revision=revision+1,updated_by=?,updated_at=? WHERE id=?',
+                [$groupStatus,$groupVisibility,(int)$actor['id'],$now,(int)$group['id']]);
         }
         license_audit((int)$actor['id'],'software.product_release.visibility','Normalized release '.$releaseId.' changed to '.$target);
         return true;
@@ -499,7 +506,7 @@ function software_product_model_create_in_transaction(array $contract,array $pro
         throw new InvalidArgumentException('Software creation plan must bind every created offer and enable at least one.');
     }
     if($offerCount!==count($reviewedVariants))throw new InvalidArgumentException('Software offer review is incomplete.');
-    $boundAssets=[];
+    $boundAssets=[];$packageIdentity=null;
     foreach(['full','upgrade'] as $kind){
         $descriptor=$packageAssets[$kind]??null;
         $assetId=is_array($descriptor)?($descriptor['id']??null):null;
@@ -511,12 +518,21 @@ function software_product_model_create_in_transaction(array $contract,array $pro
             ||!is_int($descriptor['byte_size']??null)||$descriptor['byte_size']<22||($descriptor['version']??null)!==$version){
             throw new InvalidArgumentException('Software package evidence is invalid.');
         }
-        $asset=one('SELECT id,version,sha256,byte_size,is_published FROM '.table('software_assets').' WHERE id=? FOR UPDATE',[$assetId]);
+        $asset=one('SELECT id,sku,version,sha256,byte_size,is_published FROM '.table('software_assets').' WHERE id=? FOR UPDATE',[$assetId]);
         if(!$asset||(int)$asset['is_published']!==0||!hash_equals($version,(string)$asset['version'])
             ||!hash_equals($descriptor['sha256'],(string)$asset['sha256'])
             ||(int)$asset['byte_size']!==$descriptor['byte_size']){
             throw new RuntimeException('Software package no longer matches the private reviewed plan.');
         }
+        if(!preg_match('/^SOFTWARE-PACKAGE-([A-F0-9]{24})-(FULL|UPGRADE)$/D',(string)$asset['sku'],$identity)
+            ||$identity[2]!==strtoupper($kind)
+            ||($packageIdentity!==null&&!hash_equals($packageIdentity,$identity[1]))){
+            throw new RuntimeException('Software package role identity no longer matches the reviewed plan.');
+        }
+        if(one('SELECT group_id FROM '.table('software_product_packages').' WHERE asset_id=? LIMIT 1 FOR UPDATE',[$assetId])){
+            throw new RuntimeException('Software package is already bound to another product group.');
+        }
+        $packageIdentity=$identity[1];
         $boundAssets[$assetId]=true;
         query('INSERT INTO '.table('software_product_packages').' (group_id,asset_id,package_kind,sort_order,created_at) VALUES (?,?,?,?,?)',
             [$groupId,$assetId,$kind,$kind==='full'?10:20,$now]);

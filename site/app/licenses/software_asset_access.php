@@ -11,9 +11,9 @@ function software_asset_license_context(array $license,array $asset):?array{
     if($licenseSku!==''&&hash_equals($licenseSku,$assetSku))return ['kind'=>'full','group_id'=>null,'release_id'=>null];
     if(!software_product_model_ready()||!is_int($asset['id']??null)&&!ctype_digit((string)($asset['id']??'')))return null;
     $rows=all('SELECT g.id AS group_id,r.id AS release_id,p.package_kind,r.version FROM '.table('catalog_products').' c '.
-        'JOIN '.table('software_product_offers').' o ON o.product_id=c.id AND o.enabled=1 '.
-        'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id AND e.status=\'active\' '.
-        'JOIN '.table('software_product_groups').' g ON g.id=e.group_id AND g.status=\'active\' AND g.visibility=\'public\' '.
+        'JOIN '.table('software_product_offers').' o ON o.product_id=c.id '.
+        'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
+        'JOIN '.table('software_product_groups').' g ON g.id=e.group_id '.
         'JOIN '.table('software_product_packages').' p ON p.group_id=g.id AND p.asset_id=? '.
         'JOIN '.table('software_product_releases').' r ON r.group_id=g.id AND r.status=\'published\' '.
         'AND ((p.package_kind=\'full\' AND r.full_asset_id=p.asset_id) OR (p.package_kind=\'upgrade\' AND r.upgrade_asset_id=p.asset_id)) '.
@@ -64,14 +64,18 @@ function software_asset_candidates_for_client(int $clientId):array{
     $normalized=[];
     if(software_product_model_ready())$normalized=all('SELECT a.id,a.sku,a.version,a.title,a.released_at,l.id AS license_id,e.invoice_id,e.unit_number '.
         'FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id '.
-        'JOIN '.table('catalog_products').' c ON c.sku=l.product_id JOIN '.table('software_product_offers').' o ON o.product_id=c.id AND o.enabled=1 '.
-        'JOIN '.table('software_product_editions').' ed ON ed.id=o.edition_id AND ed.status=\'active\' '.
-        'JOIN '.table('software_product_groups').' g ON g.id=ed.group_id AND g.status=\'active\' AND g.visibility=\'public\' '.
+        'JOIN '.table('catalog_products').' c ON c.sku=l.product_id JOIN '.table('software_product_offers').' o ON o.product_id=c.id '.
+        'JOIN '.table('software_product_editions').' ed ON ed.id=o.edition_id '.
+        'JOIN '.table('software_product_groups').' g ON g.id=ed.group_id '.
         'JOIN '.table('software_product_packages').' p ON p.group_id=g.id '.
         'JOIN '.table('software_product_releases').' r ON r.group_id=g.id AND r.status=\'published\' '.
         'AND ((p.package_kind=\'full\' AND r.full_asset_id=p.asset_id) OR (p.package_kind=\'upgrade\' AND r.upgrade_asset_id=p.asset_id)) '.
         'JOIN '.table('software_assets').' a ON a.id=p.asset_id AND a.version=r.version AND a.is_published=1 AND a.released_at IS NOT NULL '.
         'WHERE l.customer_id=? AND l.is_active=1 AND l.is_master=0 AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP()) '.
         'AND (e.updates_until IS NULL OR a.released_at<=e.updates_until) ORDER BY g.id,r.created_at DESC,p.sort_order,a.id,l.id LIMIT 250',[$clientId]);
-    return array_slice(array_merge($legacy,$normalized),0,250);
+    if($legacy===[])return array_slice($normalized,0,250);
+    if($normalized===[])return array_slice($legacy,0,250);
+    // Keep bounded discovery useful for both retained exact-SKU installs and
+    // normalized products; endpoint authorization remains authoritative.
+    return array_merge(array_slice($legacy,0,125),array_slice($normalized,0,125));
 }

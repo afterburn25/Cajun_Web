@@ -82,10 +82,21 @@ try{
     soon_ok(($wizardRequest['metadata']['wizard_plan_hash']??'')===software_onboarding_wizard_plan_hash($wizard)
         &&software_onboarding_wizard_request_matches($wizardRequest,$wizard),
         'Validated upload is bound to the canonical pre-upload commercial and licensing plan');
-    try{software_onboarding_finish($wizardRequest['request_key'],[]);soon_ok(false,'Wizard refuses incomplete normalized persistence');}
-    catch(RuntimeException $error){soon_ok(str_contains($error->getMessage(),'normalized persistence')
-        &&(int)query('SELECT COUNT(*) FROM '.table('catalog_products')." WHERE sku LIKE 'SOFTWARE-WIZARD-SUITE-%'")->fetchColumn()===0,
-        'Wizard refuses creation before normalized edition rules can be retained and creates no partial rows');}
+    $wizardCreated=software_onboarding_finish($wizardRequest['request_key'],[]);
+    soon_ok($wizardCreated['variant_count']===6&&count($wizardCreated['product_ids'])===6
+        &&count($wizardCreated['asset_ids'])===1&&$wizardCreated['group_id']>0&&$wizardCreated['release_id']>0,
+        'Wizard atomically creates two editions, all six generic billing offers and one shared package release');
+    $wizardGroup=software_product_model_group_record((int)$wizardCreated['group_id']);
+    soon_ok(count($wizardGroup['editions'])===2
+        &&array_map(static fn(array $edition):array=>array_column($edition['offers'],'billing_term'),$wizardGroup['editions'])
+            ===[['once','month','year'],['once','month','year']]
+        &&count($wizardGroup['packages'])===1&&count($wizardGroup['releases'])===1,
+        'Created graph retains both edition policies, one-time, monthly and annual offers, and the shared universal package');
+    $wizardReplay=software_onboarding_finish($wizardRequest['request_key'],[]);
+    soon_ok($wizardReplay['reused']&&$wizardReplay['group_id']===$wizardCreated['group_id']
+        &&$wizardReplay['release_id']===$wizardCreated['release_id']
+        &&(int)query('SELECT COUNT(*) FROM '.table('catalog_products')." WHERE sku LIKE 'SOFTWARE-WIZARD-SUITE-%'")->fetchColumn()===6,
+        'Completed wizard replay returns the retained graph and creates no duplicate offer');
     try{software_onboarding_wizard_step([
         'wizard_step'=>'4','wizard_target'=>'5','version'=>'not a version','release_notes'=>'Invalid replacement',
         'installation_instructions'=>'Do not retain the old binding',
@@ -107,8 +118,8 @@ try{
         soon_ok(str_contains($error->getMessage(),'Choose a ZIP package')&&$failedReplacement['request_key']===''
             &&$failedReplacement['release']===['version'=>'2.0.1','release_notes'=>'Replacement notes',
                 'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>true]
-            &&$retainedRequest['state']==='review'&&!software_onboarding_wizard_request_matches($retainedRequest,$failedReplacement),
-            'Failed replacement upload preserves private history but invalidates stale creation authority');
+            &&$retainedRequest['state']==='complete'&&!software_onboarding_wizard_request_matches($retainedRequest,$failedReplacement),
+            'Failed replacement upload preserves completed private history but invalidates stale creation authority');
     }finally{unset($_FILES['package']);}
     $fill=[];$params=[];$tuple='('.implode(',',array_fill(0,17,'?')).')';
     for($i=0;$i<501;$i++){
