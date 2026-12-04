@@ -42,6 +42,8 @@ try{
     $jobSource=file_get_contents(CWP_CODE_ROOT.'/app/jobs/run.php');
     soon_ok(is_string($jobSource)&&str_contains($jobSource,'software_onboarding_cleanup_expired(false)'),'Shared-host CLI runner invokes bounded software staging expiry without browser authority');
     software_commerce_prepare($password);
+    software_product_model_prepare($password);
+    soon_ok(software_product_model_ready(),'Owner preparation creates generic software product organization storage');
     soon_ok(!software_onboarding_ready(),'Guided uploads require explicit owner preparation');
     software_onboarding_prepare();soon_ok(software_onboarding_ready(),'Owner preparation creates durable upload staging');
     software_onboarding_prepare();soon_ok(software_onboarding_ready(),'Guided upload preparation is idempotent');
