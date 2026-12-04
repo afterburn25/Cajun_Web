@@ -135,13 +135,38 @@ function software_license_wizard_catalog(array $products,array $relationships=[]
     return ['groups'=>$groups,'products'=>array_column($byId,null,'sku')];
 }
 
+function software_license_wizard_exact_sku(string $value,bool $allowEmpty=true):string{
+    $value=strtoupper(trim($value));
+    if($value===''&&$allowEmpty)return '';
+    if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$value)){
+        throw new InvalidArgumentException('Enter an exact available software SKU.');
+    }
+    return $value;
+}
+
+function software_license_wizard_session_sku():string{
+    $stored=$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]??null;
+    if(!is_array($stored)||!is_string($stored['catalog_sku']??null))return '';
+    try{return software_license_wizard_exact_sku($stored['catalog_sku']);}catch(Throwable){return '';}
+}
+
 /** Current fail-closed adapter; normalized relationships are integration-owned. */
-function software_license_wizard_current_catalog():array{
+function software_license_wizard_current_catalog(string $exactSku=''):array{
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+    $exactSku=software_license_wizard_exact_sku($exactSku);
+    $source=software_product_admin_search('',false);
+    if($exactSku!==''&&!array_filter($source,static fn(array $row):bool=>($row['sku']??null)===$exactSku)){
+        $exact=one('SELECT id,sku,title,family,term,status FROM '.table('catalog_products').
+            " WHERE sku=? AND status<>'retired' AND (family='software' OR sku LIKE 'WEBSITE-%' OR sku LIKE 'SOFTWARE-%' OR sku LIKE 'APP-%')",[$exactSku]);
+        if(!$exact)throw new InvalidArgumentException('That software product is unavailable or retired.');
+        $source[]=$exact;
+    }
     $products=[];$relationships=[];$normalized=function_exists('software_product_model_for_product');
-    foreach(software_product_admin_search('',false) as $product){
+    $exactReady=$exactSku==='';
+    foreach($source as $product){
         try{$product['license_policy']=software_product_policy_current_snapshot(software_product_policy((int)$product['id']));}
         catch(Throwable){continue;/* An invalid policy remains visible in policy repair, not issuance. */}
+        if($exactSku!==''&&($product['sku']??null)===$exactSku)$exactReady=true;
         $products[]=$product;
         if($normalized){
             $model=software_product_model_for_product((int)$product['id']);
@@ -165,6 +190,7 @@ function software_license_wizard_current_catalog():array{
             }
         }
     }
+    if(!$exactReady)throw new RuntimeException('That software product needs a valid owner-reviewed license policy before issuance.');
     return software_license_wizard_catalog($products,$relationships);
 }
 
@@ -305,7 +331,7 @@ function software_license_master_existing_id(array $review):?int{
 
 function software_license_wizard_default_state():array{
     return ['token'=>bin2hex(random_bytes(32)),'step'=>1,'software_key'=>'','edition_key'=>'','product_id'=>'',
-        'license_type'=>'standard','customer_id'=>0,'licensee_name'=>'','domain'=>'','expires_at'=>'','master_purpose'=>''];
+        'catalog_sku'=>'','license_type'=>'standard','customer_id'=>0,'licensee_name'=>'','domain'=>'','expires_at'=>'','master_purpose'=>''];
 }
 
 function software_license_wizard_product(array $catalog,string $sku):array{
@@ -342,28 +368,30 @@ function software_license_wizard_rules_assert(array $product,string $kind,?strin
     }
     SoftwareLicensePolicy::domain($domain??'');
     $days=$rules['license_duration_days'];
-    if($days===0)return;
-    if($kind===SoftwareLicensePolicy::STANDARD){
-        throw new RuntimeException('This edition has a finite license-duration limit and cannot be issued as a perpetual standard license.');
+    if($days>0){
+        if($kind===SoftwareLicensePolicy::STANDARD){
+            throw new RuntimeException('This edition has a finite license-duration limit and cannot be issued as a perpetual standard license.');
+        }
+        if($expires===null||trim($expires)==='')throw new InvalidArgumentException('This edition requires a finite expiration within '.$days.' days.');
+        $value=str_replace('T',' ',trim($expires));if(strlen($value)===16)$value.=':00';
+        $utc=new DateTimeZone('UTC');$expiration=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value,$utc);
+        $errors=DateTimeImmutable::getLastErrors();
+        if(!$expiration||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))){
+            throw new InvalidArgumentException('Use a valid UTC expiration.');
+        }
+        $now=($now??new DateTimeImmutable('now',$utc))->setTimezone($utc);
+        if($expiration>$now->modify('+'.$days.' days')){
+            throw new InvalidArgumentException('This edition limits manual licenses to '.$days.' days from issuance.');
+        }
     }
-    if($expires===null||trim($expires)==='')throw new InvalidArgumentException('This edition requires a finite expiration within '.$days.' days.');
-    $value=str_replace('T',' ',trim($expires));if(strlen($value)===16)$value.=':00';
-    $utc=new DateTimeZone('UTC');$expiration=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value,$utc);
-    $errors=DateTimeImmutable::getLastErrors();
-    if(!$expiration||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))){
-        throw new InvalidArgumentException('Use a valid UTC expiration.');
-    }
-    $now=($now??new DateTimeImmutable('now',$utc))->setTimezone($utc);
-    if($expiration>$now->modify('+'.$days.' days')){
-        throw new InvalidArgumentException('This edition limits manual licenses to '.$days.' days from issuance.');
-    }
+    throw new RuntimeException('This normalized edition also has activation, support, staging, development and rule-revision terms that manual entitlement storage cannot snapshot yet. Complete resolver and entitlement storage integration before issuance.');
 }
 
 function software_license_wizard_normalize_state(array $catalog,mixed $stored):array{
     $default=software_license_wizard_default_state();
     if(!is_array($stored)||!is_string($stored['token']??null)||!preg_match('/^[a-f0-9]{64}$/D',$stored['token'])
         ||!is_int($stored['step']??null)||$stored['step']<1||$stored['step']>6)return $default;
-    foreach(['software_key'=>80,'edition_key'=>80,'product_id'=>60,'license_type'=>20,'licensee_name'=>190,
+    foreach(['software_key'=>80,'edition_key'=>80,'product_id'=>60,'catalog_sku'=>60,'license_type'=>20,'licensee_name'=>190,
         'domain'=>253,'expires_at'=>19,'master_purpose'=>200] as $key=>$limit){
         if(!is_string($stored[$key]??null)||strlen($stored[$key])>$limit||str_contains($stored[$key],"\0"))return $default;
     }
@@ -371,6 +399,11 @@ function software_license_wizard_normalize_state(array $catalog,mixed $stored):a
     $state=$default;
     foreach(array_keys($default) as $key)if(array_key_exists($key,$stored))$state[$key]=$stored[$key];
     $state['token']=$stored['token'];$state['step']=$stored['step'];
+    if($state['catalog_sku']!==''){
+        try{$state['catalog_sku']=software_license_wizard_exact_sku($state['catalog_sku'],false);}
+        catch(Throwable){return $default;}
+        if(!isset($catalog['products'][$state['catalog_sku']]))return $default;
+    }
     if($state['software_key']!==''&&!isset($catalog['groups'][$state['software_key']]))return $default;
     if($state['edition_key']!==''){
         $group=$catalog['groups'][$state['software_key']]??null;
@@ -415,9 +448,22 @@ function software_license_wizard_transition(array $catalog,array $input):array{
     if($move!=='next'||$state['step']===6)throw new InvalidArgumentException('Choose a valid license wizard action.');
 
     if($state['step']===1){
-        $key=software_license_wizard_post_text($input,'software_key',80);
-        if(!isset($catalog['groups'][$key]))throw new InvalidArgumentException('Choose available software.');
-        $state['software_key']=$key;$state['edition_key']=$state['product_id']='';
+        $lookup=software_license_wizard_exact_sku(software_license_wizard_post_text($input,'catalog_sku',60));
+        if($lookup!==''){
+            $product=software_license_wizard_product($catalog,$lookup);
+            $key=(string)($product['software_key']??'');
+        }else{
+            $key=software_license_wizard_post_text($input,'software_key',80);
+            if(!isset($catalog['groups'][$key]))throw new InvalidArgumentException('Choose available software or enter its exact SKU.');
+            $product=null;
+            foreach($catalog['groups'][$key]['editions'] as $edition){
+                foreach($edition['offers'] as $offer){$product=$offer;break 2;}
+            }
+            if(!is_array($product))throw new RuntimeException('That software has no available offering.');
+            $lookup=(string)$product['sku'];
+        }
+        if(!isset($catalog['groups'][$key]))throw new InvalidArgumentException('Choose available software or enter its exact SKU.');
+        $state['catalog_sku']=$lookup;$state['software_key']=$key;$state['edition_key']=$state['product_id']='';
     }elseif($state['step']===2){
         $key=software_license_wizard_post_text($input,'edition_key',80);
         $group=$catalog['groups'][$state['software_key']]??null;
