@@ -1,3 +1,15 @@
+# Active handoff — 2026-12-03 — Studio administration redesign
+
+Continue from exact verified main `493eeb7c6b23ee0310d03f14e34f39bea657e41d`, tree `556c409764b8ff8f2ff60af997e94e05446c1b8a`. Its resulting-main acceptance passed 57/57 natural workflows on attempt 1. Cajun Web Pro `1.28.0-beta.1` is already complete in unpublished draft release `468265097` from workflow `47189220272`; all 21 assets were fetched back and reverified. Preserve that draft and its evidence unchanged.
+
+The owner-approved priority is the ten-milestone CajunWebPro Studio administration redesign, with a separate private `1.28.0-beta.2` reserved for Milestone 10. Milestone 1 is isolated at `D:\Development\Codex\Cajun_Web_Pro\admin-redesign-foundation-20261203` on `codex/admin-redesign-foundation-20261203`. It centralizes real navigation metadata, adds permission-filtered page search, breadcrumbs, descriptions, accessible contextual help and reusable responsive design primitives. It does not change schema, licensing, authorization, billing, provider, payment or customer-message behavior. See `docs/ADMINISTRATION_REDESIGN.md` for the current route inventory, milestone queue, acceptance matrix and release constraints.
+
+Draft PR #433 remains separate Gate 1 plan-switch foundation work; its source/proof lineage neither supplies nor authorizes an activated switching interface here. Complete this milestone through exact source proof, independent implementation/security/accessibility review, fresh hosted acceptance, normal merge and full resulting-main verification before starting Milestone 2.
+
+Issue #157 remains the authoritative queue and PR #340 the coordinator record. Do not replace beta.1, publish a public stable release, deploy, perform live payment/refund/provider/provisioning actions, send customer messages, use SSH/support access or modify production customer data.
+
+Historical handoffs follow and remain evidence only.
+
 # Active handoff — 2026-12-03 — CWP/Adult Core private staging betas
 
 Adult Core is complete: exact main `0ec191a5e000bf64c9d8f61022ecfc16412d834b`, private staging run `46947259086`, and an unpublished collaborator-private draft whose universal full-install and upgrade archives were fetched back and reverified. Do not rebuild or replace that exact evidence without a genuine source successor.
