@@ -73,7 +73,7 @@ function software_onboarding_copy_upload(string $source,string $target):void{
     fclose($in);fclose($out);
 }
 /** Core staging entry used by the HTTP action and native tests. */
-function software_onboarding_stage(string $source,string $originalName,bool $requireHttpUpload=true,int $targetProductId=0):array{
+function software_onboarding_stage(string $source,string $originalName,bool $requireHttpUpload=true,int $targetProductId=0,array $wizard=[]):array{
     $actor=software_onboarding_require();
     software_onboarding_cleanup_expired();
     if($targetProductId<0||$targetProductId>9999999)throw new InvalidArgumentException('Choose an existing software product.');
@@ -87,6 +87,7 @@ function software_onboarding_stage(string $source,string $originalName,bool $req
     software_onboarding_copy_upload($source,$target);
     try{
         $inspection=software_asset_inspect($target);$metadata=software_onboarding_metadata($target,$inspection);$metadata['target_product_id']=$targetProductId;
+        if($wizard!==[])$metadata['wizard']=software_onboarding_wizard_stored($wizard);
         $now=gmdate('Y-m-d H:i:s');
         staff_locked(fn()=>staff_transaction(function()use($key,$actor,$originalName,$inspection,$metadata,$now,$targetProductId):void{
             software_onboarding_require();
@@ -101,7 +102,7 @@ function software_onboarding_stage(string $source,string $originalName,bool $req
     }catch(Throwable $e){@unlink($target);throw $e;}
     return software_onboarding_request($key);
 }
-function software_onboarding_upload_file(string $field='package',int $targetProductId=0):array{
+function software_onboarding_upload_file(string $field='package',int $targetProductId=0,array $wizard=[]):array{
     $file=$_FILES[$field]??null;
     if(!is_array($file)||is_array($file['error']??null)||!is_int($file['error']??null))throw new InvalidArgumentException('Choose one ZIP package.');
     $error=$file['error'];
@@ -112,7 +113,7 @@ function software_onboarding_upload_file(string $field='package',int $targetProd
         UPLOAD_ERR_NO_TMP_DIR,UPLOAD_ERR_CANT_WRITE=>'The server cannot stage uploads right now.',
         UPLOAD_ERR_EXTENSION=>'The server refused this upload.',default=>'The ZIP upload did not complete.'});
     if(!is_string($file['tmp_name']??null)||!is_string($file['name']??null))throw new InvalidArgumentException('Choose one ZIP package.');
-    return software_onboarding_stage($file['tmp_name'],$file['name'],true,$targetProductId);
+    return software_onboarding_stage($file['tmp_name'],$file['name'],true,$targetProductId,$wizard);
 }
 function software_onboarding_request(string $key,bool $lock=false):array{
     $actor=software_onboarding_require();$key=software_onboarding_request_key($key);
@@ -128,6 +129,236 @@ function software_onboarding_generated_sku(string $title):string{
     $identity=hash('sha256',function_exists('mb_strtolower')?mb_strtolower(trim($title),'UTF-8'):strtolower(trim($title)));
     return substr('SOFTWARE-'.$ascii,0,50).'-'.strtoupper(substr($identity,0,8));
 }
+
+/**
+ * Session-backed draft for the five-step administrator experience. The
+ * session is convenience state only: the exact validated plan is copied to
+ * the private upload request before package review and creation.
+ */
+function software_onboarding_wizard_seed():array{
+    return [
+        'format'=>1,'completed_step'=>0,'name'=>'','description'=>'','visibility'=>'draft',
+        'editions'=>[['key'=>'edition-1','name'=>'Standard','description'=>'']],
+        'offers'=>[],'policy'=>['module_key'=>'','dependencies'=>'','update_months'=>0,'max_installations'=>2],
+        'release'=>['version'=>''],'request_key'=>'','saved_at'=>'',
+    ];
+}
+function software_onboarding_wizard_session():array{
+    $draft=$_SESSION['software_product_wizard']??null;
+    if(!is_array($draft)||($draft['format']??null)!==1)return software_onboarding_wizard_seed();
+    try{return software_onboarding_wizard_stored($draft,false);}catch(Throwable){
+        unset($_SESSION['software_product_wizard']);return software_onboarding_wizard_seed();
+    }
+}
+function software_onboarding_wizard_store(array $draft):array{
+    software_onboarding_require();
+    $draft=software_onboarding_wizard_stored($draft,false);$draft['saved_at']=gmdate('Y-m-d H:i:s');
+    $_SESSION['software_product_wizard']=$draft;return $draft;
+}
+function software_onboarding_wizard_clear():void{
+    software_onboarding_require();unset($_SESSION['software_product_wizard']);
+}
+function software_onboarding_wizard_scalar(mixed $value,int $limit,string $label,bool $required=false):string{
+    if(!is_string($value))throw new InvalidArgumentException('Review '.$label.'.');
+    $value=trim(preg_replace('/\s+/u',' ',$value)??'');
+    if(($required&&$value==='')||strlen($value)>$limit||str_contains($value,"\0"))throw new InvalidArgumentException('Review '.$label.'.');
+    return $value;
+}
+function software_onboarding_wizard_slug(string $value,int $limit):string{
+    $slug=strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/','-',$value)??'','-'));
+    if($slug==='')throw new InvalidArgumentException('Use at least one letter or number in each software and edition name.');
+    if(strlen($slug)<=$limit)return $slug;
+    return rtrim(substr($slug,0,$limit-9),'-').'-'.strtoupper(substr(hash('sha256',$slug),0,8));
+}
+function software_onboarding_wizard_variant_sku(string $name,string $edition,string $term):string{
+    if(!in_array($term,['once','month','year'],true))throw new InvalidArgumentException('Choose a supported billing option.');
+    $suffix=$term==='once'?'':'-'.strtoupper($term);
+    $editionSlug=software_onboarding_wizard_slug($edition,20);
+    $available=60-strlen('SOFTWARE--'.$editionSlug.$suffix);
+    if($available<10)throw new InvalidArgumentException('Edition name is too long for a stable software identity.');
+    return 'SOFTWARE-'.software_onboarding_wizard_slug($name,$available).'-'.$editionSlug.$suffix;
+}
+function software_onboarding_wizard_editions(array $input):array{
+    $editions=[];$seen=[];
+    for($index=0;$index<6;$index++){
+        $raw=$input['edition_name_'.$index]??'';
+        if(!is_string($raw))throw new InvalidArgumentException('Review the edition names.');
+        $name=software_onboarding_wizard_scalar($raw,60,'the edition names');
+        if($name==='')continue;
+        $fold=function_exists('mb_strtolower')?mb_strtolower($name,'UTF-8'):strtolower($name);
+        if(isset($seen[$fold]))throw new InvalidArgumentException('Each edition needs a different name.');
+        $seen[$fold]=true;
+        $description=software_onboarding_wizard_scalar($input['edition_description_'.$index]??'',300,'the edition description');
+        $editions[]=['key'=>'edition-'.(count($editions)+1),'name'=>$name,'description'=>$description];
+    }
+    if(!$editions)throw new InvalidArgumentException('Add at least one software edition.');
+    return $editions;
+}
+function software_onboarding_wizard_cents(mixed $value,string $label):int{
+    if(!is_string($value)||!preg_match('/^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,2})?$/D',trim($value)))
+        throw new InvalidArgumentException('Enter a valid '.$label.' in USD.');
+    $cents=gcents(trim($value));
+    if(!is_int($cents)||$cents<1||$cents>99999999)throw new InvalidArgumentException('Enter a valid '.$label.' in USD.');
+    return $cents;
+}
+function software_onboarding_wizard_step(array $input):array{
+    software_onboarding_require();$draft=software_onboarding_wizard_session();
+    $step=gint($input,'wizard_step',1,4);$target=gint($input,'wizard_target',1,5,$step);
+    if($target>$step+1)throw new InvalidArgumentException('Complete each software step in order.');
+    if($step===1){
+        $draft['name']=software_onboarding_wizard_scalar($input['software_name']??'',120,'the software name',true);
+        $draft['description']=software_onboarding_wizard_scalar($input['software_description']??'',1000,'the software description',true);
+        $visibility=software_onboarding_wizard_scalar($input['visibility']??'draft',20,'product visibility',true);
+        if($visibility!=='draft')throw new InvalidArgumentException('New software must remain a private draft until its release and commercial terms are reviewed.');
+        $nextEditions=software_onboarding_wizard_editions($input);
+        $sameEditionShape=array_map(static fn(array $edition):array=>[$edition['key'],$edition['name']],$draft['editions']??[])
+            ===array_map(static fn(array $edition):array=>[$edition['key'],$edition['name']],$nextEditions);
+        $draft['visibility']='draft';$draft['editions']=$nextEditions;
+        if(!$sameEditionShape){$draft['offers']=[];$draft['completed_step']=1;}
+        else $draft['completed_step']=max((int)$draft['completed_step'],1);
+    }elseif($step===2){
+        if((int)$draft['completed_step']<1)throw new InvalidArgumentException('Complete product information first.');
+        $offers=[];
+        foreach($draft['editions'] as $index=>$edition){
+            $enabled=0;
+            foreach(['once','month','year'] as $term){
+                if(($input['offer_'.$index.'_'.$term]??'')!=='1')continue;
+                $offers[]=['edition_key'=>$edition['key'],'billing_term'=>$term,
+                    'amount_cents'=>software_onboarding_wizard_cents($input['price_'.$index.'_'.$term]??'',strtolower($edition['name'].' '.$term.' price'))];
+                $enabled++;
+            }
+            if($enabled===0)throw new InvalidArgumentException('Enable at least one billing option for '.$edition['name'].'.');
+        }
+        $draft['offers']=$offers;$draft['completed_step']=max((int)$draft['completed_step'],2);
+    }elseif($step===3){
+        if((int)$draft['completed_step']<2)throw new InvalidArgumentException('Complete pricing and billing first.');
+        $module=software_onboarding_wizard_scalar($input['module_key']??'',80,'the advanced module key');
+        if($module!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/D',$module))throw new InvalidArgumentException('Use only letters, numbers, dots, dashes and underscores in the module key.');
+        $dependencies=software_onboarding_wizard_scalar($input['dependencies']??'',1200,'the dependency list');
+        $draft['policy']=['module_key'=>$module,'dependencies'=>$dependencies,
+            'update_months'=>gint($input,'update_months',0,120,0),
+            'max_installations'=>gint($input,'max_installations',1,25,2)];
+        $draft['completed_step']=max((int)$draft['completed_step'],3);
+    }else{
+        if((int)$draft['completed_step']<3)throw new InvalidArgumentException('Complete licensing rules first.');
+        $version=software_onboarding_wizard_scalar($input['version']??'',40,'the release version',true);
+        if(!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))throw new InvalidArgumentException('Enter a supported release version.');
+        $draft['release']['version']=$version;
+    }
+    return software_onboarding_wizard_store($draft);
+}
+/** Exact, finite plan copied to private staging; never accept arbitrary session keys. */
+function software_onboarding_wizard_stored(array $draft,bool $requireComplete=true):array{
+    $seed=software_onboarding_wizard_seed();
+    $name=software_onboarding_wizard_scalar($draft['name']??'',120,'the software name',$requireComplete);
+    $description=software_onboarding_wizard_scalar($draft['description']??'',1000,'the software description',$requireComplete);
+    if(($draft['visibility']??'draft')!=='draft')throw new InvalidArgumentException('Software visibility is invalid.');
+    $storedEditions=$draft['editions']??[];
+    if(!is_array($storedEditions))throw new InvalidArgumentException('Software editions are invalid.');
+    $editions=[];$keys=[];
+    foreach($storedEditions as $index=>$edition){
+        if(!is_array($edition)||$index>5)throw new InvalidArgumentException('Software editions are invalid.');
+        $editionName=software_onboarding_wizard_scalar($edition['name']??'',60,'the edition name',true);
+        $key='edition-'.($index+1);$keys[$key]=true;
+        $editions[]=['key'=>$key,'name'=>$editionName,
+            'description'=>software_onboarding_wizard_scalar($edition['description']??'',300,'the edition description')];
+    }
+    if($requireComplete&&!$editions)throw new InvalidArgumentException('Add at least one software edition.');
+    $storedOffers=$draft['offers']??[];
+    if(!is_array($storedOffers))throw new InvalidArgumentException('Software pricing is invalid.');
+    $offers=[];$seen=[];
+    foreach($storedOffers as $offer){
+        if(!is_array($offer)||!isset($keys[$offer['edition_key']??''])
+            ||!in_array($offer['billing_term']??null,['once','month','year'],true)
+            ||!is_int($offer['amount_cents']??null)||$offer['amount_cents']<1||$offer['amount_cents']>99999999)
+            throw new InvalidArgumentException('Software pricing is invalid.');
+        $identity=$offer['edition_key'].'|'.$offer['billing_term'];
+        if(isset($seen[$identity]))throw new InvalidArgumentException('A billing option was entered twice.');
+        $seen[$identity]=true;$offers[]=['edition_key'=>$offer['edition_key'],'billing_term'=>$offer['billing_term'],'amount_cents'=>$offer['amount_cents']];
+    }
+    if($requireComplete){
+        foreach($keys as $key=>$_)if(!array_filter($offers,static fn(array $offer):bool=>$offer['edition_key']===$key))
+            throw new InvalidArgumentException('Every edition needs an enabled billing option.');
+    }
+    $policy=$draft['policy']??[];
+    if(!is_array($policy))throw new InvalidArgumentException('Software licensing rules are invalid.');
+    $module=software_onboarding_wizard_scalar($policy['module_key']??'',80,'the advanced module key');
+    if($module!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/D',$module))throw new InvalidArgumentException('Software module key is invalid.');
+    $dependencies=software_onboarding_wizard_scalar($policy['dependencies']??'',1200,'the dependency list');
+    $updates=$policy['update_months']??0;$installations=$policy['max_installations']??2;
+    if(!is_int($updates)||$updates<0||$updates>120||!is_int($installations)||$installations<1||$installations>25)
+        throw new InvalidArgumentException('Software licensing rules are invalid.');
+    $release=$draft['release']??[];$version=is_array($release)?software_onboarding_wizard_scalar($release['version']??'',40,'the release version',$requireComplete):'';
+    if($version!==''&&!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))throw new InvalidArgumentException('Software release version is invalid.');
+    $completed=$draft['completed_step']??0;if(!is_int($completed)||$completed<0||$completed>4)$completed=0;
+    $request=is_string($draft['request_key']??null)&&preg_match('/^[a-f0-9]{64}$/D',$draft['request_key'])?$draft['request_key']:'';
+    return ['format'=>1,'completed_step'=>$completed,'name'=>$name,'description'=>$description,'visibility'=>'draft',
+        'editions'=>$editions,'offers'=>$offers,'policy'=>['module_key'=>$module,'dependencies'=>$dependencies,
+            'update_months'=>$updates,'max_installations'=>$installations],
+        'release'=>['version'=>$version],'request_key'=>$request,
+        'saved_at'=>is_string($draft['saved_at']??null)?substr($draft['saved_at'],0,19):$seed['saved_at']];
+}
+function software_onboarding_wizard_upload_file(string $field,array $input):array{
+    $draft=software_onboarding_wizard_step($input);
+    if((int)$draft['completed_step']<3)throw new InvalidArgumentException('Complete the first three software steps before uploading a package.');
+    $request=software_onboarding_upload_file($field,0,$draft);
+    $draft['completed_step']=4;$draft['request_key']=$request['request_key'];software_onboarding_wizard_store($draft);
+    return $request;
+}
+/** Explicit creation contract. This return value is authoritative only inside the owning transaction. */
+function software_onboarding_wizard_contract(array $wizard):array{
+    $wizard=software_onboarding_wizard_stored($wizard);
+    $editions=[];foreach($wizard['editions'] as $index=>$edition)$editions[$edition['key']]=[
+        'edition_key'=>$edition['key'],'name'=>$edition['name'],'description'=>$edition['description'],
+        'sort_order'=>$index*10,'offers'=>[]];
+    $variants=[];$skus=[];
+    foreach($wizard['offers'] as $offer){
+        $edition=$editions[$offer['edition_key']];$sku=software_onboarding_wizard_variant_sku($wizard['name'],$edition['name'],$offer['billing_term']);
+        $title=$wizard['name'].' — '.$edition['name'];
+        if(strlen($title)>120)throw new InvalidArgumentException('Shorten the software or edition name so the customer-facing offering name fits.');
+        if(isset($skus[$sku]))throw new InvalidArgumentException('The selected names produce duplicate software identities.');
+        $catalog=['sku'=>$sku,'title'=>$title,'family'=>'software','status'=>'draft',
+            'term'=>$offer['billing_term'],'currency'=>'USD','amount'=>number_format($offer['amount_cents']/100,2,'.',''),
+            'setup'=>'0.00','cost'=>'','provider_ref'=>'','summary'=>$wizard['description'],
+            'features'=>$edition['description'],'terms'=>'','sort_order'=>(string)count($variants)*10];
+        $normalizedOffer=['billing_term'=>$offer['billing_term'],'enabled'=>true,'trial_days'=>0,'catalog'=>$catalog];
+        $editions[$offer['edition_key']]['offers'][]=$normalizedOffer;
+        $skus[$sku]=true;$variants[]=['edition_key'=>$edition['edition_key'],'edition_name'=>$edition['name'],
+            'edition_description'=>$edition['description'],'billing_term'=>$offer['billing_term'],
+            'amount_cents'=>$offer['amount_cents'],'sku'=>$sku,'catalog'=>$catalog];
+    }
+    return ['format'=>1,'group'=>[
+            'group_key'=>strtolower(software_onboarding_wizard_slug($wizard['name'],40)),
+            'name'=>$wizard['name'],'description'=>$wizard['description'],'image_ref'=>null,
+            'status'=>'draft','visibility'=>'private','support_ends_at'=>null,
+        ],'editions'=>array_values($editions),'offers'=>$variants,'policy'=>$wizard['policy'],
+        'packages'=>['full'=>['version'=>$wizard['release']['version'],'role'=>'full'],'upgrade'=>null],
+        'release'=>$wizard['release']];
+}
+function software_onboarding_finish_wizard(array $request,array $inspection):array{
+    $contract=software_onboarding_wizard_contract($request['metadata']['wizard']??[]);
+    $actor=software_onboarding_require();$products=[];$assets=[];
+    foreach($contract['offers'] as $offer)if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=? FOR UPDATE',[$offer['sku']]))
+        throw new InvalidArgumentException('A generated software offering already exists. Review the existing product instead of creating a duplicate.');
+    foreach($contract['offers'] as $offer){
+        $productId=catalog_save_in_transaction(0,0,$offer['catalog']);
+        software_product_policy_save_in_transaction($productId,0,$contract['policy']['module_key'],
+            $contract['policy']['dependencies'],$contract['policy']['update_months'],$contract['policy']['max_installations'],'');
+        $assetId=software_asset_insert_in_transaction($offer['sku'],$contract['release']['version'],
+            $contract['group']['name'].' universal installation',$inspection,'',false);
+        $products[]=$productId;$assets[]=$assetId;
+    }
+    $created=['format'=>1,'authority'=>'audit_only','runtime_grouping'=>false,
+        'product_ids'=>$products,'asset_ids'=>$assets,
+        'offer_count'=>count($products),'created_at'=>gmdate('Y-m-d H:i:s')];
+    $metadata=$request['metadata'];$metadata['created']=$created;
+    $now=gmdate('Y-m-d H:i:s');query('UPDATE '.table('software_upload_requests')." SET state='complete',product_id=?,asset_id=?,metadata=?,last_error='',updated_at=?,completed_at=? WHERE id=?",
+        [$products[0],$assets[0],json_encode($metadata,JSON_THROW_ON_ERROR),$now,$now,(int)$request['id']]);
+    license_audit((int)$actor['id'],'software.onboarding.wizard.create',
+        'Created software group with '.count($products).' draft offerings and one shared package checksum from request '.$request['request_key']);
+    return ['product_id'=>$products[0],'asset_id'=>$assets[0],'product_ids'=>$products,'asset_ids'=>$assets,
+        'variant_count'=>count($products),'reused'=>false];
+}
 function software_onboarding_record_failure(string $requestKey,Throwable $error):void{
     try{
         if(!software_onboarding_ready())return;$actor=software_onboarding_require();$key=software_onboarding_request_key($requestKey);
@@ -138,19 +369,26 @@ function software_onboarding_record_failure(string $requestKey,Throwable $error)
     }catch(Throwable){/* Preserve the original failure; history recording is best-effort only. */}
 }
 function software_onboarding_finish(string $requestKey,array $input):array{
-    $title=gtext($input,'title',120);$version=gtext($input,'version',40);$productId=gint($input,'product_id',0,2147483647);
-    if($title===''||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))throw new InvalidArgumentException('Review the software name and enter a supported version.');
-    try{return staff_locked(fn()=>staff_transaction(function()use($requestKey,$title,$version,$productId):array{
+    try{return staff_locked(fn()=>staff_transaction(function()use($requestKey,$input):array{
         $actor=software_onboarding_require();$request=software_onboarding_request($requestKey,true);
-        if($request['state']==='complete')return ['product_id'=>(int)$request['product_id'],'asset_id'=>(int)$request['asset_id'],'reused'=>true];
+        if($request['state']==='complete'){
+            $created=is_array($request['metadata']['created']??null)?$request['metadata']['created']:null;
+            return ['product_id'=>(int)$request['product_id'],'asset_id'=>(int)$request['asset_id'],
+                'product_ids'=>$created['product_ids']??[(int)$request['product_id']],
+                'asset_ids'=>$created['asset_ids']??[(int)$request['asset_id']],
+                'variant_count'=>(int)($created['offer_count']??1),'reused'=>true];
+        }
         if($request['state']!=='review')throw new RuntimeException('This software upload is not ready to save.');
+        $title=gtext($input,'title',120);$version=gtext($input,'version',40);$productId=gint($input,'product_id',0,2147483647);
         $boundProductId=(int)($request['metadata']['target_product_id']??0);
-        if($boundProductId>0&&$productId!==$boundProductId)throw new InvalidArgumentException('This upload is bound to its selected software product. Start a new upload to choose another product.');
         $resolved=software_asset_resolve_path((string)$request['stored_path']);
         if($resolved===null)throw new RuntimeException('The staged ZIP is missing. Upload it again; no product was changed.');
         $inspection=software_asset_inspect($resolved);
         if(!hash_equals((string)$request['sha256'],$inspection['sha256'])||(int)$request['byte_size']!==$inspection['byte_size'])
             throw new RuntimeException('The staged ZIP changed. Upload it again; no product was changed.');
+        if(isset($request['metadata']['wizard']))return software_onboarding_finish_wizard($request,$inspection);
+        if($title===''||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))throw new InvalidArgumentException('Review the software name and enter a supported version.');
+        if($boundProductId>0&&$productId!==$boundProductId)throw new InvalidArgumentException('This upload is bound to its selected software product. Start a new upload to choose another product.');
         $metadata=$request['metadata'];$embedded=(string)($metadata['embedded_sku']??'');
         $product=null;$newProduct=false;
         if($productId>0){
