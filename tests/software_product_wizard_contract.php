@@ -9,6 +9,7 @@ try{
     $view=spw_source('site/admin/views/software_onboarding.php');
     $service=spw_source('site/app/licenses/software_onboarding.php');
     $controller=spw_source('site/admin/controllers/catalog.php');
+    $actions=spw_source('site/admin/controllers/actions.php');
     foreach(['Product information','Pricing and billing','Licensing rules','Packages and releases','Review and create'] as $heading)
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
     spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
@@ -55,6 +56,10 @@ try{
         'Completed private request retains a finite creation receipt rather than a runtime grouping claim');
     foreach(['catalog_software_wizard_step','catalog_software_wizard_upload','catalog_software_wizard_create','catalog_software_wizard_discard'] as $action)
         spw_ok(str_contains($controller,"\$action==='".$action."'"),'Controller routes '.$action.' through the existing CSRF boundary');
+    spw_ok(str_contains($service,"support_current()||array_key_exists('support',\$_GET)")
+        &&str_contains($view,"support_current()||array_key_exists('support',\$_GET)")
+        &&str_contains($actions,"str_starts_with(\$action,'catalog_software_')"),
+        'Service, view and action dispatcher fail closed for resolved or explicit support context');
     spw_ok(!str_contains(strtolower($view.$service),'adult core')&&!str_contains($view.$service,'SOFTWARE-ADULT'),
         'Wizard contains no Adult Core name, SKU or price special case');
     spw_ok(!preg_match('/authorize_net|software_charge_run|software_subscription_enroll|twentyi_/i',$service),
@@ -94,6 +99,13 @@ try{
         'staging_domains'=>26,'development_domains'=>26,'revision'=>1];
     foreach($invalidRules as $field=>$invalid){$bad=$draft;$bad['editions'][0]['rules'][$field]=$invalid;
         spw_deny(fn()=>software_onboarding_wizard_contract($bad),'Contract refuses out-of-range edition rule '.$field);}
+    $invalidRuleShapes=[];
+    $missingRule=$draft;unset($missingRule['editions'][0]['rules']['support_months']);$invalidRuleShapes['missing dimension']=$missingRule;
+    $extraRule=$draft;$extraRule['editions'][0]['rules']['future_dimension']=1;$invalidRuleShapes['extra dimension']=$extraRule;
+    $noncanonicalRule=$draft;$noncanonicalRule['editions'][0]['rules']['maxInstallations']=$noncanonicalRule['editions'][0]['rules']['max_installations'];
+    unset($noncanonicalRule['editions'][0]['rules']['max_installations']);$invalidRuleShapes['noncanonical dimension']=$noncanonicalRule;
+    foreach($invalidRuleShapes as $label=>$bad)spw_deny(fn()=>software_onboarding_wizard_plan_hash($bad),
+        'Plan hashing refuses '.$label.' before canonical normalization');
 
     $bound=$draft;$bound['request_key']=str_repeat('a',64);
     $request=['request_key'=>$bound['request_key'],'metadata'=>['wizard'=>$draft,'wizard_plan_hash'=>software_onboarding_wizard_plan_hash($draft)]];
