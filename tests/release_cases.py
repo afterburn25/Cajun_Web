@@ -320,14 +320,23 @@ def run_browser(env,browser,fixture):
     clients_group=admin_nav.locator('details[data-nav-group="clients"]')
     clients_group.locator('summary').click()
     saved_clients_state=clients_group.get_attribute('open') is not None
+    # Search immediately: the native details toggle event may not have been delivered yet.
     navigation_search.fill('license')
     navigation_search.press('Escape')
     check('Administration search restores the most recently saved disclosure state',
           (clients_group.get_attribute('open') is not None)==saved_clients_state)
+    clients_group.locator('summary').click()
+    repeated_clients_state=clients_group.get_attribute('open') is not None
+    navigation_search.evaluate("(input)=>{input.value='client';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste',data:'client'}));}")
+    expect(admin_nav.get_by_role('link',name='Clients',exact=True)).to_be_visible()
+    navigation_search.fill('license')
+    navigation_search.fill('')
+    check('Administration paste, repeated search, and clear restore the latest non-search disclosure state',
+          (clients_group.get_attribute('open') is not None)==repeated_clients_state)
     p.reload()
     admin_nav=p.locator('nav[aria-label="Administration"]')
     check('Administration disclosure state survives a page reload',
-          (admin_nav.locator('details[data-nav-group="clients"]').get_attribute('open') is not None)==saved_clients_state)
+          (admin_nav.locator('details[data-nav-group="clients"]').get_attribute('open') is not None)==repeated_clients_state)
     help_control=p.locator('.admin-title .admin-help')
     expect(help_control.locator('summary')).to_be_visible()
     help_control.locator('summary').click()
