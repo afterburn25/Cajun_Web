@@ -2,7 +2,9 @@ name: Software commerce fast native database checks
 on:
   push:
     branches:
+      - main
       - feature/software-license-commerce-20261025
+      - 'codex/**'
     paths:
       - 'tests/software_commerce_native.php'
       - 'tests/software_license_master_intent_native.php'
@@ -69,6 +71,13 @@ jobs:
       CWP_TEST_PASSWORD: local-ci-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
       - name: Bind assigned database port
         run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
       - name: Install PHP runtime
@@ -84,7 +93,7 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-commerce-native-commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-commerce-native-tree.txt
-          sha256sum site/app/licenses/software_grants.php site/app/licenses/software_license_wizard.php site/admin/controllers/studio.php site/admin/views/studio/licenses.php tests/software_commerce_native.php tests/software_license_master_intent_native.php tests/software_license_master_intent_contract.php tests/software_license_wizard_contract.php tests/software_domain_lifecycle_concurrency.php > qa/software-commerce-native-source.sha256
+          sha256sum site/app/licenses/software_grants.php site/app/licenses/software_license_wizard.php site/admin/controllers/studio.php site/admin/views/studio/licenses.php site/database/schema/software_commerce_schema.php site/database/migrations/software_commerce_migrate.php tests/current_owner_authority.php tests/software_commerce_native.php tests/software_license_master_intent_native.php tests/software_license_master_intent_contract.php tests/software_license_wizard_contract.php tests/software_domain_lifecycle_concurrency.php .github/workflows/software-commerce-native-fast.yml > qa/software-commerce-native-source.sha256
           php tests/software_license_wizard_contract.php 2>&1 | tee qa/software-commerce-native-wizard-contract.log
           php -n tests/software_license_wizard_contract.php 2>&1 | tee qa/software-commerce-native-wizard-contract-no-ini.log
           php tests/software_license_master_intent_contract.php 2>&1 | tee qa/software-commerce-native-master-intent-contract.log
@@ -101,4 +110,4 @@ jobs:
           retention-days: 14
       - name: Verify shipping source remained unchanged
         if: always()
-        run: git diff --exit-code -- site foundation
+        run: git diff --exit-code
