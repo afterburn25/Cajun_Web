@@ -5,6 +5,7 @@ if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 require_once CWP_CODE_ROOT.'/database/migrations/software_onboarding_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_assets.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 
 function software_onboarding_require():array{
     if(!software_onboarding_ready())throw new RuntimeException('Prepare guided software uploads first.');
@@ -152,6 +153,21 @@ function software_onboarding_wizard_seed():array{
     ];
 }
 function software_onboarding_wizard_session():array{
+    $identity=$_SESSION['software_product_wizard_identity']??null;
+    if(is_array($identity)&&software_product_model_ready()){
+        $key=$identity['request_key']??null;$revision=$identity['revision']??null;$hash=$identity['document_hash']??null;
+        if(!is_string($key)||!is_int($revision)||$revision<1||!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)){
+            throw new RuntimeException('The saved software draft identity needs recovery.');
+        }
+        $row=software_product_draft_load($key);
+        if($row['state']!=='editing'||$row['revision']!==$revision){
+            throw new RuntimeException('The saved software draft changed. Reload its latest version.');
+        }
+        $encoded=software_product_draft_document($row['document']);
+        if(!hash_equals($hash,hash('sha256',$encoded)))throw new RuntimeException('The saved software draft needs recovery.');
+        $_SESSION['software_product_wizard']=$row['document'];
+        return software_onboarding_wizard_stored($row['document'],false);
+    }
     $draft=$_SESSION['software_product_wizard']??null;
     if(!is_array($draft)||($draft['format']??null)!==1)return software_onboarding_wizard_seed();
     try{return software_onboarding_wizard_stored($draft,false);}catch(Throwable){
@@ -161,10 +177,50 @@ function software_onboarding_wizard_session():array{
 function software_onboarding_wizard_store(array $draft):array{
     software_onboarding_require();
     $draft=software_onboarding_wizard_stored($draft,false);$draft['saved_at']=gmdate('Y-m-d H:i:s');
+    if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization before saving a software draft.');
+    $identity=$_SESSION['software_product_wizard_identity']??[];
+    $key=is_array($identity)&&is_string($identity['request_key']??null)?$identity['request_key']:'';
+    $revision=is_array($identity)&&is_int($identity['revision']??null)?$identity['revision']:0;
+    $saved=software_product_draft_save($key,$revision,$draft);$draft=$saved['document'];
+    $encoded=software_product_draft_document($draft);
+    $_SESSION['software_product_wizard_identity']=[
+        'request_key'=>$saved['request_key'],'revision'=>$saved['revision'],'document_hash'=>hash('sha256',$encoded),
+    ];
     $_SESSION['software_product_wizard']=$draft;return $draft;
 }
 function software_onboarding_wizard_clear():void{
-    software_onboarding_require();unset($_SESSION['software_product_wizard']);
+    software_onboarding_require();unset($_SESSION['software_product_wizard'],$_SESSION['software_product_wizard_identity']);
+}
+function software_onboarding_wizard_discard():void{
+    software_onboarding_require();$identity=$_SESSION['software_product_wizard_identity']??null;
+    if(is_array($identity)&&is_string($identity['request_key']??null)&&is_int($identity['revision']??null)){
+        software_product_draft_discard($identity['request_key'],$identity['revision']);
+    }
+    software_onboarding_wizard_clear();
+}
+function software_onboarding_wizard_resume(string $draftKey):array{
+    software_onboarding_require();$row=software_product_draft_load($draftKey);
+    if($row['state']!=='editing')throw new InvalidArgumentException('Choose an editable software draft.');
+    $encoded=software_product_draft_document($row['document']);
+    $_SESSION['software_product_wizard']=$row['document'];
+    $_SESSION['software_product_wizard_identity']=[
+        'request_key'=>$row['request_key'],'revision'=>$row['revision'],'document_hash'=>hash('sha256',$encoded),
+    ];
+    return software_onboarding_wizard_stored($row['document'],false);
+}
+function software_onboarding_wizard_draft_completion(array $draft):array{
+    $identity=$_SESSION['software_product_wizard_identity']??null;
+    if(!is_array($identity)||!is_string($identity['request_key']??null)||!is_int($identity['revision']??null)
+        ||!is_string($identity['document_hash']??null)||!preg_match('/^[a-f0-9]{64}$/D',$identity['document_hash'])){
+        throw new RuntimeException('Save the reviewed software draft before creating it.');
+    }
+    $row=software_product_draft_load($identity['request_key']);$encoded=software_product_draft_document($row['document']);
+    if($row['state']!=='editing'||$row['revision']!==$identity['revision']
+        ||!hash_equals($identity['document_hash'],hash('sha256',$encoded))
+        ||software_onboarding_wizard_plan_hash($row['document'])!==software_onboarding_wizard_plan_hash($draft)){
+        throw new RuntimeException('The saved software draft changed. Reload and review it before creation.');
+    }
+    return ['draft_key'=>$identity['request_key'],'expected_revision'=>$identity['revision'],'document_hash'=>$identity['document_hash']];
 }
 function software_onboarding_wizard_scalar(mixed $value,int $limit,string $label,bool $required=false):string{
     if(!is_string($value))throw new InvalidArgumentException('Review '.$label.'.');
@@ -394,27 +450,61 @@ function software_onboarding_wizard_plan_hash(array $wizard):string{
         'packages'=>software_onboarding_wizard_package_roles($stored['release'])];
     return hash('sha256',json_encode($plan,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
 }
-function software_onboarding_wizard_request_matches(array $request,array $draft):bool{
+function software_onboarding_wizard_request_plan_matches(array $request,array $draft):bool{
     $stored=software_onboarding_wizard_stored($draft,false);
     $requestHash=$request['metadata']['wizard_plan_hash']??null;$bound=$request['metadata']['wizard']??null;
     return is_string($requestHash)&&preg_match('/^[a-f0-9]{64}$/D',$requestHash)===1
         &&is_array($bound)&&hash_equals($requestHash,software_onboarding_wizard_plan_hash($bound))
-        &&is_string($request['request_key']??null)&&$stored['request_key']!==''
-        &&hash_equals($stored['request_key'],$request['request_key'])
         &&hash_equals($requestHash,software_onboarding_wizard_plan_hash($stored));
+}
+function software_onboarding_wizard_request_matches(array $request,array $draft):bool{
+    $stored=software_onboarding_wizard_stored($draft,false);
+    return software_onboarding_wizard_request_plan_matches($request,$stored)
+        &&is_string($request['request_key']??null)&&$stored['request_key']!==''
+        &&hash_equals($stored['request_key'],$request['request_key']);
 }
 function software_onboarding_wizard_upload_file(string $field,array $input):array{
     $draft=software_onboarding_wizard_step($input);
     if((int)$draft['completed_step']<3)throw new InvalidArgumentException('Complete the first three software steps before uploading a package.');
-    $request=software_onboarding_upload_file($field,0,$draft);
-    $draft['completed_step']=4;$draft['request_key']=$request['request_key'];software_onboarding_wizard_store($draft);
-    return $request;
+    $full=software_onboarding_upload_file($field,0,$draft);$upgrade=null;
+    if($draft['release']['upgrade_enabled'])$upgrade=software_onboarding_upload_file('upgrade_package',0,$draft);
+    staff_locked(fn()=>staff_transaction(function()use($full,$upgrade):void{
+        $actor=software_onboarding_require();$now=gmdate('Y-m-d H:i:s');
+        $pairs=[['request'=>$full,'role'=>'full','counterpart'=>$upgrade['request_key']??null]];
+        if($upgrade)$pairs[]=['request'=>$upgrade,'role'=>'upgrade','counterpart'=>$full['request_key']];
+        foreach($pairs as $pair){
+            $row=one('SELECT id,actor_id,state,metadata FROM '.table('software_upload_requests').' WHERE id=? FOR UPDATE',[(int)$pair['request']['id']]);
+            if(!$row||(int)$row['actor_id']!==(int)$actor['id']||$row['state']!=='review')throw new RuntimeException('The reviewed package request changed before its role was retained.');
+            $metadata=json_decode((string)$row['metadata'],true,32,JSON_THROW_ON_ERROR);
+            if(!is_array($metadata))throw new RuntimeException('Software upload metadata needs recovery.');
+            $metadata['package_role']=$pair['role'];$metadata['counterpart_request_key']=$pair['counterpart'];
+            query('UPDATE '.table('software_upload_requests').' SET metadata=?,updated_at=? WHERE id=?',
+                [json_encode($metadata,JSON_THROW_ON_ERROR),$now,(int)$row['id']]);
+        }
+    }));
+    $draft['completed_step']=4;$draft['request_key']=$full['request_key'];software_onboarding_wizard_store($draft);
+    $identity=$_SESSION['software_product_wizard_identity']??null;
+    if(!is_array($identity))throw new RuntimeException('The saved software draft identity needs recovery.');
+    staff_locked(fn()=>staff_transaction(function()use($full,$upgrade,$identity):void{
+        $actor=software_onboarding_require();$now=gmdate('Y-m-d H:i:s');
+        foreach(array_filter([$full,$upgrade]) as $request){
+            $row=one('SELECT id,actor_id,state,metadata FROM '.table('software_upload_requests').' WHERE id=? FOR UPDATE',[(int)$request['id']]);
+            if(!$row||(int)$row['actor_id']!==(int)$actor['id']||$row['state']!=='review')throw new RuntimeException('The reviewed package request changed before its draft proof was retained.');
+            $metadata=json_decode((string)$row['metadata'],true,32,JSON_THROW_ON_ERROR);
+            if(!is_array($metadata))throw new RuntimeException('Software upload metadata needs recovery.');
+            $metadata['draft_key']=$identity['request_key'];$metadata['draft_revision']=$identity['revision'];
+            $metadata['draft_document_hash']=$identity['document_hash'];
+            query('UPDATE '.table('software_upload_requests').' SET metadata=?,updated_at=? WHERE id=?',
+                [json_encode($metadata,JSON_THROW_ON_ERROR),$now,(int)$row['id']]);
+        }
+    }));
+    return software_onboarding_request($full['request_key']);
 }
 /** Explicit creation contract. This return value is authoritative only inside the owning transaction. */
 function software_onboarding_wizard_contract(array $wizard):array{
     $wizard=software_onboarding_wizard_stored($wizard);
     $editions=[];foreach($wizard['editions'] as $index=>$edition)$editions[$edition['key']]=[
-        'edition_key'=>$edition['key'],'name'=>$edition['name'],'description'=>$edition['description'],
+        'edition_key'=>software_product_model_edition_key($edition['key']),'name'=>$edition['name'],'description'=>$edition['description'],
         'sort_order'=>$index*10,'rules'=>$edition['rules'],'offers'=>[]];
     $variants=[];$skus=[];
     foreach($wizard['offers'] as $offer){
@@ -428,7 +518,7 @@ function software_onboarding_wizard_contract(array $wizard):array{
             'features'=>$edition['description'],'terms'=>'','sort_order'=>(string)count($variants)*10];
         $normalizedOffer=['billing_term'=>$offer['billing_term'],'enabled'=>true,'trial_days'=>$offer['trial_days'],'catalog'=>$catalog];
         $editions[$offer['edition_key']]['offers'][]=$normalizedOffer;
-        $skus[$sku]=true;$variants[]=['edition_key'=>$edition['edition_key'],'edition_name'=>$edition['name'],
+        $skus[$sku]=true;$variants[]=['edition_key'=>software_product_model_edition_key($edition['edition_key']),'edition_name'=>$edition['name'],
             'edition_description'=>$edition['description'],'billing_term'=>$offer['billing_term'],
             'amount_cents'=>$offer['amount_cents'],'trial_days'=>$offer['trial_days'],'rules'=>$edition['rules'],
             'sku'=>$sku,'catalog'=>$catalog];
@@ -443,16 +533,7 @@ function software_onboarding_wizard_contract(array $wizard):array{
         'release'=>$wizard['release']];
 }
 function software_onboarding_wizard_persistence_blockers(array $contract):array{
-    $blockers=[];
-    if($contract['group']['image_ref']!==null)$blockers[]='Image/icon references require normalized software-group storage.';
-    if(array_filter($contract['offers'],static fn(array $offer):bool=>$offer['trial_days']>0))
-        $blockers[]='Trial duration requires retained offer conversion policy.';
-    $blockers[]='Per-edition domain, installation, activation, duration, update, support, staging and development rules require normalized edition-rule storage.';
-    if($contract['packages']['upgrade']['enabled'])
-        $blockers[]='Upgrade packages require normalized package-role storage and a separately validated private asset.';
-    if($contract['release']['release_notes']!==''||$contract['release']['installation_instructions']!=='')
-        $blockers[]='Release notes and installation instructions require retained release metadata.';
-    return $blockers;
+    return [];
 }
 function software_onboarding_finish_wizard(array $request,array $inspection):array{
     $contract=software_onboarding_wizard_contract($request['metadata']['wizard']??[]);
@@ -461,26 +542,67 @@ function software_onboarding_finish_wizard(array $request,array $inspection):arr
         throw new RuntimeException('The software plan changed after package validation. Upload the full package again and review the new exact plan.');
     $blockers=software_onboarding_wizard_persistence_blockers($contract);
     if($blockers)throw new RuntimeException('This plan needs normalized persistence before creation: '.implode(' ',$blockers));
-    $actor=software_onboarding_require();$products=[];$assets=[];
+    if(($request['metadata']['package_role']??null)!=='full')throw new RuntimeException('The reviewed full-package role needs recovery.');
+    $upgradeRequest=null;$upgradeInspection=null;$counterpart=$request['metadata']['counterpart_request_key']??null;
+    if($contract['packages']['upgrade']['enabled']){
+        if(!is_string($counterpart))throw new RuntimeException('The reviewed upgrade package is missing.');
+        $upgradeRequest=software_onboarding_request($counterpart,true);
+        if($upgradeRequest['state']!=='review'||($upgradeRequest['metadata']['package_role']??null)!=='upgrade'
+            ||($upgradeRequest['metadata']['counterpart_request_key']??null)!==$request['request_key']
+            ||!software_onboarding_wizard_request_plan_matches($upgradeRequest,$draft)){
+            throw new RuntimeException('The reviewed upgrade-package role changed. Upload both packages again.');
+        }
+        $upgradePath=software_asset_resolve_path((string)$upgradeRequest['stored_path']);
+        if($upgradePath===null)throw new RuntimeException('The staged upgrade ZIP is missing. Upload both packages again.');
+        $upgradeInspection=software_asset_inspect($upgradePath);
+        if(!hash_equals((string)$upgradeRequest['sha256'],$upgradeInspection['sha256'])
+            ||(int)$upgradeRequest['byte_size']!==$upgradeInspection['byte_size']){
+            throw new RuntimeException('The staged upgrade ZIP changed. Upload both packages again.');
+        }
+    }elseif($counterpart!==null){throw new RuntimeException('The reviewed package roles need recovery.');}
+    $draftCompletion=software_onboarding_wizard_draft_completion($draft);
+    foreach([$request,$upgradeRequest] as $boundRequest)if($boundRequest!==null){
+        if(($boundRequest['metadata']['draft_key']??null)!==$draftCompletion['draft_key']
+            ||($boundRequest['metadata']['draft_revision']??null)!==$draftCompletion['expected_revision']
+            ||($boundRequest['metadata']['draft_document_hash']??null)!==$draftCompletion['document_hash']){
+            throw new RuntimeException('The reviewed package no longer matches the saved software draft.');
+        }
+    }
+    $actor=software_onboarding_require();$products=[];$productIdsBySku=[];
     foreach($contract['offers'] as $offer)if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=? FOR UPDATE',[$offer['sku']]))
         throw new InvalidArgumentException('A generated software offering already exists. Review the existing product instead of creating a duplicate.');
     foreach($contract['offers'] as $offer){
         $productId=catalog_save_in_transaction(0,0,$offer['catalog']);
         software_product_policy_save_in_transaction($productId,0,$contract['policy']['module_key'],
             $contract['policy']['dependencies'],$offer['rules']['update_months'],$offer['rules']['max_installations'],'');
-        $assetId=software_asset_insert_in_transaction($offer['sku'],$contract['release']['version'],
-            $contract['group']['name'].' universal installation',$inspection,'',false);
-        $products[]=$productId;$assets[]=$assetId;
+        $products[]=$productId;$productIdsBySku[$offer['sku']]=$productId;
     }
-    $created=['format'=>1,'authority'=>'audit_only','runtime_grouping'=>false,
-        'product_ids'=>$products,'asset_ids'=>$assets,
-        'offer_count'=>count($products),'created_at'=>gmdate('Y-m-d H:i:s')];
+    $identity=strtoupper(substr(hash('sha256',$contract['group']['group_key'].'|'.software_onboarding_wizard_plan_hash($draft)),0,24));
+    $fullAssetId=software_asset_insert_in_transaction('SOFTWARE-PACKAGE-'.$identity.'-FULL',$contract['release']['version'],
+        $contract['group']['name'].' universal full installation',$inspection,'',false,true);
+    $upgradeAssetId=$upgradeInspection===null?null:software_asset_insert_in_transaction(
+        'SOFTWARE-PACKAGE-'.$identity.'-UPGRADE',$contract['release']['version'],
+        $contract['group']['name'].' universal upgrade',$upgradeInspection,'',false,true);
+    $evidence=['full'=>['id'=>$fullAssetId,'version'=>$contract['release']['version'],'sha256'=>$inspection['sha256'],'byte_size'=>$inspection['byte_size']],
+        'upgrade'=>$upgradeAssetId===null?null:['id'=>$upgradeAssetId,'version'=>$contract['release']['version'],
+            'sha256'=>$upgradeInspection['sha256'],'byte_size'=>$upgradeInspection['byte_size']]];
+    $model=software_product_model_create_in_transaction($contract,$productIdsBySku,$evidence,(int)$actor['id'],$draftCompletion);
+    $assets=$model['completion']['asset_ids'];
+    $created=['format'=>2,'authority'=>'normalized_product_model','runtime_grouping'=>true,
+        'group_id'=>(int)$model['id'],'release_id'=>(int)$model['completion']['release_id'],
+        'product_ids'=>$products,'asset_ids'=>$assets,'offer_count'=>count($products),'created_at'=>gmdate('Y-m-d H:i:s')];
     $metadata=$request['metadata'];$metadata['created']=$created;
     $now=gmdate('Y-m-d H:i:s');query('UPDATE '.table('software_upload_requests')." SET state='complete',product_id=?,asset_id=?,metadata=?,last_error='',updated_at=?,completed_at=? WHERE id=?",
-        [$products[0],$assets[0],json_encode($metadata,JSON_THROW_ON_ERROR),$now,$now,(int)$request['id']]);
+        [$products[0],$fullAssetId,json_encode($metadata,JSON_THROW_ON_ERROR),$now,$now,(int)$request['id']]);
+    if($upgradeRequest){
+        $upgradeMetadata=$upgradeRequest['metadata'];$upgradeMetadata['created']=$created;
+        query('UPDATE '.table('software_upload_requests')." SET state='complete',product_id=?,asset_id=?,metadata=?,last_error='',updated_at=?,completed_at=? WHERE id=?",
+            [$products[0],$upgradeAssetId,json_encode($upgradeMetadata,JSON_THROW_ON_ERROR),$now,$now,(int)$upgradeRequest['id']]);
+    }
     license_audit((int)$actor['id'],'software.onboarding.wizard.create',
-        'Created software group with '.count($products).' draft offerings and one shared package checksum from request '.$request['request_key']);
-    return ['product_id'=>$products[0],'asset_id'=>$assets[0],'product_ids'=>$products,'asset_ids'=>$assets,
+        'Created normalized software group '.$model['id'].' with '.count($products).' draft offerings from request '.$request['request_key']);
+    return ['product_id'=>$products[0],'asset_id'=>$fullAssetId,'product_ids'=>$products,'asset_ids'=>$assets,
+        'group_id'=>(int)$model['id'],'release_id'=>(int)$model['completion']['release_id'],
         'variant_count'=>count($products),'reused'=>false];
 }
 function software_onboarding_record_failure(string $requestKey,Throwable $error):void{

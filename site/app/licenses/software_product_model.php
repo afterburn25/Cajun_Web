@@ -178,7 +178,7 @@ function software_product_model_group_record(int $groupId,bool $lock=false):arra
 }
 
 function software_product_model_admin_require():array{
-    if(support_current())throw new RuntimeException('Leave support mode before viewing private software organization.');
+    if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before viewing private software organization.');
     $actor=staff_require('catalog.manage');staff_require('staff.manage');staff_owner('');
     return $actor;
 }
@@ -215,9 +215,8 @@ function software_product_model_image_ref(mixed $value):string{
     if($value===null)return '';
     if(!is_string($value))throw new InvalidArgumentException('Software image reference is invalid.');
     $value=trim($value);
-    if(strlen($value)>500||str_contains($value,"\0")||str_contains($value,'\\')
-        ||str_contains($value,'..')||str_starts_with($value,'/')
-        ||($value!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/D',$value))){
+    if(strlen($value)>255||str_contains($value,"\0")
+        ||($value!==''&&!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,254}$/D',$value))){
         throw new InvalidArgumentException('Software image reference is invalid.');
     }
     return $value;
@@ -247,7 +246,7 @@ function software_product_model_create_in_transaction(array $contract,array $pro
         throw new LogicException('Software product organization requires the owning account transaction.');
     }
     if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
-    if(support_current())throw new RuntimeException('Leave support mode before creating software products.');
+    if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before creating software products.');
     $actor=staff_require('catalog.manage');staff_require('staff.manage');staff_owner('');
     if((int)$actor['id']!==$actorId||$actorId<1)throw new RuntimeException('Software product actor changed.');
     $group=$contract['group']??null;$editions=$contract['editions']??null;
@@ -275,6 +274,10 @@ function software_product_model_create_in_transaction(array $contract,array $pro
     catch(JsonException $error){throw new RuntimeException('Software draft needs recovery.',0,$error);}
     if(!is_array($reviewedDraft)||(software_product_model_draft($reviewedDraft)['completed_step']??null)!==4){
         throw new RuntimeException('Software draft is not ready for creation.');
+    }
+    if(!function_exists('software_onboarding_wizard_contract')
+        ||software_onboarding_wizard_contract($reviewedDraft)!==$contract){
+        throw new RuntimeException('Software creation plan no longer matches its locked draft.');
     }
     if($draftRow['state']==='complete'){
         $completion=software_product_draft_complete_in_transaction($draftKey,$draftRevision,[],$actorId);
@@ -613,6 +616,22 @@ function software_product_draft_load(string $draftKey):array{
     if((int)$row['revision']<1)throw new RuntimeException('Software draft needs recovery.');
     $row['revision']=(int)$row['revision'];
     return $row;
+}
+
+/** Owner-scoped bounded resume list; malformed retained rows fail closed for recovery. */
+function software_product_draft_list():array{
+    $actor=software_product_model_admin_require();
+    if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
+    $rows=all('SELECT request_key,state,document,revision,updated_at FROM '.table('software_product_drafts').
+        " WHERE actor_id=? AND state='editing' ORDER BY updated_at DESC,request_key LIMIT 50",[(int)$actor['id']]);
+    foreach($rows as &$row){
+        try{$document=json_decode((string)$row['document'],true,64,JSON_THROW_ON_ERROR);}
+        catch(JsonException $error){throw new RuntimeException('Software draft needs recovery.',0,$error);}
+        if(!is_array($document))throw new RuntimeException('Software draft needs recovery.');
+        $row['document']=software_product_model_draft($document);$row['revision']=(int)$row['revision'];
+        if($row['revision']<1)throw new RuntimeException('Software draft needs recovery.');
+    }
+    unset($row);return $rows;
 }
 
 /** Create or optimistically update one owner-private draft without exposing it to another administrator. */
