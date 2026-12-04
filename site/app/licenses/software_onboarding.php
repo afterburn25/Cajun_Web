@@ -622,6 +622,8 @@ function software_onboarding_finish(string $requestKey,array $input):array{
             return ['product_id'=>(int)$request['product_id'],'asset_id'=>(int)$request['asset_id'],
                 'product_ids'=>$created['product_ids']??[(int)$request['product_id']],
                 'asset_ids'=>$created['asset_ids']??[(int)$request['asset_id']],
+                'group_id'=>isset($created['group_id'])?(int)$created['group_id']:null,
+                'release_id'=>isset($created['release_id'])?(int)$created['release_id']:null,
                 'variant_count'=>(int)($created['offer_count']??1),'reused'=>true];
         }
         if($request['state']!=='review')throw new RuntimeException('This software upload is not ready to save.');

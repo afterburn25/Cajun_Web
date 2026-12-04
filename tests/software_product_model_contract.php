@@ -105,7 +105,7 @@ $ok('Creation requires one private full package and no published asset',
     str_contains($model,'if($kind===\'full\')throw new InvalidArgumentException(\'A full installation package is required.\')')
     &&str_contains($model,'(int)$asset[\'is_published\']!==0'));
 $ok('Creation binds package bytes and version to the reviewed exact evidence',
-    str_contains($model,'SELECT id,version,sha256,byte_size,is_published')
+    str_contains($model,'SELECT id,sku,version,sha256,byte_size,is_published')
     &&str_contains($model,"hash_equals(\$descriptor['sha256'],(string)\$asset['sha256'])")
     &&str_contains($model,"(int)\$asset['byte_size']!==\$descriptor['byte_size']"));
 $ok('Creation retains release notes, instructions and package roles in one draft release',
@@ -119,7 +119,8 @@ $ok('Creation contract is derived again from the locked durable draft',
 $ok('Shared release lookup uses explicit relationships and publication state',
     str_contains($model,'function software_product_model_release_asset(')
     &&str_contains($model,"p.package_kind=\\'full\\'")
-    &&str_contains($model,"g.status='active'")&&str_contains($model,"r.status='published'"));
+    &&str_contains($model,"r.status='published'")
+    &&!str_contains($model,"g.status='active' AND g.visibility='public'"));
 $ok('Full and upgrade visibility changes atomically through normalized release authority',
     str_contains($model,'function software_product_model_release_visibility(')
     &&str_contains($model,"SET is_published=1,released_at=COALESCE(released_at,?)")

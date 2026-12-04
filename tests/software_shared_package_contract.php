@@ -16,9 +16,11 @@ try{
     ssp_ok(str_contains($access,"hash_equals(\$licenseSku,\$assetSku)")
         &&str_contains($access,'software_product_model_ready()'),
         'Legacy exact-SKU packages remain supported before normalized resolution');
-    foreach(["o.enabled=1","e.status='active'","g.status='active'","g.visibility='public'","r.status='published'",
-        "p.package_kind='full'","p.package_kind='upgrade'","r.version=? LIMIT 2"] as $guard){
+    foreach(["r.status='published'","p.package_kind='full'","p.package_kind='upgrade'","r.version=? LIMIT 2"] as $guard){
         ssp_ok(str_contains($sqlAccess,$guard),'Normalized resolver retains '.$guard);
+    }
+    foreach(["o.enabled=1","e.status='active'","g.status='active'","g.visibility='public'"] as $sellability){
+        ssp_ok(!str_contains($sqlAccess,$sellability),'Issued entitlement resolution does not depend on current '.$sellability);
     }
     ssp_ok(str_contains($access,'if(count($rows)!==1')
         &&str_contains($access,"in_array(\$rows[0]['package_kind'],['full','upgrade'],true)"),
@@ -29,6 +31,8 @@ try{
     ssp_ok(str_contains($access,'software_grant_verdict($license,$domain')
         &&str_contains($access,"\$license['updates_until']!==null"),
         'Domain verdict and update cutoff remain mandatory');
+    ssp_ok(str_contains($access,'array_slice($legacy,0,125)')&&str_contains($access,'array_slice($normalized,0,125)'),
+        'Bounded portal discovery reserves capacity for retained and normalized products');
     ssp_ok(str_contains($portal,'software_asset_candidates_for_client($clientId)')
         &&str_contains($portal,'software_asset_entitlement_authorized($clientId'),
         'Portal discovery reuses centralized candidates and endpoint-grade authorization');
@@ -42,9 +46,12 @@ try{
     ssp_ok(str_contains($model,'function software_product_model_release_visibility(')
         &&str_contains($model,"SET is_published=1,released_at=COALESCE(released_at,?)")
         &&str_contains($model,"SET is_published=0 WHERE id=?")
-        &&str_contains($model,"status='active',visibility='public'")
-        &&str_contains($model,"status='draft',visibility='private'"),
+        &&str_contains($model,"\$groupStatus=(\$customerVisible||\$otherPublished)?'active':'draft'")
+        &&str_contains($model,"\$groupVisibility=(\$customerVisible||\$otherPublished)?'public':'private'"),
         'Normalized release publication changes group, release and every package role atomically');
+    ssp_ok(str_contains($model,"SOFTWARE-PACKAGE-([A-F0-9]{24})-(FULL|UPGRADE)")
+        &&str_contains($model,'Software package is already bound to another product group.'),
+        'Authoritative model boundary enforces package roles and one-group ownership');
 
     ssp_ok(substr_count($wizard,'software_asset_insert_in_transaction(')===3,
         'Wizard retains exactly the legacy call plus one shared full and one optional upgrade insertion');

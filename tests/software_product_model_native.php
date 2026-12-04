@@ -101,6 +101,15 @@ try{
     require_once CWP_CODE_ROOT.'/app/support/sessions.php';
     require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
 
+    if(!software_product_model_ready()){
+        $diagnosticTables=array_map(static fn(string $name):string=>$testPrefix.$name,array_keys($modelSchema));
+        $diagnosticMarks=implode(',',array_fill(0,count($diagnosticTables),'?'));
+        $diagnostic=['server'=>(string)db()->getAttribute(PDO::ATTR_SERVER_VERSION),
+            'tables'=>all('SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('.$diagnosticMarks.') ORDER BY TABLE_NAME',$diagnosticTables),
+            'columns'=>all('SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,CHARACTER_SET_NAME,COLLATION_NAME,EXTRA FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN ('.$diagnosticMarks.') ORDER BY TABLE_NAME,ORDINAL_POSITION',$diagnosticTables),
+            'indexes'=>all('SELECT TABLE_NAME,INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART,INDEX_TYPE FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name IN ('.$diagnosticMarks.') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX',$diagnosticTables)];
+        fwrite(STDERR,'STORAGE_DIAGNOSTIC '.json_encode($diagnostic,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES).PHP_EOL);
+    }
     spmn_ok(software_commerce_ready()&&software_product_model_ready(),
         'Exact native storage is ready without migration or schema drift');
 
@@ -110,8 +119,8 @@ try{
     $productIds=[];foreach($contract['offers'] as $variant){
         $productIds[$variant['sku']]=spmn_product($variant['catalog'],$rules);
     }
-    $fullAsset=spmn_asset('SOFTWARE-NATIVE-UNIVERSAL','1.0.0',str_repeat('b',64),2200);
-    $upgradeAsset=spmn_asset('SOFTWARE-NATIVE-UNIVERSAL-UPGRADE','1.0.0',str_repeat('c',64),1100);
+    $fullAsset=spmn_asset('SOFTWARE-PACKAGE-AAAAAAAAAAAAAAAAAAAAAAAA-FULL','1.0.0',str_repeat('b',64),2200);
+    $upgradeAsset=spmn_asset('SOFTWARE-PACKAGE-AAAAAAAAAAAAAAAAAAAAAAAA-UPGRADE','1.0.0',str_repeat('c',64),1100);
     $assets=['full'=>['id'=>$fullAsset,'version'=>'1.0.0','sha256'=>str_repeat('b',64),'byte_size'=>2200],
         'upgrade'=>['id'=>$upgradeAsset,'version'=>'1.0.0','sha256'=>str_repeat('c',64),'byte_size'=>1100]];
     $saved=software_product_draft_save($draftKey,0,$draft);
@@ -124,6 +133,12 @@ try{
         'Tampered draft proof cannot begin graph creation','no longer matches');
     spmn_ok((int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===$before,
         'Refused graph creation leaves no partial group rows');
+
+    $swapped=['full'=>$assets['upgrade'],'upgrade'=>$assets['full']];
+    spmn_refuse(fn()=>spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$swapped,1,$completion)),
+        'Swapped full and upgrade identities cannot create a product graph','role identity');
+    spmn_ok((int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===$before,
+        'Refused package-role swap leaves no partial group rows');
 
     $created=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
     spmn_ok($created['group_key']==='NATIVE-PRODUCT-MODEL'&&count($created['editions'])===1
@@ -150,6 +165,18 @@ try{
             &&$resolved['edition']['edition_key']==='EDITION-1'&&$resolved['offer']['sku']===$sku,
             'Exact product identity resolves its normalized offer '.$sku);
     }
+    db()->beginTransaction();
+    try{
+        $retiredAt=gmdate('Y-m-d H:i:s');
+        query("UPDATE ".table('software_assets')." SET is_published=1,released_at=? WHERE id IN (?,?)",[$retiredAt,$fullAsset,$upgradeAsset]);
+        query("UPDATE ".table('software_product_releases')." SET status='published' WHERE id=?",[$releaseId]);
+        query("UPDATE ".table('software_product_offers')." SET enabled=0 WHERE edition_id=?",[(int)$created['editions'][0]['id']]);
+        query("UPDATE ".table('software_product_editions')." SET status='retired' WHERE id=?",[(int)$created['editions'][0]['id']]);
+        query("UPDATE ".table('software_product_groups')." SET status='retired',visibility='private',retired_at=? WHERE id=?",[$retiredAt,$groupId]);
+        $retained=software_product_model_release_asset((string)array_key_first($productIds),'1.0.0',true);
+        spmn_ok((int)($retained['id']??0)===$fullAsset,
+            'Retired group, edition and disabled offer preserve its exact published package for issued entitlements');
+    }finally{db()->rollBack();}
     $unbound=spmn_product(spmn_catalog('SOFTWARE-NATIVE-UNBOUND','once','1.00'),$rules);
     spmn_ok(software_product_model_for_product($unbound)===null,
         'Preserved unbound software product remains explicit null rather than inferred grouping');
