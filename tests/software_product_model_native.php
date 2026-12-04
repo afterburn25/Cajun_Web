@@ -1,0 +1,216 @@
+<?php
+/** Native acceptance for the generic software product model on disposable SQL only. */
+declare(strict_types=1);
+
+$testDatabase=getenv('CWP_TEST_DATABASE');$testHost=getenv('CWP_TEST_HOST');$testPort=getenv('CWP_TEST_PORT');
+if(PHP_SAPI!=='cli'||$testDatabase!=='cwp_product_model_test'||$testHost!=='127.0.0.1'
+    ||!is_string($testPort)||!preg_match('/^[1-9][0-9]{0,4}$/D',$testPort)||(int)$testPort>65535)exit(2);
+define('CWP_BOOT',true);
+require __DIR__.'/../site/includes/bootstrap.php';
+require __DIR__.'/../site/database/schema/base.php';
+require __DIR__.'/../site/database/schema/software_commerce_schema.php';
+require __DIR__.'/../site/database/schema/software_product_model_schema.php';
+$testConfig=require __DIR__.'/../test-runtime/config-fixture.php';$testDb=$testConfig['db']??null;
+if(!is_array($testConfig)||!is_array($testDb)
+    ||($testDb['host']??null)!==$testHost||($testDb['name']??null)!==$testDatabase
+    ||(int)($testDb['port']??0)!==(int)$testPort
+    ||($testDb['user']??null)!==getenv('CWP_TEST_USER')||($testDb['pass']??null)!==getenv('CWP_TEST_PASSWORD'))exit(2);
+$testPrefix='spmn_'.bin2hex(random_bytes(6)).'_';
+$testConfig['db']['prefix']=$testPrefix;$GLOBALS['cwp_config']=$testConfig;
+$_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];
+start_session();$checks=0;
+
+function spmn_ok(bool $pass,string $name):void{
+    global $checks;if(!$pass)throw new RuntimeException($name);$checks++;echo 'PASS '.$name.PHP_EOL;
+}
+function spmn_refuse(callable $work,string $name,string $message=''):void{
+    try{$work();}
+    catch(Throwable $error){
+        if($error instanceof PDOException)throw $error;
+        if($message!==''&&!str_contains($error->getMessage(),$message))throw new RuntimeException($name.' wrong refusal: '.$error->getMessage(),0,$error);
+        spmn_ok(true,$name);return;
+    }
+    throw new RuntimeException($name.' unexpectedly succeeded.');
+}
+function spmn_transaction(callable $work):mixed{
+    return staff_locked(function()use($work):mixed{
+        db()->beginTransaction();
+        try{$result=$work();db()->commit();return $result;}
+        catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+    });
+}
+function spmn_catalog(string $sku,string $term,string $amount):array{
+    return ['sku'=>$sku,'title'=>'Native Product Model — Pro','family'=>'software','status'=>'draft','term'=>$term,
+        'currency'=>'USD','amount'=>$amount,'setup'=>'0.00','cost'=>'','provider_ref'=>'','summary'=>'Synthetic native product model',
+        'features'=>'Synthetic Pro edition','terms'=>'','sort_order'=>'10'];
+}
+function spmn_product(array $catalog,array $rules,string $module='native.model'):int{
+    $data=catalog_product_input($catalog);$now=gmdate('Y-m-d H:i:s');
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)',[
+        $data['sku'],$data['title'],$data['family'],$data['status'],$data['term'],$data['currency'],$data['amount_cents'],
+        $data['setup_cents'],$data['cost_cents'],$data['provider_ref'],$data['summary'],$data['features'],$data['terms'],$data['sort_order'],$now,$now,
+    ]);
+    $id=(int)db()->lastInsertId();
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,1,1,?)',
+        [$id,$module,'[]',$rules['update_months'],$rules['max_installations'],$now]);
+    return $id;
+}
+function spmn_asset(string $sku,string $version,string $hash,int $bytes):int{
+    query('INSERT INTO '.table('software_assets').' (sku,version,title,file_path,sha256,byte_size,is_published,released_at,created_at) VALUES (?,?,?,?,?,?,0,NULL,?)',
+        [$sku,$version,'Synthetic private package','synthetic-private.zip',$hash,$bytes,gmdate('Y-m-d H:i:s')]);
+    return (int)db()->lastInsertId();
+}
+function spmn_draft(string $request,string $name='Native Product Model'):array{
+    return ['format'=>1,'completed_step'=>4,'name'=>$name,'description'=>'Synthetic native product model graph',
+        'image_ref'=>'','visibility'=>'draft','editions'=>[['key'=>'edition-1','name'=>'Pro','description'=>'Synthetic Pro edition',
+            'rules'=>['domain_mode'=>'required','max_installations'=>2,'max_activations'=>3,'license_duration_days'=>0,
+                'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>0]]],
+        'offers'=>[['edition_key'=>'edition-1','billing_term'=>'once','amount_cents'=>9900,'trial_days'=>0]],
+        'policy'=>['module_key'=>'native.model','dependencies'=>''],'release'=>['version'=>'1.0.0',
+            'release_notes'=>'Synthetic native release','installation_instructions'=>'Install the synthetic package.',
+            'upgrade_enabled'=>true],'request_key'=>$request,'saved_at'=>'2026-01-01 00:00:00'];
+}
+
+$baseSchema=schema_statements($testPrefix);$commerceSchema=software_commerce_schema($testPrefix);
+$modelSchema=software_product_model_schema($testPrefix);$cleanupAllowed=false;
+try{
+    if((string)db()->query('SELECT DATABASE()')->fetchColumn()!==$testDatabase){
+        throw new RuntimeException('Native test connection is not the exact disposable database.');
+    }
+    $targetTables=[];
+    foreach(array_merge(array_keys($baseSchema),array_keys($commerceSchema),array_keys($modelSchema)) as $name)$targetTables[]=$testPrefix.$name;
+    $placeholders=implode(',',array_fill(0,count($targetTables),'?'));
+    $existing=all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN ('.$placeholders.')',
+        array_merge([$testDatabase],$targetTables));
+    if($existing!==[])throw new RuntimeException('Unique native-test tables already exist; refusing destructive cleanup.');
+    $cleanupAllowed=true;
+    foreach($baseSchema as $sql)db()->exec($sql);
+    foreach($commerceSchema as $sql)db()->exec($sql);
+    foreach($modelSchema as $sql)db()->exec($sql);
+    foreach(default_settings() as $key=>$value)save_setting($key,$value);
+    foreach(['studio_schema_version'=>'2','catalog_schema_version'=>'1','license_schema_version'=>'3','license_invoice_cutover'=>'0',
+        'software_commerce_version'=>'3','software_commerce_pending'=>'','software_product_model_version'=>'2','software_product_model_pending'=>''] as $key=>$value)save_setting($key,$value);
+    $now=gmdate('Y-m-d H:i:s');$auth=str_repeat('a',32);
+    query('INSERT INTO '.table('users').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
+        ['Owner','product-model@example.invalid',password_hash('Synthetic product model owner',PASSWORD_DEFAULT),$auth,$now]);
+    staff_seed_owner(1);$_SESSION=['uid'=>1,'auth_version'=>$auth,'login_at'=>time(),'last_activity'=>time()];
+    require_once CWP_CODE_ROOT.'/app/support/sessions.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
+
+    spmn_ok(software_commerce_ready()&&software_product_model_ready(),
+        'Exact native storage is ready without migration or schema drift');
+
+    $rules=['domain_mode'=>'required','max_installations'=>2,'max_activations'=>3,'license_duration_days'=>0,
+        'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>0];
+    $catalogs=[
+        'SOFTWARE-NATIVE-PRO'=>spmn_catalog('SOFTWARE-NATIVE-PRO','once','99.00'),
+        'SOFTWARE-NATIVE-PRO-MONTH'=>spmn_catalog('SOFTWARE-NATIVE-PRO-MONTH','month','9.00'),
+        'SOFTWARE-NATIVE-PRO-YEAR'=>spmn_catalog('SOFTWARE-NATIVE-PRO-YEAR','year','90.00'),
+    ];
+    $productIds=[];$offerPlans=[];$variants=[];
+    foreach($catalogs as $sku=>$catalog){
+        $productIds[$sku]=spmn_product($catalog,$rules);$term=$catalog['term'];
+        $offerPlans[]=['billing_term'=>$term,'enabled'=>true,'trial_days'=>0,'catalog'=>$catalog];
+        $variants[]=['edition_key'=>'PRO','edition_name'=>'Pro','edition_description'=>'Synthetic Pro edition',
+            'billing_term'=>$term,'amount_cents'=>(int)round((float)$catalog['amount']*100),'trial_days'=>0,
+            'rules'=>$rules,'sku'=>$sku,'catalog'=>$catalog];
+    }
+    $fullAsset=spmn_asset('SOFTWARE-NATIVE-UNIVERSAL','1.0.0',str_repeat('b',64),2200);
+    $upgradeAsset=spmn_asset('SOFTWARE-NATIVE-UNIVERSAL-UPGRADE','1.0.0',str_repeat('c',64),1100);
+    $contract=['format'=>2,'group'=>['group_key'=>'NATIVE_SUITE','name'=>'Native Product Model',
+        'description'=>'Synthetic native product model graph','image_ref'=>null,'status'=>'draft','visibility'=>'private','support_ends_at'=>null],
+        'editions'=>[['edition_key'=>'PRO','name'=>'Pro','description'=>'Synthetic Pro edition','sort_order'=>0,
+            'rules'=>$rules,'offers'=>$offerPlans]],'offers'=>$variants,'policy'=>['module_key'=>'native.model','dependencies'=>''],
+        'packages'=>['full'=>['enabled'=>true,'version'=>'1.0.0','role'=>'full','asset_required'=>true],
+            'upgrade'=>['enabled'=>true,'version'=>'1.0.0','role'=>'upgrade','asset_required'=>true]],
+        'release'=>['version'=>'1.0.0','release_notes'=>'Synthetic native release',
+            'installation_instructions'=>'Install the synthetic package.','upgrade_enabled'=>true]];
+    $assets=['full'=>['id'=>$fullAsset,'version'=>'1.0.0','sha256'=>str_repeat('b',64),'byte_size'=>2200],
+        'upgrade'=>['id'=>$upgradeAsset,'version'=>'1.0.0','sha256'=>str_repeat('c',64),'byte_size'=>1100]];
+    $draftKey=bin2hex(random_bytes(32));$saved=software_product_draft_save($draftKey,0,spmn_draft($draftKey));
+    $draftRow=one('SELECT document FROM '.table('software_product_drafts').' WHERE request_key=?',[$draftKey]);
+    $completion=['draft_key'=>$draftKey,'expected_revision'=>$saved['revision'],'document_hash'=>hash('sha256',(string)$draftRow['document'])];
+
+    $before=(int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn();$tampered=$completion;
+    $tampered['document_hash']=str_repeat('0',64);
+    spmn_refuse(fn()=>spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$tampered)),
+        'Tampered draft proof cannot begin graph creation','no longer matches');
+    spmn_ok((int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===$before,
+        'Refused graph creation leaves no partial group rows');
+
+    $created=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
+    spmn_ok($created['group_key']==='NATIVE_SUITE'&&count($created['editions'])===1
+        &&count($created['editions'][0]['offers'])===3&&count($created['packages'])===2&&count($created['releases'])===1,
+        'One locked transaction creates the exact group, edition, three-term offers, packages and release graph');
+    spmn_ok(array_column($created['editions'][0]['offers'],'billing_term')===['once','month','year']
+        &&$created['editions'][0]['rules']['max_activations']===3
+        &&$created['editions'][0]['rules']['staging_domains']===1,
+        'Loaded graph retains exact generic cadence and normalized licensing dimensions');
+    $groupId=(int)$created['id'];$releaseId=(int)$created['releases'][0]['id'];
+    $replayed=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
+    spmn_ok((int)$replayed['id']===$groupId&&(int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===1
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_product_offers'))->fetchColumn()===3,
+        'Completed draft replay returns its retained graph without duplicate rows');
+    $receipt=software_product_draft_load($draftKey)['result'];
+    spmn_ok($receipt['group_id']===$groupId&&$receipt['release_id']===$releaseId
+        &&array_keys($receipt)===['format','group_id','product_ids','asset_ids','release_id','completed_at']
+        &&!str_contains(json_encode($receipt,JSON_THROW_ON_ERROR),'key'),
+        'Completion receipt is bounded, nonsecret and exact');
+
+    foreach($productIds as $sku=>$productId){
+        $resolved=software_product_model_for_product($productId);
+        spmn_ok($resolved!==null&&$resolved['group']['group_key']==='NATIVE_SUITE'
+            &&$resolved['edition']['edition_key']==='PRO'&&$resolved['offer']['sku']===$sku,
+            'Exact product identity resolves its normalized offer '.$sku);
+    }
+    $unbound=spmn_product(spmn_catalog('SOFTWARE-NATIVE-UNBOUND','once','1.00'),$rules);
+    spmn_ok(software_product_model_for_product($unbound)===null,
+        'Preserved unbound software product remains explicit null rather than inferred grouping');
+
+    $GLOBALS['cwp_support']=['id'=>'synthetic-support'];
+    try{spmn_refuse(fn()=>software_product_model_for_product(reset($productIds)),
+        'Support context cannot inspect private software organization','Leave support mode');}
+    finally{unset($GLOBALS['cwp_support']);}
+    query("UPDATE ".table('staff_profiles')." SET role='administrator',permissions='[]' WHERE user_id=1");
+    try{spmn_refuse(fn()=>software_product_model_for_product(reset($productIds)),
+        'Non-owner without current catalog authority cannot inspect private organization','does not have access');}
+    finally{query("UPDATE ".table('staff_profiles')." SET role='owner',permissions='[]' WHERE user_id=1");}
+
+    $firstProduct=reset($productIds);
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['month',$firstProduct]);
+        spmn_refuse(fn()=>software_product_model_group_record($groupId),
+            'Catalog cadence drift fails the complete graph closed','offer needs review');
+    }finally{db()->rollBack();}
+    db()->beginTransaction();
+    try{
+        query('DELETE FROM '.table('software_edition_rules').' WHERE edition_id=?',[$created['editions'][0]['id']]);
+        spmn_refuse(fn()=>software_product_model_group_record($groupId),
+            'Missing normalized rule row fails the complete graph closed','rules are incomplete');
+    }finally{db()->rollBack();}
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('software_assets').' SET sha256=? WHERE id=?',['invalid',$fullAsset]);
+        spmn_refuse(fn()=>software_product_model_group_record($groupId),
+            'Malformed package evidence fails the complete graph closed','package relationship needs review');
+    }finally{db()->rollBack();}
+
+    $discardKey=bin2hex(random_bytes(32));$discarded=software_product_draft_save($discardKey,0,spmn_draft($discardKey,'Discard Fixture'));
+    spmn_refuse(fn()=>software_product_draft_save($discardKey,0,spmn_draft($discardKey,'Stale Fixture')),
+        'Stale optimistic draft revision is refused','changed');
+    software_product_draft_discard($discardKey,$discarded['revision']);$discardedRow=software_product_draft_load($discardKey);
+    spmn_ok($discardedRow['state']==='discarded'&&$discardedRow['result']===null
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_product_drafts').' WHERE request_key=?',[$discardKey])->fetchColumn()===1,
+        'Discard preserves private draft history without a completion receipt');
+
+    echo 'Software product model native: '.$checks.' checks passed'.PHP_EOL;
+}finally{
+    if($cleanupAllowed){
+        $cleanupErrors=[];
+        foreach([array_reverse(array_keys($modelSchema)),array_reverse(array_keys($commerceSchema)),array_reverse(array_keys($baseSchema))] as $names){
+            foreach($names as $name){try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable $error){$cleanupErrors[]=$name;}}
+        }
+        if($cleanupErrors!==[])throw new RuntimeException('Native cleanup failed for: '.implode(', ',$cleanupErrors));
+    }
+}
