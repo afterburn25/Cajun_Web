@@ -42,8 +42,8 @@ $countLabel=$count===1?'1 inquiry':$count.' inquiries';
     if($filtered)admin_component_empty_state('No inquiries match these filters.','Try a different name, company, email, reference or status.',admin_url('leads'),'Clear filters');
     else admin_component_empty_state('No inquiries in this view.','New conversations from your website will appear here.');
 else: ?>
-<div class="admin-card table-wrap"><table>
-    <caption class="sr-only">Saved inquiries, requested projects, statuses and notification outcomes</caption>
+<div class="admin-card table-wrap" role="region" aria-labelledby="inquiry-table-caption" tabindex="0"><table>
+    <caption class="sr-only" id="inquiry-table-caption">Saved inquiries, requested projects, statuses and notification outcomes</caption>
     <thead><tr><th scope="col">Name / Business</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Notification</th><th scope="col">Received</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody><?php foreach($rows as $l):?><tr>
         <td><strong><?=esc($l['name'])?></strong><small><?=esc($l['company']?:$l['email'])?></small></td>
