@@ -5,6 +5,20 @@ $root=dirname(__DIR__);$checks=0;
 function spw_ok(bool $pass,string $name):void{global $checks;if(!$pass)throw new RuntimeException($name);$checks++;echo 'PASS '.$name.PHP_EOL;}
 function spw_deny(callable $work,string $name):void{try{$work();}catch(InvalidArgumentException|RuntimeException|LogicException){spw_ok(true,$name);return;}spw_ok(false,$name);}
 function spw_source(string $path):string{global $root;$source=file_get_contents($root.'/'.$path);if(!is_string($source))throw new RuntimeException('Missing '.$path);return $source;}
+function spw_require_focused_visual_sources(string $workflow,array $paths):void{
+    $pushStart=strpos($workflow,"  push:\n");
+    $pullStart=strpos($workflow,"  pull_request:\n");
+    $dispatchStart=strpos($workflow,"  workflow_dispatch:\n");
+    if($pushStart===false||$pullStart===false||$dispatchStart===false
+        ||$pushStart>=$pullStart||$pullStart>=$dispatchStart)throw new RuntimeException('Invalid focused workflow event blocks.');
+    $push=substr($workflow,$pushStart,$pullStart-$pushStart);
+    $pull=substr($workflow,$pullStart,$dispatchStart-$pullStart);
+    foreach($paths as $path){
+        $needle="      - '".$path."'";
+        if(substr_count($push,$needle)!==1||substr_count($pull,$needle)!==1
+            ||substr_count($workflow,$needle)!==2)throw new RuntimeException('Invalid focused visual trigger '.$path.'.');
+    }
+}
 try{
     $view=spw_source('site/admin/views/software_onboarding.php');
     $service=spw_source('site/app/licenses/software_onboarding.php');
@@ -163,6 +177,16 @@ try{
         &&str_contains($focusedWorkflow,'qa/Software-Product-Wizard-Step-*-Desktop.png')
         &&str_contains($focusedWorkflow,'qa/Software-License-Wizard-Confirmation-Mobile.png'),
         'Focused hosted evidence retains every named wizard capture and its exact hash manifest');
+    $focusedVisualSources=[
+        'site/admin/controllers/actions.php','site/admin/controllers/router.php','site/admin/controllers/studio.php',
+        'site/admin/controllers/catalog.php','site/admin/views/software_onboarding.php','site/admin/views/studio/licenses.php',
+        'site/app/staff/accounts.php','site/assets/css/site.css','site/assets/css/admin.css',
+        'site/assets/css/admin-components.css','site/assets/css/growth.css','site/assets/css/mail-notices.css',
+        'site/assets/js/site.js','site/assets/js/admin.js','site/assets/js/admin-components.js',
+        'site/assets/js/activity.js','site/assets/js/mail-notices.js','site/includes/layout/admin.php',
+        'site/includes/layout/admin_components.php','site/includes/urls.php','site/images/branding/logo.png',
+        'site/config/defaults.php','tests/native.php','tools/build.py',
+    ];
     $focusedPushStart=strpos($focusedWorkflow,"  push:\n");
     $focusedPullStart=strpos($focusedWorkflow,"  pull_request:\n");
     $focusedDispatchStart=strpos($focusedWorkflow,"  workflow_dispatch:\n");
@@ -171,20 +195,24 @@ try{
         'Focused visual workflow retains distinct push and pull-request filter blocks');
     $focusedPush=substr($focusedWorkflow,$focusedPushStart,$focusedPullStart-$focusedPushStart);
     $focusedPull=substr($focusedWorkflow,$focusedPullStart,$focusedDispatchStart-$focusedPullStart);
-    $focusedVisualSources=[
-        'site/admin/controllers/actions.php','site/admin/controllers/router.php','site/admin/controllers/studio.php',
-        'site/admin/controllers/catalog.php','site/admin/views/software_onboarding.php','site/admin/views/studio/licenses.php',
-        'site/app/staff/accounts.php','site/assets/css/site.css','site/assets/css/admin.css',
-        'site/assets/css/admin-components.css','site/assets/css/growth.css','site/assets/css/mail-notices.css',
-        'site/assets/js/site.js','site/assets/js/admin.js','site/assets/js/admin-components.js',
-        'site/assets/js/activity.js','site/assets/js/mail-notices.js','site/includes/layout/admin.php',
-        'site/includes/layout/admin_components.php','site/includes/urls.php',
-    ];
+    spw_require_focused_visual_sources($focusedWorkflow,$focusedVisualSources);
     foreach($focusedVisualSources as $path){$needle="      - '".$path."'";
         spw_ok(substr_count($focusedPush,$needle)===1&&substr_count($focusedPull,$needle)===1
             &&substr_count($focusedWorkflow,$needle)===2,
             'Focused visual workflow triggers once per event for '.$path);
     }
+    $mutationPath='site/images/branding/logo.png';$mutationNeedle="      - '".$mutationPath."'";
+    $missing=str_replace($mutationNeedle,'',$focusedWorkflow);
+    spw_deny(fn()=>spw_require_focused_visual_sources($missing,$focusedVisualSources),
+        'Focused visual trigger contract refuses a missing source');
+    $pullStart=strpos($focusedWorkflow,"  pull_request:\n");
+    $oneSided=substr($focusedWorkflow,0,$pullStart)
+        .str_replace($mutationNeedle,'',substr($focusedWorkflow,$pullStart));
+    spw_deny(fn()=>spw_require_focused_visual_sources($oneSided,$focusedVisualSources),
+        'Focused visual trigger contract refuses a one-sided source');
+    $duplicate=str_replace($mutationNeedle,$mutationNeedle."\n".$mutationNeedle,$focusedWorkflow);
+    spw_deny(fn()=>spw_require_focused_visual_sources($duplicate,$focusedVisualSources),
+        'Focused visual trigger contract refuses duplicate sources');
     spw_ok(str_contains($service,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($view,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($actions,"str_starts_with(\$action,'catalog_software_')"),
