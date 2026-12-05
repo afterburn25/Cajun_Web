@@ -59,7 +59,7 @@ function setup_expected_files(): array { return [
     'admin/controllers/services.php'=>'b66f7b96ecc50cb5abfa19fd90e8534945cddd8e050cf98de3f1c34d2087c1a8',
     'admin/controllers/settings.php'=>'a47319d99588ac9273c764ec4b8f64059343783b26fb4f809b0e8fb3cb1aa2a9',
     'admin/controllers/staff.php'=>'bbb3c36373e432ed2f99a14fc58380c36d124913f1430ea69d19e0cce1cd217c',
-    'admin/controllers/studio.php'=>'23332694af19b699715401d99de3eebce7221535555bb97e07a60535b51b1daf',
+    'admin/controllers/studio.php'=>'fef98e00335ee285bbea3a048b102b8caecebea7f10e032747431c90eb622fca',
     'admin/controllers/support.php'=>'035e6ab10f041f5920b13604ca979e0202262980046277a41fb62eed3ce6ef1e',
     'admin/controllers/testimonials.php'=>'e90f852a6139a12ed6973009a1986a229d2ce7eea0969479b32af3715678b3d8',
     'admin/controllers/tickets.php'=>'8c1918824c4c78f1c53d110d1c53ba877525540daa85b50867df1c4af733f601',
