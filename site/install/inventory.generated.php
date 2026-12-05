@@ -501,7 +501,7 @@ function setup_expected_files(): array { return [
     'database/migrations/service_orders_migrate.php'=>'7d1c42c31aa4bfadc3c5a3ad70adb8741855bef2d9ecfed146f8f365fd68a17c',
     'database/migrations/service_plans_checkout_migrate.php'=>'6d058be8375efc790ab7d236b40209d7c5e3987720c8f37d2df8790dec69602b',
     'database/migrations/service_plans_migrate.php'=>'e85836146e1b4a15656fe22e10e64c2e8845d5b6e797571a288f7171e90c6b15',
-    'database/migrations/software_commerce_migrate.php'=>'0d0864b025f7869cc72f10e916b644739e5b1f39ac6e960fc03266e6b8542560',
+    'database/migrations/software_commerce_migrate.php'=>'dccb4da1111c8ff6530e93b3f85b30c5254c5e45f11a7d48d1747da1bfcca643',
     'database/migrations/software_onboarding_migrate.php'=>'469796eddef0d0c9211f69b9fa738350f7cf9139c6c92066b9fa2f7f77e5c0fd',
     'database/migrations/software_product_model_migrate.php'=>'2a559d6d3dd72b8178d50a28bec1e9476d02d23191aae0dbddcf1056a2a22061',
     'database/migrations/staff_migrate.php'=>'66a2abc136c889ef7e7269b74b7b5356a2e189ab285703db57f65598a487a15f',

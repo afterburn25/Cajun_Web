@@ -193,7 +193,9 @@ function software_commerce_prepare(string $password): void {
                 'software_subscriptions','software_subscription_receipts','software_notices','software_usage'
             ];
             $v2Tables = array_merge($v1Tables,['software_charge_attempts','software_payment_reversals','software_payment_disputes']);
-            foreach($v==='1'?$v1Tables:$v2Tables as $name){
+            $v3Tables = array_merge($v2Tables,['software_product_policies']);
+            $requiredTables = $v==='1' ? $v1Tables : ($v==='2' ? $v2Tables : $v3Tables);
+            foreach($requiredTables as $name){
                 if(!software_commerce_table_present($name)){
                     throw new RuntimeException('Established software v'.$v.' tables are missing; preserve the database.');
                 }

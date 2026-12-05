@@ -263,6 +263,11 @@ def main(output):
           and 'Private beta.1 v3 storage upgrades to v4 with exact paid-through entitlement retention' in commerce_native
           and "'software_commerce_version': ('3', '4')" in acceptance
           and "'software_entitlements': {'max_activations', 'edition_rules'}" in acceptance)
+    check('Beta.1 v3 refuses missing mandatory policy history before any upgrade mutation',
+          "$v3Tables = array_merge($v2Tables,['software_product_policies']);" in commerce_migration
+          and "$requiredTables = $v==='1' ? $v1Tables : ($v==='2' ? $v2Tables : $v3Tables);" in commerce_migration
+          and 'Private beta.1 v3 refuses a missing mandatory product-policy history table' in commerce_native
+          and 'Rejected v3 upgrade preserves marker, pending state, audit history and schema without empty policy recreation' in commerce_native)
     check('Formatted-draft migration proves the real legacy column addition and retained row',
           all(term in probe for term in ['Published 1.26.1 retained draft',
                                          "column_name=?',[$c['db']['prefix'].'mail_drafts','body_html']",

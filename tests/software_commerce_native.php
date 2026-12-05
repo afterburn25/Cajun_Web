@@ -167,8 +167,22 @@ try{
         &&(int)($migratedRights['policy_revision']??-1)===0,
         'V2 recurring entitlement keeps paid-through update access and legacy two-install defaults');
     $beta1Retained=one('SELECT license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at FROM '.table('software_entitlements').' WHERE license_id=?',[$migrateLicense]);
-    db()->exec('ALTER TABLE '.$entitlementTable.' DROP COLUMN edition_rules, DROP COLUMN max_activations');
+    $policyTable=chr(96).config()['db']['prefix'].'software_product_policies'.chr(96);
+    db()->exec('DROP TABLE '.$policyTable);
     save_setting('software_commerce_version','3');
+    $missingPolicyPending=(string)setting('software_commerce_pending');
+    $missingPolicyAudits=(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn();
+    swdenied(fn()=>software_commerce_prepare($password),
+        'Private beta.1 v3 refuses a missing mandatory product-policy history table');
+    swok(setting('software_commerce_version')==='3'
+        &&setting('software_commerce_pending')===$missingPolicyPending
+        &&(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn()===$missingPolicyAudits
+        &&!software_commerce_table_present('software_product_policies')
+        &&software_commerce_column_present('software_entitlements','max_activations')
+        &&software_commerce_column_present('software_entitlements','edition_rules'),
+        'Rejected v3 upgrade preserves marker, pending state, audit history and schema without empty policy recreation');
+    db()->exec($v3Schema['software_product_policies']);
+    db()->exec('ALTER TABLE '.$entitlementTable.' DROP COLUMN edition_rules, DROP COLUMN max_activations');
     software_commerce_prepare($password);
     $beta2Retained=one('SELECT license_type,licensee,expires_at,updates_until,max_installations,max_activations,policy_revision,edition_rules,issued_by,purpose,invoice_id,unit_number,created_at FROM '.table('software_entitlements').' WHERE license_id=?',[$migrateLicense]);
     $beta2Comparable=$beta2Retained;unset($beta2Comparable['max_activations'],$beta2Comparable['edition_rules']);
