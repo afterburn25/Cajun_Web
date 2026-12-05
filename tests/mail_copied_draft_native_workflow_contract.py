@@ -93,7 +93,7 @@ def validate(text):
         ('tests/mail_copied_draft_storage.php', 'storage', '21'),
         ('tests/mail_copied_draft_admin_policy.php', 'admin-policy', '23'),
         ('tests/mail_copied_draft_create_adapter.php', 'adapter', '19'),
-        ('tests/database_schema_registry_policy.php', 'schema-registry', '415'),
+        ('tests/database_schema_registry_policy.php', 'schema-registry', '416'),
         ('tests/mail-receiving/attachment_test.php', 'attachment', '14'),
         ('tests/mail-receiving/attachment_security_test.php', 'attachment-security', '27'),
         ('tests/mail-submission/run.php', 'submission-snapshot', '78'),
@@ -112,6 +112,7 @@ def validate(text):
     check('Portable evidence is complete, named and exact-count validated before acceptance',
           "for mode in ('normal', 'noini'):" in text
           and "assert len(report['checks']) == count" in text
+          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text
           and all(("'" + report + "': " + count) in text for _, report, count in portable))
     check('The workflow requires successful complete named reports',
           text.count("assert report['passed'] is True") == 3

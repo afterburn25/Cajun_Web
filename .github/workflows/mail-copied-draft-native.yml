@@ -191,7 +191,7 @@ jobs:
               'origin': 20, 'reply': 60, 'reply-all': 37, 'thread': 45,
               'copied-source': 19, 'compose-html': 39, 'compose-attachment': 55,
               'storage': 21, 'admin-policy': 23,
-              'adapter': 19, 'schema-registry': 415, 'attachment': 14,
+              'adapter': 19, 'schema-registry': 416, 'attachment': 14,
               'attachment-security': 27,
               'submission-snapshot': 78, 'submission-mime': 55,
           }
@@ -202,6 +202,9 @@ jobs:
                   assert report['passed'] is True
                   assert len(report['checks']) == count
                   assert all(check['passed'] is True for check in report['checks'])
+                  if name == 'schema-registry':
+                      names = [check['name'] for check in report['checks']]
+                      assert names.count('Known predecessor is updateable: software_product_model_version 1') == 1
           path = cell / 'results.json'
           report = json.loads(path.read_text())
           assert report['passed'] is True

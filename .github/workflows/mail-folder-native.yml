@@ -239,7 +239,7 @@ jobs:
               'body': 34, 'attachment': 14, 'attachment-security': 27,
               'origin': 20, 'reply': 60, 'reply-all': 37, 'thread': 45,
               'copied-source': 19, 'storage': 21, 'admin-policy': 23,
-              'adapter': 19, 'schema-registry': 415,
+              'adapter': 19, 'schema-registry': 416,
           }
           for mode in ('normal', 'noini'):
               for name, count in portable.items():
@@ -248,6 +248,9 @@ jobs:
                   assert report['passed'] is True, (mode, name)
                   assert len(report['checks']) == count, (mode, name, len(report['checks']))
                   assert all(check['passed'] is True for check in report['checks']), (mode, name)
+                  if name == 'schema-registry':
+                      names = [check['name'] for check in report['checks']]
+                      assert names.count('Known predecessor is updateable: software_product_model_version 1') == 1
           reports = {
               'inbox': (cell / 'inbox-results.json', 72),
               'message': (cell / 'message-results.json', 94),
