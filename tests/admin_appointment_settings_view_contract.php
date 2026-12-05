@@ -68,7 +68,7 @@ try{
     aasv_ok('Current saved configuration drives truthful summary metrics',str_contains($html,'<strong>Enabled</strong>')&&str_contains($html,'<strong>America/Chicago</strong>')&&str_contains($html,'<strong>45 min</strong>')&&str_contains($html,'<strong>3</strong>')&&str_contains($html,'Weekdays configured'));
     aasv_ok('Help and field descriptions are keyboard and screen-reader reachable',substr_count($html,'class="admin-context-help"')>=7&&substr_count($html,'aria-describedby=')>=18&&str_contains($html,'role="note"'));
     aasv_ok('Unsaved-change protection is explicitly enabled for the form',str_contains($html,'data-appointment-settings data-admin-unsaved-warning'));
-    aasv_ok('Normal settings GET has no rejected-save status',!str_contains($html,'availability-recovery-status'));
+    aasv_ok('Normal settings GET has no rejected-save status or dirty marker',!str_contains($html,'availability-recovery-status')&&!str_contains($html,'data-admin-recovered-state'));
     aasv_ok('Save boundary truthfully describes session and concurrency checks',str_contains($html,'current authenticated owner session is rechecked')&&str_contains($html,'stale settings version')&&str_contains($service,'staff_owner($password)')&&str_contains($service,"(int)\$current['revision']!==\$revision"));
     aasv_ok('No obsolete repeated-password control is rendered',!str_contains($html,'name="current_password"')&&!str_contains($source,"admin_input('current_password'"));
     aasv_ok('Messaging and calendar boundaries remain explicit',str_contains($html,'no invitation, confirmation or cancellation message is sent')&&str_contains($html,'does not send messages or connect a calendar'));
@@ -96,6 +96,7 @@ try{
     aasv_ok('Failed save recovers only submitted weekday choices',preg_match('/name="hours\[0\]\[enabled\]"[^>]*checked/',$recovery)===1&&str_contains($recovery,'value="08:15"')&&preg_match('/name="hours\[1\]\[enabled\]"[^>]*checked/',$recovery)!==1&&!str_contains($recovery,'value="09:00"'));
     aasv_ok('Failed save keeps enabled choice and revision',preg_match('/name="enabled"[^>]*checked/',$recovery)===1&&str_contains($recovery,'name="revision" value="7"'));
     aasv_ok('Failed save identifies retained values to assistive technology',substr_count($recovery,'id="availability-recovery-status"')===1&&str_contains($recovery,'role="status"')&&str_contains($recovery,'aria-describedby="availability-recovery-status"')&&str_contains($recovery,'submitted availability was not saved'));
+    aasv_ok('Rejected save opts into the accepted shared initial-dirty contract',substr_count($recovery,'data-admin-recovered-state')===1&&str_contains($recovery,'data-admin-unsaved-warning data-admin-recovered-state'));
     aasv_ok('Secrets and unrelated submitted fields never render',!str_contains($recovery,'must-never-render')&&!str_contains($recovery,'also-never-render'));
     aasv_ok('History page two retains bounded bidirectional navigation',str_contains($recovery,'Page 2')&&str_contains($recovery,'history_page=1')&&str_contains($recovery,'Newer history')&&str_contains($recovery,'history_page=3')&&str_contains($recovery,'Older history'));
 }catch(Throwable $error){if(ob_get_level())ob_end_clean();$checks[]=['name'=>'Unexpected failure: '.$error->getMessage(),'passed'=>false];}

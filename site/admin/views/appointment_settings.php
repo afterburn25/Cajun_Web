@@ -47,7 +47,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
     <article class="metric"><div><span aria-hidden="true">04</span></div><strong><?=$storedDayCount?></strong><p>Weekdays configured</p></article>
 </section>
 
-<form method="post" data-appointment-settings data-admin-unsaved-warning<?=$submitted?' aria-describedby="availability-recovery-status"':''?>>
+<form method="post" data-appointment-settings data-admin-unsaved-warning<?=$submitted?' data-admin-recovered-state aria-describedby="availability-recovery-status"':''?>>
     <?php admin_action('appointments_configure'); ?>
     <input type="hidden" name="revision" value="<?=esc($revision)?>">
 
