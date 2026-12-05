@@ -36,6 +36,9 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
     'Requests stay under staff control',
     'Saving availability changes the future times shown on the public request form. Existing inquiries and appointments are retained, and no invitation, confirmation or cancellation message is sent.'
 ); ?>
+<?php if($submitted): ?>
+<p class="notice warning" id="availability-recovery-status" role="status">Your submitted availability was not saved. Review the reported problem and the retained values below before trying again.</p>
+<?php endif; ?>
 
 <section class="metric-grid" aria-label="Current consultation availability summary">
     <article class="metric"><div><span aria-hidden="true">01</span></div><strong><?=(int)$settings['enabled']===1?'Enabled':'Disabled'?></strong><p>Public appointment requests</p></article>
@@ -44,7 +47,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
     <article class="metric"><div><span aria-hidden="true">04</span></div><strong><?=$storedDayCount?></strong><p>Weekdays configured</p></article>
 </section>
 
-<form method="post" data-appointment-settings data-admin-unsaved-warning>
+<form method="post" data-appointment-settings data-admin-unsaved-warning<?=$submitted?' aria-describedby="availability-recovery-status"':''?>>
     <?php admin_action('appointments_configure'); ?>
     <input type="hidden" name="revision" value="<?=esc($revision)?>">
 
