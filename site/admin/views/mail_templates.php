@@ -15,10 +15,10 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 </div>
 
 <section class="admin-card" aria-labelledby="template-library-title">
-    <div class="card-header"><div><h2 id="template-library-title">Template library</h2><p class="hint">Search names and subjects, or narrow this saved view by status.</p></div><span class="chip"><?=count($visibleRows)?> SHOWN</span></div>
+    <div class="card-header"><div><h2 id="template-library-title">Template library</h2><p class="hint">Search template names, or narrow this saved view by status.</p></div><span class="chip"><?=count($visibleRows)?> SHOWN</span></div>
     <form method="get" class="filter-form" aria-label="Filter email templates">
         <input type="hidden" name="view" value="mail-templates">
-        <?php admin_input('search','Find a template',$search,'search','maxlength="120" placeholder="Name or subject"'); ?>
+        <?php admin_input('search','Find by template name',$search,'search','maxlength="120" placeholder="Template name"'); ?>
         <?php admin_select('status','Show',['all'=>'All visible templates','draft'=>'Drafts','active'=>'Active','archived'=>'Archived'],$filter); ?>
         <button class="btn outline" type="submit">Filter templates</button>
     </form>
