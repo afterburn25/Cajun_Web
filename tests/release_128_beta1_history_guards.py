@@ -1,5 +1,6 @@
 """Strict private-beta.1 updater-history guards without release mutation."""
 from copy import deepcopy
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 import argparse
@@ -150,6 +151,19 @@ def main(archive=None, manifest=None, report=None):
               and result[release.VERSION] == record.expected_entry(files))
         retained = history.read_bytes();record.main(archive, manifest, history)
         check('Private beta.1 recorder replay is byte-identical', history.read_bytes() == retained)
+        replay_mutation = b'{"changed":true}\n'
+        validate_archive = release.validate_archive_bytes
+        def mutate_replay_destination(data, expected):
+            validate_archive(data, expected)
+            history.write_bytes(replay_mutation)
+        replay_output = io.StringIO()
+        with redirect_stdout(replay_output), patch.object(
+                release, 'validate_archive_bytes', mutate_replay_destination):
+            refuses('Replay refuses destination mutation during archive validation',
+                    lambda: record.main(archive, manifest, history))
+        check('Replay-time destination mutation is never overwritten or reported as success',
+              history.read_bytes() == replay_mutation and replay_output.getvalue() == '')
+        history.write_bytes(retained)
         changed = json.loads(history.read_text(encoding='utf-8'))
         changed[release.VERSION]['release_id'] += 1
         history.write_text(json.dumps(changed, indent=2) + '\n', encoding='utf-8')
@@ -187,6 +201,37 @@ def main(archive=None, manifest=None, report=None):
                 lambda: record.main(archive, manifest, directory))
         check('Non-ordinary history refusal preserves the directory',
               directory.is_dir() and list(directory.iterdir()) == [])
+        history.write_bytes(object_bytes(predecessor))
+        append_bytes = history.read_bytes()
+        fixed_token = 'a' * 32
+        with patch.object(record.secrets, 'token_hex', return_value=fixed_token):
+            occupied_staging = record.staging_path(history)
+            occupied_bytes = b'occupied staging sentinel'
+            occupied_staging.write_bytes(occupied_bytes)
+            refuses('Exclusive high-entropy staging path refuses a collision',
+                    lambda: record.main(archive, manifest, history))
+        check('Staging collision preserves destination and occupied path bytes',
+              history.read_bytes() == append_bytes
+              and occupied_staging.read_bytes() == occupied_bytes
+              and fixed_token in occupied_staging.name)
+        occupied_staging.unlink()
+        revalidate = record.revalidate_bound_file
+        staging_substitution = b'{"substituted":true}\n'
+        substituted = False
+        def substitute_staging(path, identity, data, label):
+            nonlocal substituted
+            if label == 'History staging file' and not substituted:
+                substituted = True
+                path.write_bytes(staging_substitution)
+            return revalidate(path, identity, data, label)
+        staging_output = io.StringIO()
+        with redirect_stdout(staging_output), patch.object(
+                record, 'revalidate_bound_file', substitute_staging):
+            refuses('Staging substitution is refused before updater-history replacement',
+                    lambda: record.main(archive, manifest, history))
+        check('Staging substitution cannot replace or change updater history',
+              substituted and history.read_bytes() == append_bytes
+              and staging_output.getvalue() == '')
         tampered = Path(name) / 'tampered.zip'
         tampered.write_bytes(archive.read_bytes() + b'tamper')
         refuses('Changed private beta.1 archive is refused',

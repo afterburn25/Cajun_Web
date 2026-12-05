@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import json
 import os
+import secrets
 import stat
 
 import fetch_release_128_beta1_baseline as release
@@ -23,6 +24,34 @@ def history_identity(path: Path) -> tuple[int, int, int, int]:
     return details.st_dev, details.st_ino, details.st_size, details.st_mtime_ns
 
 
+def bound_file(path: Path, label: str) -> tuple[tuple[int, int, int, int], bytes]:
+    identity = history_identity(path)
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise RuntimeError(label + ' is unavailable') from error
+    if history_identity(path) != identity:
+        raise RuntimeError(label + ' changed while it was read')
+    return identity, data
+
+
+def revalidate_bound_file(path: Path, identity: tuple[int, int, int, int],
+                          data: bytes, label: str) -> None:
+    if history_identity(path) != identity:
+        raise RuntimeError(label + ' identity changed')
+    try:
+        current = path.read_bytes()
+    except OSError as error:
+        raise RuntimeError(label + ' is unavailable') from error
+    if current != data or history_identity(path) != identity:
+        raise RuntimeError(label + ' bytes changed')
+
+
+def staging_path(history_path: Path) -> Path:
+    return history_path.with_name(
+        '.' + history_path.name + '.release128beta1.' + secrets.token_hex(16) + '.tmp')
+
+
 def expected_entry(files) -> dict:
     return {
         'archive_sha256': release.ARCHIVE_SHA256,
@@ -38,13 +67,9 @@ def expected_entry(files) -> dict:
 
 
 def main(archive: Path, manifest_path: Path, history_path: Path) -> None:
-    original_identity = history_identity(history_path)
-    history_data = history_path.read_bytes()
-    if history_identity(history_path) != original_identity:
-        raise RuntimeError('Updater history changed while it was read')
+    original_identity, history_data = bound_file(history_path, 'Updater history')
     manifest_data = manifest_path.read_bytes()
     files = release.validate_manifest_bytes(manifest_data)
-    release.validate_archive_bytes(archive.read_bytes(), files)
     entry = expected_entry(files)
     history = release.load_unique_json(history_data)
     if not isinstance(history, dict) or not history:
@@ -56,19 +81,44 @@ def main(archive: Path, manifest_path: Path, history_path: Path) -> None:
             or (existing is not None and list(history)[-2:] != ['1.27.0', release.VERSION])):
         raise RuntimeError('Updater history release order differs')
     if existing is None:
-        history[release.VERSION] = entry
-        temporary = history_path.with_name(history_path.name + '.release128beta1.tmp')
-        if temporary.exists() or temporary.is_symlink():
-            raise RuntimeError('History staging path already exists')
+        desired = dict(history)
+        desired[release.VERSION] = entry
+        desired_data = (json.dumps(desired, indent=2) + '\n').encode()
+    else:
+        desired_data = history_data
+
+    # Archive validation can be lengthy. Never trust the destination snapshot
+    # taken before it, even for an otherwise byte-identical replay.
+    release.validate_archive_bytes(archive.read_bytes(), files)
+    revalidate_bound_file(history_path, original_identity, history_data, 'Updater history')
+
+    if existing is None:
+        temporary = staging_path(history_path)
+        temporary_identity = None
+        temporary_key = None
         try:
-            with temporary.open('x', encoding='utf-8', newline='\n') as output:
-                output.write(json.dumps(history, indent=2) + '\n')
-            if (history_identity(history_path) != original_identity
-                    or history_path.read_bytes() != history_data):
-                raise RuntimeError('Updater history changed before replacement')
+            with temporary.open('xb') as output:
+                created = os.fstat(output.fileno())
+                temporary_key = (created.st_dev, created.st_ino)
+                output.write(desired_data)
+                output.flush()
+                os.fsync(output.fileno())
+            temporary_identity, temporary_data = bound_file(temporary, 'History staging file')
+            if temporary_data != desired_data:
+                raise RuntimeError('History staging bytes differ')
+            revalidate_bound_file(history_path, original_identity, history_data, 'Updater history')
+            revalidate_bound_file(
+                temporary, temporary_identity, desired_data, 'History staging file')
             os.replace(temporary, history_path)
+            revalidate_bound_file(
+                history_path, temporary_identity, desired_data, 'Recorded updater history')
         finally:
-            temporary.unlink(missing_ok=True)
+            if temporary_key is not None:
+                try:
+                    if history_identity(temporary)[:2] == temporary_key:
+                        temporary.unlink()
+                except RuntimeError:
+                    pass
     print(json.dumps({
         'recorded': True, 'version': release.VERSION, 'source': release.SOURCE,
         'release_id': release.RELEASE_ID, 'archive_sha256': release.ARCHIVE_SHA256,
