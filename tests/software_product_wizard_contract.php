@@ -53,6 +53,10 @@ try{
         &&str_contains($view,"admin_component_textarea('software-wizard-step4','release_notes'")
         &&str_contains($view,"admin_component_notice('error','Could not save this step'"),
         'Every editable wizard step opts into shared fields, error notice and unsaved-change protection');
+    spw_ok(str_contains($view,"'software_description','Description',\$description,['rows'=>4,'maxlength'=>1000]")
+        &&str_contains($view,"'release_notes','Release notes',\$recoverPosted?software_onboarding_posted('release_notes',\$draft['release']['release_notes']):\$draft['release']['release_notes'],['rows'=>5,'maxlength'=>4000]")
+        &&str_contains($view,"'installation_instructions','Installation instructions',\$recoverPosted?software_onboarding_posted('installation_instructions',\$draft['release']['installation_instructions']):\$draft['release']['installation_instructions'],['rows'=>6,'maxlength'=>8000]"),
+        'Shared textareas preserve the established product and release row heights');
     spw_ok(str_contains($view,"<details><summary>Advanced settings</summary><?php admin_component_input('software-wizard-step1','image_ref'")
         &&str_contains($view,'Reviewed media identifier')&&str_contains($view,'It does not upload or fetch an image.'),
         'Optional raw media identifier is confined to an accurately described advanced boundary');

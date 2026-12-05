@@ -125,7 +125,7 @@ for(const form of document.querySelectorAll('form[data-software-package-upload]'
    const target=new URL(request.responseURL||window.location.href,window.location.href);
    if(request.status>=200&&request.status<400&&target.origin===window.location.origin
     &&(target.searchParams.has('software_upload')||target.searchParams.has('software_wizard_upload'))){
-    if(status)status.textContent='Upload complete. Loading review…';window.location.assign(target.href);return;
+    if(status)status.textContent='Upload complete. Loading review…';form.dispatchEvent(new CustomEvent('admin:form-committed'));window.location.assign(target.href);return;
    }
    let message='The package could not be uploaded. Choose the ZIP again to retry.';
    try{const response=new DOMParser().parseFromString(request.responseText,'text/html');const alert=response.querySelector('[role="alert"],.notice.error');if(alert?.textContent.trim())message=alert.textContent.trim();}catch(e){/* Keep the bounded retry message when the response is not readable HTML. */}

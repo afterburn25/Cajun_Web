@@ -69,6 +69,10 @@ component_ok(str_contains($field, 'required') && str_contains($field, '(required
 component_ok(!str_contains($field, '<script>') && !str_contains($field, 'onclick=') && !str_contains($field, 'style='), 'Field values and attributes must not admit HTML or event handlers.');
 component_ok(str_contains($field, '&lt;script&gt;alert(1)&lt;/script&gt;'), 'Submitted values must survive validation as escaped text.');
 
+$textarea = component_render(fn() => admin_component_textarea('product-form', 'description', 'Description', 'Safe text', ['rows' => 5, 'maxlength' => 1000]));
+$unsafeRows = component_render(fn() => admin_component_textarea('product-form', 'unsafe_rows', 'Unsafe rows', '', ['rows' => '5 onclick=alert(1)']));
+component_ok(str_contains($textarea, 'rows="5"') && str_contains($textarea, 'maxlength="1000"') && !str_contains($unsafeRows, 'rows='), 'Textarea rows must retain bounded layout values and reject nonnumeric attribute content.');
+
 $password = component_render(fn() => admin_component_input('account-form', 'account_password', 'Password', 'must-not-render', 'password', ['autocomplete' => 'new-password']));
 component_ok(!str_contains($password, 'must-not-render') && str_contains($password, 'autocomplete="new-password"'), 'Password values must never be reflected.');
 

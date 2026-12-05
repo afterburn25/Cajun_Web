@@ -49,7 +49,7 @@ function admin_component_documentation_href(string $href): string {
 function admin_component_attributes(array $attributes): string {
     $allowed = [
         'accept', 'autocomplete', 'inputmode', 'max', 'maxlength', 'min', 'minlength',
-        'multiple', 'pattern', 'placeholder', 'readonly', 'required', 'step', 'disabled',
+        'multiple', 'pattern', 'placeholder', 'readonly', 'required', 'rows', 'step', 'disabled',
         'aria-controls', 'aria-describedby', 'aria-label', 'aria-labelledby', 'aria-live',
     ];
     $boolean = ['multiple', 'readonly', 'required', 'disabled'];
@@ -61,6 +61,7 @@ function admin_component_attributes(array $attributes): string {
             continue;
         }
         if (!is_scalar($value)) continue;
+        if ($name === 'rows' && preg_match('/^[1-9][0-9]{0,2}$/D', (string)$value) !== 1) continue;
         $result .= ' ' . $name . '="' . esc((string)$value) . '"';
     }
     return $result;
