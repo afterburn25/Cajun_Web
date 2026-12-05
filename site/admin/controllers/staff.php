@@ -35,9 +35,27 @@ function staff_admin_render(array $user,string $error): void {
         admin_foot();return;
     }
     if(isset($_SESSION['staff_setup_link'])){$link=$_SESSION['staff_setup_link'];unset($_SESSION['staff_setup_link']);?><div class="notice info"><strong>Private setup link — displayed once</strong><p>Copy this link and send it through your chosen private channel. It expires after 24 hours. We have not sent any email.</p><a data-staff-invite href="<?=esc($link)?>" rel="noreferrer"><?=esc($link)?></a></div><?php }
-    ?><p class="admin-intro">Owners manage administrator accounts. Administrators receive only the website, client-workspace and support access you select. Support access also requires an allowed client and separate write/download grants. No mailbox access or payment-provider credentials are granted. Owners have all current administration controls. Creating or replacing a setup link retires that account's previous password until the recipient completes setup.</p><section class="workspace-card"><h2>Add an administrator</h2><form method="post"><?php admin_action('staff_save');studio_hidden('id',0);staff_form_fields([]);?><button class="btn gold">Create administrator</button></form></section><h2 class="subheading">Your team</h2><div class="workspace-grid"><?php
-    foreach(all('SELECT u.id,u.name,u.email,u.password_hash,p.role,p.enabled,p.permissions FROM '.table('users').' u JOIN '.table('staff_profiles').' p ON p.user_id=u.id ORDER BY u.id') as $u){
-        ?><section class="workspace-card"><h3><?=esc($u['name'])?></h3><p><?=esc($u['role'])?> · <?=(int)$u['enabled']===0?'Disabled':($u['password_hash']===''?'Password setup needed':'Enabled')?><?=(int)$u['id']===(int)$user['id']?' · Your account':''?></p><form method="post"><?php admin_action('staff_save');studio_hidden('id',$u['id']);staff_form_fields($u);?><button class="btn outline">Save access and revoke old sessions</button></form><?php if((int)$u['enabled']===1&&(int)$u['id']!==(int)$user['id']):?><form method="post"><?php admin_action('staff_invite');studio_hidden('id',$u['id']);admin_input('owner_password','Your current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Create / replace setup link</button></form><?php endif;?></section><?php
+    $team=all('SELECT u.id,u.name,u.email,u.password_hash,p.role,p.enabled,p.permissions FROM '.table('users').' u JOIN '.table('staff_profiles').' p ON p.user_id=u.id ORDER BY u.id');
+    $teamCounts=['active'=>0,'setup'=>0,'disabled'=>0,'owners'=>0];
+    foreach($team as $member){
+        if(($member['role']??'')==='owner')$teamCounts['owners']++;
+        if((int)$member['enabled']===0)$teamCounts['disabled']++;
+        elseif($member['password_hash']==='')$teamCounts['setup']++;
+        else $teamCounts['active']++;
+    }
+    ?><p class="admin-intro">Owners manage administrator accounts. Administrators receive only the website, client-workspace and support access you select. Support access also requires an allowed client and separate write/download grants. No mailbox access or payment-provider credentials are granted. Owners have all current administration controls. Creating or replacing a setup link retires that account's previous password until the recipient completes setup.</p>
+    <section class="admin-summary-panel" aria-labelledby="staff-summary-title"><h2 id="staff-summary-title">Team access summary</h2><dl>
+        <div><dt>Administrators</dt><dd><?=count($team)?></dd></div>
+        <div><dt>Ready to sign in</dt><dd><?=$teamCounts['active']?></dd></div>
+        <div><dt>Setup needed</dt><dd><?=$teamCounts['setup']?></dd></div>
+        <div><dt>Disabled</dt><dd><?=$teamCounts['disabled']?></dd></div>
+        <div><dt>Owners</dt><dd><?=$teamCounts['owners']?></dd></div>
+    </dl><p>These totals describe saved accounts only. Viewing this page does not create links, send email or change access.</p></section>
+    <section class="workspace-card"><h2>Add an administrator</h2><form method="post"><?php admin_action('staff_save');studio_hidden('id',0);staff_form_fields([]);?><button class="btn gold">Create administrator</button></form></section><h2 class="subheading" id="staff-team-title">Your team · <?=count($team)?></h2><div class="workspace-grid" aria-labelledby="staff-team-title"><?php
+    foreach($team as $u){
+        $status=(int)$u['enabled']===0?'Disabled':($u['password_hash']===''?'Password setup needed':'Ready to sign in');
+        $memberHeading='staff-member-'.(int)$u['id'];
+        ?><section class="workspace-card" aria-labelledby="<?=esc($memberHeading)?>"><span class="workspace-status"><?=esc($status)?></span><h3 id="<?=esc($memberHeading)?>"><?=esc($u['name'])?><?=(int)$u['id']===(int)$user['id']?' · Your account':''?></h3><p><?=esc($u['email'])?> · <?=($u['role']??'')==='owner'?'Owner — all administration controls':'Administrator — selected access only'?></p><form method="post"><?php admin_action('staff_save');studio_hidden('id',$u['id']);staff_form_fields($u);?><button class="btn outline">Save access and revoke old sessions</button></form><?php if((int)$u['enabled']===1&&(int)$u['id']!==(int)$user['id']):?><form method="post"><?php admin_action('staff_invite');studio_hidden('id',$u['id']);admin_input('owner_password','Your current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Create / replace setup link</button></form><?php endif;?></section><?php
     }
     ?></div><p class="hint">Access changes invalidate existing sessions and pending setup/reset links. At least one enabled owner with completed password setup must remain. Account activity is recorded in System health.</p><?php admin_foot();
 }
