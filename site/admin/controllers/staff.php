@@ -51,13 +51,13 @@ function staff_admin_render(array $user,string $error): void {
         <div><dt>Disabled</dt><dd><?=$teamCounts['disabled']?></dd></div>
         <div><dt>Owners</dt><dd><?=$teamCounts['owners']?></dd></div>
     </dl><p>These totals describe saved accounts only. Viewing this page does not create links, send email or change access.</p></section>
-    <section class="workspace-card"><h2>Add an administrator</h2><form method="post"><?php admin_action('staff_save');studio_hidden('id',0);staff_form_fields([]);?><button class="btn gold">Create administrator</button></form></section><h2 class="subheading" id="staff-team-title">Your team · <?=count($team)?></h2><div class="workspace-grid" aria-labelledby="staff-team-title"><?php
+    <section class="workspace-card"><h2>Add an administrator</h2><form method="post"><?php admin_action('staff_save');studio_hidden('id',0);staff_form_fields([]);?><button class="btn gold">Create administrator</button></form></section><h2 class="subheading" id="staff-team-title">Your team · <?=count($team)?></h2><section class="workspace-grid" aria-labelledby="staff-team-title"><?php
     foreach($team as $u){
         $status=(int)$u['enabled']===0?'Disabled':($u['password_hash']===''?'Password setup needed':'Ready to sign in');
         $memberHeading='staff-member-'.(int)$u['id'];
         ?><section class="workspace-card" aria-labelledby="<?=esc($memberHeading)?>"><span class="workspace-status"><?=esc($status)?></span><h3 id="<?=esc($memberHeading)?>"><?=esc($u['name'])?><?=(int)$u['id']===(int)$user['id']?' · Your account':''?></h3><p><?=esc($u['email'])?> · <?=($u['role']??'')==='owner'?'Owner — all administration controls':'Administrator — selected access only'?></p><form method="post"><?php admin_action('staff_save');studio_hidden('id',$u['id']);staff_form_fields($u);?><button class="btn outline">Save access and revoke old sessions</button></form><?php if((int)$u['enabled']===1&&(int)$u['id']!==(int)$user['id']):?><form method="post"><?php admin_action('staff_invite');studio_hidden('id',$u['id']);admin_input('owner_password','Your current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Create / replace setup link</button></form><?php endif;?></section><?php
     }
-    ?></div><p class="hint">Access changes invalidate existing sessions and pending setup/reset links. At least one enabled owner with completed password setup must remain. Account activity is recorded in System health.</p><?php admin_foot();
+    ?></section><p class="hint">Access changes invalidate existing sessions and pending setup/reset links. At least one enabled owner with completed password setup must remain. Account activity is recorded in System health.</p><?php admin_foot();
 }
 function staff_setup_render(string $error): never {
     header('Referrer-Policy: no-referrer');login_head('Set up your administrator account.');
