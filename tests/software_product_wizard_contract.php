@@ -28,6 +28,7 @@ try{
     $adminJs=spw_source('site/assets/js/admin.js');
     $licenseView=spw_source('site/admin/views/studio/licenses.php');
     $workflow=spw_source('.github/workflows/software-onboarding-native.yml');
+    $native=spw_source('tests/software_onboarding_native.php');
     $browser=spw_source('tests/software_commerce_cases.py');
     $focusedWorkflow=spw_source('.github/workflows/software-focused-acceptance.yml');
     foreach(['Product information','Pricing and billing','Licensing rules','Packages and releases','Review and create'] as $heading)
@@ -171,7 +172,12 @@ try{
         &&str_contains($workflow,'php8.3 tests/software_product_wizard_contract.php')
         &&str_contains($workflow,'php8.3 -n tests/software_product_wizard_contract.php')
         &&str_contains($workflow,"cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}")
-        &&str_contains($workflow,'site/admin/views/software_onboarding.php site/app/licenses/software_onboarding.php'),
+        &&substr_count($workflow,"      - 'site/includes/layout/admin_components.php'")===1
+        &&str_contains($workflow,'site/admin/views/software_onboarding.php site/includes/layout/admin_components.php site/app/licenses/software_onboarding.php')
+        &&str_contains($native,"require_once CWP_CODE_ROOT.'/includes/layout/admin_components.php';")
+        &&str_contains($native,"require_once CWP_CODE_ROOT.'/admin/views/software_onboarding.php';")
+        &&strpos($native,"require_once CWP_CODE_ROOT.'/includes/layout/admin_components.php';")
+            <strpos($native,"require_once CWP_CODE_ROOT.'/admin/views/software_onboarding.php';"),
         'Hosted onboarding acceptance binds portable and native object-binding source without cancelling main evidence');
     spw_ok(str_contains($browser,"('Mobile',320,800)")
         &&str_contains($browser,"animations='disabled'")
