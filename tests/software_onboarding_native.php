@@ -28,6 +28,15 @@ function soon_zip(string $path,array $manifest,string $payload='payload'):void{
     $zip=new ZipArchive();if($zip->open($path,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true)throw new RuntimeException('Could not create onboarding ZIP fixture.');
     $zip->addFromString('cajunwebpro.json',json_encode($manifest,JSON_THROW_ON_ERROR));$zip->addFromString('src/app.php','<?php // '.$payload);$zip->close();
 }
+function soon_wizard_bound(array $input):array{
+    $binding=software_onboarding_wizard_form_binding(software_onboarding_wizard_session());
+    return array_merge($input,[
+        'wizard_draft_key'=>$binding['draft_key'],
+        'wizard_draft_revision'=>(string)$binding['revision'],
+        'wizard_document_hash'=>$binding['document_hash'],
+        'wizard_form_token'=>$binding['form_token'],
+    ]);
+}
 try{
     foreach(schema_statements('swon_') as $sql)db()->exec($sql);
     foreach(default_settings() as $key=>$value)save_setting($key,$value);
@@ -53,6 +62,59 @@ try{
     db()->exec('ALTER TABLE '.$requestTable.' ADD INDEX asset_lookup (asset_id)');soon_ok(software_onboarding_ready(),'Restored staging metadata returns readiness without changing data');
     soon_deny(fn()=>software_asset_insert_in_transaction('SOFTWARE-NOLOCK','1.0','No lock',[],'',false),'Asset composition refuses a caller without the owning transaction');
     soon_deny(fn()=>software_product_policy_save_in_transaction(1,0,'','',0,2,''),'Policy composition refuses a caller without the owning transaction');
+
+    software_onboarding_wizard_clear();$seed=software_onboarding_wizard_session();
+    $tabA=software_onboarding_wizard_form_binding($seed);$tabB=software_onboarding_wizard_form_binding($seed);
+    $stepOne=static fn(array $binding,string $name):array=>array_merge([
+        'wizard_step'=>'1','wizard_target'=>'1','software_name'=>$name,
+        'software_description'=>'Same-session wizard object binding acceptance.','image_ref'=>'','visibility'=>'draft',
+        'edition_count'=>'1','edition_name_0'=>'Standard','edition_description_0'=>'Default edition',
+    ],[
+        'wizard_draft_key'=>$binding['draft_key'],'wizard_draft_revision'=>(string)$binding['revision'],
+        'wizard_document_hash'=>$binding['document_hash'],'wizard_form_token'=>$binding['form_token'],
+    ]);
+    $draftX=software_onboarding_wizard_step($stepOne($tabA,'Two-tab draft X'));
+    $identityX=$_SESSION['software_product_wizard_identity'];
+    soon_deny(fn()=>software_onboarding_wizard_step($stepOne($tabB,'Stale seed overwrite')),
+        'A second unsaved tab cannot overwrite the first tab newly persisted draft');
+    $rowX=software_product_draft_load($identityX['request_key']);
+    soon_ok($rowX['state']==='editing'&&$rowX['document']['name']==='Two-tab draft X',
+        'Refused unsaved-tab replay preserves the exact first persisted draft');
+
+    software_onboarding_wizard_clear();$draftY=software_onboarding_wizard_step(soon_wizard_bound([
+        'wizard_step'=>'1','wizard_target'=>'1','software_name'=>'Two-tab draft Y',
+        'software_description'=>'Resume and discard binding acceptance.','image_ref'=>'','visibility'=>'draft',
+        'edition_count'=>'1','edition_name_0'=>'Standard','edition_description_0'=>'Default edition',
+    ]));
+    $identityY=$_SESSION['software_product_wizard_identity'];$staleY=software_onboarding_wizard_form_binding($draftY);
+    $resumeX=software_onboarding_wizard_form_binding($draftY);
+    $resumedX=software_onboarding_wizard_resume($identityX['request_key'],[
+        'wizard_draft_key'=>$resumeX['draft_key'],'wizard_draft_revision'=>(string)$resumeX['revision'],
+        'wizard_document_hash'=>$resumeX['document_hash'],'wizard_form_token'=>$resumeX['form_token'],
+    ]);
+    soon_ok($resumedX['name']==='Two-tab draft X'
+        &&$_SESSION['software_product_wizard_identity']['request_key']===$identityX['request_key'],
+        'A bound resume switches to the exact selected saved draft');
+    soon_deny(fn()=>software_onboarding_wizard_discard([
+        'wizard_draft_key'=>$staleY['draft_key'],'wizard_draft_revision'=>(string)$staleY['revision'],
+        'wizard_document_hash'=>$staleY['document_hash'],'wizard_form_token'=>$staleY['form_token'],
+    ]),'A stale tab cannot discard a different draft resumed in the same session');
+    soon_ok(software_product_draft_load($identityX['request_key'])['state']==='editing'
+        &&software_product_draft_load($identityY['request_key'])['state']==='editing',
+        'Refused stale discard preserves both same-session drafts');
+    $discardX=software_onboarding_wizard_form_binding(software_onboarding_wizard_session());
+    software_onboarding_wizard_discard([
+        'wizard_draft_key'=>$discardX['draft_key'],'wizard_draft_revision'=>(string)$discardX['revision'],
+        'wizard_document_hash'=>$discardX['document_hash'],'wizard_form_token'=>$discardX['form_token'],
+    ]);
+    soon_ok(software_product_draft_load($identityX['request_key'])['state']==='discarded'
+        &&software_product_draft_load($identityY['request_key'])['state']==='editing',
+        'Bound discard changes only the draft displayed by its exact form');
+    $seedBinding=software_onboarding_wizard_form_binding(software_onboarding_wizard_session());
+    software_onboarding_wizard_resume($identityY['request_key'],[
+        'wizard_draft_key'=>$seedBinding['draft_key'],'wizard_draft_revision'=>(string)$seedBinding['revision'],
+        'wizard_document_hash'=>$seedBinding['document_hash'],'wizard_form_token'=>$seedBinding['form_token'],
+    ]);
 
     $temporary=sys_get_temp_dir().DIRECTORY_SEPARATOR.'cwp-onboarding-'.bin2hex(random_bytes(5));mkdir($temporary,0700,true);
     $first=$temporary.DIRECTORY_SEPARATOR.'first.zip';soon_zip($first,['title'=>'Native Onboard','version'=>'1.2.3','sku'=>'SOFTWARE-NATIVE-ONBOARD','module_key'=>'native-onboard','require'=>['php'=>'>=8.2']]);
@@ -109,10 +171,10 @@ try{
         'Completed wizard replay returns the retained graph and creates no duplicate offer');
     software_onboarding_wizard_clear();$wizard['request_key']=$wizardRequest['request_key'];
     $_SESSION['software_product_wizard']=$wizard;
-    try{software_onboarding_wizard_step([
+    try{software_onboarding_wizard_step(soon_wizard_bound([
         'wizard_step'=>'4','wizard_target'=>'5','version'=>'not a version','release_notes'=>'Invalid replacement',
         'installation_instructions'=>'Do not retain the old binding',
-    ]);soon_ok(false,'Failed replacement validation cannot retain the previous package binding');}
+    ]));soon_ok(false,'Failed replacement validation cannot retain the previous package binding');}
     catch(InvalidArgumentException $error){
         $failedValidation=software_onboarding_wizard_session();
         soon_ok(str_contains($error->getMessage(),'supported release version')&&$failedValidation['request_key']===''
@@ -123,10 +185,10 @@ try{
     software_onboarding_wizard_clear();$wizard['request_key']=$wizardRequest['request_key'];
     $_SESSION['software_product_wizard']=$wizard;
     $_FILES['package']=['error'=>UPLOAD_ERR_NO_FILE,'tmp_name'=>'','name'=>''];
-    try{software_onboarding_wizard_upload_file('package',[
+    try{software_onboarding_wizard_upload_file('package',soon_wizard_bound([
         'wizard_step'=>'4','wizard_target'=>'5','version'=>'2.0.1','release_notes'=>'Replacement notes',
         'installation_instructions'=>'Replacement instructions','upgrade_enabled'=>'1',
-    ]);soon_ok(false,'Failed replacement upload cannot retain the previous package binding');}
+    ]));soon_ok(false,'Failed replacement upload cannot retain the previous package binding');}
     catch(InvalidArgumentException $error){
         $failedReplacement=software_onboarding_wizard_session();$retainedRequest=software_onboarding_request($wizardRequest['request_key']);
         soon_ok(str_contains($error->getMessage(),'Choose a ZIP package')&&$failedReplacement['request_key']===''

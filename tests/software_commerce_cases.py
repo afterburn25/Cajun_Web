@@ -1113,14 +1113,43 @@ def run_browser(env, browser):
     wizard.locator('[name=edition_name_1]').fill('Pro')
     wizard.locator('button[name=wizard_target][value="1"]').click()
     expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
-    saved_drafts=db("SELECT state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE actor_id=1 AND state='editing' ORDER BY updated_at DESC LIMIT 1")
+    saved_drafts=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE actor_id=1 AND state='editing' ORDER BY updated_at DESC LIMIT 1")
     p.goto(licenses);p.goto(catalog)
     p.locator('a.catalog-primary-action').filter(has_text='Add software').click()
     wizard=p.locator('#software-onboarding');expect(wizard).to_be_focused()
     check('Installed product wizard resumes its durable saved draft after leaving the page',
-          saved_drafts==[{'state':'editing','name':'Installed Guided Product'}]
+          len(saved_drafts)==1 and saved_drafts[0]['state']=='editing'
+          and saved_drafts[0]['name']=='Installed Guided Product'
           and wizard.locator('[data-software-edition]:visible').count()==2
           and wizard.locator('[name=edition_name_1]').input_value()=='Pro')
+    alternate=fixture('wizard-draft',1);p.reload();wizard=p.locator('#software-onboarding')
+    stale_save=context.new_page();stale_save.goto(p.url);stale_discard=context.new_page();stale_discard.goto(p.url)
+    resume_details=wizard.locator('details').filter(has_text='Resume another saved draft')
+    resume_details.locator('summary').click()
+    resume_form=resume_details.locator('form').filter(
+        has=p.locator(f'[name="draft_key"][value="{alternate["request_key"]}"]'))
+    resume_form.get_by_role('button',name='Resume Browser alternate draft 1',exact=False).click()
+    expect(wizard.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    stale_step=stale_save.locator('form').filter(
+        has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
+    stale_step.locator('[name=software_description]').fill('A stale tab must not overwrite the resumed draft.')
+    stale_step.locator('button[name=wizard_target][value="1"]').click()
+    expect(stale_save.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    stale_discard_form=stale_discard.locator('form').filter(
+        has=stale_discard.locator('[name=action][value="catalog_software_wizard_discard"]'))
+    stale_discard_form.locator('[name=confirm]').check();stale_discard_form.get_by_role('button',name='Discard draft').click()
+    expect(stale_discard.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    retained_two_tabs=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE request_key IN (?,?) ORDER BY request_key",
+                         [saved_drafts[0]['request_key'],alternate['request_key']])
+    check('Installed two-tab wizard refuses stale save and discard after exact resume',
+          len(retained_two_tabs)==2 and all(row['state']=='editing' for row in retained_two_tabs)
+          and sorted(row['name'] for row in retained_two_tabs)==['Browser alternate draft 1','Installed Guided Product'])
+    current_details=wizard.locator('details').filter(has_text='Resume another saved draft');current_details.locator('summary').click()
+    current_form=current_details.locator('form').filter(
+        has=p.locator(f'[name="draft_key"][value="{saved_drafts[0]["request_key"]}"]'))
+    current_form.get_by_role('button',name='Resume Installed Guided Product',exact=False).click()
+    expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
+    stale_save.close();stale_discard.close()
     capture_admin_wizard('Product wizard step 1','Software-Product-Wizard-Step-1')
     wizard.locator('button[name=wizard_target][value="2"]').click()
     expect(wizard.get_by_role('heading',name='Pricing and billing')).to_be_visible()

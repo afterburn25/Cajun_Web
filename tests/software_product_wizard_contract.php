@@ -12,6 +12,7 @@ try{
     $actions=spw_source('site/admin/controllers/actions.php');
     $adminJs=spw_source('site/assets/js/admin.js');
     $licenseView=spw_source('site/admin/views/studio/licenses.php');
+    $workflow=spw_source('.github/workflows/software-onboarding-native.yml');
     foreach(['Product information','Pricing and billing','Licensing rules','Packages and releases','Review and create'] as $heading)
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
     spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
@@ -104,6 +105,28 @@ try{
     spw_ok(str_contains($service,'software_product_draft_save(')&&str_contains($service,'software_product_draft_load(')
         &&str_contains($service,'software_product_draft_discard(')&&str_contains($view,'Resume another saved draft'),
         'Wizard drafts persist durably with optimistic save, resume and retained discard history');
+    spw_ok(substr_count($view,'software_onboarding_wizard_binding_fields($draft)')>=7
+        &&str_contains($view,"studio_hidden('wizard_draft_key'")
+        &&str_contains($view,"studio_hidden('wizard_draft_revision'")
+        &&str_contains($view,"studio_hidden('wizard_document_hash'")
+        &&str_contains($view,"studio_hidden('wizard_form_token'"),
+        'Every product-wizard mutation carries exact rendered draft identity and a one-use form token');
+    spw_ok(str_contains($service,'function software_onboarding_wizard_bound_draft(array $input):array')
+        &&str_contains($service,'unset($tokens[$token])')
+        &&str_contains($service,"\$bound['issued_at']<time()-1800")
+        &&str_contains($service,"if(!hash_equals(\$current['draft_key'],\$key)||\$current['revision']!==(int)\$revision")
+        &&str_contains($service,'This software wizard form is stale.'),
+        'Wizard service consumes bounded tokens and refuses changed session object identity before mutation');
+    spw_ok(str_contains($controller,'$draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted(')
+        &&str_contains($controller,'software_onboarding_wizard_discard($_POST)')
+        &&str_contains($controller,"software_onboarding_wizard_resume(posted('draft_key',64),\$_POST)"),
+        'Create, discard and resume controllers enforce the same exact form binding as step and upload');
+    spw_ok(substr_count($workflow,"'tests/software_product_wizard_contract.php'")>=1
+        &&str_contains($workflow,'php8.3 tests/software_product_wizard_contract.php')
+        &&str_contains($workflow,'php8.3 -n tests/software_product_wizard_contract.php')
+        &&str_contains($workflow,"cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}")
+        &&str_contains($workflow,'site/admin/views/software_onboarding.php site/app/licenses/software_onboarding.php'),
+        'Hosted onboarding acceptance binds portable and native object-binding source without cancelling main evidence');
     spw_ok(str_contains($service,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($view,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($actions,"str_starts_with(\$action,'catalog_software_')"),

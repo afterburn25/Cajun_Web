@@ -27,7 +27,7 @@ function catalog_admin_action(string $action,array $user): never {
         redirect(admin_url('catalog',['software_wizard_step'=>5,'software_wizard_upload'=>$request['request_key']]).'#software-onboarding');
     }
     if($action==='catalog_software_wizard_create'){
-        $draft=software_onboarding_wizard_session();$requestKey=posted('request_key',64);
+        $draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted('request_key',64);
         if($draft['request_key']===''||!hash_equals($draft['request_key'],$requestKey))throw new InvalidArgumentException('Reload the reviewed software draft before creating it.');
         $result=software_onboarding_finish($requestKey,[]);software_onboarding_wizard_clear();
         flash($result['variant_count'].' private draft offering(s) created with the validated universal package. No product was published and no customer was charged.');
@@ -35,11 +35,11 @@ function catalog_admin_action(string $action,array $user): never {
     }
     if($action==='catalog_software_wizard_discard'){
         if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Confirm discarding the current software wizard draft.');
-        software_onboarding_wizard_discard();flash('Software wizard draft discarded. Private upload history remains available to bounded expiry cleanup.');
+        software_onboarding_wizard_discard($_POST);flash('Software wizard draft discarded. Private upload history remains available to bounded expiry cleanup.');
         redirect(admin_url('catalog',['software_wizard_step'=>1]).'#software-onboarding');
     }
     if($action==='catalog_software_wizard_resume'){
-        $draft=software_onboarding_wizard_resume(posted('draft_key',64));
+        $draft=software_onboarding_wizard_resume(posted('draft_key',64),$_POST);
         flash('Saved software draft loaded.');
         redirect(admin_url('catalog',['software_wizard_step'=>min(5,(int)$draft['completed_step']+1)]).'#software-onboarding');
     }

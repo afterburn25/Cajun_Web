@@ -4,6 +4,7 @@ on:
     branches: [main, 'codex/**', 'chatgpt/**']
     paths:
       - 'tests/software_onboarding_native.php'
+      - 'tests/software_product_wizard_contract.php'
       - 'site/admin/controllers/catalog.php'
       - 'site/admin/views/software_onboarding.php'
       - 'site/app/licenses/software_assets.php'
@@ -21,7 +22,7 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   native:
     runs-on: ubuntu-24.04
@@ -65,7 +66,11 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-onboarding-commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-onboarding-tree.txt
-          sha256sum tests/software_onboarding_native.php site/app/licenses/software_onboarding.php site/app/licenses/software_product_model.php site/database/schema/software_product_model_schema.php site/database/migrations/software_product_model_migrate.php .github/workflows/software-onboarding-native.yml > qa/software-onboarding-source.sha256
+          sha256sum tests/software_onboarding_native.php tests/software_product_wizard_contract.php site/admin/controllers/catalog.php site/admin/views/software_onboarding.php site/app/licenses/software_onboarding.php site/app/licenses/software_product_model.php site/database/schema/software_product_model_schema.php site/database/migrations/software_product_model_migrate.php .github/workflows/software-onboarding-native.yml > qa/software-onboarding-source.sha256
+          php8.3 tests/software_product_wizard_contract.php 2>&1 | tee qa/software-product-wizard-contract.log
+          test "${PIPESTATUS[0]}" -eq 0
+          php8.3 -n tests/software_product_wizard_contract.php 2>&1 | tee qa/software-product-wizard-contract-php-n.log
+          test "${PIPESTATUS[0]}" -eq 0
           php8.3 tests/software_onboarding_native.php 2>&1 | tee qa/software-onboarding-native.log
           exit "${PIPESTATUS[0]}"
       - name: Preserve exact-source evidence

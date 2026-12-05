@@ -174,6 +174,59 @@ function software_onboarding_wizard_session():array{
         unset($_SESSION['software_product_wizard']);return software_onboarding_wizard_seed();
     }
 }
+function software_onboarding_wizard_binding_identity(array $draft):array{
+    $draft=software_onboarding_wizard_stored($draft,false);
+    $identity=$_SESSION['software_product_wizard_identity']??null;
+    if($identity===null){
+        return ['draft_key'=>'','revision'=>0,
+            'document_hash'=>hash('sha256',software_product_draft_document($draft))];
+    }
+    $key=is_array($identity)?($identity['request_key']??null):null;
+    $revision=is_array($identity)?($identity['revision']??null):null;
+    $hash=is_array($identity)?($identity['document_hash']??null):null;
+    if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||!is_int($revision)||$revision<1
+        ||!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
+        ||!hash_equals($hash,hash('sha256',software_product_draft_document($draft)))){
+        throw new RuntimeException('The saved software draft identity needs recovery.');
+    }
+    return ['draft_key'=>$key,'revision'=>$revision,'document_hash'=>$hash];
+}
+function software_onboarding_wizard_form_binding(array $draft):array{
+    software_onboarding_require();$identity=software_onboarding_wizard_binding_identity($draft);
+    $token=bin2hex(random_bytes(32));$tokens=$_SESSION['software_product_wizard_form_tokens']??[];
+    if(!is_array($tokens))$tokens=[];
+    $tokens[$token]=['draft_key'=>$identity['draft_key'],'revision'=>$identity['revision'],
+        'document_hash'=>$identity['document_hash'],'issued_at'=>time()];
+    if(count($tokens)>96)$tokens=array_slice($tokens,-96,null,true);
+    $_SESSION['software_product_wizard_form_tokens']=$tokens;
+    return $identity+['form_token'=>$token];
+}
+function software_onboarding_wizard_bound_draft(array $input):array{
+    software_onboarding_require();$token=$input['wizard_form_token']??null;
+    $tokens=$_SESSION['software_product_wizard_form_tokens']??[];
+    $bound=is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token)&&is_array($tokens)
+        ?($tokens[$token]??null):null;
+    if(is_string($token)&&is_array($tokens)&&array_key_exists($token,$tokens)){
+        unset($tokens[$token]);$_SESSION['software_product_wizard_form_tokens']=$tokens;
+    }
+    $key=$input['wizard_draft_key']??null;$revision=$input['wizard_draft_revision']??null;
+    $hash=$input['wizard_document_hash']??null;
+    if(!is_array($bound)||!is_int($bound['issued_at']??null)||$bound['issued_at']<time()-1800
+        ||!is_string($key)||($key!==''&&!preg_match('/^[a-f0-9]{64}$/D',$key))
+        ||!is_string($revision)||!preg_match('/^(?:0|[1-9][0-9]{0,9})$/D',$revision)
+        ||!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
+        ||!hash_equals((string)($bound['draft_key']??''),$key)
+        ||(int)($bound['revision']??-1)!==(int)$revision
+        ||!is_string($bound['document_hash']??null)||!hash_equals($bound['document_hash'],$hash)){
+        throw new InvalidArgumentException('This software wizard form is stale. Reload the current draft before changing it.');
+    }
+    $draft=software_onboarding_wizard_session();$current=software_onboarding_wizard_binding_identity($draft);
+    if(!hash_equals($current['draft_key'],$key)||$current['revision']!==(int)$revision
+        ||!hash_equals($current['document_hash'],$hash)){
+        throw new InvalidArgumentException('This software wizard form is stale. Reload the current draft before changing it.');
+    }
+    return $draft;
+}
 function software_onboarding_wizard_store(array $draft):array{
     software_onboarding_require();
     $draft=software_onboarding_wizard_stored($draft,false);$draft['saved_at']=gmdate('Y-m-d H:i:s');
@@ -186,26 +239,28 @@ function software_onboarding_wizard_store(array $draft):array{
     $_SESSION['software_product_wizard_identity']=[
         'request_key'=>$saved['request_key'],'revision'=>$saved['revision'],'document_hash'=>hash('sha256',$encoded),
     ];
-    $_SESSION['software_product_wizard']=$draft;return $draft;
+    $_SESSION['software_product_wizard']=$draft;unset($_SESSION['software_product_wizard_form_tokens']);return $draft;
 }
 function software_onboarding_wizard_clear():void{
-    software_onboarding_require();unset($_SESSION['software_product_wizard'],$_SESSION['software_product_wizard_identity']);
+    software_onboarding_require();unset($_SESSION['software_product_wizard'],$_SESSION['software_product_wizard_identity'],
+        $_SESSION['software_product_wizard_form_tokens']);
 }
-function software_onboarding_wizard_discard():void{
-    software_onboarding_require();$identity=$_SESSION['software_product_wizard_identity']??null;
+function software_onboarding_wizard_discard(array $input):void{
+    software_onboarding_wizard_bound_draft($input);$identity=$_SESSION['software_product_wizard_identity']??null;
     if(is_array($identity)&&is_string($identity['request_key']??null)&&is_int($identity['revision']??null)){
         software_product_draft_discard($identity['request_key'],$identity['revision']);
     }
     software_onboarding_wizard_clear();
 }
-function software_onboarding_wizard_resume(string $draftKey):array{
-    software_onboarding_require();$row=software_product_draft_load($draftKey);
+function software_onboarding_wizard_resume(string $draftKey,array $input):array{
+    software_onboarding_wizard_bound_draft($input);$row=software_product_draft_load($draftKey);
     if($row['state']!=='editing')throw new InvalidArgumentException('Choose an editable software draft.');
     $encoded=software_product_draft_document($row['document']);
     $_SESSION['software_product_wizard']=$row['document'];
     $_SESSION['software_product_wizard_identity']=[
         'request_key'=>$row['request_key'],'revision'=>$row['revision'],'document_hash'=>hash('sha256',$encoded),
     ];
+    unset($_SESSION['software_product_wizard_form_tokens']);
     return software_onboarding_wizard_stored($row['document'],false);
 }
 function software_onboarding_wizard_draft_completion(array $draft):array{
@@ -278,7 +333,7 @@ function software_onboarding_wizard_image_ref(mixed $value):string{
     return $reference;
 }
 function software_onboarding_wizard_step(array $input):array{
-    software_onboarding_require();$draft=software_onboarding_wizard_session();
+    $draft=software_onboarding_wizard_bound_draft($input);
     $step=gint($input,'wizard_step',1,4);
     // Every wizard resubmission invalidates the reviewed package binding before
     // validating another field or reading another upload. A failed Step 4
