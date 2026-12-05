@@ -35,6 +35,24 @@ routing_ok(
     'Every software administration action requires owner-only staff management authority'
 );
 
+$customerCreateStart=strpos($studio,"elseif(\$action==='software_license_customer_create')");
+$customerCreateEnd=strpos($studio,"}elseif(\$action==='software_license_wizard')",$customerCreateStart===false?0:$customerCreateStart+1);
+$customerCreate=$customerCreateStart===false||$customerCreateEnd===false?'':substr($studio,$customerCreateStart,$customerCreateEnd-$customerCreateStart);
+routing_ok($customerCreate!==''
+    &&str_contains($customerCreate,"support_current()||array_key_exists('support',\$_GET)")
+    &&str_contains($customerCreate,"staff_require('staff.manage');")
+    &&str_contains($customerCreate,'software_license_wizard_bound_state($catalog,$_POST,4)')
+    &&str_contains($customerCreate,"studio_client_save(0,'',\$name,\$email,true)")
+    &&str_contains($customerCreate,"\$next['customer_id']=\$customerId")
+    &&str_contains($customerCreate,"\$next['token']=\$replacementToken")
+    &&str_contains($customerCreate,'$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$next')
+    &&str_contains($customerCreate,"['license_wizard'=>'4']")
+    &&strpos($customerCreate,'software_license_wizard_bound_state(')<strpos($customerCreate,'studio_client_save(')
+    &&strpos($customerCreate,'random_bytes(32)')<strpos($customerCreate,'studio_client_save(')
+    &&!preg_match('/studio_new_invite|mail_|notification_/',$customerCreate),
+    'Inline license customer creation is exact-Step-4 bound, forced active, replay-rotated and message-free'
+);
+
 foreach(['software_license_lifecycle','studio_license_deactivate','studio_license_reactivate'] as $action){
     $start=strpos($studio,"elseif(\$action==='".$action."')");
     routing_ok($start!==false,$action.' branch exists');

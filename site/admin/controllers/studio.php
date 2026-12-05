@@ -264,6 +264,24 @@ function studio_admin_action(string $action,array $user): never {
         software_commerce_prepare(posted('current_password',200));
         flash('Software license and purchase storage is prepared. Existing licenses were retained.');
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_license_customer_create'){
+        if(support_current()||array_key_exists('support',$_GET))throw new AdminCorrectiveException('Leave client support before preparing a customer license.');
+        staff_require('staff.manage');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        $catalog=software_license_wizard_current_catalog(software_license_wizard_session_sku());
+        $next=software_license_wizard_bound_state($catalog,$_POST,4);
+        $name=software_license_wizard_post_text($_POST,'new_customer_name',120);
+        $email=strtolower(software_license_wizard_post_text($_POST,'new_customer_email',190));
+        $replacementToken=bin2hex(random_bytes(32));
+        $GLOBALS['cwp_license_customer_attempt']=['name'=>$name,'email'=>$email];
+        $customerId=studio_client_save(0,'',$name,$email,true);
+        $next['customer_id']=$customerId;
+        if($next['licensee_name']==='')$next['licensee_name']=$name;
+        $next['token']=$replacementToken;
+        software_license_master_intent_reset();
+        $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$next;
+        flash('Active customer created and selected. No login, invitation, email, notification, payment, or license was created.');
+        redirect(admin_url('studio-licenses',['license_wizard'=>'4']).'#license-create');
     }elseif($action==='software_license_wizard'){
         if(support_current())throw new AdminCorrectiveException('Leave client support before preparing a customer license.');
         staff_require('staff.manage');

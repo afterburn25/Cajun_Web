@@ -88,6 +88,9 @@ try{
 $licenseReview=is_array($_SESSION['software_license_review']??null)?$_SESSION['software_license_review']:null;
 $licenseReviewSnapshot=is_array($licenseReview['snapshot']??null)?$licenseReview['snapshot']:null;
 $licenseReviewInput=is_array($licenseReview['input']??null)?$licenseReview['input']:[];
+$licenseCustomerAttempt=is_array($GLOBALS['cwp_license_customer_attempt']??null)?$GLOBALS['cwp_license_customer_attempt']:[];
+$licenseCustomerAttemptName=is_string($licenseCustomerAttempt['name']??null)?$licenseCustomerAttempt['name']:'';
+$licenseCustomerAttemptEmail=is_string($licenseCustomerAttempt['email']??null)?$licenseCustomerAttempt['email']:'';
 $quickIssueRecovery=$error!==''&&is_string($_POST['action']??null)&&$_POST['action']==='software_license_review';
 $licenseField=static function(string $name,string $fallback='')use($quickIssueRecovery,$licenseReviewInput):string{
     if($quickIssueRecovery)return is_string($_POST[$name]??null)?$_POST[$name]:$fallback;
@@ -303,8 +306,7 @@ Both must be present before production settings can be read; this page still off
 <?php $wizardStep=(int)$licenseWizard['step'];$licenseWizardSteps=['Software','Edition','License type','Customer','Restrictions','Review'];admin_component_wizard_steps($licenseWizardSteps,$wizardStep); ?>
 <?php $manageCustomersHref=base_path().'/admin/index.php?'.http_build_query(['view'=>'studio-clients']);
 if(!$licenseWizardCatalog['groups']): admin_component_notice('info','No issuable software is available','Add software, save its licensing policy, and approve a customer release before issuing a license.');
-elseif(!$softwareCustomers): admin_component_notice('info','No active customer is available','Create or reactivate a customer in the protected client workflow, then return to this wizard.',[['href'=>$manageCustomersHref,'label'=>'Manage customers']]);
-else: ?>
+else: if(!$softwareCustomers): admin_component_notice('info','No active customer is available','Create one in Step 4 below, or reactivate an existing customer in the protected client workflow.',[['href'=>$manageCustomersHref,'label'=>'Manage customers']]);endif; ?>
 <section class="admin-form-section" aria-labelledby="license-wizard-step-title">
 <header><h2 id="license-wizard-step-title">Step <?=$wizardStep?> of 6 — <?=esc([1=>'Select software',2=>'Select edition',3=>'Select license type',4=>'Select or create customer',5=>'Configure domain, duration and restrictions',6=>'Review and generate'][$wizardStep])?></h2>
 <p><?=esc([1=>'Choose the software this key will authorize.',2=>'Choose the customer-facing edition. Current ungrouped catalog products remain separate and are never guessed from their names or internal codes.',3=>'Choose the billing option and the kind of license to create.',4=>'Associate the license with an active customer record.',5=>'Set the domain and expiration, or document the controlled purpose for an internal staging key.',6=>'Review every value. The next action still performs a fresh policy and release review before an ordinary customer key is created.'][$wizardStep])?></p></header>
@@ -331,7 +333,12 @@ else: ?>
 <form method="post" data-admin-unsaved-warning><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','4'); ?>
 <?php admin_component_select('license-wizard-step-4','customer_id','Customer',$customerOptions,(string)$licenseWizard['customer_id'],['required'=>true],'Only active customer accounts appear here.','',['summary'=>'The license and its retained entitlement will belong to this customer account.']); ?>
 <?php admin_component_input('license-wizard-step-4','licensee_name','Licensee display name',(string)$licenseWizard['licensee_name'],'text',['maxlength'=>190],'Optional; defaults to the selected customer.','',['summary'=>'This is the human-readable name displayed with the license; it does not change account ownership.']); ?>
-<p><a class="btn outline" href="<?=esc(admin_url('studio-clients'))?>">Create a new customer</a></p><p class="hint">Creating a customer is a separate protected workflow. Return here afterward; this wizard keeps only nonsecret selections in your administrator session.</p><button class="btn gold" name="wizard_move" value="next">Continue to restrictions</button></form>
+<button class="btn gold" name="wizard_move" value="next"<?=$softwareCustomers?'':' disabled'?>>Continue to restrictions</button></form>
+<section class="admin-form-section" aria-labelledby="license-new-customer-title"><header><h3 id="license-new-customer-title">Create and select a customer</h3><p>Create one active customer record without leaving the license wizard. This does not create a login, invitation, email, notification, payment, or license.</p></header>
+<form method="post" data-admin-unsaved-warning><?php admin_action('software_license_customer_create');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','4'); ?>
+<?php admin_component_input('license-customer-create','new_customer_name','Customer name',$licenseCustomerAttemptName,'text',['required'=>true,'maxlength'=>120,'autocomplete'=>'name'],'Use the customer or organization name that should own the future license.','',['summary'=>'This creates an active customer record only. Account access still requires the separate protected invitation workflow.']); ?>
+<?php admin_component_input('license-customer-create','new_customer_email','Customer email',$licenseCustomerAttemptEmail,'email',['required'=>true,'maxlength'=>190,'autocomplete'=>'email'],'The email must not already belong to a customer or additional contact. No message is sent.','',['summary'=>'The address identifies the customer account. Creating it here never sends an invitation, verification, or other message.']); ?>
+<div class="admin-page-actions" style="justify-content:flex-start"><button class="btn gold">Create and select customer</button><a class="btn outline" href="<?=esc(admin_url('studio-clients'))?>">Manage or reactivate customers</a></div></form></section>
 <?php elseif($wizardStep===5): $wizardSelected=software_license_wizard_selected($licenseWizardCatalog,$licenseWizard);$wizardRules=$wizardSelected['edition']['rules'];$wizardRulesBlocked=$licenseWizard['license_type']!=='master'&&is_array($wizardRules)&&$wizardRules['domain_mode']!=='required'; ?>
 <form method="post" data-admin-unsaved-warning><?php admin_action('software_license_wizard');studio_hidden('wizard_token',$licenseWizard['token']);studio_hidden('wizard_step','5'); ?>
 <?php if($licenseWizard['license_type']==='master'): ?>

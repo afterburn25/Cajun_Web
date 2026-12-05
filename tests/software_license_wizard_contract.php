@@ -147,6 +147,17 @@ lw_refuse(function()use($manualCatalog,$monthly){$_SESSION[SOFTWARE_LICENSE_WIZA
     software_license_wizard_transition($manualCatalog,['wizard_token'=>str_repeat('0',64),'wizard_step'=>'6','wizard_move'=>'back']);},
     'Wizard refuses a stale or forged session token','another tab');
 
+$customerBound=software_license_wizard_default_state();$customerBound['software_key']='suite';$customerBound['edition_key']='lite';
+$customerBound['product_id']='SOFTWARE-FIXTURE-ONCE';$customerBound['license_type']='standard';$customerBound['step']=4;
+$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$customerBound;
+$customerRead=software_license_wizard_bound_state($manualCatalog,['wizard_token'=>$customerBound['token'],'wizard_step'=>'4'],4);
+lw_ok($customerRead===$customerBound&&$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]===$customerBound,
+    'Inline customer creation binds exact Step 4 without mutating wizard state');
+lw_refuse(fn()=>software_license_wizard_bound_state($manualCatalog,['wizard_token'=>$customerBound['token'],'wizard_step'=>'3'],4),
+    'Inline customer creation refuses a stale wizard step','stale');
+lw_refuse(fn()=>software_license_wizard_bound_state($manualCatalog,['wizard_token'=>str_repeat('0',64),'wizard_step'=>'4'],4),
+    'Inline customer creation refuses a stale wizard token','another tab');
+
 $master=software_license_wizard_default_state();$master['software_key']='suite';$master['edition_key']='pro';$master['product_id']='SOFTWARE-FIXTURE-YEAR';
 $master['license_type']='master';$master['customer_id']=9;$master['licensee_name']='Internal QA';$master['step']=5;
 $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$master;
@@ -160,15 +171,18 @@ $controller=file_get_contents(CWP_CODE_ROOT.'/admin/controllers/studio.php');
 $helper=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php');
 $grants=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_grants.php');
 $schema=file_get_contents(CWP_CODE_ROOT.'/database/schema/software_commerce_schema.php');
+$customerActionStart=strpos($controller,"elseif(\$action==='software_license_customer_create')");
+$customerActionEnd=strpos($controller,"}elseif(\$action==='software_license_wizard')",$customerActionStart===false?0:$customerActionStart+1);
+$customerAction=$customerActionStart===false||$customerActionEnd===false?'':substr($controller,$customerActionStart,$customerActionEnd-$customerActionStart);
 lw_ok(is_string($view)&&str_contains($view,'admin_component_wizard_steps($licenseWizardSteps,$wizardStep)')&&str_contains($view,'Step <?=$wizardStep?> of 6')
     &&str_contains($view,"admin_action('software_license_wizard')")&&str_contains($view,"admin_action('software_license_review')"),
     'Administration view provides six guided steps and preserves exact review action');
-lw_ok(str_contains($view,'Create a new customer')&&str_contains($view,'automatic renewal')&&str_contains($view,'data-copy-license-key'),
+lw_ok(str_contains($view,'Create and select a customer')&&str_contains($view,'automatic renewal')&&str_contains($view,'data-copy-license-key'),
     'Wizard exposes customer creation boundary, renewal warning and copyable one-time confirmation');
 $GLOBALS['cwp_config']=['site_url'=>'https://staging.example.test/cajun-web-pro'];
 $manageCustomersHref=base_path().'/admin/index.php?'.http_build_query(['view'=>'studio-clients']);
 ob_start();
-admin_component_notice('info','No active customer is available','Create or reactivate a customer in the protected client workflow, then return to this wizard.',[['href'=>$manageCustomersHref,'label'=>'Manage customers']]);
+admin_component_notice('info','No active customer is available','Create one in Step 4 below, or reactivate an existing customer in the protected client workflow.',[['href'=>$manageCustomersHref,'label'=>'Manage customers']]);
 $noCustomerNotice=(string)ob_get_clean();
 lw_ok($manageCustomersHref==='/cajun-web-pro/admin/index.php?view=studio-clients'
     &&str_contains($noCustomerNotice,'href="/cajun-web-pro/admin/index.php?view=studio-clients"')
@@ -192,9 +206,13 @@ lw_ok(substr_count($view,'data-admin-unsaved-warning')>=5
     &&str_contains($view,"admin_component_input('license-wizard-step-4','licensee_name'")
     &&str_contains($view,"admin_component_input('license-wizard-step-5','domain'"),
     'Every editable wizard step retains its token-bound submitted fields and unsaved-change protection');
-lw_ok(str_contains($view,"admin_url('studio-clients')")
-    &&str_contains($view,'this wizard keeps only nonsecret selections in your administrator session.'),
-    'Customer creation remains a separate protected workflow with truthful session-state guidance');
+lw_ok(str_contains($view,"admin_action('software_license_customer_create')")
+    &&str_contains($view,"studio_hidden('wizard_step','4')")
+    &&str_contains($view,"admin_component_input('license-customer-create','new_customer_name'")
+    &&str_contains($view,"admin_component_input('license-customer-create','new_customer_email'")
+    &&str_contains($view,'This does not create a login, invitation, email, notification, payment, or license.')
+    &&str_contains($view,"admin_url('studio-clients')"),
+    'Step 4 offers a separately bound inline customer form while retaining protected account management');
 lw_ok(str_contains($view,'Normalized catalog relationships group billing options under their software and edition.')
     &&str_contains($view,'Preserved products without a normalized relationship remain available as separate compatibility editions.')
     &&!str_contains($view,'until normalized group relationships are installed')
@@ -209,6 +227,14 @@ lw_ok(str_contains($controller,"elseif(\$action==='software_license_wizard')")
     &&str_contains($controller,"staff_require('staff.manage');")
     &&str_contains($controller,"\$_SESSION['license_created_confirmation']"),
     'Wizard routing preserves support, owner authority and structured confirmation boundaries');
+lw_ok($customerAction!==''
+    &&str_contains($customerAction,'software_license_wizard_bound_state($catalog,$_POST,4)')
+    &&str_contains($customerAction,"studio_client_save(0,'',\$name,\$email,true)")
+    &&str_contains($customerAction,"\$next['token']=\$replacementToken")
+    &&str_contains($customerAction,"\$next['customer_id']=\$customerId")
+    &&str_contains($customerAction,'No login, invitation, email, notification, payment, or license was created.')
+    &&!preg_match('/studio_new_invite|mail_|notification_/',$customerAction),
+    'Inline customer action binds Step 4, forces an active audited client, rotates state and performs no messaging');
 lw_ok(!str_contains(strtoupper($helper.$view.$controller),'SOFTWARE-ADULT-CORE')
     &&!str_contains(strtoupper($helper),'ADULT CORE'),
     'License wizard has no Adult Core or exact-SKU issuer special case');

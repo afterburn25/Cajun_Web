@@ -435,7 +435,7 @@ function software_license_wizard_post_text(array $input,string $name,int $max):s
     return trim($value);
 }
 
-function software_license_wizard_transition(array $catalog,array $input):array{
+function software_license_wizard_bound_state(array $catalog,array $input,?int $requiredStep=null):array{
     $state=software_license_wizard_state($catalog);
     $token=software_license_wizard_post_text($input,'wizard_token',64);
     if(!hash_equals($state['token'],$token))throw new AdminCorrectiveException('This license wizard changed in another tab. Reload and review the current selections.');
@@ -443,6 +443,14 @@ function software_license_wizard_transition(array $catalog,array $input):array{
     if(!is_string($postedStep)||!preg_match('/^[1-6]$/D',$postedStep)||(int)$postedStep!==$state['step']){
         throw new AdminCorrectiveException('This license wizard step is stale. Reload and review the current selections.');
     }
+    if($requiredStep!==null&&($requiredStep<1||$requiredStep>6||(int)$postedStep!==$requiredStep)){
+        throw new AdminCorrectiveException('This license wizard step is stale. Reload and review the current selections.');
+    }
+    return $state;
+}
+
+function software_license_wizard_transition(array $catalog,array $input):array{
+    $state=software_license_wizard_bound_state($catalog,$input);
     $move=software_license_wizard_post_text($input,'wizard_move',12);
     if($move==='restart')return software_license_wizard_default_state();
     if($move==='back'){$state['step']=max(1,$state['step']-1);return $state;}

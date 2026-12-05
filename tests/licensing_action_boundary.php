@@ -16,7 +16,7 @@ function db():object{return new class{public function inTransaction():bool{retur
 function assert_boundary(string $name,bool $ok):void{global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new RuntimeException($name);}
 try{
  $_SERVER['REQUEST_METHOD']='POST';
- foreach(['studio_license_create','studio_domain_add','software_license_wizard','software_license_review','software_license_issue','software_license_master_issue','software_license_review_clear','software_license_lifecycle',
+ foreach(['studio_license_create','studio_domain_add','software_license_customer_create','software_license_wizard','software_license_review','software_license_issue','software_license_master_issue','software_license_review_clear','software_license_lifecycle',
      'catalog_software_prepare','catalog_software_wizard_step','catalog_software_wizard_upload','catalog_software_wizard_create',
      'catalog_software_wizard_discard','catalog_software_wizard_resume','catalog_software_upload','catalog_software_save',
      'software_product_release_visibility'] as $actionName){
