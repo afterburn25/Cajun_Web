@@ -10,7 +10,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     // Enforce the support boundary before dispatch, including alternate admin views.
     if((str_starts_with($action,'software_')||str_starts_with($action,'catalog_software_')||str_starts_with($action,'studio_license_')||str_starts_with($action,'studio_domain_'))
         && (support_current()||array_key_exists('support',$_GET))){
-        throw new RuntimeException('Leave client support before managing licenses or software.');
+        throw new AdminCorrectiveException('Leave client support before managing licenses or software.');
     }
     if(str_starts_with($action,'provider_reset_template_')){provider_password_reset_template_admin_action($action);return;}
     if(in_array($action,['staff_migrate','staff_save','staff_invite'],true))staff_admin_action($action);
@@ -54,5 +54,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     require CWP_CODE_ROOT.'/admin/controllers/account.php';
     require CWP_CODE_ROOT.'/admin/controllers/maintenance.php';
     throw new InvalidArgumentException('Unknown administration action.');
- }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();$error=$e instanceof PDOException?'The change could not be saved. Check for duplicate values or database issues. Reference: '.report_error($e):$e->getMessage();}
+ }catch(Throwable $e){
+    $rollbackFailed=false;
+    try{if(db()->inTransaction())db()->rollBack();}catch(Throwable $rollbackError){$rollbackFailed=true;report_error($rollbackError);}
+    if($rollbackFailed){$error='The administration action could not be completed safely. Contact support with reference: '.report_error($e);}
+    elseif($e instanceof PDOException){$error='The change could not be saved. Check for duplicate values or database issues. Reference: '.report_error($e);}
+    elseif($e instanceof InvalidArgumentException||$e instanceof AdminCorrectiveException){$error=$e->getMessage();}
+    else{$error='The administration action could not be completed. Contact support with reference: '.report_error($e);}
+ }
 }

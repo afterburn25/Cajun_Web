@@ -80,6 +80,7 @@
     "assets/staff-setup.js": "assets/js/staff-setup.js"
   },
   "core_modules": {
+    "includes/errors.php": [],
     "includes/security/input.php": [
       "esc",
       "posted",

@@ -7,6 +7,11 @@ if (!defined('CWP_SETUP') || !defined('CWP_BOOT')) { http_response_code(404); ex
 const CWP_VERSION = '1.28.0-beta.1';
 const CWP_GUARD = "<?php http_response_code(404); exit; ?>\n";
 
+// includes/errors.php
+
+/** A deliberate, non-secret correction that an administrator can act on. */
+final class AdminCorrectiveException extends RuntimeException {}
+
 // includes/security/input.php
 function esc(mixed $value): string { return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
@@ -73,7 +78,7 @@ function csrf(): string { if (!isset($_SESSION['csrf'])) $_SESSION['csrf'] = bin
 
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . esc(csrf()) . '">'; }
 
-function check_csrf(): void { if (!is_string($_POST['csrf'] ?? null) || !hash_equals(csrf(),$_POST['csrf'])) throw new RuntimeException('Your session expired. Refresh the page and try again.'); }
+function check_csrf(): void { if (!is_string($_POST['csrf'] ?? null) || !hash_equals(csrf(),$_POST['csrf'])) throw new AdminCorrectiveException('Your session expired. Refresh the page and try again.'); }
 
 // includes/security/crypto.php
 function encrypt_secret(string $text): string { if($text==='') return ''; $iv=random_bytes(12); $key=hash('sha256',config()['key'],true); $cipher=openssl_encrypt($text,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag); if($cipher===false) throw new RuntimeException('Cannot protect the credential.'); return base64_encode($iv.$tag.$cipher); }

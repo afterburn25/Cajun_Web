@@ -265,7 +265,7 @@ function studio_admin_action(string $action,array $user): never {
         flash('Software license and purchase storage is prepared. Existing licenses were retained.');
         redirect(admin_url('studio-licenses'));
     }elseif($action==='software_license_wizard'){
-        if(support_current())throw new RuntimeException('Leave client support before preparing a customer license.');
+        if(support_current())throw new AdminCorrectiveException('Leave client support before preparing a customer license.');
         staff_require('staff.manage');
         require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
         $lookup=is_string($_POST['catalog_sku']??null)?trim($_POST['catalog_sku']):'';
@@ -281,7 +281,7 @@ function studio_admin_action(string $action,array $user): never {
         $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$next;
         redirect(admin_url('studio-licenses',['license_wizard'=>(string)$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]['step']]).'#license-create');
     }elseif($action==='software_license_review'){
-        if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
+        if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
         staff_require('staff.manage');
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
         $rawExpiry=posted('expires_at',19);
@@ -314,7 +314,7 @@ function studio_admin_action(string $action,array $user): never {
         software_license_wizard_reset();
         redirect(admin_url('studio-licenses').'#license-create');
     }elseif($action==='software_license_issue'){
-        if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
+        if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
         staff_require('staff.manage');
         if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Review and confirm the exact customer license before issuing it.');
         $draft=$_SESSION['software_license_review']??null;
@@ -338,7 +338,7 @@ function studio_admin_action(string $action,array $user): never {
         if(db()->inTransaction())throw new LogicException('License issuance owns its transaction.');
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
         $issued=staff_locked(function()use($draft,$input,$user):array{
-            if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
+            if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
             staff_require('staff.manage');
             db()->beginTransaction();
             try{
@@ -393,7 +393,7 @@ function studio_admin_action(string $action,array $user): never {
         software_license_wizard_reset();
         redirect(admin_url('studio-licenses').'#license-register');
     }elseif($action==='software_license_master_issue'){
-        if(support_current())throw new RuntimeException('Leave client support before issuing an internal master license.');
+        if(support_current())throw new AdminCorrectiveException('Leave client support before issuing an internal master license.');
         staff_require('staff.manage');
         require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
@@ -407,7 +407,7 @@ function studio_admin_action(string $action,array $user): never {
         $intent=$claim['intent'];$review=$intent['review'];$password=posted('current_password',200);
         try{
             $issued=staff_locked(function()use($review,$intent,$user,$password):array{
-                if(support_current())throw new RuntimeException('Leave client support before issuing an internal master license.');
+                if(support_current())throw new AdminCorrectiveException('Leave client support before issuing an internal master license.');
                 staff_require('staff.manage');
                 if(db()->inTransaction())throw new LogicException('Master license issuance owns its transaction.');
                 db()->beginTransaction();

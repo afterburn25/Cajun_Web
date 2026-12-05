@@ -176,7 +176,7 @@ lw_ok(str_contains($view,'Normalized catalog relationships group billing options
 lw_ok(str_contains($view,'<strong>Billing option</strong>')&&str_contains($view,'no automatic renewal was enrolled'),
     'One-time confirmation distinguishes the billing option without claiming subscription enrollment');
 lw_ok(str_contains($controller,"elseif(\$action==='software_license_wizard')")
-    &&str_contains($controller,"if(support_current())throw new RuntimeException('Leave client support")
+    &&str_contains($controller,"if(support_current())throw new AdminCorrectiveException('Leave client support")
     &&str_contains($controller,"staff_require('staff.manage');")
     &&str_contains($controller,"\$_SESSION['license_created_confirmation']"),
     'Wizard routing preserves support, owner authority and structured confirmation boundaries');

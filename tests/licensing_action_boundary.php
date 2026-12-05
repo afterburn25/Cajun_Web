@@ -2,15 +2,16 @@
 /** Exercise the real action dispatcher with dependency doubles; no SQL/network. */
 declare(strict_types=1);
 define('CWP_BOOT',true);define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require_once CWP_CODE_ROOT.'/includes/errors.php';
 $csrfValid=true;$permitted=true;$context=false;$checks=[];
 function posted(string $name,int $max):string{return substr((string)($_POST[$name]??''),0,$max);}
-function check_csrf():void{if(!$GLOBALS['csrfValid'])throw new RuntimeException('CSRF_REFUSED');}
+function check_csrf():void{if(!$GLOBALS['csrfValid'])throw new AdminCorrectiveException('CSRF_REFUSED');}
 function require_admin():array{return ['id'=>1,'role'=>'owner'];}
 function staff_action_permission(string $action):?string{return 'staff.manage';}
-function staff_require(string $permission):array{if(!$GLOBALS['permitted'])throw new RuntimeException('PERMISSION_REFUSED');return require_admin();}
+function staff_require(string $permission):array{if(!$GLOBALS['permitted'])throw new AdminCorrectiveException('PERMISSION_REFUSED');return require_admin();}
 function support_current():?array{return $GLOBALS['context']?['client'=>['id'=>1]]:null;}
-function studio_admin_action(string $action,array $user):never{throw new RuntimeException('HANDLER_REACHED');}
-function catalog_admin_action(string $action,array $user):never{throw new RuntimeException('HANDLER_REACHED');}
+function studio_admin_action(string $action,array $user):never{throw new AdminCorrectiveException('HANDLER_REACHED');}
+function catalog_admin_action(string $action,array $user):never{throw new AdminCorrectiveException('HANDLER_REACHED');}
 function db():object{return new class{public function inTransaction():bool{return false;}};}
 function assert_boundary(string $name,bool $ok):void{global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new RuntimeException($name);}
 try{
