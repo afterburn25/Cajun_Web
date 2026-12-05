@@ -163,6 +163,28 @@ try{
         &&str_contains($focusedWorkflow,'qa/Software-Product-Wizard-Step-*-Desktop.png')
         &&str_contains($focusedWorkflow,'qa/Software-License-Wizard-Confirmation-Mobile.png'),
         'Focused hosted evidence retains every named wizard capture and its exact hash manifest');
+    $focusedPushStart=strpos($focusedWorkflow,"  push:\n");
+    $focusedPullStart=strpos($focusedWorkflow,"  pull_request:\n");
+    $focusedDispatchStart=strpos($focusedWorkflow,"  workflow_dispatch:\n");
+    spw_ok($focusedPushStart!==false&&$focusedPullStart!==false&&$focusedDispatchStart!==false
+        &&$focusedPushStart<$focusedPullStart&&$focusedPullStart<$focusedDispatchStart,
+        'Focused visual workflow retains distinct push and pull-request filter blocks');
+    $focusedPush=substr($focusedWorkflow,$focusedPushStart,$focusedPullStart-$focusedPushStart);
+    $focusedPull=substr($focusedWorkflow,$focusedPullStart,$focusedDispatchStart-$focusedPullStart);
+    $focusedVisualSources=[
+        'site/admin/controllers/actions.php','site/admin/controllers/router.php','site/admin/controllers/studio.php',
+        'site/admin/controllers/catalog.php','site/admin/views/software_onboarding.php','site/admin/views/studio/licenses.php',
+        'site/app/staff/accounts.php','site/assets/css/site.css','site/assets/css/admin.css',
+        'site/assets/css/admin-components.css','site/assets/css/growth.css','site/assets/css/mail-notices.css',
+        'site/assets/js/site.js','site/assets/js/admin.js','site/assets/js/admin-components.js',
+        'site/assets/js/activity.js','site/assets/js/mail-notices.js','site/includes/layout/admin.php',
+        'site/includes/layout/admin_components.php','site/includes/urls.php',
+    ];
+    foreach($focusedVisualSources as $path){$needle="      - '".$path."'";
+        spw_ok(substr_count($focusedPush,$needle)===1&&substr_count($focusedPull,$needle)===1
+            &&substr_count($focusedWorkflow,$needle)===2,
+            'Focused visual workflow triggers once per event for '.$path);
+    }
     spw_ok(str_contains($service,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($view,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($actions,"str_starts_with(\$action,'catalog_software_')"),
