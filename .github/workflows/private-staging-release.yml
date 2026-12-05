@@ -6,7 +6,6 @@ on:
     paths:
       - VERSION
       - START-HERE.txt
-      - site/**
       - tools/build.py
       - tools/release_semver.py
       - tools/staging_release_set.py

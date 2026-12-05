@@ -122,9 +122,29 @@ jobs:
       CWP_SOFTWARE_ACCEPTANCE_ONLY: '1'
       PHP_BINARY: /usr/bin/php8.3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - name: Record exact focused acceptance source
+        run: |
+          set -euo pipefail
+          mkdir -p qa/software-focused-source
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD > qa/software-focused-source/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/software-focused-source/tree.txt
+          sha256sum \
+            .github/workflows/software-focused-acceptance.yml \
+            site/includes/layout/admin.php \
+            site/includes/layout/admin_components.php \
+            site/assets/css/admin.css \
+            site/assets/css/admin-components.css \
+            site/assets/js/admin.js \
+            tests/software_commerce_cases.py \
+            tests/software_commerce_browser_fixture.php \
+            tests/browser_acceptance.py \
+            > qa/software-focused-source/files.sha256
       - name: Install isolated PHP and browser runtime
         run: |
           sudo apt-get update -qq
@@ -144,9 +164,15 @@ jobs:
         env:
           PYTHONPATH: tests
         run: /tmp/cwp-software-http-venv/bin/python tests/browser_acceptance.py
+      - name: Verify exact focused source remained unchanged
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code
+          git diff --cached --exit-code
       - name: Upload focused non-secret evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: software-focused-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -164,5 +190,6 @@ jobs:
             qa/Software-License-Wizard-Confirmation-Mobile.png
             qa/software-wizard-visual-evidence.json
             qa/fresh-install-result.json
+            qa/software-focused-source/
           retention-days: 14
           if-no-files-found: warn

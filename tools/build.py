@@ -11,6 +11,7 @@ valid_release_version=_SEMVER.valid_release_version
 require_release_version=_SEMVER.require_release_version
 SCAFFOLDS={'storage/.htaccess','storage/index.php','upload/.htaccess','upload/index.php'}
 ROOT_FILES={'.htaccess','favicon.ico','index.php','install.php','robots.php','sitemap.php'}
+CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})
 FULL_PROJECT_DIAGNOSTICS=frozenset({
     'ops/twentyi-catalog-schema/diagnostic.py',
     'ops/twentyi-catalog-schema/test_diagnostic.py',
@@ -105,6 +106,7 @@ def inventory():
         if p.is_symlink():raise RuntimeError('Symlink in shipping source')
         if not p.is_file():continue
         n=p.relative_to(SITE).as_posix();safe(n)
+        if PurePosixPath(n).parts[0] in CUSTOMER_PACKAGE_FORBIDDEN_AREAS:raise RuntimeError('Development source in customer package: '+n)
         if n.split('/')[0] in {'storage','upload'} and n not in SCAFFOLDS:raise RuntimeError('Runtime storage in package: '+n)
         if n in SCAFFOLDS and p.read_text(encoding="utf-8")!=('Require all denied\n' if p.name=='.htaccess' else '<?php http_response_code(404); exit;\n'):raise RuntimeError('Unexpected runtime scaffold metadata: '+n)
         if n.startswith('assets/') and not (n.startswith('assets/css/') and p.suffix=='.css' or n.startswith('assets/js/') and p.suffix=='.js'):raise RuntimeError('Mixed public assets: '+n)
