@@ -3,7 +3,10 @@
 declare(strict_types=1);
 define('CWP_BOOT',true);
 define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+function esc(mixed $value):string{return htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 require CWP_CODE_ROOT.'/includes/errors.php';
+require CWP_CODE_ROOT.'/includes/urls.php';
+require CWP_CODE_ROOT.'/includes/layout/admin_components.php';
 require CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
 
 $checks=0;
@@ -162,6 +165,18 @@ lw_ok(is_string($view)&&str_contains($view,'admin_component_wizard_steps($licens
     'Administration view provides six guided steps and preserves exact review action');
 lw_ok(str_contains($view,'Create a new customer')&&str_contains($view,'automatic renewal')&&str_contains($view,'data-copy-license-key'),
     'Wizard exposes customer creation boundary, renewal warning and copyable one-time confirmation');
+$GLOBALS['cwp_config']=['site_url'=>'https://staging.example.test/cajun-web-pro'];
+$manageCustomersHref=base_path().'/admin/index.php?'.http_build_query(['view'=>'studio-clients']);
+ob_start();
+admin_component_notice('info','No active customer is available','Create or reactivate a customer in the protected client workflow, then return to this wizard.',[['href'=>$manageCustomersHref,'label'=>'Manage customers']]);
+$noCustomerNotice=(string)ob_get_clean();
+lw_ok($manageCustomersHref==='/cajun-web-pro/admin/index.php?view=studio-clients'
+    &&str_contains($noCustomerNotice,'href="/cajun-web-pro/admin/index.php?view=studio-clients"')
+    &&str_contains($noCustomerNotice,'>Manage customers</a>')
+    &&str_contains($view,"\$manageCustomersHref=base_path().'/admin/index.php?'.http_build_query(['view'=>'studio-clients'])")
+    &&str_contains($view,"[['href'=>\$manageCustomersHref,'label'=>'Manage customers']]")
+    &&!str_contains($view,"[['href'=>admin_url('studio-clients'),'label'=>'Manage customers']]"),
+    'No-customer notice renders a working protected root-relative action under a staging base path');
 lw_ok(str_contains($view,"admin_component_select('license-wizard-step-3','product_id','Billing option'")
     &&str_contains($view,"admin_component_select('license-wizard-step-3','license_type','License type'")
     &&str_contains($view,"admin_component_input('license-wizard-step-5','expires_at','Expiration in UTC'")

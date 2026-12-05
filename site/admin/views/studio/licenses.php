@@ -301,8 +301,9 @@ Both must be present before production settings can be read; this page still off
 <?php if($softwareReady): ?>
 <p>Add software once, then use this guided flow to issue a separate license. Every current and future software product can use a one-time, monthly, or annual catalog term. This does not charge the customer, create automatic renewal, send a message, or contact a provider.</p>
 <?php $wizardStep=(int)$licenseWizard['step'];$licenseWizardSteps=['Software','Edition','License type','Customer','Restrictions','Review'];admin_component_wizard_steps($licenseWizardSteps,$wizardStep); ?>
-<?php if(!$licenseWizardCatalog['groups']): admin_component_notice('info','No issuable software is available','Add software, save its licensing policy, and approve a customer release before issuing a license.');
-elseif(!$softwareCustomers): admin_component_notice('info','No active customer is available','Create or reactivate a customer in the protected client workflow, then return to this wizard.',[['href'=>admin_url('studio-clients'),'label'=>'Manage customers']]);
+<?php $manageCustomersHref=base_path().'/admin/index.php?'.http_build_query(['view'=>'studio-clients']);
+if(!$licenseWizardCatalog['groups']): admin_component_notice('info','No issuable software is available','Add software, save its licensing policy, and approve a customer release before issuing a license.');
+elseif(!$softwareCustomers): admin_component_notice('info','No active customer is available','Create or reactivate a customer in the protected client workflow, then return to this wizard.',[['href'=>$manageCustomersHref,'label'=>'Manage customers']]);
 else: ?>
 <section class="admin-form-section" aria-labelledby="license-wizard-step-title">
 <header><h2 id="license-wizard-step-title">Step <?=$wizardStep?> of 6 — <?=esc([1=>'Select software',2=>'Select edition',3=>'Select license type',4=>'Select or create customer',5=>'Configure domain, duration and restrictions',6=>'Review and generate'][$wizardStep])?></h2>
