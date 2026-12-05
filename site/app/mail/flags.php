@@ -37,7 +37,7 @@ function mail_flags_outcomes(): array {
 function mail_flag_outcome(string $code): string {return mail_flags_outcomes()[$code]??'No final result was recorded. Try again after the request limit.';}
 function mail_flag_authority(string $id,?int $revision=null,bool $ready=true): array {
     [$actor,$row]=mail_inbox_authority($id,$revision,false);
-    if($ready&&!mail_flags_ready())throw new RuntimeException('An owner must prepare message flags in Email accounts first.');
+    if($ready&&!mail_flags_ready())throw new AdminCorrectiveException('An owner must prepare message flags in Email accounts first.');
     return [$actor,$row];
 }
 function mail_flag_transport(array $row,#[\SensitiveParameter] array $secrets,string $address,string $folder,string $validity,string $uid,bool $seen,callable $authorize): array {
@@ -76,9 +76,9 @@ function mail_message_mark(string $id,int $revision,string $folder,string $valid
         try {EndpointPolicy::host($row['imap_host']);EndpointPolicy::port('imap',(int)$row['imap_port'],$row['imap_encryption']);}
         catch(InvalidArgumentException) {throw new InvalidArgumentException('Message flags require a public incoming server on 993/TLS or 143/STARTTLS. Ask an owner to check the saved settings.');}
         $now=time();
-        if(one('SELECT id FROM '.table('mail_flag_requests').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$id,$now-5]))throw new RuntimeException('Wait 5 seconds between flag requests for this account.');
+        if(one('SELECT id FROM '.table('mail_flag_requests').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$id,$now-5]))throw new AdminCorrectiveException('Wait 5 seconds between flag requests for this account.');
         foreach(['account_id'=>$id,'actor_id'=>$actor['id']] as $column=>$value) {
-            if((int)query('SELECT COUNT(*) FROM '.table('mail_flag_requests').' WHERE '.$column.'=? AND started_epoch>?',[$value,$now-3600])->fetchColumn()>=120)throw new RuntimeException('The hourly flag request limit for this account or administrator has been reached. Try again later.');
+            if((int)query('SELECT COUNT(*) FROM '.table('mail_flag_requests').' WHERE '.$column.'=? AND started_epoch>?',[$value,$now-3600])->fetchColumn()>=120)throw new AdminCorrectiveException('The hourly flag request limit for this account or administrator has been reached. Try again later.');
         }
         $started=['id'=>bin2hex(random_bytes(16)),'account_id'=>$id,'account_revision'=>$revision,'actor_id'=>(int)$actor['id'],'folder'=>$folder,'uidvalidity'=>$validity,'uid'=>$uid,'mark_seen'=>(int)$seen,'started_at'=>gmdate('Y-m-d H:i:s',$now),'started_epoch'=>$now];
         query('INSERT INTO '.table('mail_flag_requests').' (id,account_id,account_revision,actor_id,folder,uidvalidity,uid,mark_seen,started_at,started_epoch) VALUES (?,?,?,?,?,?,?,?,?,?)',array_values($started));

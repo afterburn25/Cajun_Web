@@ -5,6 +5,7 @@ on:
     paths:
       - 'foundation/revisions/**'
       - 'site/includes/foundation/revisions/**'
+      - 'site/includes/errors.php'
       - 'site/app/settings/revisions.php'
       - 'site/admin/views/studio/history.php'
       - 'site/assets/css/admin.css'
@@ -21,6 +22,7 @@ on:
     paths:
       - 'foundation/revisions/**'
       - 'site/includes/foundation/revisions/**'
+      - 'site/includes/errors.php'
       - 'site/app/settings/revisions.php'
       - 'site/admin/views/studio/history.php'
       - 'site/assets/css/admin.css'

@@ -1,3 +1,7 @@
+## 2026-12-05 — Cajun Web Pro beta.2 private staging successor
+
+CWP `1.28.0-beta.2` is the owner-controlled successor to the retained beta.1 staging record. It adds the first administration-redesign milestone and must preserve the exact private beta.1 baseline as an authenticated upgrade input. Build, signature, draft-release and fetch-back controls remain unchanged. The exact merged and resulting-main-qualified commit is the only release source; preparation does not authorize publication or live operations.
+
 ## 2026-12-02 — private coordinated beta staging
 
 CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` are private evidence-collection builds, not public stable releases. Exact accepted main commits must build the archives on hosted Linux. A staging-only RSA key outside each source tree signs complete release-set manifests; its public half and fingerprint accompany the assets. The signing records must keep production, public publication and live-operation authorization false.

@@ -119,7 +119,10 @@ function load(storage) {
       }[selector] ?? null;
     },
     querySelectorAll(selector) {
-      assert.equal(selector, 'form[data-software-package-upload]');
+      assert.ok(
+        selector === '[data-software-editions]' || selector === 'form[data-software-package-upload]',
+        `Unexpected selector: ${selector}`,
+      );
       return [];
     },
   };

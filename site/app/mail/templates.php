@@ -18,10 +18,10 @@ function mail_templates_registry(): PlaceholderRegistry {
     return new PlaceholderRegistry(['client_name'=>'Client name','project_name'=>'Project name','studio_name'=>'Studio name','portal_url'=>'Client sign-in address']);
 }
 function mail_templates_actor(bool $ready=true): array {
-    if (support_current() || array_key_exists('support',$_GET)) throw new RuntimeException('Leave client support to use your own templates.');
+    if (support_current() || array_key_exists('support',$_GET)) throw new AdminCorrectiveException('Leave client support to use your own templates.');
     $actor=admin_user();
-    if (!$actor || !staff_can('mail.templates.manage',$actor)) throw new RuntimeException('Template access unavailable.');
-    if ($ready && !mail_templates_ready()) throw new RuntimeException('An owner must enable the template library first.');
+    if (!$actor || !staff_can('mail.templates.manage',$actor)) throw new AdminCorrectiveException('Template access unavailable.');
+    if ($ready && !mail_templates_ready()) throw new AdminCorrectiveException('An owner must enable the template library first.');
     return $actor;
 }
 function mail_templates_audit(int $actor,string $action,string $detail): void {
@@ -75,14 +75,14 @@ function mail_templates_create(string $name,string $subject,string $body,string 
 function mail_templates_change(string $id,int $expected,string $action,array $content=[]): string {
     return staff_locked(fn()=>staff_transaction(function() use ($id,$expected,$action,$content): string {
         $actor=mail_templates_actor();$row=mail_templates_row($id,$actor,true);
-        if ($expected<1 || (int)$row['revision']!==$expected) throw new RuntimeException('This template changed. Reload it before saving; your submitted text has been kept below.');
+        if ($expected<1 || (int)$row['revision']!==$expected) throw new AdminCorrectiveException('This template changed. Reload it before saving; your submitted text has been kept below.');
         $model=mail_templates_model($row);$at=time();$by=(string)$actor['id'];
         if ($action==='duplicate') {
             $name=mail_templates_text((string)($content['name']??''),'Copy name',120);
             $copy=$model->duplicate(bin2hex(random_bytes(16)),$name,$by,$at);
             mail_templates_persist($copy,1,(int)$actor['id'],'duplicate',true);return $copy->id;
         }
-        if (!mail_templates_editable($row,$actor)) throw new RuntimeException('Only its creator or an owner can change a shared template. Duplicate it to make your own copy.');
+        if (!mail_templates_editable($row,$actor)) throw new AdminCorrectiveException('Only its creator or an owner can change a shared template. Duplicate it to make your own copy.');
         if ($action==='edit') {
             [$name,$subject,$body]=mail_templates_content((string)($content['name']??''),(string)($content['subject']??''),(string)($content['body']??''));
             // Canonical edit enforces lifecycle and placeholder validation before renaming the draft.

@@ -53,6 +53,9 @@ try:
         not build.source_only_agent_guidance('.other-agent/01-continuity.md'))
     rejects('Builder still refuses unknown Cline runtime paths',
         lambda:build.full_project_area('.clinerules/runtime.php'))
+    check('FULL-PROJECT retains reviewed development source areas',
+        all(build.full_project_area(name) is None for name in (
+            '.github/workflows/example.yml','tests/example.py','tools/example.py')))
     long_name='site/includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/src/Header/Consumer/QuotedStringMimeLiteralPartTokenSplitPatternTrait.php'
     check('Builder reads the exact long dependency Git blob without filesystem path ambiguity',build.source_bytes(commit,long_name)==(ROOT/long_name).read_bytes())
     version_root=WORK/'version-check';version_root.mkdir();(version_root/'VERSION').write_text((ROOT/'VERSION').read_text())
@@ -66,6 +69,9 @@ try:
     rejects('Builder rejects missing root VERSION',lambda:build.release_version(version_root,build.SITE))
     check('Builder accepts exact organized scaffold inventory',len(build.inventory())>100)
     check('Installer inventory uses portable case-sensitive path order',list(build.inventory())==sorted(build.inventory()))
+    temporary('.github/workflows/customer-package.yml',b'name: forbidden\n','Builder rejects GitHub workflows from COMPLETE-UPLOAD and UPDATE')
+    temporary('tests/customer-package.php',b'<?php exit;\n','Builder rejects test source from COMPLETE-UPLOAD and UPDATE')
+    temporary('tools/customer-package.py',b'raise SystemExit\n','Builder rejects development tools from COMPLETE-UPLOAD and UPDATE')
     temporary('storage/client.zip',b'customer bytes','Builder rejects runtime storage contents')
     temporary('upload/staging.php',b'<?php exit; ?>private','Builder rejects upload staging contents')
     temporary('storage/index.php',b'<?php echo "changed";','Builder rejects altered scaffold metadata')

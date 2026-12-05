@@ -64,7 +64,7 @@ try{
 
     $source=file_get_contents($root.'/site/app/billing/finance_subscription.php');
     if(!preg_match('/^function license_finance_subscription_settle\(.*?(?=^function |\z)/ms',$source,$match))throw new RuntimeException('Missing settlement source');
-    eval('namespace FinancePayoffRetirement; use \\RuntimeException; use \\InvalidArgumentException; use \\Throwable; '.$match[0]);
+    eval('namespace FinancePayoffRetirement; use \\AdminCorrectiveException; use \\RuntimeException; use \\InvalidArgumentException; use \\Throwable; '.$match[0]);
     foreach(['normal','cancel_timeout','lost_cancel_reply','already_expired','wrong_amount'] as $scenario){
         $offer=fep_seed('settlement-'.$scenario,500);$license=(int)$offer['license_id'];
         query('UPDATE '.table('license_financing')." SET state='active' WHERE license_id=?",[$license]);

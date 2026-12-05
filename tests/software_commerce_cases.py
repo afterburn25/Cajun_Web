@@ -81,6 +81,22 @@ def _license_card(soup, response, license_key):
     return cards[0]
 
 
+def _inline_customer_side_effect_counts():
+    """Snapshot only fixed installed message, payment and entitlement surfaces that exist."""
+    names=(
+        'studio_messages','notification_feed','notification_deliveries',
+        'mail_submissions','mail_submission_dispatches','mail_submission_results',
+        'software_notices','software_orders','software_subscriptions','software_charges',
+        'website_licenses','software_entitlements',
+    )
+    counts={}
+    for name in names:
+        exists=db('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',[f'ci_{name}'])
+        if exists==[{'n':1}]:
+            counts[name]=db(f'SELECT COUNT(*) AS n FROM ci_{name}')[0]['n']
+    return counts
+
+
 def run_browser(env, browser):
     root, qa, base, check = (env[k] for k in ['ROOT','QA','BASE','check'])
     soup, token, form_data, submit = (env[k] for k in ['soup','token','form_data','submit'])
@@ -155,7 +171,7 @@ def run_browser(env, browser):
               response.status_code==200 and settings('invoice_ledger_schema_version')==[{'value':'1'}])
 
     legacy_pre_v3=None
-    if settings('software_commerce_version') != [{'value':'3'}]:
+    if settings('software_commerce_version') != [{'value':'4'}]:
         pre_v3=_product_data()
         pre_v3.update({
             'sku':'SOFTWARE-PRE-V3',
@@ -195,14 +211,14 @@ def run_browser(env, browser):
               and db("SELECT COUNT(*) AS n FROM ci_website_licenses WHERE product_id='SOFTWARE-PRE-V3'")==[{'n':0}])
 
     before=admin.get(licenses,timeout=25)
-    if settings('software_commerce_version') != [{'value':'3'}]:
+    if settings('software_commerce_version') != [{'value':'4'}]:
         setup=_action_form(soup,before,'software_commerce_setup')
         check('Software commerce owner setup is explicit before use',True)
         data=form_data(setup)
         response=admin.post(licenses,data=data,timeout=40)
         check('Software commerce owner preparation succeeds through actual admin form',
               response.status_code==200
-              and settings('software_commerce_version')==[{'value':'3'}]
+              and settings('software_commerce_version')==[{'value':'4'}]
               and 'Software license and purchase storage is prepared' in response.text)
     else:
         check('Software commerce storage is already prepared for installed acceptance',True)
@@ -802,9 +818,9 @@ def run_browser(env, browser):
           and good.headers.get('Content-Type')=='application/zip'
           and good.headers.get('Cache-Control')=='private, no-store')
     download_audit=db("SELECT detail FROM ci_audit WHERE action='software.download' ORDER BY id DESC LIMIT 1")
-    check('Software download audit binds asset license invoice and unit',
+    check('Software download audit binds asset license invoice unit and package context',
           download_audit==[{'detail':'Asset '+str(asset_id)+' license '+str(license_id)
-              +' invoice '+str(invoice)+' unit 1 downloaded'}])
+              +' invoice '+str(invoice)+' unit 1 package full group 0 downloaded'}])
     check('Foreign customer cannot download another tenant software ZIP',
           bob.get(download,timeout=25).status_code==404)
     wrong_entitlement=base+'/existing/api/software-download.php?id='+str(asset_id)+'&license='+str(orphan['license_id'])
@@ -974,7 +990,7 @@ def run_browser(env, browser):
           and 'software-moved.example' in owner_history.text)
 
     # Chromium: real packaged My Software page renders without JS errors or overflow.
-    context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce')
+    context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce',has_touch=True)
     context.add_cookies([{'name':c.name,'value':c.value,'url':base+'/existing/'} for c in alice.cookies])
     p=context.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(portal);expect(p.get_by_role('heading',name='Software & Licenses')).to_be_visible()
@@ -992,22 +1008,31 @@ def run_browser(env, browser):
     context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce')
     context.add_cookies([{'name':c.name,'value':c.value,'url':base+'/existing/'} for c in admin.cookies])
     p=context.new_page();onboarding_errors=[];p.on('pageerror',lambda e:onboarding_errors.append(str(e)))
-    p.goto(catalog+'#software-onboarding');expect(p.get_by_role('heading',name='Add software from a ZIP')).to_be_visible()
+    p.goto(catalog);expect(p.get_by_role('heading',name='Add software',exact=True)).to_be_visible()
+    onboarding=p.locator('#software-existing-package-tools')
+    legacy_tools=onboarding.locator('details').first
+    legacy_tools.locator('summary').click()
+    expect(legacy_tools).to_have_js_property('open',True)
     check('Installed onboarding exposes browser upload progress and no server-path input',
-          p.locator('form[data-software-package-upload] progress[data-upload-progress]').count()==1
-          and p.locator('input[name=path], input[name=file_path]').count()==0)
+          legacy_tools.locator('form[data-software-package-upload] progress[data-upload-progress]').count()==1
+          and legacy_tools.locator('input[name=path], input[name=file_path]').count()==0)
     invalid_zip=qa/'Software-Onboarding-Invalid.zip';invalid_zip.write_bytes(b'not a ZIP package; retained only for the rejected browser upload')
-    p.locator('input[type=file][name=package]').set_input_files(str(invalid_zip))
-    p.get_by_role('button',name='Upload and review').click()
-    expect(p.locator('[data-upload-status]')).to_contain_text('Archive is not a readable ZIP.',timeout=40000)
+    legacy_tools.locator('input[type=file][name=package]').set_input_files(str(invalid_zip))
+    legacy_tools.get_by_role('button',name='Upload and review').click()
+    expect(legacy_tools.locator('[data-upload-status]')).to_contain_text('Archive is not a readable ZIP.',timeout=40000)
     check('Rejected XHR upload keeps a recoverable form without replacing the document',
           p.locator('form[data-software-package-upload]').count()==1 and 'software_upload=' not in p.url)
-    p.locator('input[type=file][name=package]').set_input_files(str(onboarding_zip))
-    p.get_by_role('button',name='Upload and review').click()
+    legacy_tools.locator('input[type=file][name=package]').set_input_files(str(onboarding_zip))
+    legacy_tools.get_by_role('button',name='Upload and review').click()
     expect(p.get_by_text('Stored securely.',exact=False)).to_be_visible(timeout=40000)
-    onboarding=p.locator('#software-onboarding')
+    onboarding=p.locator('#software-existing-package-tools')
+    legacy_tools=onboarding.locator('details').first
+    expect(onboarding).to_be_focused()
     expect(onboarding.locator('input[name=title]')).to_have_value('Installed Browser Capture')
     expect(onboarding.locator('input[name=version]')).to_have_value('4.0.0')
+    check('Legacy upload success targets and opens the existing-package review section',
+          urlparse(p.url).fragment=='software-existing-package-tools'
+          and legacy_tools.evaluate('element => element.open'))
     review_url=p.url
     p.reload();expect(p.get_by_text('Stored securely.',exact=False)).to_be_visible(timeout=40000)
     check('XHR onboarding keeps its durable review URL across refresh',
@@ -1021,14 +1046,385 @@ def run_browser(env, browser):
     p.set_viewport_size({'width':1440,'height':1000})
     p.get_by_role('button',name='Save draft product').click()
     expect(p.get_by_text('Draft software product saved.',exact=False)).to_be_visible(timeout=40000)
+    onboarding=p.locator('#software-existing-package-tools');legacy_tools=onboarding.locator('details').first
+    expect(onboarding).to_be_focused()
+    check('Legacy save success keeps the advanced existing-product section visibly open',
+          urlparse(p.url).fragment=='software-existing-package-tools'
+          and 'software_product' in parse_qs(urlparse(p.url).query)
+          and legacy_tools.evaluate('element => element.open'))
     check('Installed onboarding browser creates the exact reviewed draft product',
           db("SELECT status FROM ci_catalog_products WHERE sku='SOFTWARE-INSTALLED-CAPTURE'")==[{'status':'draft'}])
     check('Installed onboarding browser retains the reviewed package owner-private',
           db("SELECT is_published FROM ci_software_assets WHERE sku='SOFTWARE-INSTALLED-CAPTURE' AND version='4.0.0'")==[{'is_published':0}])
+    p.goto(licenses+'#license-create')
+    no_release_quick=p.locator('#license-create details').filter(has_text='Advanced quick issue').first
+    no_release_quick.locator('summary').click()
+    no_release_quick.locator('[name=product_id]').select_option('SOFTWARE-INSTALLED-CAPTURE')
+    no_release_quick.locator('[name=customer_id]').select_option('1')
+    no_release_quick.locator('[name=domain]').fill('no-release.example')
+    no_release_quick.get_by_role('button',name='Review customer license').click()
+    expect(p.get_by_text('License issuance is unavailable until a customer release is approved.')).to_be_visible()
+    p.get_by_role('link',name='Add another version').click()
+    onboarding=p.locator('#software-existing-package-tools');legacy_tools=onboarding.locator('details').first
+    expect(onboarding.get_by_role('heading',name='Existing software packages')).to_be_visible()
+    expect(onboarding).to_be_focused()
+    check('License review Add another version deep link opens the existing-product upload controls',
+          urlparse(p.url).fragment=='software-existing-package-tools'
+          and 'software_product' in parse_qs(urlparse(p.url).query)
+          and legacy_tools.evaluate('element => element.open'))
     if onboarding_errors:
         raise AssertionError('Installed onboarding browser errors: '+repr(onboarding_errors))
     check('Installed onboarding browser saves without uncaught script errors',True)
-    context.close();onboarding_zip.unlink();invalid_zip.unlink()
+    onboarding_zip.unlink();invalid_zip.unlink()
+
+    wizard_visual_evidence=[]
+
+    def capture_admin_wizard(label, slug):
+        for size, width, height in (('Desktop',1440,1000),('Mobile',320,800)):
+            target=qa/(slug+'-'+size+'.png')
+            check(label+' '+size.lower()+' capture target is new',not target.exists())
+            p.set_viewport_size({'width':width,'height':height})
+            p.evaluate('async () => { if (document.fonts) await document.fonts.ready; }')
+            check(label+' '+size.lower()+' uses the exact review viewport',
+                  p.evaluate('innerWidth')==width and p.evaluate('innerHeight')==height)
+            check(label+' '+size.lower()+' fits viewport',
+                  p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+            if size=='Mobile':
+                check(label+' mobile uses the collapsed navigation chrome',
+                      not p.locator('.admin-sidebar').is_visible()
+                      and p.locator('.sidebar-toggle').is_visible())
+            else:
+                check(label+' desktop retains the primary navigation chrome',
+                      p.locator('.admin-sidebar').is_visible())
+            image=p.screenshot(full_page=True,animations='disabled')
+            target.write_bytes(image)
+            digest=hashlib.sha256(image).hexdigest()
+            check(label+' '+size.lower()+' capture is a nonempty PNG',
+                  len(image)>8 and image.startswith(b'\x89PNG\r\n\x1a\n'))
+            wizard_visual_evidence.append({
+                'file':target.name,
+                'label':label,
+                'viewport':{'width':width,'height':height},
+                'bytes':len(image),
+                'sha256':digest,
+            })
+        p.set_viewport_size({'width':1440,'height':1000})
+
+    # The ordinary five-step product flow stays compact, preserves its draft,
+    # and reaches exact package review without exposing legacy SKU tools.
+    guided_zip=qa/'Software-Product-Wizard.zip'
+    guided_zip.write_bytes(_onboarding_zip('Installed Guided Product','5.0.0'))
+    p.goto(catalog)
+    navigation=p.locator('[data-admin-navigation]')
+    navigation_search=p.locator('[data-admin-nav-search]')
+    navigation_status=p.locator('[data-admin-nav-search-status]')
+    catalog_group=navigation.locator('[data-nav-group="catalog"]')
+    clients_group=navigation.locator('[data-nav-group="clients"]')
+    expect(navigation_search).to_be_visible()
+    expect(catalog_group).to_have_attribute('open','')
+    expect(catalog_group).to_have_attribute('data-active','true')
+    clients_group.locator('summary').click()
+    expect(clients_group).to_have_attribute('open','')
+    navigation_search.fill('license')
+    expect(navigation_status).to_have_text('1 administration page found')
+    visible_navigation=navigation.locator('a[data-nav-item]:visible')
+    check('Installed administration search narrows organized navigation to the matching page',
+          visible_navigation.count()==1
+          and visible_navigation.first.inner_text().strip()=='Licenses & software')
+    navigation_search.press('Escape')
+    expect(navigation_search).to_have_value('')
+    expect(navigation_status).to_have_text('')
+    expect(clients_group).to_have_attribute('open','')
+    check('Installed administration search restores the disclosure state captured before filtering',
+          catalog_group.get_attribute('open') is not None
+          and clients_group.get_attribute('open') is not None)
+    clients_group.locator('summary').click()
+    expect(clients_group).not_to_have_attribute('open','')
+    p.set_viewport_size({'width':320,'height':800})
+    navigation_toggle=p.locator('.sidebar-toggle')
+    expect(navigation_toggle).to_be_visible()
+    navigation_toggle.click()
+    expect(navigation_toggle).to_have_attribute('aria-expanded','true')
+    expect(p.locator('.admin-sidebar')).to_be_visible()
+    check('Installed administration mobile drawer opens without horizontal overflow',
+          p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    p.keyboard.press('Escape')
+    expect(navigation_toggle).to_have_attribute('aria-expanded','false')
+    check('Installed administration mobile drawer Escape restores toggle focus',
+          navigation_toggle.evaluate('(node)=>node===document.activeElement'))
+    p.set_viewport_size({'width':1440,'height':1000})
+    add_software=p.locator('a.catalog-primary-action').filter(has_text='Add software')
+    add_software.click()
+    wizard=p.locator('#software-onboarding')
+    expect(wizard.get_by_role('heading',name='Create software product')).to_be_visible()
+    expect(wizard).to_be_focused()
+    check('Ordinary Add software CTA opens only the guided wizard',
+          parse_qs(urlparse(p.url).query).get('software_wizard_step')==['1']
+          and urlparse(p.url).fragment=='software-onboarding'
+          and not p.locator('#catalog-advanced-tools').evaluate('element => element.open'))
+    check('Installed product wizard starts with one edition instead of five empty cards',
+          wizard.locator('[data-software-edition]:visible').count()==1
+          and wizard.locator('[data-software-edition]').count()==6
+          and not p.locator('#software-existing-package-tools details').first.evaluate('element => element.open'))
+    help_toggle=wizard.locator('.admin-context-help > summary').first
+    help_toggle.focus();p.keyboard.press('Enter')
+    expect(help_toggle.locator('..')).to_have_attribute('open','')
+    p.keyboard.press('Enter')
+    add_edition=wizard.locator('[data-software-edition-add]')
+    add_edition.focus();p.keyboard.press('Enter')
+    expect(wizard.locator('[data-software-edition="1"]')).to_be_visible()
+    check('Installed product wizard add-edition control moves keyboard focus to the new name',
+          p.evaluate('document.activeElement && document.activeElement.name')=='edition_name_1')
+    wizard.locator('[name=software_name]').fill('Installed Guided Product')
+    wizard.locator('[name=software_description]').fill('Generic installed-browser wizard acceptance product.')
+    wizard.locator('[name=edition_name_0]').fill('Lite')
+    wizard.locator('[name=edition_description_0]').fill('Entry edition')
+    wizard.locator('[name=edition_name_1]').fill('Lite')
+    wizard.locator('[name=edition_description_1]').fill('Professional edition')
+    wizard.locator('button[name=wizard_target][value="1"]').click()
+    expect(wizard.get_by_role('alert')).to_contain_text('Each edition needs a different name.')
+    check('Installed product validation recovers all posted Step 1 values and edition visibility',
+          wizard.locator('[name=software_name]').input_value()=='Installed Guided Product'
+          and wizard.locator('[name=edition_name_0]').input_value()=='Lite'
+          and wizard.locator('[name=edition_name_1]').input_value()=='Lite'
+          and wizard.locator('[data-software-edition]:visible').count()==2)
+    wizard.locator('[name=edition_name_1]').fill('Pro')
+    wizard.locator('button[name=wizard_target][value="1"]').click()
+    expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
+    saved_drafts=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE actor_id=1 AND state='editing' ORDER BY updated_at DESC LIMIT 1")
+    p.goto(licenses);p.goto(catalog)
+    p.locator('a.catalog-primary-action').filter(has_text='Add software').click()
+    wizard=p.locator('#software-onboarding');expect(wizard).to_be_focused()
+    check('Installed product wizard resumes its durable saved draft after leaving the page',
+          len(saved_drafts)==1 and saved_drafts[0]['state']=='editing'
+          and saved_drafts[0]['name']=='Installed Guided Product'
+          and wizard.locator('[data-software-edition]:visible').count()==2
+          and wizard.locator('[name=edition_name_1]').input_value()=='Pro')
+    alternate=fixture('wizard-draft',1);p.reload();wizard=p.locator('#software-onboarding')
+    stale_save=context.new_page();stale_save.goto(p.url);stale_discard=context.new_page();stale_discard.goto(p.url)
+    resume_details=wizard.locator('details').filter(has_text='Resume another saved draft')
+    resume_details.locator('summary').click()
+    resume_form=resume_details.locator('form').filter(
+        has=p.locator(f'[name="draft_key"][value="{alternate["request_key"]}"]'))
+    resume_form.get_by_role('button',name='Resume Browser alternate draft 1',exact=False).click()
+    expect(wizard.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    stale_step=stale_save.locator('form').filter(
+        has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
+    stale_step.locator('[name=software_description]').fill('A stale tab must not overwrite the resumed draft.')
+    stale_step.locator('button[name=wizard_target][value="1"]').click()
+    expect(stale_save.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    stale_recovery=stale_save.locator('#software-onboarding')
+    expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    check('Stale wizard response renders authoritative resumed-draft values',
+          stale_recovery.locator('[name=software_description]').input_value()
+          !='A stale tab must not overwrite the resumed draft.')
+    stale_recovery.locator('button[name=wizard_target][value="1"]').click()
+    expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    stale_discard_form=stale_discard.locator('form').filter(
+        has=stale_discard.locator('[name=action][value="catalog_software_wizard_discard"]'))
+    stale_discard_form.locator('[name=confirm]').check();stale_discard_form.get_by_role('button',name='Discard draft').click()
+    expect(stale_discard.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    retained_two_tabs=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE request_key IN (?,?) ORDER BY request_key",
+                         [saved_drafts[0]['request_key'],alternate['request_key']])
+    check('Installed two-tab wizard refuses stale save and discard after exact resume',
+          len(retained_two_tabs)==2 and all(row['state']=='editing' for row in retained_two_tabs)
+          and sorted(row['name'] for row in retained_two_tabs)==['Browser alternate draft 1','Installed Guided Product'])
+    p.reload();wizard=p.locator('#software-onboarding')
+    current_details=wizard.locator('details').filter(has_text='Resume another saved draft');current_details.locator('summary').click()
+    current_form=current_details.locator('form').filter(
+        has=p.locator(f'[name="draft_key"][value="{saved_drafts[0]["request_key"]}"]'))
+    current_form.get_by_role('button',name='Resume Installed Guided Product',exact=False).click()
+    expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
+    stale_save.close();stale_discard.close()
+    capture_admin_wizard('Product wizard step 1','Software-Product-Wizard-Step-1')
+    wizard.locator('button[name=wizard_target][value="2"]').click()
+    expect(wizard.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    for edition in range(2):
+        for term, price in [('once','49.00'),('month','9.00'),('year','90.00')]:
+            wizard.locator(f'[name="offer_{edition}_{term}"]').check()
+            wizard.locator(f'[name="price_{edition}_{term}"]').fill(price)
+    capture_admin_wizard('Product wizard step 2','Software-Product-Wizard-Step-2')
+    wizard.locator('button[name=wizard_target][value="3"]').click()
+    expect(wizard.get_by_role('heading',name='Licensing rules')).to_be_visible()
+    first_rules=wizard.locator('fieldset.workspace-card').first
+    rule_help_topics=['Maximum lifetime activations','Support entitlement','Staging domains',
+                      'Development domains','Domain restriction','License duration']
+    check('Installed licensing step exposes both edition rule sets without internal SKU input',
+          wizard.locator('fieldset.workspace-card').count()==2
+          and wizard.locator('input[name=sku],input[name^="product_id"]').count()==0)
+    check('Installed licensing step provides accessible help for every advanced edition rule',
+          all(first_rules.locator(f'.admin-context-help > summary[aria-label="Help: {topic}"]').count()==1
+              for topic in rule_help_topics))
+    duration_help=first_rules.locator('.admin-context-help > summary[aria-label="Help: License duration"]')
+    duration_help.focus();p.keyboard.press('Enter')
+    expect(duration_help.locator('..')).to_have_attribute('open','')
+    expect(duration_help.locator('..')).to_contain_text('cannot be combined with a recurring offer')
+    capture_admin_wizard('Product wizard step 3 contextual help','Software-Product-Wizard-Step-3-Help')
+    p.keyboard.press('Enter')
+    capture_admin_wizard('Product wizard step 3','Software-Product-Wizard-Step-3')
+    wizard.locator('button[name=wizard_target][value="4"]').click()
+    expect(wizard.get_by_role('heading',name='Packages and releases')).to_be_visible()
+    wizard.locator('[name=version]').fill('5.0.0')
+    wizard.locator('[name=release_notes]').fill('Installed product wizard acceptance release.')
+    wizard.locator('[name=installation_instructions]').fill('Install the shared package through an approved private channel.')
+    wizard.locator('input[type=file][name=package]').set_input_files(str(guided_zip))
+    capture_admin_wizard('Product wizard step 4','Software-Product-Wizard-Step-4')
+    wizard.get_by_role('button',name='Validate package and continue').click()
+    expect(wizard.get_by_role('heading',name='Review and create')).to_be_visible(timeout=40000)
+    check('Installed product wizard review keeps legacy compatibility and explicit-SKU tools collapsed',
+          'software_wizard_upload=' in p.url
+          and not p.locator('#software-existing-package-tools details').first.evaluate('element => element.open')
+          and not p.locator('#catalog-advanced-tools').evaluate('element => element.open'))
+    capture_admin_wizard('Product wizard step 5','Software-Product-Wizard-Step-5')
+    wizard.get_by_role('button',name='Create 6 draft offering(s)').click()
+    expect(p.get_by_text('6 private draft offering(s) created',exact=False)).to_be_visible(timeout=40000)
+    created_offers=db("SELECT sku,status,term FROM ci_catalog_products WHERE sku LIKE 'SOFTWARE-INSTALLED-GUIDED-PRODUCT-%' ORDER BY sku")
+    check('Installed final create consumes its reviewed binding and retains a private generic six-offer graph',
+          len(created_offers)==6 and all(row['status']=='draft' for row in created_offers)
+          and sorted(row['term'] for row in created_offers)==['month','month','once','once','year','year'])
+    guided_zip.unlink()
+
+    # The six-step license flow uses the already approved synthetic software
+    # product and finishes through the real one-time key confirmation screen.
+    p.goto(licenses+'#license-create')
+    license_wizard=p.locator('#license-create')
+    expect(license_wizard.get_by_role('heading',name='Step 1 of 6',exact=False)).to_be_visible()
+    quick_issue=license_wizard.locator('details').filter(has_text='Advanced quick issue').first
+    check('Installed license wizard keeps the experienced quick-issue form collapsed',
+          not quick_issue.evaluate('element => element.open'))
+    quick_issue.locator('summary').click();expect(quick_issue).to_have_js_property('open',True)
+    quick_issue.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
+    quick_issue.locator('[name=customer_id]').select_option('1')
+    quick_issue.locator('[name=domain]').fill('invalid domain')
+    quick_issue.get_by_role('button',name='Review customer license').click()
+    license_wizard=p.locator('#license-create');quick_issue=license_wizard.locator('details').filter(has_text='Advanced quick issue').first
+    expect(p.get_by_role('alert')).to_contain_text('Invalid installation domain.')
+    check('Quick-issue validation overrides the stale stored review and reopens current corrective values',
+          quick_issue.evaluate('element => element.open')
+          and quick_issue.locator('[name=product_id]').input_value()=='SOFTWARE-HTTP-ACCEPT'
+          and quick_issue.locator('[name=customer_id]').input_value()=='1'
+          and quick_issue.locator('[name=domain]').input_value()=='invalid domain')
+    p.goto(licenses+'#license-create');license_wizard=p.locator('#license-create')
+    capture_admin_wizard('License wizard step 1','Software-License-Wizard-Step-1')
+    license_wizard.locator('[name=catalog_sku]').fill('SOFTWARE-HTTP-ACCEPT')
+    license_wizard.get_by_role('button',name='Continue to edition').click()
+    expect(license_wizard.get_by_role('heading',name='Step 2 of 6',exact=False)).to_be_visible()
+    expect(license_wizard.get_by_text('Normalized catalog relationships group billing options',exact=False)).to_be_visible()
+    capture_admin_wizard('License wizard step 2','Software-License-Wizard-Step-2')
+    license_wizard.locator('[name=edition_key]').select_option(index=1)
+    license_wizard.get_by_role('button',name='Continue to license type').click()
+    expect(license_wizard.get_by_role('heading',name='Step 3 of 6',exact=False)).to_be_visible()
+    license_wizard.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
+    license_wizard.locator('[name=license_type]').select_option('standard')
+    billing_help=license_wizard.locator('.admin-context-help > summary[aria-label="Help: Billing option"]')
+    billing_help.focus();p.keyboard.press('Enter')
+    expect(billing_help.locator('..')).to_have_attribute('open','')
+    expect(billing_help.locator('..')).to_contain_text('only customer-authorized checkout can enroll automatic renewal')
+    capture_admin_wizard('License wizard step 3 contextual help','Software-License-Wizard-Step-3-Help')
+    p.keyboard.press('Enter')
+    capture_admin_wizard('License wizard step 3','Software-License-Wizard-Step-3')
+    license_wizard.get_by_role('button',name='Continue to customer').click()
+    expect(license_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
+    inline_name='Wizard Inline Customer'
+    inline_email='wizard-inline-customer@example.invalid'
+    before_inline={
+        'clients':db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n'],
+        'audit':db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n'],
+    }
+    side_effects_before=_inline_customer_side_effect_counts()
+    stale=context.new_page();stale.goto(p.url)
+    stale_wizard=stale.locator('#license-create')
+    expect(stale_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
+    stale_create=stale_wizard.locator('form').filter(
+        has=stale_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+    stale_create.locator('[name=new_customer_name]').fill('Rejected stale customer')
+    stale_create.locator('[name=new_customer_email]').fill('rejected-stale@example.invalid')
+    inline_create=license_wizard.locator('form').filter(
+        has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+    inline_create.locator('[name=new_customer_name]').fill(inline_name)
+    inline_create.locator('[name=new_customer_email]').fill(inline_email)
+    inline_create.get_by_role('button',name='Create and select customer').click()
+    expect(license_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
+    expect(p.get_by_text('Active customer created and selected.',exact=False)).to_be_visible()
+    created_customer=db('SELECT id,name,email,active,password_hash,invite_hash,invite_expires FROM ci_studio_clients WHERE email=?',[inline_email])
+    created_customer_id=int(created_customer[0]['id']) if len(created_customer)==1 else 0
+    check('Installed license wizard creates and selects one inactive-credential customer without messaging',
+          len(created_customer)==1 and created_customer[0]['name']==inline_name
+          and int(created_customer[0]['active'])==1 and created_customer[0]['password_hash']==''
+          and created_customer[0]['invite_hash'] is None and created_customer[0]['invite_expires'] is None
+          and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
+          and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
+          and db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
+          and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client' AND detail=?",[f'Client {created_customer_id}'])==[{'n':1}]
+          and _inline_customer_side_effect_counts()==side_effects_before)
+    stale_create.get_by_role('button',name='Create and select customer').click()
+    expect(stale.get_by_role('alert')).to_contain_text('changed in another tab')
+    check('Stale license-wizard tab cannot create another customer or audit record',
+          db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
+          and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n']==before_inline['audit']+1
+          and db('SELECT COUNT(*) AS n FROM ci_studio_clients WHERE email=?',['rejected-stale@example.invalid'])==[{'n':0}]
+          and _inline_customer_side_effect_counts()==side_effects_before)
+    stale.close()
+    inline_create=license_wizard.locator('form').filter(
+        has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+    inline_create.locator('[name=new_customer_name]').fill('Duplicate rejected customer')
+    inline_create.locator('[name=new_customer_email]').fill(inline_email)
+    inline_create.get_by_role('button',name='Create and select customer').click()
+    expect(p.get_by_role('alert')).to_contain_text('could not be saved')
+    check('Duplicate inline customer fails atomically and retains current license selection',
+          db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
+          and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n']==before_inline['audit']+1
+          and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
+          and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
+          and inline_create.locator('[name=new_customer_name]').input_value()=='Duplicate rejected customer'
+          and inline_create.locator('[name=new_customer_email]').input_value()==inline_email
+          and _inline_customer_side_effect_counts()==side_effects_before)
+    capture_admin_wizard('License wizard step 4','Software-License-Wizard-Step-4')
+    license_wizard.get_by_role('button',name='Continue to restrictions').click()
+    expect(license_wizard.get_by_role('heading',name='Step 5 of 6',exact=False)).to_be_visible()
+    license_wizard.locator('[name=domain]').fill('wizard-acceptance.example')
+    capture_admin_wizard('License wizard step 5','Software-License-Wizard-Step-5')
+    license_wizard.get_by_role('button',name='Continue to review').click()
+    expect(license_wizard.get_by_role('heading',name='Step 6 of 6',exact=False)).to_be_visible()
+    expect(license_wizard.get_by_text('wizard-acceptance.example',exact=True)).to_be_visible()
+    capture_admin_wizard('License wizard step 6','Software-License-Wizard-Step-6')
+    license_wizard.get_by_role('button',name='Continue to exact policy review').click()
+    issue=license_wizard.locator('form').filter(has=license_wizard.locator('input[name=action][value="software_license_issue"]'))
+    expect(issue.get_by_role('button',name='5. Issue reviewed license')).to_be_visible()
+    issue.locator('[name=confirm]').check();issue.get_by_role('button',name='5. Issue reviewed license').click()
+    confirmation=p.locator('#license-created')
+    expect(confirmation.get_by_role('heading',name='License created')).to_be_visible()
+    expect(confirmation.locator('#created-license-key')).not_to_have_value('')
+    confirmation.locator('[data-copy-license-key]').click()
+    expect(confirmation.locator('#license-copy-status')).not_to_have_text('Copy this key now and store it through an approved private channel.')
+    check('Installed license wizard creates one reviewed key without payment, renewal, message or provider action',
+          confirmation.get_by_text('No payment, automatic renewal, customer message, or provider operation was performed.').count()==1
+          and db("SELECT COUNT(*) AS n FROM ci_website_licenses WHERE customer_id=? AND product_id='SOFTWARE-HTTP-ACCEPT' AND domain='wizard-acceptance.example'",[created_customer_id])==[{'n':1}])
+    capture_admin_wizard('License wizard confirmation','Software-License-Wizard-Confirmation')
+    visual_manifest=qa/'software-wizard-visual-evidence.json'
+    check('Software wizard visual manifest target is new',not visual_manifest.exists())
+    expected_visual_files=(5+6+1+2)*2
+    check('Software wizard visual evidence covers every product, license and confirmation state',
+          len(wizard_visual_evidence)==expected_visual_files
+          and len({item['file'] for item in wizard_visual_evidence})==expected_visual_files
+          and all(item['viewport']['width'] in (320,1440) for item in wizard_visual_evidence))
+    source_commit=subprocess.run(['git','rev-parse','HEAD'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
+    source_tree=subprocess.run(['git','rev-parse','HEAD^{tree}'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
+    visual_manifest.write_text(json.dumps({
+        'schema':1,
+        'scope':'Installed administration product and license wizard visual evidence; synthetic data and no live operation.',
+        'source_commit':source_commit,
+        'source_tree':source_tree,
+        'captures':wizard_visual_evidence,
+    },indent=2,sort_keys=True)+'\n',encoding='utf-8')
+    check('Software wizard visual manifest records exact nonempty capture hashes',
+          visual_manifest.stat().st_size>0
+          and len(source_commit)==40 and len(source_tree)==40
+          and all(len(item['sha256'])==64 and item['bytes']>8 for item in wizard_visual_evidence))
+    if onboarding_errors:
+        raise AssertionError('Installed administration wizard errors: '+repr(onboarding_errors))
+    check('Installed product and license wizards complete without uncaught script errors',True)
+    context.close()
 
     register=admin.get(licenses,timeout=25)
     legacy_deactivate={

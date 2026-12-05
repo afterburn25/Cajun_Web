@@ -8,6 +8,7 @@ schema = (root / 'site/database/schema/project_progress_schema.php').read_text(e
 validator = (root / 'site/database/schema/project_progress_validate_schema.php').read_text(encoding='utf-8')
 migration = (root / 'site/database/migrations/project_progress_migrate.php').read_text(encoding='utf-8')
 registry = (root / 'site/app/settings/database_schemas.php').read_text(encoding='utf-8')
+native = (root / 'tests/project_progress_schema_native.php').read_text(encoding='utf-8')
 
 checks = []
 
@@ -54,7 +55,9 @@ try:
           "if($version==='1'&&in_array(false,$existing,true))" in migration
           and 'Restore the original database before continuing.' in migration)
     check('Blank markers never adopt populated progress storage',
-          migration.count('Unrecognized project progress exists. No data was adopted.') == 2)
+          migration.count("throw new AdminCorrectiveException('Unrecognized project progress exists. No data was adopted.')") == 2
+          and "pp_exact(AdminCorrectiveException::class,'Unrecognized project progress exists. No data was adopted.')" in native
+          and "pp_exact(RuntimeException::class,'Unrecognized project progress exists. No data was adopted.')" not in native)
     check('Activation revalidates owner identity, auth version and marker under transaction',
           all(token in migration for token in (
               'staff_transaction(function()use($actor,$version,$schema)',

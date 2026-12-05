@@ -145,7 +145,7 @@ try{
 
     pp_base('progresspartial_');db()->exec('ALTER TABLE '.table('studio_jobs').' ADD UNIQUE KEY project_progress_owner(id,client_id)');
     $schema=project_progress_schema(config()['db']['prefix']);db()->exec($schema['studio_progress_events']);pp_event(str_repeat('4',32),1,1,1);
-    pp_refuse('Unmarked populated partial storage refuses adoption before creating peers',fn()=>project_progress_migrate(),pp_exact(RuntimeException::class,'Unrecognized project progress exists. No data was adopted.'));
+    pp_refuse('Unmarked populated partial storage refuses adoption before creating peers',fn()=>project_progress_migrate(),pp_exact(AdminCorrectiveException::class,'Unrecognized project progress exists. No data was adopted.'));
     pp_ok('Partial-storage refusal preserves the event and creates no missing table',pp_count('studio_progress_events')===1&&!pp_exists('studio_progress_requests')&&!pp_exists('studio_progress_heads')&&setting('project_progress_schema_version')==='');
 
     pp_base('progressindex_');db()->exec('ALTER TABLE '.table('studio_jobs').' ADD UNIQUE KEY project_progress_owner(client_id,id)');

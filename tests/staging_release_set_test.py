@@ -24,11 +24,35 @@ def sha(data: bytes) -> str:
 def run() -> list[dict]:
     checks = []
     passed = lambda name: checks.append({"name": name, "passed": True})
+    workflow = (ROOT / ".github/workflows/private-staging-release.yml").read_text(encoding="utf-8")
+    required_workflow_controls = (
+        "github.ref == 'refs/heads/main'",
+        "github.actor == github.repository_owner",
+        "github.triggering_actor == github.repository_owner",
+        "inputs.exact_main_commit == github.sha",
+        "ref: ${{ inputs.exact_main_commit }}",
+        "CWP_STAGING_PUBLIC_KEY_SHA256",
+        "884429d270ded015e32080a34adf012c17ea1976be2e9548a410c67cff7c9a8a",
+        'tag="v1.28.0-beta.2-private-staging-${GITHUB_SHA:0:12}"',
+        "-F draft=true -F prerelease=true",
+        "gh release download",
+        "jq '.files | length + 3'",
+        'cmp "$source" "$received/$name"',
+        'staging_release_set.py verify --dist "$received"',
+        'rm -- "$RUNNER_TEMP/cwp-staging-private.pem"',
+    )
+    assert all(control in workflow for control in required_workflow_controls)
+    assert "expected_assets=21" not in workflow and "-eq 21" not in workflow
+    artifact_block = workflow.partition(
+        "      - name: Retain verified staging packages as a downloadable Actions artifact")[2].partition(
+            "      - name: Create an unpublished collaborator-private draft")[0]
+    assert "path: dist" in artifact_block and "cwp-staging-private.pem" not in artifact_block
+    passed("Owner-only exact-main draft workflow retains derived-count, fetch-back and private-key boundaries")
     with tempfile.TemporaryDirectory(prefix="cwp-staging-set-test-") as folder:
         temp = Path(folder)
         dist = temp / "dist"
         dist.mkdir()
-        version = "1.28.0-beta.1"
+        version = "1.28.0-beta.2"
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         reports = []
         for kind in ("FULL-PROJECT", "COMPLETE-UPLOAD", "UPDATE"):

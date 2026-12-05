@@ -5,16 +5,16 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
 function mail_accounts_vault_key(bool $create=false): string {
     if (!function_exists('openssl_encrypt') || !function_exists('openssl_decrypt')) {
-        throw new RuntimeException('Protected email credentials require the PHP OpenSSL extension. Ask your hosting administrator to enable it.');
+        throw new AdminCorrectiveException('Protected email credentials require the PHP OpenSSL extension. Ask your hosting administrator to enable it.');
     }
     $configured=config()['storage'];$storage=realpath($configured);$root=realpath(CWP_ROOT);
     $document=empty($_SERVER['DOCUMENT_ROOT'])?false:realpath($_SERVER['DOCUMENT_ROOT']);
     if (is_link($configured) || !$storage || !$root || !$document || !is_dir($storage)) {
-        throw new RuntimeException('Email credentials require verified private storage outside the document root. Existing storage was not moved.');
+        throw new AdminCorrectiveException('Email credentials require verified private storage outside the document root. Existing storage was not moved.');
     }
     $normal=fn(string $path): string=>strtolower(str_replace('\\','/',rtrim($path,'/\\'))).'/';
     if (str_starts_with($normal($storage),$normal($root)) || str_starts_with($normal($storage),$normal($document))) {
-        throw new RuntimeException('Email credentials require private storage outside the document root. Ask your hosting administrator to configure it.');
+        throw new AdminCorrectiveException('Email credentials require private storage outside the document root. Ask your hosting administrator to configure it.');
     }
     $path=$storage.'/mail-master.key';
     clearstatcache(true,$path);

@@ -87,7 +87,8 @@ function database_schema_versions(): array {
         'service_orders_schema_version'=>'1',
         'service_plans_checkout_schema_version'=>'1',
         'service_plans_schema_version'=>'1',
-        'software_commerce_version'=>'3',
+        'software_commerce_version'=>'4',
+        'software_product_model_version'=>'2',
         'software_onboarding_version'=>'1',
         'staff_schema_version'=>'1',
         'studio_schema_version'=>'2',
@@ -108,7 +109,8 @@ function database_schema_upgrade_sources(): array {
         'payments_schema_version'=>['1'],
         'provider_inventory_schema_version'=>['1','2','3','4'],
         'provider_operations_schema_version'=>['1','2','3'],
-        'software_commerce_version'=>['1','2'],
+        'software_commerce_version'=>['1','2','3'],
+        'software_product_model_version'=>['1'],
     ];
 }
 
@@ -225,6 +227,7 @@ function database_schema_migrations(): array {
         'provider_inventory_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version','provider_settings_schema_version'],'file'=>'database/migrations/provider_inventory_migrate.php','function'=>'provider_inventory_migrate','arguments'=>'password'],
         'provider_operations_schema_version'=>['depends'=>['staff_schema_version','provider_settings_schema_version','provider_inventory_schema_version'],'file'=>'database/migrations/provider_operations_migrate.php','function'=>'provider_operations_migrate','arguments'=>'password'],
         'software_commerce_version'=>['depends'=>['staff_schema_version','studio_schema_version','license_schema_version','catalog_schema_version'],'file'=>'database/migrations/software_commerce_migrate.php','function'=>'software_commerce_prepare','arguments'=>'password'],
+        'software_product_model_version'=>['depends'=>['staff_schema_version','catalog_schema_version','software_commerce_version'],'file'=>'database/migrations/software_product_model_migrate.php','function'=>'software_product_model_prepare','arguments'=>'password'],
         'software_onboarding_version'=>['depends'=>['staff_schema_version','catalog_schema_version','software_commerce_version'],'file'=>'database/migrations/software_onboarding_migrate.php','function'=>'software_onboarding_prepare','arguments'=>'none'],
         'license_financing_schema_version'=>['depends'=>['staff_schema_version','license_schema_version','recurring_billing_schema_version'],'file'=>'database/migrations/license_financing_migrate.php','function'=>'license_financing_prepare','arguments'=>'password'],
         'license_finance_gateway_schema_version'=>['depends'=>['staff_schema_version','license_finance_offers_schema_version','payments_schema_version','invoice_ledger_schema_version'],'effects'=>['license_finance_recovery_schema_version'],'file'=>'database/migrations/license_finance_gateway_migrate.php','function'=>'license_finance_gateway_prepare','arguments'=>'password'],

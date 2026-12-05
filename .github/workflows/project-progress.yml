@@ -13,6 +13,7 @@ on:
       - 'site/includes/foundation/projects/ProjectProgressEvent.php'
       - 'site/includes/foundation/projects/ProjectSnapshot.php'
       - 'site/includes/foundation/projects/ProjectActionItems.php'
+      - 'site/includes/errors.php'
       - 'site/admin/controllers/studio.php'
       - 'site/admin/views/studio/clients.php'
       - 'site/admin/views/studio/job.php'
@@ -63,6 +64,7 @@ on:
       - 'site/includes/foundation/projects/ProjectProgressEvent.php'
       - 'site/includes/foundation/projects/ProjectSnapshot.php'
       - 'site/includes/foundation/projects/ProjectActionItems.php'
+      - 'site/includes/errors.php'
       - 'site/admin/controllers/studio.php'
       - 'site/admin/views/studio/clients.php'
       - 'site/admin/views/studio/job.php'
@@ -131,7 +133,7 @@ jobs:
         run: |
           mkdir -p qa
           docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/workspace:ro" -v "$PWD/qa:/workspace/qa" -w /workspace "${{ matrix.image }}" sh -ec '
-            for source in foundation/projects/ProjectProgressEvent.php foundation/projects/ProjectSnapshot.php foundation/projects/ProjectActionItems.php site/includes/foundation/projects/ProjectProgressEvent.php site/includes/foundation/projects/ProjectSnapshot.php site/includes/foundation/projects/ProjectActionItems.php site/app/projects/progress.php site/app/projects/progress_forms.php site/includes/layout/project_progress.php tests/project-progress/records.php tests/project-progress/forms.php tests/project-actions/records.php; do php -l "$source"; done
+            for source in foundation/projects/ProjectProgressEvent.php foundation/projects/ProjectSnapshot.php foundation/projects/ProjectActionItems.php site/includes/foundation/projects/ProjectProgressEvent.php site/includes/foundation/projects/ProjectSnapshot.php site/includes/foundation/projects/ProjectActionItems.php site/includes/errors.php site/app/projects/progress.php site/app/projects/progress_forms.php site/includes/layout/project_progress.php tests/project-progress/records.php tests/project-progress/forms.php tests/project-actions/records.php; do php -l "$source"; done
             cmp foundation/projects/ProjectProgressEvent.php site/includes/foundation/projects/ProjectProgressEvent.php
             cmp foundation/projects/ProjectSnapshot.php site/includes/foundation/projects/ProjectSnapshot.php
             cmp foundation/projects/ProjectActionItems.php site/includes/foundation/projects/ProjectActionItems.php
@@ -220,6 +222,7 @@ jobs:
               php -l site/database/schema/project_progress_validate_schema.php
               php -l site/database/migrations/project_progress_migrate.php
               php -l tests/project_progress_schema_native.php
+              php -l site/includes/errors.php
               php -l site/app/projects/progress.php
               php -l site/app/projects/action_items.php
               php -l site/app/projects/progress_activity.php
@@ -240,9 +243,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: project-progress-storage-${{ matrix.php }}-${{ matrix.database.label }}-${{ github.sha }}
-          path: |
-            qa/project-progress-schema-native-results.json
-            qa/project-progress-native-results.json
+          path: qa/project-progress-*-results.json
           if-no-files-found: error
           retention-days: 14
       - name: Record bounded scope
