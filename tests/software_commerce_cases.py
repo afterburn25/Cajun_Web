@@ -1099,6 +1099,44 @@ def run_browser(env, browser):
     guided_zip=qa/'Software-Product-Wizard.zip'
     guided_zip.write_bytes(_onboarding_zip('Installed Guided Product','5.0.0'))
     p.goto(catalog)
+    navigation=p.locator('[data-admin-navigation]')
+    navigation_search=p.locator('[data-admin-nav-search]')
+    navigation_status=p.locator('[data-admin-nav-search-status]')
+    catalog_group=navigation.locator('[data-nav-group="catalog"]')
+    clients_group=navigation.locator('[data-nav-group="clients"]')
+    expect(navigation_search).to_be_visible()
+    expect(catalog_group).to_have_attribute('open','')
+    expect(catalog_group).to_have_attribute('data-active','true')
+    clients_group.locator('summary').click()
+    expect(clients_group).to_have_attribute('open','')
+    navigation_search.fill('license')
+    expect(navigation_status).to_have_text('1 administration page found')
+    visible_navigation=navigation.locator('a[data-nav-item]:visible')
+    check('Installed administration search narrows organized navigation to the matching page',
+          visible_navigation.count()==1
+          and visible_navigation.first.inner_text().strip()=='Licenses & software')
+    navigation_search.press('Escape')
+    expect(navigation_search).to_have_value('')
+    expect(navigation_status).to_have_text('')
+    expect(clients_group).to_have_attribute('open','')
+    check('Installed administration search restores the disclosure state captured before filtering',
+          catalog_group.get_attribute('open') is not None
+          and clients_group.get_attribute('open') is not None)
+    clients_group.locator('summary').click()
+    expect(clients_group).not_to_have_attribute('open','')
+    p.set_viewport_size({'width':320,'height':800})
+    navigation_toggle=p.locator('.sidebar-toggle')
+    expect(navigation_toggle).to_be_visible()
+    navigation_toggle.click()
+    expect(navigation_toggle).to_have_attribute('aria-expanded','true')
+    expect(p.locator('.admin-sidebar')).to_be_visible()
+    check('Installed administration mobile drawer opens without horizontal overflow',
+          p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    p.keyboard.press('Escape')
+    expect(navigation_toggle).to_have_attribute('aria-expanded','false')
+    check('Installed administration mobile drawer Escape restores toggle focus',
+          navigation_toggle.evaluate('(node)=>node===document.activeElement'))
+    p.set_viewport_size({'width':1440,'height':1000})
     add_software=p.locator('a.catalog-primary-action').filter(has_text='Add software')
     add_software.click()
     wizard=p.locator('#software-onboarding')
@@ -1112,7 +1150,7 @@ def run_browser(env, browser):
           wizard.locator('[data-software-edition]:visible').count()==1
           and wizard.locator('[data-software-edition]').count()==6
           and not p.locator('#software-existing-package-tools details').first.evaluate('element => element.open'))
-    help_toggle=wizard.locator('.admin-help > summary').first
+    help_toggle=wizard.locator('.admin-context-help > summary').first
     help_toggle.focus();p.keyboard.press('Enter')
     expect(help_toggle.locator('..')).to_have_attribute('open','')
     p.keyboard.press('Enter')
@@ -1199,12 +1237,13 @@ def run_browser(env, browser):
           wizard.locator('fieldset.workspace-card').count()==2
           and wizard.locator('input[name=sku],input[name^="product_id"]').count()==0)
     check('Installed licensing step provides accessible help for every advanced edition rule',
-          all(first_rules.locator(f'.admin-help > summary[aria-label="Help: {topic}"]').count()==1
+          all(first_rules.locator(f'.admin-context-help > summary[aria-label="Help: {topic}"]').count()==1
               for topic in rule_help_topics))
-    duration_help=first_rules.locator('.admin-help > summary[aria-label="Help: License duration"]')
+    duration_help=first_rules.locator('.admin-context-help > summary[aria-label="Help: License duration"]')
     duration_help.focus();p.keyboard.press('Enter')
     expect(duration_help.locator('..')).to_have_attribute('open','')
     expect(duration_help.locator('..')).to_contain_text('cannot be combined with a recurring offer')
+    capture_admin_wizard('Product wizard step 3 contextual help','Software-Product-Wizard-Step-3-Help')
     p.keyboard.press('Enter')
     capture_admin_wizard('Product wizard step 3','Software-Product-Wizard-Step-3')
     wizard.locator('button[name=wizard_target][value="4"]').click()
@@ -1261,6 +1300,12 @@ def run_browser(env, browser):
     expect(license_wizard.get_by_role('heading',name='Step 3 of 6',exact=False)).to_be_visible()
     license_wizard.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
     license_wizard.locator('[name=license_type]').select_option('standard')
+    billing_help=license_wizard.locator('.admin-context-help > summary[aria-label="Help: Billing option"]')
+    billing_help.focus();p.keyboard.press('Enter')
+    expect(billing_help.locator('..')).to_have_attribute('open','')
+    expect(billing_help.locator('..')).to_contain_text('only customer-authorized checkout can enroll automatic renewal')
+    capture_admin_wizard('License wizard step 3 contextual help','Software-License-Wizard-Step-3-Help')
+    p.keyboard.press('Enter')
     capture_admin_wizard('License wizard step 3','Software-License-Wizard-Step-3')
     license_wizard.get_by_role('button',name='Continue to customer').click()
     expect(license_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
@@ -1290,7 +1335,7 @@ def run_browser(env, browser):
     capture_admin_wizard('License wizard confirmation','Software-License-Wizard-Confirmation')
     visual_manifest=qa/'software-wizard-visual-evidence.json'
     check('Software wizard visual manifest target is new',not visual_manifest.exists())
-    expected_visual_files=(5+6+1)*2
+    expected_visual_files=(5+6+1+2)*2
     check('Software wizard visual evidence covers every product, license and confirmation state',
           len(wizard_visual_evidence)==expected_visual_files
           and len({item['file'] for item in wizard_visual_evidence})==expected_visual_files

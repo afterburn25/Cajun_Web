@@ -177,11 +177,19 @@ try{
         &&str_contains($browser,"animations='disabled'")
         &&str_contains($browser,"not target.exists()")
         &&str_contains($browser,"hashlib.sha256(image).hexdigest()")
-        &&str_contains($browser,"expected_visual_files=(5+6+1)*2")
+        &&str_contains($browser,"expected_visual_files=(5+6+1+2)*2")
+        &&str_contains($browser,"Software-Product-Wizard-Step-3-Help")
+        &&str_contains($browser,"Software-License-Wizard-Step-3-Help")
+        &&substr_count($browser,'.admin-context-help')===4
         &&str_contains($browser,"not p.locator('.admin-sidebar').is_visible()")
         &&str_contains($browser,"p.locator('.sidebar-toggle').is_visible()")
-        &&substr_count($browser,'capture_admin_wizard(')===13,
+        &&substr_count($browser,'capture_admin_wizard(')===15,
         'Installed acceptance captures every product and license wizard state at deterministic desktop and 320px mobile viewports');
+    spw_ok(str_contains($browser,"navigation_search=p.locator('[data-admin-nav-search]')")
+        &&str_contains($browser,"catalog_group=navigation.locator('[data-nav-group=\"catalog\"]')")
+        &&str_contains($browser,"Installed administration search narrows organized navigation to the matching page")
+        &&str_contains($browser,"Installed administration mobile drawer Escape restores toggle focus"),
+        'Installed acceptance exercises administration search disclosure restoration and mobile drawer focus');
     spw_ok(str_contains($browser,"visual_manifest=qa/'software-wizard-visual-evidence.json'")
         &&str_contains($browser,"len({item['file'] for item in wizard_visual_evidence})==expected_visual_files")
         &&str_contains($browser,"['git','rev-parse','HEAD^{tree}']")
