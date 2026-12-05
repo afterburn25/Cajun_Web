@@ -535,7 +535,7 @@ function studio_admin_action(string $action,array $user): never {
         flash('Finance-agreement email draft prepared. Review it before sending.');
         redirect(admin_url('mail-send',['draft_id'=>$draft]));
     }elseif($action==='studio_license_financing_bind'){
-        throw new RuntimeException('Direct financing binding is retired. Create a customer finance agreement and have the customer sign it in their portal.');
+        throw new AdminCorrectiveException('Direct financing binding is retired. Create a customer finance agreement and have the customer sign it in their portal.');
     }elseif($action==='studio_license_financing_rights'){
         require_once CWP_CODE_ROOT.'/app/licenses/financing.php';
         $plan=license_financing_grant_rights(

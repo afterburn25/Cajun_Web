@@ -52,7 +52,7 @@ aeb_ok($rollback['rolled_back']===1&&preg_match('/^The administration action cou
 
 /** Direct constant-message throws; dynamic or wrapped invariant failures stay outside this disclosure contract. */
 function aeb_literal_throws(string $source):array{
-    preg_match_all("/throw\\s+new\\s+(AdminCorrectiveException|RuntimeException)\\s*\\(\\s*('(?:\\\\\\\\.|[^'\\\\\\\\])*')/s",$source,$matches,PREG_SET_ORDER|PREG_OFFSET_CAPTURE);
+    preg_match_all("/throw\\s+new\\s+[\\\\]?(AdminCorrectiveException|RuntimeException)\\s*\\(\\s*('(?:\\\\\\\\.|[^'\\\\\\\\])*')/s",$source,$matches,PREG_SET_ORDER|PREG_OFFSET_CAPTURE);
     $throws=[];
     foreach($matches as $match){
         $literal=substr($match[2][0],1,-1);
@@ -117,24 +117,31 @@ $liveSources=$mailSources+$financeSources;ksort($liveSources);
 $requiredRoutedFiles=[
     'admin/controllers/mail_inbox.php','admin/controllers/mail_message.php','admin/controllers/mail_submissions.php',
     'admin/controllers/mail_templates.php','admin/controllers/studio.php',
-    'app/mail/templates.php','app/mail/inbox.php','app/mail/flags.php','app/mail/notices.php','app/mail/messages.php','app/mail/submission_views.php',
-    'app/licenses/financing_offers.php','app/billing/finance_authorize_net.php','app/billing/finance_charge.php','app/billing/finance_subscription.php',
+    'app/mail/credentials.php','app/mail/templates.php','app/mail/inbox.php','app/mail/flags.php','app/mail/notices.php','app/mail/messages.php','app/mail/submission_views.php',
+    'app/licenses/financing.php','app/licenses/financing_offers.php','app/billing/finance_authorize_net.php','app/billing/finance_charge.php','app/billing/finance_subscription.php',
 ];
 $requiredFinanceActions=[
+    'studio_license_financing_setup','studio_license_finance_offers_setup','studio_license_finance_gateway_setup',
     'studio_license_finance_gateway_review','studio_license_finance_charge_reconcile',
     'studio_license_finance_subscription_reconcile','studio_license_finance_subscription_charge_reconcile',
     'studio_license_finance_offer_create','studio_license_finance_offer_withdraw','studio_license_finance_offer_email',
+    'studio_license_financing_bind','studio_license_financing_rights','studio_license_financing_sync',
 ];
 foreach($requiredRoutedFiles as $file)if(!isset($liveSources[$file]))$routeErrors[]=$file.': absent from derived live route graph';
 foreach($requiredFinanceActions as $action)if(!in_array($action,$financeActions[1]??[],true))$routeErrors[]=$action.': absent from studio dispatcher';
-aeb_ok($routeErrors===[]&&count($mailSources)>=24&&count($financeSources)>=8,
+$discoveredFinanceActions=array_values(array_unique($financeActions[1]??[]));
+aeb_ok($routeErrors===[]&&count($discoveredFinanceActions)===13&&count($mailSources)>=24&&count($financeSources)>=8,
     'Live dispatcher and recursive dependencies define the complete maintained mail and finance boundary');
 
-$administratorGuidance='/\\b(?:reload|reopen|refresh your recent|prepare (?:email|inbox|message|finance agreements|financing gateway|financing settlement|local email)|enable the template|wait [0-9]+ seconds|hourly (?:inbox|message|flag) request limit|leave client support to use your own templates|unavailable to (?:your current administrator account|this administrator)|current email Send permission is required|only (?:its creator|an unsigned current finance offer)|production-payment gate is still locked|reconciliation is unavailable during support access|cannot be reconciled|retry reconciliation|not linked to a financing agreement|not available for email|reservation is missing|charge history is missing|does not exactly confirm)\\b/i';
+$administratorGuidance='/\\b(?:reload|reopen|refresh your recent|prepare (?:email|inbox|message|finance agreements|financing gateway|financing settlement|local email)|enable the template|(?:enable|upgrade) financed-site licensing|wait [0-9]+ seconds|hourly (?:inbox|message|flag) request limit|leave client support to use your own templates|leave support mode before changing (?:financing|license rights)|unavailable to (?:your current administrator account|this administrator)|current email Send permission is required|only (?:its creator|an unsigned current finance offer)|production-payment gate is still locked|reconciliation is unavailable during support access|cannot be reconciled|retry reconciliation|not linked to a financing agreement|not available for email|reservation is missing|charge history is missing|does not exactly confirm|direct financing binding is retired|license already has a financing agreement|choose the active recurring financing agreement|requires a positive agreed USD installment amount|invoice payments must be prepared|commercial-rights evidence must be a separate fully paid invoice|cannot be reused as payment for commercial rights|commercial rights cannot be removed|select at least one new commercial right|already been consumed by a rights grant|credentials require (?:the PHP OpenSSL extension|verified private storage|private storage outside))\\b/i';
 $internalInvariant='/\\b(?:damaged|inconsistent|unrecognized financing gateway response|unexpected|no matching successful source read|request was already used|repeated source-message content changed|different copy result|changed actor|changed state|changed content|identifier (?:collision|unavailable)|immutable submission changed|reviewed (?:sender|draft origin|draft content|draft files) changed|gateway attempt no longer matches|invoice changed during payment|reservation disappeared|retained financing subscription contract is invalid|identity changed|was reused for another installment|maps outside the signed installment count|installment invoice is unavailable)\\b/i';
 $mistyped=[];$correctiveCount=0;$runtimeCount=0;
 foreach($liveSources as $file=>$source){
-    foreach(aeb_literal_throws($source) as $throw){
+    $throws=aeb_literal_throws($source);
+    preg_match_all('/throw\\s+new\\s+[\\\\]?AdminCorrectiveException\\s*\\(/',$source,$allCorrective);
+    $literalCorrectives=count(array_filter($throws,fn(array $throw):bool=>$throw['type']==='AdminCorrectiveException'));
+    if(count($allCorrective[0])!==$literalCorrectives)$mistyped[]=$file.': corrective exception message is not a constant literal';
+    foreach($throws as $throw){
         if($throw['type']==='AdminCorrectiveException')$correctiveCount++;else $runtimeCount++;
         if($throw['type']==='RuntimeException'&&preg_match($administratorGuidance,$throw['message'])&&!preg_match($internalInvariant,$throw['message'])){
             $mistyped[]=$file.':'.$throw['line'].' hidden correction: '.$throw['message'];
@@ -149,12 +156,27 @@ aeb_ok($correctiveCount>=100&&$runtimeCount>=100,
     'Every routed mail and finance source is inspected for explicit corrections and concealed invariants');
 
 $omittedRegressionCases=[
-    'admin/controllers/studio.php'=>['The code-level financing production-payment gate is still locked.'],
+    'admin/controllers/studio.php'=>[
+        'The code-level financing production-payment gate is still locked.',
+        'Direct financing binding is retired. Create a customer finance agreement and have the customer sign it in their portal.',
+    ],
+    'app/mail/credentials.php'=>[
+        'Protected email credentials require the PHP OpenSSL extension. Ask your hosting administrator to enable it.',
+        'Email credentials require verified private storage outside the document root. Existing storage was not moved.',
+        'Email credentials require private storage outside the document root. Ask your hosting administrator to configure it.',
+    ],
     'app/mail/templates.php'=>['This template changed. Reload it before saving; your submitted text has been kept below.'],
     'app/mail/inbox.php'=>['Wait 15 seconds between requests for this inbox.'],
     'app/mail/flags.php'=>['The hourly flag request limit for this account or administrator has been reached. Try again later.'],
     'app/mail/notices.php'=>['This email notice is unavailable. Refresh your recent email notices.'],
     'app/licenses/financing_offers.php'=>['The financing schedule changed. Review it before withdrawing this offer.'],
+    'app/licenses/financing.php'=>[
+        'Enable financed-site licensing first.',
+        'Upgrade financed-site licensing before granting paid commercial rights.',
+        'Invoice payments must be prepared before granting paid commercial rights.',
+        'Select at least one new commercial right to grant.',
+        'This paid commercial-rights invoice has already been consumed by a rights grant.',
+    ],
     'app/billing/finance_charge.php'=>['Gateway transaction does not exactly confirm this financing invoice and amount.'],
     'app/billing/finance_subscription.php'=>[
         'Financing subscription changed during gateway verification. Retry reconciliation.',
@@ -188,7 +210,10 @@ $onboardingSource=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_onboar
 $filesSource=file_get_contents(CWP_CODE_ROOT.'/app/mail/files.php');
 $submissionsSource=file_get_contents(CWP_CODE_ROOT.'/app/mail/submissions.php');
 $financeSource=file_get_contents(CWP_CODE_ROOT.'/app/billing/finance_authorize_net.php');
+$financingSource=file_get_contents(CWP_CODE_ROOT.'/app/licenses/financing.php');
+$credentialsSource=file_get_contents(CWP_CODE_ROOT.'/app/mail/credentials.php');
 aeb_ok(is_string($licenseSource)&&is_string($onboardingSource)&&is_string($filesSource)&&is_string($submissionsSource)&&is_string($financeSource)
+    &&is_string($financingSource)&&is_string($credentialsSource)
     &&str_contains($licenseSource,"RuntimeException('Normalized software edition rules are invalid.')")
     &&str_contains($onboardingSource,"RuntimeException('Software upload metadata needs recovery.')")
     &&str_contains($filesSource,"RuntimeException('Saved draft files are unavailable.')")
@@ -196,7 +221,11 @@ aeb_ok(is_string($licenseSource)&&is_string($onboardingSource)&&is_string($files
     &&str_contains($submissionsSource,"RuntimeException('The reviewed draft origin changed. No message was submitted.')")
     &&str_contains($submissionsSource,"RuntimeException('The reviewed draft content changed. No message was submitted.')")
     &&str_contains($submissionsSource,"RuntimeException('The reviewed draft files changed. No message was submitted.')")
-    &&str_contains($financeSource,"RuntimeException('Unrecognized financing gateway response.')"),
+    &&str_contains($financeSource,"RuntimeException('Unrecognized financing gateway response.')")
+    &&str_contains($financingSource,"RuntimeException('Financed-license storage is inconsistent. Restore or explicitly upgrade the database.')")
+    &&str_contains($financingSource,"RuntimeException('Financing invoice ledger ownership changed.')")
+    &&str_contains($credentialsSource,"RuntimeException('The email master key must be a regular private file.')")
+    &&str_contains($credentialsSource,"RuntimeException('Protected email credentials are damaged.')"),
     'Internal licensing, mail and gateway invariants remain hidden runtime failures');
 $fixtureContracts=[
     'admin_session_no_reentry.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
@@ -205,6 +234,7 @@ $fixtureContracts=[
     'finance_charge_attempt_bindings.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
     'finance_reconcile_snapshot.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
     'finance_replacement_outcomes.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'finance_webhook_isolation.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
     'finance_enrollment_payoff_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
     'finance_initial_receipts_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
     'finance_payoff_retirement_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
