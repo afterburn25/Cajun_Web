@@ -13,6 +13,8 @@ try{
     $adminJs=spw_source('site/assets/js/admin.js');
     $licenseView=spw_source('site/admin/views/studio/licenses.php');
     $workflow=spw_source('.github/workflows/software-onboarding-native.yml');
+    $browser=spw_source('tests/software_commerce_cases.py');
+    $focusedWorkflow=spw_source('.github/workflows/software-focused-acceptance.yml');
     foreach(['Product information','Pricing and billing','Licensing rules','Packages and releases','Review and create'] as $heading)
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
     spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
@@ -143,6 +145,24 @@ try{
         &&str_contains($workflow,"cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}")
         &&str_contains($workflow,'site/admin/views/software_onboarding.php site/app/licenses/software_onboarding.php'),
         'Hosted onboarding acceptance binds portable and native object-binding source without cancelling main evidence');
+    spw_ok(str_contains($browser,"('Mobile',320,800)")
+        &&str_contains($browser,"animations='disabled'")
+        &&str_contains($browser,"not target.exists()")
+        &&str_contains($browser,"hashlib.sha256(image).hexdigest()")
+        &&str_contains($browser,"expected_visual_files=(5+6+1)*2")
+        &&str_contains($browser,"not p.locator('.admin-sidebar').is_visible()")
+        &&str_contains($browser,"p.locator('.sidebar-toggle').is_visible()")
+        &&substr_count($browser,'capture_admin_wizard(')===13,
+        'Installed acceptance captures every product and license wizard state at deterministic desktop and 320px mobile viewports');
+    spw_ok(str_contains($browser,"visual_manifest=qa/'software-wizard-visual-evidence.json'")
+        &&str_contains($browser,"len({item['file'] for item in wizard_visual_evidence})==expected_visual_files")
+        &&str_contains($browser,"['git','rev-parse','HEAD^{tree}']")
+        &&str_contains($browser,"'source_commit':source_commit")
+        &&str_contains($browser,"'source_tree':source_tree")
+        &&str_contains($focusedWorkflow,'qa/software-wizard-visual-evidence.json')
+        &&str_contains($focusedWorkflow,'qa/Software-Product-Wizard-Step-*-Desktop.png')
+        &&str_contains($focusedWorkflow,'qa/Software-License-Wizard-Confirmation-Mobile.png'),
+        'Focused hosted evidence retains every named wizard capture and its exact hash manifest');
     spw_ok(str_contains($service,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($view,"support_current()||array_key_exists('support',\$_GET)")
         &&str_contains($actions,"str_starts_with(\$action,'catalog_software_')"),

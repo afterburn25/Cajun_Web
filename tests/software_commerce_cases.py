@@ -1061,13 +1061,37 @@ def run_browser(env, browser):
     check('Installed onboarding browser saves without uncaught script errors',True)
     onboarding_zip.unlink();invalid_zip.unlink()
 
+    wizard_visual_evidence=[]
+
     def capture_admin_wizard(label, slug):
-        p.set_viewport_size({'width':1440,'height':1000})
-        p.screenshot(path=str(qa/(slug+'-Desktop.png')),full_page=True)
-        check(label+' desktop fits viewport',p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-        p.set_viewport_size({'width':390,'height':844})
-        p.screenshot(path=str(qa/(slug+'-Mobile.png')),full_page=True)
-        check(label+' mobile fits viewport',p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        for size, width, height in (('Desktop',1440,1000),('Mobile',320,800)):
+            target=qa/(slug+'-'+size+'.png')
+            check(label+' '+size.lower()+' capture target is new',not target.exists())
+            p.set_viewport_size({'width':width,'height':height})
+            p.evaluate('async () => { if (document.fonts) await document.fonts.ready; }')
+            check(label+' '+size.lower()+' uses the exact review viewport',
+                  p.evaluate('innerWidth')==width and p.evaluate('innerHeight')==height)
+            check(label+' '+size.lower()+' fits viewport',
+                  p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+            if size=='Mobile':
+                check(label+' mobile uses the collapsed navigation chrome',
+                      not p.locator('.admin-sidebar').is_visible()
+                      and p.locator('.sidebar-toggle').is_visible())
+            else:
+                check(label+' desktop retains the primary navigation chrome',
+                      p.locator('.admin-sidebar').is_visible())
+            image=p.screenshot(full_page=True,animations='disabled')
+            target.write_bytes(image)
+            digest=hashlib.sha256(image).hexdigest()
+            check(label+' '+size.lower()+' capture is a nonempty PNG',
+                  len(image)>8 and image.startswith(b'\x89PNG\r\n\x1a\n'))
+            wizard_visual_evidence.append({
+                'file':target.name,
+                'label':label,
+                'viewport':{'width':width,'height':height},
+                'bytes':len(image),
+                'sha256':digest,
+            })
         p.set_viewport_size({'width':1440,'height':1000})
 
     # The ordinary five-step product flow stays compact, preserves its draft,
@@ -1264,6 +1288,26 @@ def run_browser(env, browser):
           confirmation.get_by_text('No payment, automatic renewal, customer message, or provider operation was performed.').count()==1
           and db("SELECT COUNT(*) AS n FROM ci_website_licenses WHERE product_id='SOFTWARE-HTTP-ACCEPT' AND domain='wizard-acceptance.example'")==[{'n':1}])
     capture_admin_wizard('License wizard confirmation','Software-License-Wizard-Confirmation')
+    visual_manifest=qa/'software-wizard-visual-evidence.json'
+    check('Software wizard visual manifest target is new',not visual_manifest.exists())
+    expected_visual_files=(5+6+1)*2
+    check('Software wizard visual evidence covers every product, license and confirmation state',
+          len(wizard_visual_evidence)==expected_visual_files
+          and len({item['file'] for item in wizard_visual_evidence})==expected_visual_files
+          and all(item['viewport']['width'] in (320,1440) for item in wizard_visual_evidence))
+    source_commit=subprocess.run(['git','rev-parse','HEAD'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
+    source_tree=subprocess.run(['git','rev-parse','HEAD^{tree}'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
+    visual_manifest.write_text(json.dumps({
+        'schema':1,
+        'scope':'Installed administration product and license wizard visual evidence; synthetic data and no live operation.',
+        'source_commit':source_commit,
+        'source_tree':source_tree,
+        'captures':wizard_visual_evidence,
+    },indent=2,sort_keys=True)+'\n',encoding='utf-8')
+    check('Software wizard visual manifest records exact nonempty capture hashes',
+          visual_manifest.stat().st_size>0
+          and len(source_commit)==40 and len(source_tree)==40
+          and all(len(item['sha256'])==64 and item['bytes']>8 for item in wizard_visual_evidence))
     if onboarding_errors:
         raise AssertionError('Installed administration wizard errors: '+repr(onboarding_errors))
     check('Installed product and license wizards complete without uncaught script errors',True)

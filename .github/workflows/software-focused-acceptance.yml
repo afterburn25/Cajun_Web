@@ -126,6 +126,7 @@ jobs:
             qa/Software-License-Wizard-Step-*-Mobile.png
             qa/Software-License-Wizard-Confirmation-Desktop.png
             qa/Software-License-Wizard-Confirmation-Mobile.png
+            qa/software-wizard-visual-evidence.json
             qa/fresh-install-result.json
           retention-days: 14
           if-no-files-found: warn
