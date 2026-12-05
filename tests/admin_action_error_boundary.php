@@ -50,16 +50,66 @@ aeb_ok($rollback['rolled_back']===1&&preg_match('/^The administration action cou
     &&array_column($rollback['reported'],'message')===['ROLLBACK_SECRET','ORIGINAL_SECRET'],
     'Rollback failure cannot mask or disclose the original error and records both references');
 
-/** Direct constant-message throws; dynamic or wrapped invariant failures stay outside this disclosure contract. */
+/** Advance to the next token that affects the expression grammar. */
+function aeb_next_code_token(array $tokens,int &$cursor):mixed{
+    while(++$cursor<count($tokens)){
+        $token=$tokens[$cursor];
+        if(is_array($token)&&in_array($token[0],[T_WHITESPACE,T_COMMENT,T_DOC_COMMENT],true))continue;
+        return $token;
+    }
+    return null;
+}
+function aeb_token_text(mixed $token):string{return is_array($token)?$token[1]:(string)$token;}
+/** Return the thrown class and opening-parenthesis cursor, without accepting its arguments. */
+function aeb_throw_constructor(array $tokens,int $throwIndex):?array{
+    $cursor=$throwIndex;$token=aeb_next_code_token($tokens,$cursor);
+    if(!is_array($token)||$token[0]!==T_NEW)return null;
+    $token=aeb_next_code_token($tokens,$cursor);$class=aeb_token_text($token);
+    if($class==='\\'){$part=aeb_next_code_token($tokens,$cursor);$class.=(is_array($part)&&$part[0]===T_STRING)?$part[1]:'';}
+    $class=ltrim($class,'\\');
+    if(!in_array($class,['AdminCorrectiveException','RuntimeException'],true))return null;
+    if(aeb_token_text(aeb_next_code_token($tokens,$cursor))!=='(')return null;
+    return ['class'=>$class,'cursor'=>$cursor];
+}
+function aeb_source_tokens(string $source):array{
+    return token_get_all(str_starts_with(ltrim($source),'<?php')?$source:"<?php\n".$source);
+}
+/** Count every corrective throw, including constructors whose message expression is unsafe. */
+function aeb_corrective_throw_count(string $source):int{
+    $tokens=aeb_source_tokens($source);$count=0;
+    foreach($tokens as $index=>$token){
+        if(is_array($token)&&$token[0]===T_THROW&&(aeb_throw_constructor($tokens,$index)['class']??null)==='AdminCorrectiveException')$count++;
+    }
+    return $count;
+}
+/**
+ * Accept only a complete single-quoted first argument and the two established
+ * constructor shapes: ('message') or ('message',0,$previous).
+ */
 function aeb_literal_throws(string $source):array{
-    preg_match_all("/throw\\s+new\\s+[\\\\]?(AdminCorrectiveException|RuntimeException)\\s*\\(\\s*('(?:\\\\\\\\.|[^'\\\\\\\\])*')/s",$source,$matches,PREG_SET_ORDER|PREG_OFFSET_CAPTURE);
-    $throws=[];
-    foreach($matches as $match){
-        $literal=substr($match[2][0],1,-1);
+    $tokens=aeb_source_tokens($source);$throws=[];
+    foreach($tokens as $index=>$token){
+        if(!is_array($token)||$token[0]!==T_THROW)continue;
+        $constructor=aeb_throw_constructor($tokens,$index);
+        if($constructor===null)continue;
+        $cursor=$constructor['cursor'];$argument=aeb_next_code_token($tokens,$cursor);
+        if(!is_array($argument)||$argument[0]!==T_CONSTANT_ENCAPSED_STRING
+            ||!str_starts_with($argument[1],"'")||!str_ends_with($argument[1],"'"))continue;
+        $after=aeb_next_code_token($tokens,$cursor);
+        if(aeb_token_text($after)===','){
+            $code=aeb_next_code_token($tokens,$cursor);
+            if(!is_array($code)||$code[0]!==T_LNUMBER||$code[1]!=='0')continue;
+            if(aeb_token_text(aeb_next_code_token($tokens,$cursor))!==',')continue;
+            $previous=aeb_next_code_token($tokens,$cursor);
+            if(!is_array($previous)||$previous[0]!==T_VARIABLE)continue;
+            $after=aeb_next_code_token($tokens,$cursor);
+        }
+        if(aeb_token_text($after)!==')')continue;
+        $literal=substr($argument[1],1,-1);
         $throws[]=[
-            'type'=>$match[1][0],
-            'message'=>str_replace(["\\\\'","\\\\\\\\"],["'","\\"],$literal),
-            'line'=>substr_count(substr($source,0,$match[0][1]),"\n")+1,
+            'type'=>$constructor['class'],
+            'message'=>str_replace(["\\'","\\\\"],["'","\\"],$literal),
+            'line'=>$token[2],
         ];
     }
     return $throws;
@@ -135,12 +185,28 @@ aeb_ok($routeErrors===[]&&count($discoveredFinanceActions)===13&&count($mailSour
 
 $administratorGuidance='/\\b(?:reload|reopen|refresh your recent|prepare (?:email|inbox|message|finance agreements|financing gateway|financing settlement|local email)|enable the template|(?:enable|upgrade) financed-site licensing|wait [0-9]+ seconds|hourly (?:inbox|message|flag) request limit|leave client support to use your own templates|leave support mode before changing (?:financing|license rights)|unavailable to (?:your current administrator account|this administrator)|current email Send permission is required|only (?:its creator|an unsigned current finance offer)|production-payment gate is still locked|reconciliation is unavailable during support access|cannot be reconciled|retry reconciliation|not linked to a financing agreement|not available for email|reservation is missing|charge history is missing|does not exactly confirm|direct financing binding is retired|license already has a financing agreement|choose the active recurring financing agreement|requires a positive agreed USD installment amount|invoice payments must be prepared|commercial-rights evidence must be a separate fully paid invoice|cannot be reused as payment for commercial rights|commercial rights cannot be removed|select at least one new commercial right|already been consumed by a rights grant|credentials require (?:the PHP OpenSSL extension|verified private storage|private storage outside))\\b/i';
 $internalInvariant='/\\b(?:damaged|inconsistent|unrecognized financing gateway response|unexpected|no matching successful source read|request was already used|repeated source-message content changed|different copy result|changed actor|changed state|changed content|identifier (?:collision|unavailable)|immutable submission changed|reviewed (?:sender|draft origin|draft content|draft files) changed|gateway attempt no longer matches|invoice changed during payment|reservation disappeared|retained financing subscription contract is invalid|identity changed|was reused for another installment|maps outside the signed installment count|installment invoice is unavailable)\\b/i';
-$mistyped=[];$correctiveCount=0;$runtimeCount=0;
+$parserProbeErrors=[];
+$validParserProbes=[
+    'one argument'=>"throw new AdminCorrectiveException('Safe correction.');",
+    'wrapped previous'=>"throw new AdminCorrectiveException('Safe correction.',0,\$previous);",
+];
+foreach($validParserProbes as $name=>$probe){
+    if(count(aeb_literal_throws($probe))!==1||aeb_corrective_throw_count($probe)!==1)$parserProbeErrors[]='valid parser probe rejected: '.$name;
+}
+$unsafeParserProbes=[
+    'quoted-prefix concatenation'=>"throw new AdminCorrectiveException('Safe ' . \$secret);",
+    'secret variable'=>"throw new AdminCorrectiveException(\$secret);",
+    'function result'=>"throw new AdminCorrectiveException(secret_message());",
+    'interpolated secret'=>'throw new AdminCorrectiveException("Safe {$secret}");',
+];
+foreach($unsafeParserProbes as $name=>$probe){
+    if(aeb_literal_throws($probe)!==[]||aeb_corrective_throw_count($probe)!==1)$parserProbeErrors[]='unsafe parser mutation accepted or missed: '.$name;
+}
+$mistyped=$parserProbeErrors;$correctiveCount=0;$runtimeCount=0;
 foreach($liveSources as $file=>$source){
     $throws=aeb_literal_throws($source);
-    preg_match_all('/throw\\s+new\\s+[\\\\]?AdminCorrectiveException\\s*\\(/',$source,$allCorrective);
     $literalCorrectives=count(array_filter($throws,fn(array $throw):bool=>$throw['type']==='AdminCorrectiveException'));
-    if(count($allCorrective[0])!==$literalCorrectives)$mistyped[]=$file.': corrective exception message is not a constant literal';
+    if(aeb_corrective_throw_count($source)!==$literalCorrectives)$mistyped[]=$file.': corrective exception is not an approved constant constructor';
     foreach($throws as $throw){
         if($throw['type']==='AdminCorrectiveException')$correctiveCount++;else $runtimeCount++;
         if($throw['type']==='RuntimeException'&&preg_match($administratorGuidance,$throw['message'])&&!preg_match($internalInvariant,$throw['message'])){
@@ -252,4 +318,8 @@ foreach($fixtureContracts as $file=>$needles){
 }
 aeb_ok($fixtureMissing===[],'Direct and namespaced extracted fixtures resolve the explicit correction type');
 
-echo json_encode(['passed'=>true,'checks'=>$checks],JSON_PRETTY_PRINT).PHP_EOL;
+echo json_encode([
+    'passed'=>true,'checks'=>$checks,
+    'parser_valid_shapes'=>array_keys($validParserProbes),
+    'parser_rejected_mutations'=>array_keys($unsafeParserProbes),
+],JSON_PRETTY_PRINT).PHP_EOL;
