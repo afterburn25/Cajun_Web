@@ -87,7 +87,7 @@ function database_schema_versions(): array {
         'service_orders_schema_version'=>'1',
         'service_plans_checkout_schema_version'=>'1',
         'service_plans_schema_version'=>'1',
-        'software_commerce_version'=>'3',
+        'software_commerce_version'=>'4',
         'software_product_model_version'=>'2',
         'software_onboarding_version'=>'1',
         'staff_schema_version'=>'1',
@@ -109,7 +109,7 @@ function database_schema_upgrade_sources(): array {
         'payments_schema_version'=>['1'],
         'provider_inventory_schema_version'=>['1','2','3','4'],
         'provider_operations_schema_version'=>['1','2','3'],
-        'software_commerce_version'=>['1','2'],
+        'software_commerce_version'=>['1','2','3'],
         'software_product_model_version'=>['1'],
     ];
 }

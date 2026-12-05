@@ -104,7 +104,7 @@ try{
     foreach($modelSchema as $sql)db()->exec($sql);
     foreach(default_settings() as $key=>$value)save_setting($key,$value);
     foreach(['studio_schema_version'=>'2','catalog_schema_version'=>'1','license_schema_version'=>'3','license_invoice_cutover'=>'0',
-        'software_commerce_version'=>'3','software_commerce_pending'=>'','software_product_model_version'=>'2','software_product_model_pending'=>''] as $key=>$value)save_setting($key,$value);
+        'software_commerce_version'=>'4','software_commerce_pending'=>'','software_product_model_version'=>'2','software_product_model_pending'=>''] as $key=>$value)save_setting($key,$value);
     $now=gmdate('Y-m-d H:i:s');$auth=str_repeat('a',32);
     query('INSERT INTO '.table('users').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
         ['Owner','product-model@example.invalid',password_hash('Synthetic product model owner',PASSWORD_DEFAULT),$auth,$now]);

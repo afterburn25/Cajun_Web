@@ -69,7 +69,19 @@ def object_bytes(pairs):
 
 
 def emit(report, scope):
-    result = {'passed': all(row['passed'] for row in checks), 'checks': checks, 'scope': scope}
+    result = {
+        'passed': all(row['passed'] for row in checks), 'checks': checks, 'scope': scope,
+        'identity': {
+            'release_id': release.RELEASE_ID, 'tag': release.RELEASE_TAG,
+            'source_commit': release.SOURCE,
+            'archive_asset_id': release.ARCHIVE_ASSET_ID,
+            'archive_name': release.ARCHIVE_NAME,
+            'archive_sha256': release.ARCHIVE_SHA256,
+            'manifest_asset_id': release.MANIFEST_ASSET_ID,
+            'manifest_name': release.MANIFEST_NAME,
+            'manifest_sha256': release.MANIFEST_SHA256,
+        },
+    }
     if report is not None:
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(
@@ -83,7 +95,11 @@ def main(archive=None, manifest=None, report=None):
           and release.RELEASE_TAG == 'v1.28.0-beta.1-private-staging-493eeb7c6b23'
           and release.SOURCE == '493eeb7c6b23ee0310d03f14e34f39bea657e41d'
           and release.ARCHIVE_ASSET_ID == 828773688
+          and release.ARCHIVE_NAME == 'CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip'
+          and release.ARCHIVE_SHA256 == 'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a'
           and release.MANIFEST_ASSET_ID == 828773691
+          and release.MANIFEST_NAME == 'CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.manifest.json'
+          and release.MANIFEST_SHA256 == 'd218a2803e18bcfbe8009bc668c3802f114c18554f931584aa5905b558865494'
           and release.ARCHIVE_BYTES == 18_069_548
           and release.MANIFEST_BYTES == 490_509 and release.MEMBERS == 3140)
     release.validate_release_document(release_document())
