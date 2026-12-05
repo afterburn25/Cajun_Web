@@ -163,6 +163,7 @@
 .admin-body th{font-size:var(--admin-type-small)}
 .admin-body td,.admin-body td strong{font-size:var(--admin-type-control)}
 .admin-body td small,.admin-body td .row-link{font-size:var(--admin-type-small)}
-.admin-body td[data-label]::before{font-size:var(--admin-type-small)}
+.admin-body #catalog-products td[data-label]::before{font-size:var(--admin-type-small)}
 .admin-body label,.admin-body .check{font-size:var(--admin-type-control)}
 .admin-body .hint,.admin-field__hint,.admin-field__error{font-size:var(--admin-type-small)}
+.admin-body .admin-profile span{font-size:var(--admin-type-control)!important}

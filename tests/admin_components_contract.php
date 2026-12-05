@@ -153,8 +153,15 @@ component_ok(is_string($adminCss)
 component_ok(str_contains($adminCss, '.admin-body .chip,.admin-body .status-badge{font-size:var(--admin-type-small)}')
     && str_contains($adminCss, '.admin-body th{font-size:var(--admin-type-small)}')
     && str_contains($adminCss, '.admin-body td,.admin-body td strong{font-size:var(--admin-type-control)}')
-    && str_contains($adminCss, '.admin-body td[data-label]::before{font-size:var(--admin-type-small)}')
     && str_contains($adminCss, '.admin-body label,.admin-body .check{font-size:var(--admin-type-control)}'),
     'Tables, status indicators and form labels must share the administration readability floor.');
+$legacyCatalogLabel = strrpos($adminCss, '#catalog-products td[data-label]::before{content:attr(data-label)');
+$catalogLabelFloor = strrpos($adminCss, '.admin-body #catalog-products td[data-label]::before{font-size:var(--admin-type-small)}');
+$legacyProfile = strrpos($adminCss, '.admin-profile span{font-size:9px!important}');
+$profileFloor = strrpos($adminCss, '.admin-body .admin-profile span{font-size:var(--admin-type-control)!important}');
+component_ok($legacyCatalogLabel !== false && $catalogLabelFloor !== false && $catalogLabelFloor > $legacyCatalogLabel,
+    'The responsive catalog table-label floor must follow and outrank its ID-scoped 8px mobile rule.');
+component_ok($legacyProfile !== false && $profileFloor !== false && $profileFloor > $legacyProfile,
+    'The administrator profile floor must follow the mobile important rule and use a more specific important override.');
 
 echo json_encode(['passed' => true, 'checks' => $checks], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
