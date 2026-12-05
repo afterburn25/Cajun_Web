@@ -2,11 +2,9 @@
 /**
  * Session-backed, non-mutating administration flow for software-license review.
  *
- * The current catalog stores independent product/offering rows and does not yet
- * persist the generic software -> edition -> offer relationship. This adapter
- * therefore treats each current product as one software/edition without parsing
- * its title or SKU. A future normalized relationship provider can pass explicit
- * rows to software_license_wizard_catalog() without changing the wizard UI.
+ * The current catalog can expose normalized software -> edition -> offer
+ * relationships. Preserved products without that relationship remain available
+ * as separate compatibility groups without parsing their title or SKU.
  */
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
@@ -150,7 +148,7 @@ function software_license_wizard_session_sku():string{
     try{return software_license_wizard_exact_sku($stored['catalog_sku']);}catch(Throwable){return '';}
 }
 
-/** Current fail-closed adapter; normalized relationships are integration-owned. */
+/** Build a bounded issuance catalog from normalized relationships and preserved compatibility products. */
 function software_license_wizard_current_catalog(string $exactSku=''):array{
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
     $exactSku=software_license_wizard_exact_sku($exactSku);

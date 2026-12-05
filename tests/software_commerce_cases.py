@@ -1168,9 +1168,20 @@ def run_browser(env, browser):
     capture_admin_wizard('Product wizard step 2','Software-Product-Wizard-Step-2')
     wizard.locator('button[name=wizard_target][value="3"]').click()
     expect(wizard.get_by_role('heading',name='Licensing rules')).to_be_visible()
+    first_rules=wizard.locator('fieldset.workspace-card').first
+    rule_help_topics=['Maximum lifetime activations','Support entitlement','Staging domains',
+                      'Development domains','Domain restriction','License duration']
     check('Installed licensing step exposes both edition rule sets without internal SKU input',
           wizard.locator('fieldset.workspace-card').count()==2
           and wizard.locator('input[name=sku],input[name^="product_id"]').count()==0)
+    check('Installed licensing step provides accessible help for every advanced edition rule',
+          all(first_rules.locator(f'.admin-help > summary[aria-label="Help: {topic}"]').count()==1
+              for topic in rule_help_topics))
+    duration_help=first_rules.locator('.admin-help > summary[aria-label="Help: License duration"]')
+    duration_help.focus();p.keyboard.press('Enter')
+    expect(duration_help.locator('..')).to_have_attribute('open','')
+    expect(duration_help.locator('..')).to_contain_text('cannot be combined with a recurring offer')
+    p.keyboard.press('Enter')
     capture_admin_wizard('Product wizard step 3','Software-Product-Wizard-Step-3')
     wizard.locator('button[name=wizard_target][value="4"]').click()
     expect(wizard.get_by_role('heading',name='Packages and releases')).to_be_visible()
@@ -1219,6 +1230,7 @@ def run_browser(env, browser):
     license_wizard.locator('[name=catalog_sku]').fill('SOFTWARE-HTTP-ACCEPT')
     license_wizard.get_by_role('button',name='Continue to edition').click()
     expect(license_wizard.get_by_role('heading',name='Step 2 of 6',exact=False)).to_be_visible()
+    expect(license_wizard.get_by_text('Normalized catalog relationships group billing options',exact=False)).to_be_visible()
     capture_admin_wizard('License wizard step 2','Software-License-Wizard-Step-2')
     license_wizard.locator('[name=edition_key]').select_option(index=1)
     license_wizard.get_by_role('button',name='Continue to license type').click()

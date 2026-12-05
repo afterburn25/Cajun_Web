@@ -166,6 +166,13 @@ lw_ok(str_contains($view,"admin_help('Billing option'")&&str_contains($view,"adm
     &&str_contains($view,"admin_help('Internal staging master safety'")
     &&str_contains($view,"admin_help('Installation and update limits'"),
     'Wizard provides accessible contextual help for cadence, license type, paid-through expiry, policy limits and internal-master safety');
+lw_ok(str_contains($view,'Normalized catalog relationships group billing options under their software and edition.')
+    &&str_contains($view,'Preserved products without a normalized relationship remain available as separate compatibility editions.')
+    &&!str_contains($view,'until normalized group relationships are installed')
+    &&str_contains($helper,'normalized software -> edition -> offer')
+    &&str_contains($helper,'relationships. Preserved products without that relationship')
+    &&!str_contains($helper,'normalized relationships are integration-owned.'),
+    'Wizard describes normalized grouping and preserved compatibility products without obsolete installation claims');
 lw_ok(str_contains($view,'<strong>Billing option</strong>')&&str_contains($view,'no automatic renewal was enrolled'),
     'One-time confirmation distinguishes the billing option without claiming subscription enrollment');
 lw_ok(str_contains($controller,"elseif(\$action==='software_license_wizard')")
@@ -177,7 +184,7 @@ lw_ok(!str_contains(strtoupper($helper.$view.$controller),'SOFTWARE-ADULT-CORE')
     &&!str_contains(strtoupper($helper),'ADULT CORE'),
     'License wizard has no Adult Core or exact-SKU issuer special case');
 lw_ok(str_contains($helper,'software_key')&&str_contains($helper,'edition_key')&&str_contains($helper,'product_id')
-    &&str_contains($helper,'billing_term')&&str_contains($helper,'does not yet')
+    &&str_contains($helper,'billing_term')&&str_contains($helper,'Preserved products without that relationship')
     &&!str_contains($helper,'explode(\'-\''),
     'Adapter names the normalized group, edition, offer and term contract without SKU parsing');
 lw_ok(str_contains($helper,"function_exists('software_product_model_for_product')")

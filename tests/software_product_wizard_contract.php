@@ -17,9 +17,14 @@ try{
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
     spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
         &&str_contains($view,'aria-current="step"'),'Wizard uses the shared accessible five-step component');
-    spw_ok(str_contains($view,"admin_help('Editions'")&&str_contains($view,"admin_help('Billing options'")
-        &&str_contains($view,"admin_help('Installation limit'")&&str_contains($view,"admin_help('Update entitlement'"),
-        'Wizard uses keyboard and touch accessible shared help for product, billing and entitlement decisions');
+    $helpTopics=['Editions','Billing options','Installation limit','Maximum lifetime activations','Update entitlement',
+        'Support entitlement','Staging domains','Development domains','Domain restriction','License duration'];
+    spw_ok(!array_filter($helpTopics,static fn(string $topic):bool=>!str_contains($view,"admin_help('".$topic."'")),
+        'Wizard uses keyboard and touch accessible shared help for product, billing and every entitlement decision');
+    spw_ok(str_contains($view,'Deactivating a domain frees a concurrent installation slot')
+        &&str_contains($view,'customer issuance fails closed until that resolver is available')
+        &&str_contains($view,'cannot be combined with a recurring offer or a perpetual customer license'),
+        'Entitlement guidance distinguishes lifetime use, resolver readiness and fixed-duration compatibility');
     spw_ok(str_contains($view,'data-software-editions')&&str_contains($view,'data-software-edition-count')
         &&str_contains($view,'data-software-edition-add')&&str_contains($view,'Add another edition')
         &&str_contains($view,'data-software-edition-configured='),
