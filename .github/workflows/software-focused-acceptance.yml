@@ -6,6 +6,7 @@ on:
       - 'tests/software_commerce_cases.py'
       - 'tests/software_commerce_browser_fixture.php'
       - 'tests/browser_acceptance.py'
+      - 'tests/software_focused_workflow_contract.py'
       - 'tests/native.php'
       - 'tools/build.py'
       - 'site/app/billing/software_*.php'
@@ -23,6 +24,8 @@ on:
       - 'site/admin/views/software_onboarding.php'
       - 'site/admin/views/studio/licenses.php'
       - 'site/app/staff/accounts.php'
+      - 'site/includes/layout/admin.php'
+      - 'site/includes/layout/admin_components.php'
       - 'site/assets/css/site.css'
       - 'site/assets/css/admin.css'
       - 'site/assets/css/admin-components.css'
@@ -39,8 +42,6 @@ on:
       - 'site/database/migrations/software_onboarding_migrate.php'
       - 'site/database/schema/software_commerce_schema.php'
       - 'site/database/migrations/software_commerce_migrate.php'
-      - 'site/includes/layout/admin.php'
-      - 'site/includes/layout/admin_components.php'
       - 'site/includes/security/http.php'
       - 'site/includes/urls.php'
       - 'site/install/inventory.generated.php'
@@ -51,6 +52,7 @@ on:
       - 'tests/software_commerce_cases.py'
       - 'tests/software_commerce_browser_fixture.php'
       - 'tests/browser_acceptance.py'
+      - 'tests/software_focused_workflow_contract.py'
       - 'tests/native.php'
       - 'tools/build.py'
       - 'site/app/billing/software_*.php'
@@ -67,6 +69,8 @@ on:
       - 'site/admin/controllers/catalog.php'
       - 'site/admin/views/software_onboarding.php'
       - 'site/admin/views/studio/licenses.php'
+      - 'site/includes/layout/admin.php'
+      - 'site/includes/layout/admin_components.php'
       - 'site/assets/css/site.css'
       - 'site/assets/css/admin.css'
       - 'site/assets/css/admin-components.css'
@@ -84,8 +88,6 @@ on:
       - 'site/app/staff/accounts.php'
       - 'site/database/schema/software_commerce_schema.php'
       - 'site/database/migrations/software_commerce_migrate.php'
-      - 'site/includes/layout/admin.php'
-      - 'site/includes/layout/admin_components.php'
       - 'site/includes/security/http.php'
       - 'site/includes/urls.php'
       - 'site/install/inventory.generated.php'
@@ -134,17 +136,38 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git rev-parse HEAD > qa/software-focused-source/commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-focused-source/tree.txt
-          sha256sum \
-            .github/workflows/software-focused-acceptance.yml \
-            site/includes/layout/admin.php \
-            site/includes/layout/admin_components.php \
-            site/assets/css/admin.css \
-            site/assets/css/admin-components.css \
-            site/assets/js/admin.js \
-            tests/software_commerce_cases.py \
-            tests/software_commerce_browser_fixture.php \
-            tests/browser_acceptance.py \
-            > qa/software-focused-source/files.sha256
+          required_sources=(
+            .github/workflows/software-focused-acceptance.yml
+            site/includes/layout/admin.php
+            site/assets/css/admin.css
+            site/assets/js/admin.js
+            tests/software_commerce_cases.py
+            tests/software_commerce_browser_fixture.php
+            tests/browser_acceptance.py
+            tests/software_focused_workflow_contract.py
+          )
+          optional_shared_sources=(
+            site/includes/layout/admin_components.php
+            site/assets/css/admin-components.css
+            site/assets/js/admin-components.js
+          )
+          : > qa/software-focused-source/files.sha256
+          : > qa/software-focused-source/composition.tsv
+          for source in "${required_sources[@]}"; do
+            test -f "$source"
+            printf 'present\t%s\n' "$source" >> qa/software-focused-source/composition.tsv
+            sha256sum -- "$source" >> qa/software-focused-source/files.sha256
+          done
+          for source in "${optional_shared_sources[@]}"; do
+            if [ -f "$source" ]; then
+              printf 'present\t%s\n' "$source" >> qa/software-focused-source/composition.tsv
+              sha256sum -- "$source" >> qa/software-focused-source/files.sha256
+            else
+              printf 'absent\t%s\n' "$source" >> qa/software-focused-source/composition.tsv
+            fi
+          done
+      - name: Verify focused workflow contract
+        run: python3 -B tests/software_focused_workflow_contract.py
       - name: Install isolated PHP and browser runtime
         run: |
           sudo apt-get update -qq
