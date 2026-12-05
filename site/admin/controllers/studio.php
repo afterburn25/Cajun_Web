@@ -233,7 +233,7 @@ function studio_admin_action(string $action,array $user): never {
         staff_require('staff.manage');
         staff_owner(posted('current_password',200));
         $mode=posted('gateway_mode',20);
-        if(!in_array($mode,['disabled','sandbox'],true))throw new RuntimeException('Live payments remain gated pending integrated acceptance and payment reconciliation review.');
+        if(!in_array($mode,['disabled','sandbox'],true))throw new AdminCorrectiveException('Live payments remain gated pending integrated acceptance and payment reconciliation review.');
         if($mode==='sandbox'){
             $record=one('SELECT credentials FROM '.table('payment_gateways').' WHERE environment=?',['sandbox']);
             if(!$record||$record['credentials']==='')throw new RuntimeException('Configure encrypted Authorize.net sandbox credentials under payment settings first.');
@@ -250,7 +250,7 @@ function studio_admin_action(string $action,array $user): never {
         $owner=staff_owner(posted('current_password',200));
         $approved=posted('confirm',1)==='1';
         if($approved&&(!defined('CWP_SOFTWARE_PRODUCTION_PAYMENTS')||CWP_SOFTWARE_PRODUCTION_PAYMENTS!==true)){
-            throw new RuntimeException('The code-level software production-payment gate is still locked.');
+            throw new AdminCorrectiveException('The code-level software production-payment gate is still locked.');
         }
         save_setting('software_gateway_production_reviewed',$approved?'1':'0');
         license_audit((int)$owner['id'],'software.gateway.production_review',
