@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -144,25 +145,52 @@ def main(archive=None, manifest=None, report=None):
         before = json.loads(history.read_text(encoding='utf-8'))
         before.pop(release.VERSION, None)
         history.write_text(json.dumps(before, indent=2) + '\n', encoding='utf-8')
-        record.main(archive, manifest, history)
-        result = json.loads(history.read_text(encoding='utf-8'))
-        check('Recorder appends the exact private beta.1 inventory after 1.27.0',
+        append_bytes = history.read_bytes()
+        candidate = Path(name) / 'legacy-release-files.beta1-review.json'
+        append_output = io.StringIO()
+        with redirect_stdout(append_output):
+            record.main(archive, manifest, history, candidate)
+        result = json.loads(candidate.read_text(encoding='utf-8'))
+        append_report = json.loads(append_output.getvalue())
+        check('Recorder prepares the exact private beta.1 inventory after 1.27.0',
               list(result)[-2:] == ['1.27.0', release.VERSION]
               and result[release.VERSION] == record.expected_entry(files))
-        retained = history.read_bytes();record.main(archive, manifest, history)
-        check('Private beta.1 recorder replay is byte-identical', history.read_bytes() == retained)
+        check('Candidate preparation leaves authoritative updater history byte-identical',
+              history.read_bytes() == append_bytes
+              and append_report['recorded'] is False
+              and append_report['candidate_prepared'] is True
+              and append_report['validated_existing'] is False
+              and Path(append_report['candidate']) == candidate
+              and append_report['history_sha256'] == hashlib.sha256(append_bytes).hexdigest()
+              and append_report['candidate_sha256'] == hashlib.sha256(
+                  candidate.read_bytes()).hexdigest())
+        retained = candidate.read_bytes()
+        history.write_bytes(retained)
+        replay_output = io.StringIO()
+        with redirect_stdout(replay_output):
+            record.main(archive, manifest, history)
+        replay_report = json.loads(replay_output.getvalue())
+        check('Private beta.1 recorder exact replay is validation-only and byte-identical',
+              history.read_bytes() == retained
+              and replay_report['recorded'] is False
+              and replay_report['candidate_prepared'] is False
+              and replay_report['validated_existing'] is True
+              and replay_report['candidate'] is None
+              and replay_report['history_sha256'] == hashlib.sha256(retained).hexdigest()
+              and replay_report['candidate_sha256'] is None)
         replay_mutation = b'{"changed":true}\n'
         validate_archive = release.validate_archive_bytes
         def mutate_replay_destination(data, expected):
             validate_archive(data, expected)
             history.write_bytes(replay_mutation)
-        replay_output = io.StringIO()
-        with redirect_stdout(replay_output), patch.object(
+        replay_mutation_output = io.StringIO()
+        with redirect_stdout(replay_mutation_output), patch.object(
                 release, 'validate_archive_bytes', mutate_replay_destination):
             refuses('Replay refuses destination mutation during archive validation',
                     lambda: record.main(archive, manifest, history))
         check('Replay-time destination mutation is never overwritten or reported as success',
-              history.read_bytes() == replay_mutation and replay_output.getvalue() == '')
+              history.read_bytes() == replay_mutation
+              and replay_mutation_output.getvalue() == '')
         history.write_bytes(retained)
         changed = json.loads(history.read_text(encoding='utf-8'))
         changed[release.VERSION]['release_id'] += 1
@@ -203,44 +231,104 @@ def main(archive=None, manifest=None, report=None):
               directory.is_dir() and list(directory.iterdir()) == [])
         history.write_bytes(object_bytes(predecessor))
         append_bytes = history.read_bytes()
+        refuses('Missing entry without explicit review candidate is refused',
+                lambda: record.main(archive, manifest, history))
+        check('Missing-candidate refusal preserves updater history exactly',
+              history.read_bytes() == append_bytes)
+        outside_candidate = Path(name).parent / 'outside-history-candidate.json'
+        refuses('Review candidate outside updater-history directory is refused',
+                lambda: record.main(archive, manifest, history, outside_candidate))
+        check('Outside-candidate refusal preserves updater history exactly',
+              history.read_bytes() == append_bytes and not outside_candidate.exists())
         fixed_token = 'a' * 32
         with patch.object(record.secrets, 'token_hex', return_value=fixed_token):
-            occupied_staging = record.staging_path(history)
-            occupied_bytes = b'occupied staging sentinel'
-            occupied_staging.write_bytes(occupied_bytes)
-            refuses('Exclusive high-entropy staging path refuses a collision',
-                    lambda: record.main(archive, manifest, history))
-        check('Staging collision preserves destination and occupied path bytes',
+            occupied_candidate = record.suggested_candidate_path(history)
+            occupied_bytes = b'occupied review-candidate sentinel'
+            occupied_candidate.write_bytes(occupied_bytes)
+            refuses('Exclusive high-entropy review-candidate path refuses a collision',
+                    lambda: record.main(archive, manifest, history, occupied_candidate))
+        check('Candidate collision preserves history and occupied path bytes',
               history.read_bytes() == append_bytes
-              and occupied_staging.read_bytes() == occupied_bytes
-              and fixed_token in occupied_staging.name)
-        occupied_staging.unlink()
+              and occupied_candidate.read_bytes() == occupied_bytes
+              and fixed_token in occupied_candidate.name)
+        occupied_candidate.unlink()
         revalidate = record.revalidate_bound_file
-        staging_substitution = b'{"substituted":true}\n'
+        candidate_substitution = b'{"substituted":true}\n'
         substituted = False
-        def substitute_staging(path, identity, data, label):
-            nonlocal substituted
-            if label == 'History staging file' and not substituted:
+        candidate_revalidations = 0
+        def substitute_candidate(path, identity, data, label):
+            nonlocal substituted, candidate_revalidations
+            if label == 'History review candidate':
+                candidate_revalidations += 1
+            if label == 'History review candidate' and candidate_revalidations == 3:
                 substituted = True
-                path.write_bytes(staging_substitution)
+                path.write_bytes(candidate_substitution)
             return revalidate(path, identity, data, label)
-        staging_output = io.StringIO()
-        with redirect_stdout(staging_output), patch.object(
-                record, 'revalidate_bound_file', substitute_staging):
-            refuses('Staging substitution is refused before updater-history replacement',
-                    lambda: record.main(archive, manifest, history))
-        check('Staging substitution cannot replace or change updater history',
-              substituted and history.read_bytes() == append_bytes
-              and staging_output.getvalue() == '')
+        substituted_candidate = Path(name) / 'substituted-candidate.json'
+        candidate_output = io.StringIO()
+        with redirect_stdout(candidate_output), patch.object(
+                record, 'revalidate_bound_file', substitute_candidate):
+            refuses('Final-window review-candidate substitution is refused before success',
+                    lambda: record.main(
+                        archive, manifest, history, substituted_candidate))
+        check('Final-window candidate substitution cannot change updater history',
+              substituted and candidate_revalidations == 3
+              and history.read_bytes() == append_bytes
+              and substituted_candidate.read_bytes() == candidate_substitution
+              and candidate_output.getvalue() == '')
+
+        final_history_mutation = b'{"concurrent-history":true}\n'
+        history_revalidations = 0
+        def mutate_history_at_final_window(path, identity, data, label):
+            nonlocal history_revalidations
+            if label == 'Updater history':
+                history_revalidations += 1
+                if history_revalidations == 3:
+                    path.write_bytes(final_history_mutation)
+            return revalidate(path, identity, data, label)
+        final_history_candidate = Path(name) / 'final-history-race-candidate.json'
+        final_history_output = io.StringIO()
+        with redirect_stdout(final_history_output), patch.object(
+                record, 'revalidate_bound_file', mutate_history_at_final_window):
+            refuses('Final-window updater-history mutation is refused',
+                    lambda: record.main(
+                        archive, manifest, history, final_history_candidate))
+        check('Final-window history bytes are never overwritten or reported as success',
+              history_revalidations == 3
+              and history.read_bytes() == final_history_mutation
+              and final_history_output.getvalue() == '')
+        history.write_bytes(append_bytes)
+
+        replace_called = False
+        def forbidden_replace(source, destination):
+            nonlocal replace_called
+            replace_called = True
+            history.write_bytes(b'{"replace-destination-mutation":true}\n')
+            Path(source).write_bytes(b'{"replace-source-mutation":true}\n')
+            raise AssertionError('Updater history replacement is forbidden')
+        no_replace_candidate = Path(name) / 'no-replace-candidate.json'
+        no_replace_output = io.StringIO()
+        with redirect_stdout(no_replace_output), patch.object(
+                record.os, 'replace', forbidden_replace):
+            record.main(archive, manifest, history, no_replace_candidate)
+        no_replace_report = json.loads(no_replace_output.getvalue())
+        check('Append preparation never enters the unsafe os.replace final window',
+              not replace_called and history.read_bytes() == append_bytes
+              and no_replace_candidate.read_bytes() == retained
+              and no_replace_report['recorded'] is False
+              and no_replace_report['candidate_prepared'] is True)
         tampered = Path(name) / 'tampered.zip'
         tampered.write_bytes(archive.read_bytes() + b'tamper')
         refuses('Changed private beta.1 archive is refused',
-                lambda: record.main(tampered, manifest, history))
+                lambda: record.main(
+                    tampered, manifest, history, Path(name) / 'tampered-archive-candidate.json'))
         changed_manifest = bytearray(manifest.read_bytes());changed_manifest[-2] ^= 1
         tampered_manifest = Path(name) / 'tampered.manifest.json'
         tampered_manifest.write_bytes(changed_manifest)
         refuses('Changed private beta.1 manifest is refused',
-                lambda: record.main(archive, tampered_manifest, history))
+                lambda: record.main(
+                    archive, tampered_manifest, history,
+                    Path(name) / 'tampered-manifest-candidate.json'))
     emit(report, 'Exact authenticated private beta.1 release metadata, archive, manifest, '
          'members and retained updater-history validation; no release mutation or publication.')
 
