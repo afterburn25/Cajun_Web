@@ -81,6 +81,22 @@ def _license_card(soup, response, license_key):
     return cards[0]
 
 
+def _inline_customer_side_effect_counts():
+    """Snapshot only fixed installed message, payment and entitlement surfaces that exist."""
+    names=(
+        'studio_messages','notification_feed','notification_deliveries',
+        'mail_submissions','mail_submission_dispatches','mail_submission_results',
+        'software_notices','software_orders','software_subscriptions','software_charges',
+        'website_licenses','software_entitlements',
+    )
+    counts={}
+    for name in names:
+        exists=db('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',[f'ci_{name}'])
+        if exists==[{'n':1}]:
+            counts[name]=db(f'SELECT COUNT(*) AS n FROM ci_{name}')[0]['n']
+    return counts
+
+
 def run_browser(env, browser):
     root, qa, base, check = (env[k] for k in ['ROOT','QA','BASE','check'])
     soup, token, form_data, submit = (env[k] for k in ['soup','token','form_data','submit'])
@@ -1314,9 +1330,8 @@ def run_browser(env, browser):
     before_inline={
         'clients':db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n'],
         'audit':db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n'],
-        'messages':db('SELECT COUNT(*) AS n FROM ci_studio_messages')[0]['n'],
-        'payment_notifications':db('SELECT COUNT(*) AS n FROM ci_payment_notifications')[0]['n'],
     }
+    side_effects_before=_inline_customer_side_effect_counts()
     stale=context.new_page();stale.goto(p.url)
     stale_wizard=stale.locator('#license-create')
     expect(stale_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
@@ -1335,20 +1350,20 @@ def run_browser(env, browser):
     created_customer_id=int(created_customer[0]['id']) if len(created_customer)==1 else 0
     check('Installed license wizard creates and selects one inactive-credential customer without messaging',
           len(created_customer)==1 and created_customer[0]['name']==inline_name
-          and int(created_customer[0]['active'])==1 and created_customer[0]['password_hash'] is None
+          and int(created_customer[0]['active'])==1 and created_customer[0]['password_hash']==''
           and created_customer[0]['invite_hash'] is None and created_customer[0]['invite_expires'] is None
           and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
           and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
           and db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
           and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client' AND detail=?",[f'Client {created_customer_id}'])==[{'n':1}]
-          and db('SELECT COUNT(*) AS n FROM ci_studio_messages')[0]['n']==before_inline['messages']
-          and db('SELECT COUNT(*) AS n FROM ci_payment_notifications')[0]['n']==before_inline['payment_notifications'])
+          and _inline_customer_side_effect_counts()==side_effects_before)
     stale_create.get_by_role('button',name='Create and select customer').click()
     expect(stale.get_by_role('alert')).to_contain_text('changed in another tab')
     check('Stale license-wizard tab cannot create another customer or audit record',
           db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
           and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n']==before_inline['audit']+1
-          and db('SELECT COUNT(*) AS n FROM ci_studio_clients WHERE email=?',['rejected-stale@example.invalid'])==[{'n':0}])
+          and db('SELECT COUNT(*) AS n FROM ci_studio_clients WHERE email=?',['rejected-stale@example.invalid'])==[{'n':0}]
+          and _inline_customer_side_effect_counts()==side_effects_before)
     stale.close()
     inline_create=license_wizard.locator('form').filter(
         has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
@@ -1362,7 +1377,8 @@ def run_browser(env, browser):
           and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
           and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
           and inline_create.locator('[name=new_customer_name]').input_value()=='Duplicate rejected customer'
-          and inline_create.locator('[name=new_customer_email]').input_value()==inline_email)
+          and inline_create.locator('[name=new_customer_email]').input_value()==inline_email
+          and _inline_customer_side_effect_counts()==side_effects_before)
     capture_admin_wizard('License wizard step 4','Software-License-Wizard-Step-4')
     license_wizard.get_by_role('button',name='Continue to restrictions').click()
     expect(license_wizard.get_by_role('heading',name='Step 5 of 6',exact=False)).to_be_visible()
