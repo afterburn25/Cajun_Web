@@ -59,6 +59,12 @@ def release_document():
     }
 
 
+def object_bytes(pairs):
+    return ('{\n' + ',\n'.join(
+        '  ' + json.dumps(key) + ': ' + json.dumps(value, indent=2).replace('\n', '\n  ')
+        for key, value in pairs) + '\n}\n').encode()
+
+
 def emit(report, scope):
     result = {'passed': all(row['passed'] for row in checks), 'checks': checks, 'scope': scope}
     if report is not None:
@@ -151,6 +157,36 @@ def main(archive=None, manifest=None, report=None):
         refuses('Conflicting private beta.1 history is refused',
                 lambda: record.main(archive, manifest, history))
         check('Conflicting history refusal preserves every byte', history.read_bytes() == changed_bytes)
+        predecessor = list(before.items())
+        duplicate_predecessor = predecessor[:-1] + [('1.26.1', before['1.26.1'])] + predecessor[-1:]
+        history.write_bytes(object_bytes(duplicate_predecessor))
+        duplicate_predecessor_bytes = history.read_bytes()
+        refuses('Duplicate predecessor history key is refused',
+                lambda: record.main(archive, manifest, history))
+        check('Duplicate predecessor refusal preserves every byte',
+              history.read_bytes() == duplicate_predecessor_bytes)
+        duplicate_current = list(result.items()) + [(release.VERSION, result[release.VERSION])]
+        history.write_bytes(object_bytes(duplicate_current))
+        duplicate_current_bytes = history.read_bytes()
+        refuses('Duplicate private beta.1 history key is refused',
+                lambda: record.main(archive, manifest, history))
+        check('Duplicate private beta.1 refusal preserves every byte',
+              history.read_bytes() == duplicate_current_bytes)
+        target = Path(name) / 'history-target.json'
+        target.write_bytes(object_bytes(predecessor))
+        target_bytes = target.read_bytes()
+        symlink = Path(name) / 'history-link.json'
+        symlink.symlink_to(target)
+        refuses('Symbolic-link updater history is refused',
+                lambda: record.main(archive, manifest, symlink))
+        check('Symbolic-link refusal preserves its target and link identity',
+              symlink.is_symlink() and target.read_bytes() == target_bytes)
+        directory = Path(name) / 'history-directory'
+        directory.mkdir()
+        refuses('Non-ordinary updater history is refused',
+                lambda: record.main(archive, manifest, directory))
+        check('Non-ordinary history refusal preserves the directory',
+              directory.is_dir() and list(directory.iterdir()) == [])
         tampered = Path(name) / 'tampered.zip'
         tampered.write_bytes(archive.read_bytes() + b'tamper')
         refuses('Changed private beta.1 archive is refused',
