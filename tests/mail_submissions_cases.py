@@ -131,9 +131,10 @@ def run_browser(env, browser):
     form.locator('[name=confirm_send]').focus(); page.keyboard.press('Space'); page.keyboard.press('Tab')
     check('Keyboard confirmation leads to the explicit Send button', form.locator('[name=confirm_send]').is_checked() and form.get_by_role('button', name='Send email', exact=True).evaluate('(node)=>node===document.activeElement'))
     page.keyboard.press('Enter')
-    expect(page.locator('[role=status]')).to_contain_text('Server accepted')
+    submission_status = page.get_by_role('main').get_by_role('status')
+    expect(submission_status).to_contain_text('Server accepted')
     sid = parse_qs(urlparse(page.url).query)['submission_id'][0]
-    check('Actual browser Send records server responsibility without claiming delivery', 'does not confirm recipient delivery' in page.locator('[role=status]').inner_text() and submission_server.connections == before + 1)
+    check('Actual browser Send records server responsibility without claiming delivery', 'does not confirm recipient delivery' in submission_status.inner_text() and submission_server.connections == before + 1)
     page.screenshot(path=str(QA / 'Mail-Submission-Mobile.png'), full_page=True)
     check('Submission screens have no browser script errors', not errors)
     context.close()

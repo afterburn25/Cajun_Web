@@ -43,7 +43,7 @@ PATHS = (
 EXPECTED_INVENTORY = {
     "admin/views/studio/history.php": "f1faabb1d8915d57d96a272d9f1510ef7f116bd74cb15edfb882ede5436fa2da",
     "app/settings/revisions.php": "bdc505a685b7bd4267881b220c8c0878951435f3d49514c9d65f09ea29fda1c5",
-    "assets/css/admin.css": "867b1270352a022d3e24f9395a2fc3c00e3a3572f112cb633d4e1289886ef0b3",
+    "assets/css/admin.css": "679bb0bf1051d1f5e004dde2f027a3b3ee3af2dc7192db9b31951af0ef190ff3",
     "includes/foundation/revisions/ApprovalContext.php": "af34ce558a412986e52b8acd89b431b1e4135d0e48680f7d4bf335ab24281311",
     "includes/foundation/revisions/ContentDocument.php": "077d45494188f902e97f191be3490e735e129dc316b692553dba0bb169df98f3",
     "includes/foundation/revisions/ContentRevision.php": "8a344885e1d040bff0a4c8292b738babc3f76bcbb794c02f76ebec98fa4c2b59",

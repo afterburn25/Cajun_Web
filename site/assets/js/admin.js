@@ -5,16 +5,47 @@ const navigation=document.querySelector('[data-admin-navigation]');
 
 if(navigation){
  const groups=Array.from(navigation.querySelectorAll('[data-nav-group]'));
+ const search=document.querySelector('[data-admin-nav-search]');
+ const searchStatus=document.querySelector('[data-admin-nav-search-status]');
+ const empty=document.querySelector('[data-admin-nav-empty]');
  const key='cwp:admin-navigation:v1:'+location.pathname+':'+navigation.dataset.navAccount;
  let saved={};
  try{const value=JSON.parse(localStorage.getItem(key)||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))saved=value;}catch(e){/* Native disclosures remain usable when storage is unavailable. */}
+ const snapshotGroups=()=>{
+  const state={};for(const item of groups)state[item.dataset.navGroup]=item.open;
+  saved=state;
+  try{localStorage.setItem(key,JSON.stringify(state));}catch(e){/* Preferences are optional. */}
+ };
  for(const group of groups){
   const name=group.dataset.navGroup;
   if(!group.hasAttribute('data-active')&&typeof saved[name]==='boolean')group.open=saved[name];
   group.addEventListener('toggle',()=>{
-   const state={};for(const item of groups)state[item.dataset.navGroup]=item.open;
-   try{localStorage.setItem(key,JSON.stringify(state));}catch(e){/* Preferences are optional. */}
+   if(search?.value.trim())return;
+   snapshotGroups();
   });
+ }
+ if(search){
+  search.closest('.admin-nav-search')?.removeAttribute('hidden');
+  const directLinks=Array.from(navigation.children).filter(item=>item.matches('a[data-nav-item]'));
+  const restoreGroup=group=>{group.hidden=false;group.open=group.hasAttribute('data-active')||(typeof saved[group.dataset.navGroup]==='boolean'&&saved[group.dataset.navGroup]);};
+  let searching=false;
+  const filter=()=>{
+   const query=search.value.trim().toLocaleLowerCase();let visible=0;
+   if(query&&!searching)snapshotGroups();
+   searching=!!query;
+   for(const link of directLinks){const match=!query||link.dataset.navLabel.includes(query);link.hidden=!match;if(match)visible++;}
+   for(const group of groups){
+    const links=Array.from(group.querySelectorAll('a[data-nav-item]'));
+    if(!query){for(const link of links)link.hidden=false;restoreGroup(group);visible+=links.length;continue;}
+    const groupMatch=group.dataset.navLabel.includes(query);let matches=0;
+    for(const link of links){const match=groupMatch||link.dataset.navLabel.includes(query);link.hidden=!match;if(match)matches++;}
+    group.hidden=matches===0;if(matches){group.open=true;visible+=matches;}
+   }
+   if(empty)empty.hidden=visible!==0||!query;
+   if(searchStatus)searchStatus.textContent=query?(visible===1?'1 administration page found':visible+' administration pages found'):'';
+  };
+  search.addEventListener('input',filter);
+  search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();search.value='';filter();}});
  }
 }
 
