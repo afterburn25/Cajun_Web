@@ -1,4 +1,4 @@
-"""Portable guards for the published-v1.26.1/v1.27.0 upgrade gate."""
+"""Portable guards for published and authenticated-private upgrade baselines."""
 from pathlib import Path
 import argparse
 import ast
@@ -14,6 +14,7 @@ from release_127_archive import candidate_snapshot, extract_snapshot, retained_s
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_TARGETS = {
+    'software_commerce_version': '3', 'software_product_model_version': '2',
     'software_onboarding_version': '1', 'client_identity_schema_version': '1',
     'hosting_storefront_version': '1', 'gateway_receipts_schema_version': '1',
     'notification_feed_version': '1', 'hosting_payments_schema_version': '1',
@@ -46,6 +47,7 @@ def main(output):
     structure = (ROOT / 'site/app/updates/structure.php').read_text(encoding='utf-8')
     loopback = (ROOT / 'tests/release_127_loopback_session.py').read_text(encoding='utf-8')
     release128 = (ROOT / 'tests/release_128_history_guards.py').read_text(encoding='utf-8')
+    release128beta1 = (ROOT / 'tests/release_128_beta1_history_guards.py').read_text(encoding='utf-8')
     history = json.loads((ROOT / 'tools/legacy-release-files.json').read_text(encoding='utf-8'))
     requirements = (ROOT / 'tools/requirements-release127.txt').read_text(encoding='utf-8')
     archive = (ROOT / 'tests/release_127_archive.py').read_text(encoding='utf-8')
@@ -119,6 +121,14 @@ def main(output):
         'qa/release127-populated/1270-subfolder-database-apply.json',
         'qa/release127-populated/1270-subfolder-after.json',
         'qa/release127-populated/1270-subfolder-server.log',
+        'qa/release127-populated/128b1-root-before.json',
+        'qa/release127-populated/128b1-root-database-apply.json',
+        'qa/release127-populated/128b1-root-after.json',
+        'qa/release127-populated/128b1-root-server.log',
+        'qa/release127-populated/128b1-subfolder-before.json',
+        'qa/release127-populated/128b1-subfolder-database-apply.json',
+        'qa/release127-populated/128b1-subfolder-after.json',
+        'qa/release127-populated/128b1-subfolder-server.log',
     }
     assigned_names = {
         node.id for node in ast.walk(acceptance_tree)
@@ -138,7 +148,8 @@ def main(output):
         node for node in acceptance_tree.body
         if (isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name)
-                    and target.id in {'MIGRATIONS', 'BASELINE_MARKERS', 'BASELINE_127_MARKERS'}
+                    and target.id in {'MIGRATIONS', 'BASELINE_MARKERS', 'BASELINE_127_MARKERS',
+                                      'BASELINE_128_BETA1_MARKERS'}
                     for target in node.targets))
     ]
     marker_namespace = {}
@@ -147,18 +158,21 @@ def main(output):
     release_migrations = marker_namespace.get('MIGRATIONS')
     baseline_markers = marker_namespace.get('BASELINE_MARKERS')
     baseline_127_markers = marker_namespace.get('BASELINE_127_MARKERS')
+    baseline_128_beta1_markers = marker_namespace.get('BASELINE_128_BETA1_MARKERS')
     release_state_section = probe.partition("if($mode==='release-state'){")[2].partition(
         'echo json_encode($state,JSON_THROW_ON_ERROR);exit;')[0]
     release_state_match = re.search(r'\$markers=\[([^\]]+)\];', release_state_section)
     release_state_markers = ([] if release_state_match is None else
                              re.findall(r"'([a-z][a-z0-9_]*)'", release_state_match.group(1)))
-    check('Gate binds exact published source hash and 1.28.0-beta.1 candidate',
+    check('Gate binds exact baseline source hashes and 1.28.0-beta.2 candidate',
           "BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'" in acceptance
           and "'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f'" in acceptance
           and "'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f'" in acceptance
-          and "CANDIDATE_VERSION = '1.28.0-beta.1'" in acceptance
+          and "'source': '493eeb7c6b23ee0310d03f14e34f39bea657e41d'" in acceptance
+          and "'sha256': 'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a'" in acceptance
+          and "CANDIDATE_VERSION = '1.28.0-beta.2'" in acceptance
           and 'VERSION != CANDIDATE_VERSION' in acceptance
-          and "CANDIDATE_VERSION = '1.28.0-beta.1'" in apache)
+          and "CANDIDATE_VERSION = '1.28.0-beta.2'" in apache)
     check('Exact published 1.27.0 inputs are fetched and byte-validated before acceptance',
           'tools/fetch_release_128_baseline.py test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip' in workflow
           and 'tests/release_128_history_guards.py' in workflow
@@ -166,6 +180,15 @@ def main(output):
           and '--manifest test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.manifest.json' in workflow
           and '--report qa/release128-history-guards-results.json' in workflow
           and "if archive is None or manifest is None or not archive.is_file() or not manifest.is_file()" in release128)
+    check('Exact private beta.1 inputs are authenticated and byte-validated before acceptance',
+          "baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']" in workflow
+          and workflow.count('tools/fetch_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip') == 2
+          and workflow.count('tests/release_128_beta1_history_guards.py') == 2
+          and '--archive test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip' in workflow
+          and '--manifest test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.manifest.json' in workflow
+          and '--report qa/release128-beta1-history-guards-results.json' in workflow
+          and 'release.ARCHIVE_SHA256 ==' in release128beta1
+          and 'release.MANIFEST_SHA256 ==' in release128beta1)
     check('Fetcher pins archive bytes hash source and both asset identities',
           all(value in fetch for value in ['17_429_306', '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3',
                                             '711656635', '711656643', '3072']))
@@ -199,10 +222,19 @@ def main(output):
           and baseline_127_markers['mail_inbox_schema_version'] == '2'
           and baseline_127_markers['mail_messages_schema_version'] == '2'
           and all(baseline_127_markers[name] == '' for name in {
+              'software_commerce_version', 'software_product_model_version',
               'software_onboarding_version', 'hosting_storefront_version',
               'gateway_receipts_schema_version', 'notification_feed_version',
               'hosting_payments_schema_version', 'mail_replies_schema_version',
           }))
+    check('Private beta.1 baseline migrates both generic software storage layers only',
+          isinstance(baseline_128_beta1_markers, dict)
+          and set(baseline_128_beta1_markers) == MARKERS
+          and baseline_128_beta1_markers['software_commerce_version'] == ''
+          and baseline_128_beta1_markers['software_product_model_version'] == ''
+          and all(value == release_migrations[name]
+                  for name, value in baseline_128_beta1_markers.items()
+                  if name not in {'software_commerce_version', 'software_product_model_version'}))
     check('Formatted-draft migration proves the real legacy column addition and retained row',
           all(term in probe for term in ['Published 1.26.1 retained draft',
                                          "column_name=?',[$c['db']['prefix'].'mail_drafts','body_html']",
@@ -214,7 +246,7 @@ def main(output):
           same_retained(before_retention, after_retention,
                         allow_setting_changes={marker: ('1', '2')})
           and not same_retained(before_retention, after_retention))
-    check('Release retention calls allow only each baseline exact published marker upgrades',
+    check('Release retention calls allow only each baseline exact marker upgrades',
           setting_change_allowlists == [{
               'mail_inbox_schema_version': ('1', '2'),
               'mail_messages_schema_version': ('1', '2'),
@@ -410,9 +442,9 @@ def main(output):
           and "setting($marker)!=='1'" not in probe)
     check('Gate records no-live-operation boundaries',
           all(term in acceptance for term in ['live provider', 'live gateway', 'customer messages', 'production deployment', 'release publication']))
-    check('Hosted matrix covers both PHP/database families and both published baselines',
+    check('Hosted matrix covers both PHP/database families and all exact baselines',
           'php: [\'8.2\', \'8.4\']' in workflow and 'database: [mariadb, mysql]' in workflow
-          and workflow.count("baseline: ['1.26.1', '1.27.0']") == 2
+          and workflow.count("baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']") == 2
           and 'CWP_UPGRADE_BASELINE: ${{ matrix.baseline }}' in workflow)
     check('Development queue groups by PR or ref and preserves main runs',
           'group: release-1261-upgrade-${{ github.event.pull_request.number || github.ref }}' in workflow
@@ -527,7 +559,7 @@ def main(output):
               'qa/release127-apache/failure.txt', 'qa/release127-apache/root-rewrite.json',
               'qa/release127-apache/subfolder-no-rewrite.json',
               'qa/release127-apache/*-apache.log', 'qa/release127-apache/*-launcher.log',
-              'dist/CajunWebPro-1.28.0-beta.1-UPDATE.manifest.json', 'dist/SHA256SUMS.txt'])
+              'dist/CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json', 'dist/SHA256SUMS.txt'])
           and '\n            qa/release127-apache/\n' not in workflow)
     check('Loopback probe accepts only the isolated release127 prefix', "preg_match('/^ug127[rs]_$/D'" in probe)
     Path(output).write_text(json.dumps({'passed': True, 'scope': 'Portable release-127 gate and retained-archive contract; no DB, HTTP, provider, payment or deployment', 'checks': checks}, indent=2) + '\n', encoding='utf-8')

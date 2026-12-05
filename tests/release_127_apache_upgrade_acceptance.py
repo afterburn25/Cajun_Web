@@ -34,14 +34,25 @@ BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
 BASELINE_PROFILES = {
     '1.26.1': {
         'bytes': BASELINE_BYTES, 'sha256': BASELINE_SHA, 'source': BASELINE_SOURCE,
+        'source_kind': 'public-release',
     },
     '1.27.0': {
         'bytes': 17_973_368,
         'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f',
         'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f',
+        'source_kind': 'public-release',
+    },
+    '1.28.0-beta.1': {
+        'bytes': 18_069_548,
+        'sha256': 'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a',
+        'source': '493eeb7c6b23ee0310d03f14e34f39bea657e41d',
+        'source_kind': 'private-draft-prerelease',
+        'release_id': 468265097, 'archive_asset_id': 828773688,
+        'manifest_asset_id': 828773691,
+        'manifest_sha256': 'd218a2803e18bcfbe8009bc668c3802f114c18554f931584aa5905b558865494',
     },
 }
-CANDIDATE_VERSION = '1.28.0-beta.1'
+CANDIDATE_VERSION = '1.28.0-beta.2'
 DISABLED_FUNCTIONS = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
                       'stream_socket_server,stream_socket_sendto,socket_create,socket_create_pair,'
                       'socket_import_stream,socket_connect,socket_send,socket_sendto,socket_sendmsg,'
@@ -159,10 +170,10 @@ def main():
     if re.fullmatch(r'[0-9a-f]{40}', source_tree) is None:
         raise SystemExit('Exact candidate tree identity is required')
     if (ROOT / 'VERSION').read_text(encoding='utf-8').strip() != CANDIDATE_VERSION:
-        raise SystemExit('Expected 1.28.0-beta.1 candidate')
+        raise SystemExit('Expected 1.28.0-beta.2 candidate')
     baseline_version = os.environ.get('CWP_UPGRADE_BASELINE', '')
     if baseline_version not in BASELINE_PROFILES:
-        raise SystemExit('Select one exact published Apache upgrade baseline')
+        raise SystemExit('Select one exact published or authenticated private Apache upgrade baseline')
     profile = BASELINE_PROFILES[baseline_version]
     baseline = ROOT / f'test-runtime/CajunWebPro-{baseline_version}-COMPLETE-UPLOAD.zip'
     baseline_bytes = published_snapshot(baseline, profile['bytes'], profile['sha256'])
@@ -243,7 +254,7 @@ def main():
                         'seed': '1', 'preview': '1', 'private_parent': str(private_parent)})
                     result = response.json()
                     storage = fixture_storage_path(result['storage'], private_parent, web)
-                    check(label + ' actual published ' + baseline_version + ' installer succeeds',
+                    check(label + ' exact ' + baseline_version + ' installer succeeds',
                           response.status_code == 200 and result.get('ok') is True)
                     check(label + ' installer selects external private storage',
                           storage.is_relative_to(private_parent.resolve(strict=True))
@@ -304,7 +315,7 @@ def main():
                     check(label + ' staged nonowner file remains denied after root policy restoration',
                           session.get(staged_manifest, timeout=120).status_code == 403)
                     after = probe(installed, 'snapshot')
-                    check(label + ' update reports exact 1.28.0-beta.1 candidate', after['version'] == CANDIDATE_VERSION)
+                    check(label + ' update reports exact 1.28.0-beta.2 candidate', after['version'] == CANDIDATE_VERSION)
                     check(label + ' SQL private config and installed guard are retained', retained(before, after))
                     admin = session.get(base + '/admin/index.php?view=dashboard', timeout=120)
                     portal = session.get(base + '/portal/index.php', timeout=120)
@@ -351,6 +362,10 @@ def main():
                   'baseline_version': baseline_version,
                   'baseline_source': profile['source'], 'baseline_bytes': profile['bytes'],
                   'baseline_sha256': profile['sha256'],
+                  'baseline_provenance': {
+                      key: profile[key] for key in (
+                          'source_kind', 'release_id', 'archive_asset_id',
+                          'manifest_asset_id', 'manifest_sha256') if key in profile},
                   'selected': selected(), 'scopes': scopes, 'checks': checks, 'failure': failure,
                   'scope': 'Actual Apache root/subfolder rewrite/no-rewrite ' + baseline_version + ' upgrade with synthetic retained data and disabled outbound PHP transports.'}
         (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

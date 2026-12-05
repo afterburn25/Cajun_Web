@@ -1,4 +1,4 @@
-"""Published 1.26.1/1.27.0 -> 1.28.0-beta.1 HTTP updater and retained SQL.
+"""Published 1.26.1/1.27.0 -> 1.28.0-beta.2 HTTP updater and retained SQL.
 
 This is NOT Apache/rewrite or real-provider acceptance. Private fixture bytes and
 credentials are never uploaded as evidence. Existing records are compared by
@@ -26,23 +26,35 @@ WORK = ROOT / 'test-runtime/release127-populated'
 OUT = ROOT / 'qa/release127-populated'
 ORIGIN = 'http://127.0.0.1:8093'
 VERSION = (ROOT / 'VERSION').read_text().strip()
-CANDIDATE_VERSION = '1.28.0-beta.1'
+CANDIDATE_VERSION = '1.28.0-beta.2'
 BASELINE_SHA = '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'
 BASELINE_BYTES = 17_429_306
 BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
 BASELINE_PROFILES = {
     '1.26.1': {
         'label': '1261', 'bytes': BASELINE_BYTES, 'sha256': BASELINE_SHA,
-        'source': BASELINE_SOURCE,
+        'source': BASELINE_SOURCE, 'source_kind': 'public-release',
     },
     '1.27.0': {
         'label': '1270', 'bytes': 17_973_368,
         'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f',
         'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f',
+        'source_kind': 'public-release',
+    },
+    '1.28.0-beta.1': {
+        'label': '128b1', 'bytes': 18_069_548,
+        'sha256': 'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a',
+        'source': '493eeb7c6b23ee0310d03f14e34f39bea657e41d',
+        'source_kind': 'private-draft-prerelease',
+        'release_id': 468265097, 'archive_asset_id': 828773688,
+        'manifest_asset_id': 828773691,
+        'manifest_sha256': 'd218a2803e18bcfbe8009bc668c3802f114c18554f931584aa5905b558865494',
     },
 }
 MIGRATIONS = {
-    'software_onboarding_version': '1', 'client_identity_schema_version': '1',
+    'software_commerce_version': '3', 'software_product_model_version': '2',
+    'software_onboarding_version': '1',
+    'client_identity_schema_version': '1',
     'hosting_storefront_version': '1', 'gateway_receipts_schema_version': '1',
     'notification_feed_version': '1',
     'hosting_payments_schema_version': '1', 'project_private_notes_schema_version': '1',
@@ -74,6 +86,18 @@ BASELINE_PROFILES['1.27.0'].update({
     'markers': BASELINE_127_MARKERS,
     'migrations': {marker: version for marker, version in MIGRATIONS.items()
                    if BASELINE_127_MARKERS[marker] != version},
+    'mail_drafts_body_html': True,
+})
+BASELINE_128_BETA1_MARKERS = {
+    marker: ('' if marker in {'software_commerce_version', 'software_product_model_version'} else version)
+    for marker, version in MIGRATIONS.items()
+}
+BASELINE_PROFILES['1.28.0-beta.1'].update({
+    'markers': BASELINE_128_BETA1_MARKERS,
+    'migrations': {
+        'software_commerce_version': '3',
+        'software_product_model_version': '2',
+    },
     'mail_drafts_body_html': True,
 })
 DISABLED_FUNCTIONS = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
@@ -316,10 +340,10 @@ def main():
     if re.fullmatch(r'[0-9a-f]{40}', os.environ.get('CWP_SOURCE_TREE', '')) is None:
         raise SystemExit('Exact candidate tree identity is required')
     if VERSION != CANDIDATE_VERSION or WORK.exists():
-        raise SystemExit('Expected fresh 1.28.0-beta.1 upgrade fixture; never overwrite evidence')
+        raise SystemExit('Expected fresh 1.28.0-beta.2 upgrade fixture; never overwrite evidence')
     baseline_version = os.environ.get('CWP_UPGRADE_BASELINE', '')
     if baseline_version not in BASELINE_PROFILES:
-        raise SystemExit('Select one exact published upgrade baseline')
+        raise SystemExit('Select one exact published or authenticated private upgrade baseline')
     profile = BASELINE_PROFILES[baseline_version]
     baseline_label = profile['label']
     baseline_markers = profile['markers']
@@ -327,7 +351,7 @@ def main():
     published = ROOT / f'test-runtime/CajunWebPro-{baseline_version}-COMPLETE-UPLOAD.zip'
     update = ROOT / f'dist/CajunWebPro-{VERSION}-UPDATE.zip'
     if not update.is_file():
-        raise SystemExit('Exact clean-commit 1.28.0-beta.1 UPDATE package required')
+        raise SystemExit('Exact clean-commit 1.28.0-beta.2 UPDATE package required')
     published_bytes = published_snapshot(published, profile['bytes'], profile['sha256'])
     update_bytes, candidate_identity = candidate_snapshot(
         update, os.environ.get('CWP_SOURCE_SHA', ''), VERSION)
@@ -479,7 +503,7 @@ def main():
                               and not BeautifulSoup(response.text, 'html.parser').select('.error'))
                         response = submit(owner, response.url, 'apply', {'backup_confirm': '1'})
                         reapplied = probe(installed, 'snapshot')
-                        check(label + ' recovered site reapplies exact 1.28.0-beta.1 through owner HTTP',
+                        check(label + ' recovered site reapplies exact 1.28.0-beta.2 through owner HTTP',
                               assert_no_error(response) and '<h2>Complete</h2>' in response.text
                               and reapplied['version'] == VERSION)
                         check(label + ' reapplication preserves baseline and candidate-era records exactly',
@@ -495,7 +519,7 @@ def main():
                     else:
                         database_url = admin + '?view=studio-upgrade'
                         database_page = owner.get(database_url, timeout=120)
-                        check(label + ' only exact pending 1.28.0-beta.1 release migrations are offered before review',
+                        check(label + ' only exact pending 1.28.0-beta.2 release migrations are offered before review',
                               assert_no_error(database_page)
                               and all(f'value="{marker}"' in database_page.text
                                       for marker in pending_migrations)
@@ -542,7 +566,7 @@ def main():
                         check(label + ' representative identity payment notification note and disabled-mail rows are created without transport',
                               representative.get('created') is True and representative_fixture_valid(representative))
                         representative_snapshot = probe(installed, 'snapshot')
-                        check(label + ' representative 1.28.0-beta.1 records preserve all earlier retained data',
+                        check(label + ' representative 1.28.0-beta.2 records preserve all earlier retained data',
                               same_retained(migrated, representative_snapshot, allow_table_additions={
                                   'studio_client_registrations', 'studio_client_tokens', 'studio_invoices',
                                   'payment_attempts', 'payment_attempt_events', 'invoice_payments',
@@ -552,7 +576,7 @@ def main():
                                   'mail_draft_revisions', 'mail_reply_drafts',
                               }))
                         representative_replay = probe(installed, 'representative-replay')
-                        check(label + ' representative 1.28.0-beta.1 replay is refused without mutation',
+                        check(label + ' representative 1.28.0-beta.2 replay is refused without mutation',
                               representative_replay.get('duplicate_refused') is True
                               and representative_replay.get('unchanged') is True
                               and representative_fixture_valid(representative_replay))
@@ -600,7 +624,11 @@ def main():
                   'run_id': os.environ.get('CWP_RUN_ID'), 'run_attempt': os.environ.get('CWP_RUN_ATTEMPT'),
                   'baseline_version': baseline_version,
                   'baseline_source': profile['source'], 'baseline_sha256': profile['sha256'],
-                  'scope': 'Actual published ' + baseline_version + ' installers, immutable in-process archive snapshots, populated SQL retention, interrupted owner HTTP updater, recovery/reapply, and reviewed 1.28.0-beta.1 schema state; synthetic records and loopback only.',
+                  'baseline_provenance': {
+                      key: profile[key] for key in (
+                          'source_kind', 'release_id', 'archive_asset_id',
+                          'manifest_asset_id', 'manifest_sha256') if key in profile},
+                  'scope': 'Actual exact ' + baseline_version + ' installers, immutable in-process archive snapshots, populated SQL retention, interrupted owner HTTP updater, recovery/reapply, and reviewed 1.28.0-beta.2 schema state; synthetic records and loopback only.',
                   'excluded': ['live provider', 'live gateway', 'customer messages', 'production deployment', 'release publication']}
         (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps({'passed': report['passed'], 'scopes': len(scopes), 'checks': len(checks)}))

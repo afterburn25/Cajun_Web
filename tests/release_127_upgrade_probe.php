@@ -205,7 +205,7 @@ if($mode==='capabilities'){
     echo json_encode($result,JSON_THROW_ON_ERROR);exit;
 }
 if($mode==='release-state'){
-    $markers=['software_onboarding_version','client_identity_schema_version','hosting_storefront_version','gateway_receipts_schema_version','notification_feed_version','hosting_payments_schema_version','project_private_notes_schema_version','mail_copies_schema_version','mail_drafts_html_ready','mail_files_schema_version','mail_flags_schema_version','mail_inbox_schema_version','mail_messages_schema_version','mail_replies_schema_version'];
+    $markers=['software_commerce_version','software_product_model_version','software_onboarding_version','client_identity_schema_version','hosting_storefront_version','gateway_receipts_schema_version','notification_feed_version','hosting_payments_schema_version','project_private_notes_schema_version','mail_copies_schema_version','mail_drafts_html_ready','mail_files_schema_version','mail_flags_schema_version','mail_inbox_schema_version','mail_messages_schema_version','mail_replies_schema_version'];
     $htmlColumn=one('SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?',[$c['db']['prefix'].'mail_drafts','body_html']);
     $legacyDraft=one('SELECT * FROM '.table('mail_drafts').' WHERE id=?',[str_repeat('e',32)]);
     $state=['markers'=>[],'side_effect_rows'=>0,'hosting_payments_enabled'=>setting('hosting_payments_enabled')==='1',
