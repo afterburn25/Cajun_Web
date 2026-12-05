@@ -253,7 +253,7 @@ function setup_expected_files(): array { return [
     'app/licenses/software_license_policy.php'=>'a369fe95acb531bf6756e055d7d8320e72a5467ccfd0bd047997ae2ada469497',
     'app/licenses/software_license_wizard.php'=>'9de902f474e7ad3ce7d69e9f1f37950121f770ae05df7e2a0df50a1b9bd62745',
     'app/licenses/software_notices.php'=>'d031ff86c3562d5feb06d646029b49065308592bcc59d72733080b2d84d35bef',
-    'app/licenses/software_onboarding.php'=>'61b00f403b151a56e9711ac2ecc23b5cd8378528fc1fa02c715a69c56ff2c93f',
+    'app/licenses/software_onboarding.php'=>'3d27b389ccaf21d0ebb33037ed395969e920a6ab165e0267dc2686477750e7fc',
     'app/licenses/software_product_model.php'=>'90e6cd4acaf252535efb8e01929921ed3ba309741f3fc57cd60627b858b13362',
     'app/licenses/software_products.php'=>'eecb3921f86b75f312e1b6e30b06d2c8dc282d82166bb61e9af33f30c721929c',
     'app/licenses/software_usage.php'=>'56343b11be9d4aae656bbadfb978363efe539fe881dde5150b2844b859373766',
