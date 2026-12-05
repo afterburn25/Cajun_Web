@@ -3,16 +3,13 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 $catalogPrepared=catalog_ready();
-$softwareOverviewGroups=[];$softwareOverviewTotal=0;$softwareOverviewIssue=false;$softwareOverviewReady=false;
+$softwareOverviewGroups=[];$softwareOverviewTruncated=false;$softwareOverviewIssue=false;$softwareOverviewReady=false;
 if($ready&&$catalogPrepared&&$softwareReady
-    &&function_exists('software_product_model_ready')&&function_exists('software_product_model_group')
-    &&software_product_model_ready()){
+    &&function_exists('software_product_model_admin_summary')){
     $softwareOverviewReady=true;
     try{
-        $count=one('SELECT COUNT(*) AS total FROM '.table('software_product_groups'));
-        $softwareOverviewTotal=(int)($count['total']??0);
-        $groupRows=all('SELECT id FROM '.table('software_product_groups').' ORDER BY name,id LIMIT 100');
-        foreach($groupRows as $groupRow)$softwareOverviewGroups[]=software_product_model_group((int)$groupRow['id']);
+        $softwareOverview=software_product_model_admin_summary();
+        $softwareOverviewGroups=$softwareOverview['groups'];$softwareOverviewTruncated=$softwareOverview['truncated'];
     }catch(Throwable $exception){
         $softwareOverviewGroups=[];$softwareOverviewIssue=true;
         if(function_exists('report_error'))report_error($exception);
@@ -37,16 +34,16 @@ if($ready&&$catalogPrepared&&$softwareReady
 </nav>
 <?php if($softwareOverviewReady): ?>
 <section aria-labelledby="software-overview-title">
-<div class="card-header"><div><h3 id="software-overview-title">Software, editions &amp; billing options</h3><p class="hint">A read-only summary of organized software and enabled catalog offerings. Prices and availability come from the saved catalog.</p></div><span class="chip"><?=esc((string)$softwareOverviewTotal)?> SOFTWARE PRODUCT<?=($softwareOverviewTotal===1?'':'S')?></span></div>
+<div class="card-header"><div><h3 id="software-overview-title">Software, editions &amp; billing options</h3><p class="hint">A read-only summary of organized software and enabled catalog offerings. Prices and availability come from the saved catalog.</p></div><span class="chip"><?=esc((string)count($softwareOverviewGroups))?> SOFTWARE PRODUCT<?=count($softwareOverviewGroups)===1?'':'S'?></span></div>
 <?php if($softwareOverviewIssue): ?><p class="notice warning"><strong>Software summary needs review.</strong> Open Software products &amp; prices to inspect the saved catalog. No product, price, policy or license was changed.</p>
 <?php elseif(!$softwareOverviewGroups): ?><div class="empty-state"><h4>No organized software yet</h4><p>Use Add software to create editions, billing options, licensing rules and shared packages in one guided flow.</p><a class="btn gold" href="<?=esc(admin_url('catalog',['software_wizard_step'=>1]))?>#software-onboarding">Add software</a></div>
 <?php else: ?>
-<?php if($softwareOverviewTotal>100): ?><p class="notice info">Showing the first 100 of <?=esc((string)$softwareOverviewTotal)?> organized software products. Open Software products &amp; prices to search the complete catalog.</p><?php endif; ?>
+<?php if($softwareOverviewTruncated): ?><p class="notice info">Showing the newest 100 organized software products. Open Software products &amp; prices to search the complete catalog.</p><?php endif; ?>
 <?php foreach($softwareOverviewGroups as $software): ?>
 <article class="admin-summary-panel" aria-label="<?=esc((string)$software['name'])?> software summary">
 <div class="card-header"><div><h4><?=esc((string)$software['name'])?></h4><?php if(trim((string)$software['description'])!==''): ?><p><?=esc((string)$software['description'])?></p><?php endif; ?></div><span class="status-badge <?=($software['status']==='active'?'active':($software['status']==='retired'?'expired':'pending'))?>"><?=esc(ucfirst((string)$software['status']))?> · <?=esc(ucfirst((string)$software['visibility']))?></span></div>
 <div class="table-wrap"><table><thead><tr><th scope="col">Edition</th><th scope="col">Enabled billing options</th><th scope="col">Status</th></tr></thead><tbody>
-<?php foreach($software['editions'] as $edition): ?><tr><th scope="row"><?=esc((string)$edition['name'])?></th><td><?php $enabledOffers=array_values(array_filter($edition['offers'],static fn(array $offer):bool=>($offer['enabled']??false)===true&&($offer['catalog_status']??'retired')!=='retired'));if(!$enabledOffers): ?><span class="hint">No billing options enabled</span><?php else: ?><div class="button-row"><?php foreach($enabledOffers as $offer): $termLabel=match($offer['billing_term']){'once'=>'One-time','month'=>'Monthly','year'=>'Annual'};$amount=$offer['amount_cents'];$price=$amount===null?'Price not set':((is_int($amount)||(is_string($amount)&&preg_match('/^[0-9]+$/D',$amount)))?'$'.number_format((int)$amount/100,2):'Price needs review'); ?><span class="chip"><?=esc($termLabel)?> · <?=esc($price)?><?php if($offer['billing_term']==='month'): ?> / month<?php elseif($offer['billing_term']==='year'): ?> / year<?php endif; ?><?php if(($offer['catalog_status']??'')!=='published'): ?> · <?=esc(ucfirst((string)$offer['catalog_status']))?><?php endif; ?><?php if((int)($offer['trial_days']??0)>0): ?> · <?=esc((string)$offer['trial_days'])?>-day trial<?php endif; ?></span><?php endforeach; ?></div><?php endif; ?></td><td><span class="status-badge <?=($edition['status']==='active'?'active':'expired')?>"><?=esc(ucfirst((string)$edition['status']))?></span></td></tr><?php endforeach; ?>
+<?php foreach($software['editions'] as $edition): ?><tr><th scope="row"><?=esc((string)$edition['name'])?></th><td><?php if(!$edition['offers']): ?><span class="hint">No billing options enabled</span><?php else: ?><div class="button-row"><?php foreach($edition['offers'] as $offer): $termLabel=match($offer['billing_term']){'once'=>'One-time','month'=>'Monthly','year'=>'Annual'};$amount=$offer['amount_cents'];$price=$amount===null?'Price not set':'$'.number_format($amount/100,2); ?><span class="chip"><?=esc($termLabel)?> · <?=esc($price)?><?php if($offer['billing_term']==='month'): ?> / month<?php elseif($offer['billing_term']==='year'): ?> / year<?php endif; ?><?php if($offer['catalog_status']!=='published'): ?> · <?=esc(ucfirst((string)$offer['catalog_status']))?><?php endif; ?><?php if($offer['trial_days']>0): ?> · <?=esc((string)$offer['trial_days'])?>-day trial<?php endif; ?></span><?php endforeach; ?></div><?php endif; ?></td><td><span class="status-badge <?=($edition['status']==='active'?'active':'expired')?>"><?=esc(ucfirst((string)$edition['status']))?></span></td></tr><?php endforeach; ?>
 </tbody></table></div></article>
 <?php endforeach; ?>
 <?php endif; ?>
