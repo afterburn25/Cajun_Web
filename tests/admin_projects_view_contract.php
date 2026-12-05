@@ -22,20 +22,22 @@ function one(string $sql,array $params=[]):?array{
 }
 function all(string $sql,array $params=[]):array{global $fixtureProjects,$fixturePageRows,$queryLog;$queryLog[]=['kind'=>'all','sql'=>$sql,'params'=>$params];return $fixturePageRows??$fixtureProjects;}
 function admin_url(string $view,array $params=[]):string{return '/admin/index.php?'.http_build_query(['view'=>$view]+$params);}
-function image_url(array $project):string{return '/media/'.(int)($project['id']??0).'.jpg';}
+function site_url(string $path=''):string{return '/'.$path;}
+function asset(string $name):string{return '/assets/'.$name;}
+require_once CWP_CODE_ROOT.'/app/media/images.php';
 function badge(string $status):string{return '<span class="status-badge '.esc($status).'">'.esc($status).'</span>';}
 function admin_component_help(string $label,string $summary,array $details=[],string $href='',string $link=''):void{echo '<details class="admin-context-help"><summary aria-label="Help: '.esc($label).'">?</summary><div role="note"><strong>'.esc($label).'</strong><p>'.esc($summary).'</p>';foreach($details as $detail)echo '<p>'.esc((string)$detail).'</p>';echo '</div></details>';}
 function admin_component_empty_state(string $title,string $text,string $href='',string $action=''):void{echo '<section class="admin-component-empty"><h2>'.esc($title).'</h2><p>'.esc($text).'</p>';if($href!==''&&$action!=='')echo '<a href="'.esc($href).'">'.esc($action).'</a>';echo '</section>';}
-function apv_row(int $id,string $title,string $category,string $summary,string $status,int $concept,int $featured,int $order):array{return ['id'=>$id,'title'=>$title,'category'=>$category,'summary'=>$summary,'status'=>$status,'is_demo'=>$concept,'featured'=>$featured,'sort_order'=>$order,'updated_at'=>'2026-12-'.str_pad((string)min(28,$id),2,'0',STR_PAD_LEFT).' 10:00:00'];}
+function apv_row(int $id,string $title,string $category,string $summary,string $status,int $concept,int $featured,int $order,string $mediaId='',string $cover=''):array{return ['id'=>$id,'title'=>$title,'category'=>$category,'summary'=>$summary,'status'=>$status,'is_demo'=>$concept,'featured'=>$featured,'sort_order'=>$order,'updated_at'=>'2026-12-'.str_pad((string)min(28,$id),2,'0',STR_PAD_LEFT).' 10:00:00','media_id'=>$mediaId,'cover'=>$cover];}
 function apv_summary(array $rows):array{return ['total'=>count($rows),'published'=>count(array_filter($rows,static fn(array $row):bool=>$row['status']==='published')),'draft'=>count(array_filter($rows,static fn(array $row):bool=>$row['status']==='draft')),'featured'=>count(array_filter($rows,static fn(array $row):bool=>!empty($row['featured']))),'concepts'=>count(array_filter($rows,static fn(array $row):bool=>!empty($row['is_demo'])))];}
 function apv_result(array $rows,int $total,int $page=1,int $pages=1,bool $previous=false,bool $next=false):array{return ['rows'=>$rows,'filtered_total'=>$total,'page'=>$page,'pages'=>$pages,'has_previous'=>$previous,'has_next'=>$next];}
 function apv_render(array $summary,array $result,array $filters=[]):string{ob_start();admin_projects_render($summary,$result,admin_projects_filters($filters));return (string)ob_get_clean();}
 
 try{
     $fixtureProjects=[
-        apv_row(1,'Client <Launch>','Commerce & Retail','Store redesign','published',0,1,1),
-        apv_row(2,'Concept Study','Editorial','Magazine direction','draft',1,0,2),
-        apv_row(3,'Quiet Site','','Accessible business website','published',0,0,3),
+        apv_row(1,'Client <Launch>','Commerce & Retail','Store redesign','published',0,1,1,'upload/a b','project-construction.webp'),
+        apv_row(2,'Concept Study','Editorial','Magazine direction','draft',1,0,2,'','project-wellness.webp'),
+        apv_row(3,'Quiet Site','','Accessible business website','published',0,0,3,'','untrusted-cover.svg'),
     ];
     $_GET=[];ob_start();require CWP_CODE_ROOT.'/admin/views/projects.php';$initial=(string)ob_get_clean();
     apv_ok('Portfolio list uses a shared toolbar, help and real summary panel',str_contains($initial,'class="admin-toolbar"')&&str_contains($initial,'class="admin-summary-panel"')&&str_contains($initial,'aria-label="Help: Portfolio publication"'));
@@ -45,6 +47,9 @@ try{
     apv_ok('Accessible table retains every returned project and scoped column heading',str_contains($initial,'<caption class="sr-only">Website portfolio projects</caption>')&&substr_count($initial,'scope="col"')===7&&substr_count($initial,'data-project-id=')===3);
     apv_ok('Project and edit links retain exact numeric identities',substr_count($initial,'view=project&amp;id=1')===2&&substr_count($initial,'view=project&amp;id=2')===2&&substr_count($initial,'view=project&amp;id=3')===2);
     apv_ok('Dynamic title and category content is escaped',str_contains($initial,'Client &lt;Launch&gt;')&&str_contains($initial,'Commerce &amp; Retail')&&!str_contains($initial,'Client <Launch>'));
+    apv_ok('Uploaded media takes precedence over a retained seed cover',str_contains($initial,'src="/media/index.php?id=upload%2Fa%20b"')&&!str_contains($initial,'src="/assets/project-construction.webp"'));
+    apv_ok('Allowed seed cover remains visible without uploaded media',str_contains($initial,'src="/assets/project-wellness.webp"'));
+    apv_ok('Unknown or missing cover safely resolves to the established placeholder',str_contains($initial,'src="/assets/project-placeholder.svg"')&&!str_contains($initial,'untrusted-cover.svg'));
     apv_ok('Missing category receives a truthful unset state',str_contains($initial,'<span class="hint">Not set</span>'));
     apv_ok('Status type featured placement and exact order remain visible',str_contains($initial,'status-badge published')&&str_contains($initial,'status-badge draft')&&str_contains($initial,'Client work · Featured')&&str_contains($initial,'>Concept</td>')&&str_contains($initial,'>3</td>'));
     apv_ok('Retained UTC update timestamps are explicitly qualified',str_contains($initial,'<th scope="col">Updated (UTC)</th>')&&str_contains($initial,'datetime="2026-12-01T10:00:00Z"')&&str_contains($initial,'>2026-12-01 10:00:00</time>'));
@@ -52,7 +57,7 @@ try{
     $sql=array_column($queryLog,'sql');
     apv_ok('Runtime summary uses one aggregate query rather than loading records',str_starts_with($sql[0],'SELECT COUNT(*) AS total,')&&str_contains($sql[0],'SUM(CASE WHEN')&&!str_contains($sql[0],'SELECT *'));
     apv_ok('Runtime filter total uses a count query',str_starts_with($sql[1],'SELECT COUNT(*) AS n FROM ci_projects'));
-    apv_ok('Runtime page query selects only displayed columns with stable bounded lookahead',str_starts_with($sql[2],'SELECT id,title,category,status,is_demo,featured,sort_order,updated_at FROM ci_projects')&&str_contains($sql[2],' ORDER BY sort_order,id LIMIT 26 OFFSET 0')&&!str_contains($sql[2],'SELECT *')&&!str_contains($sql[2],'description'));
+    apv_ok('Runtime page query selects displayed and image-resolution columns with stable bounded lookahead',str_starts_with($sql[2],'SELECT id,title,category,status,is_demo,featured,sort_order,updated_at,media_id,cover FROM ci_projects')&&str_contains($sql[2],' ORDER BY sort_order,id LIMIT 26 OFFSET 0')&&!str_contains($sql[2],'SELECT *')&&!str_contains($sql[2],'description')&&!str_contains($sql[2],'challenge')&&!str_contains($sql[2],'solution'));
 
     $compound=admin_projects_filters(['q'=>'100%_match=','status'=>'draft','type'=>'concept','page'=>'2']);
     [$where,$params]=admin_projects_where($compound);

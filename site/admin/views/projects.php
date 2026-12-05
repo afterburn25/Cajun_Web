@@ -53,7 +53,7 @@ function admin_projects_page(array $filters,int $perPage=25): array {
     $page=min($filters['page'],$pages);
     $offset=($page-1)*$perPage;
     $rows=all(
-        'SELECT id,title,category,status,is_demo,featured,sort_order,updated_at FROM '.table('projects').$where.
+        'SELECT id,title,category,status,is_demo,featured,sort_order,updated_at,media_id,cover FROM '.table('projects').$where.
         ' ORDER BY sort_order,id LIMIT '.($perPage+1).' OFFSET '.$offset,
         $params
     );
