@@ -157,16 +157,29 @@ $controller=file_get_contents(CWP_CODE_ROOT.'/admin/controllers/studio.php');
 $helper=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php');
 $grants=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_grants.php');
 $schema=file_get_contents(CWP_CODE_ROOT.'/database/schema/software_commerce_schema.php');
-lw_ok(is_string($view)&&str_contains($view,'--admin-step-count:6')&&str_contains($view,'Step <?=$wizardStep?> of 6')
+lw_ok(is_string($view)&&str_contains($view,'admin_component_wizard_steps($licenseWizardSteps,$wizardStep)')&&str_contains($view,'Step <?=$wizardStep?> of 6')
     &&str_contains($view,"admin_action('software_license_wizard')")&&str_contains($view,"admin_action('software_license_review')"),
     'Administration view provides six guided steps and preserves exact review action');
 lw_ok(str_contains($view,'Create a new customer')&&str_contains($view,'automatic renewal')&&str_contains($view,'data-copy-license-key'),
     'Wizard exposes customer creation boundary, renewal warning and copyable one-time confirmation');
-lw_ok(str_contains($view,"admin_help('Billing option'")&&str_contains($view,"admin_help('License type'")
-    &&str_contains($view,"admin_help('Paid-through and expiration'")
-    &&str_contains($view,"admin_help('Internal staging master safety'")
-    &&str_contains($view,"admin_help('Installation and update limits'"),
-    'Wizard provides accessible contextual help for cadence, license type, paid-through expiry, policy limits and internal-master safety');
+lw_ok(str_contains($view,"admin_component_select('license-wizard-step-3','product_id','Billing option'")
+    &&str_contains($view,"admin_component_select('license-wizard-step-3','license_type','License type'")
+    &&str_contains($view,"admin_component_input('license-wizard-step-5','expires_at','Expiration in UTC'")
+    &&str_contains($view,"admin_component_input('license-wizard-step-5','master_purpose','Owner-reviewed purpose'")
+    &&str_contains($view,"admin_component_context_panel('Installation and update limits'"),
+    'Wizard uses shared accessible contextual help for cadence, license type, paid-through expiry, policy limits and internal-master safety');
+lw_ok(substr_count($view,'data-admin-unsaved-warning')>=5
+    &&str_contains($view,"studio_hidden('wizard_token',\$licenseWizard['token'])")
+    &&str_contains($view,"admin_component_select('license-wizard-step-1','software_key'")
+    &&str_contains($view,"admin_component_input('license-wizard-step-1','catalog_sku'")
+    &&str_contains($view,"admin_component_select('license-wizard-step-2','edition_key'")
+    &&str_contains($view,"admin_component_select('license-wizard-step-4','customer_id'")
+    &&str_contains($view,"admin_component_input('license-wizard-step-4','licensee_name'")
+    &&str_contains($view,"admin_component_input('license-wizard-step-5','domain'"),
+    'Every editable wizard step retains its token-bound submitted fields and unsaved-change protection');
+lw_ok(str_contains($view,"admin_url('studio-clients')")
+    &&str_contains($view,'this wizard keeps only nonsecret selections in your administrator session.'),
+    'Customer creation remains a separate protected workflow with truthful session-state guidance');
 lw_ok(str_contains($view,'Normalized catalog relationships group billing options under their software and edition.')
     &&str_contains($view,'Preserved products without a normalized relationship remain available as separate compatibility editions.')
     &&!str_contains($view,'until normalized group relationships are installed')
