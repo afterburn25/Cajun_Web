@@ -134,7 +134,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                             'Start time',
                             appointments_value($hour,'start'),
                             'text',
-                            ['maxlength'=>'5','inputmode'=>'numeric','placeholder'=>'09:00'],
+                            ['maxlength'=>'5','placeholder'=>'09:00'],
                             '24-hour time in the studio time zone.'
                         ); ?>
                         <?php admin_component_input(
@@ -143,7 +143,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                             'End time',
                             appointments_value($hour,'end'),
                             'text',
-                            ['maxlength'=>'5','inputmode'=>'numeric','placeholder'=>'17:00'],
+                            ['maxlength'=>'5','placeholder'=>'17:00'],
                             'Use 24:00 only to finish at the end of this day.'
                         ); ?>
                     </div>
