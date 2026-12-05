@@ -70,13 +70,19 @@ def strict_object(pairs):
     return result
 
 
+def reject_json_constant(value):
+    raise ValueError('Non-finite JSON number is forbidden: ' + value)
+
+
 def load_unique_json(data: bytes):
     try:
         text = data.decode('utf-8')
     except UnicodeDecodeError as error:
         raise RuntimeError('GitHub response is not UTF-8') from error
     try:
-        return json.loads(text, object_pairs_hook=strict_object)
+        return json.loads(
+            text, object_pairs_hook=strict_object,
+            parse_constant=reject_json_constant)
     except (json.JSONDecodeError, ValueError) as error:
         raise RuntimeError('GitHub response is not strict JSON') from error
 
@@ -264,7 +270,7 @@ def main(destination: Path) -> None:
         'archive_bytes': ARCHIVE_BYTES, 'manifest_asset_id': MANIFEST_ASSET_ID,
         'manifest_sha256': MANIFEST_SHA256, 'manifest_bytes': MANIFEST_BYTES,
         'members': MEMBERS, 'manifest_path': str(manifest_destination),
-    }))
+    }, allow_nan=False))
 
 
 if __name__ == '__main__':

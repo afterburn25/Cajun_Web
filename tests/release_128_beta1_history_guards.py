@@ -9,6 +9,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import urllib.request
 
@@ -71,8 +72,9 @@ def emit(report, scope):
     result = {'passed': all(row['passed'] for row in checks), 'checks': checks, 'scope': scope}
     if report is not None:
         report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
-    print(json.dumps(result))
+        report.write_text(
+            json.dumps(result, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+    print(json.dumps(result, allow_nan=False))
 
 
 def main(archive=None, manifest=None, report=None):
@@ -86,6 +88,10 @@ def main(archive=None, manifest=None, report=None):
           and release.MANIFEST_BYTES == 490_509 and release.MEMBERS == 3140)
     release.validate_release_document(release_document())
     check('Exact private draft prerelease metadata is accepted', True)
+    for constant in ('NaN', 'Infinity', '-Infinity'):
+        refuses('Shared strict JSON loader refuses ' + constant,
+                lambda constant=constant: release.load_unique_json(
+                    ('{"value":' + constant + '}').encode()))
 
     for field, value in (
             ('id', release.RELEASE_ID + 1), ('tag_name', 'v1.28.0-beta.1'),
@@ -214,6 +220,40 @@ def main(archive=None, manifest=None, report=None):
                 lambda: record.main(archive, manifest, history))
         check('Duplicate private beta.1 refusal preserves every byte',
               history.read_bytes() == duplicate_current_bytes)
+        for label, value in (
+                ('NaN', float('nan')), ('Infinity', float('inf')),
+                ('-Infinity', float('-inf'))):
+            nonfinite = predecessor[:-1] + [('nonfinite', value)] + predecessor[-1:]
+            history.write_bytes(object_bytes(nonfinite))
+            nonfinite_bytes = history.read_bytes()
+            nonfinite_candidate = Path(name) / ('nonfinite-' + label + '.candidate')
+            refuses('Recorder history refuses non-finite JSON constant ' + label,
+                    lambda candidate_path=nonfinite_candidate: record.main(
+                        archive, manifest, history, candidate_path))
+            check('Non-finite history refusal preserves bytes and creates no candidate: ' + label,
+                  history.read_bytes() == nonfinite_bytes
+                  and not nonfinite_candidate.exists())
+        history.write_bytes(object_bytes(predecessor))
+        unsafe_entry = record.expected_entry(files)
+        unsafe_entry['release_id'] = float('nan')
+        unsafe_candidate = Path(name) / 'unsafe-serialization.candidate'
+        with patch.object(record, 'expected_entry', return_value=unsafe_entry):
+            refuses('Candidate serialization refuses a non-finite value',
+                    lambda: record.main(archive, manifest, history, unsafe_candidate))
+        check('Non-finite serialization refusal creates no candidate or history mutation',
+              history.read_bytes() == object_bytes(predecessor)
+              and not unsafe_candidate.exists())
+        null_collision = predecessor[:-1] + [(release.VERSION, None)] + predecessor[-1:]
+        history.write_bytes(object_bytes(null_collision))
+        null_collision_bytes = history.read_bytes()
+        null_candidate = Path(name) / 'null-collision.candidate'
+        refuses('Existing null private beta.1 key is a collision, never a missing entry',
+                lambda: record.main(archive, manifest, history, null_candidate))
+        check('Null collision preserves exact bytes, key order, and candidate absence',
+              history.read_bytes() == null_collision_bytes
+              and list(release.load_unique_json(null_collision_bytes))[-2:]
+              == [release.VERSION, '1.27.0']
+              and not null_candidate.exists())
         target = Path(name) / 'history-target.json'
         target.write_bytes(object_bytes(predecessor))
         target_bytes = target.read_bytes()
@@ -240,6 +280,64 @@ def main(archive=None, manifest=None, report=None):
                 lambda: record.main(archive, manifest, history, outside_candidate))
         check('Outside-candidate refusal preserves updater history exactly',
               history.read_bytes() == append_bytes and not outside_candidate.exists())
+        linked_candidate_target = Path(name) / 'linked-candidate-target.json'
+        linked_candidate_target.write_bytes(b'linked candidate target sentinel\n')
+        preexisting_candidate_link = Path(name) / 'preexisting-candidate-link.json'
+        preexisting_candidate_link.symlink_to(linked_candidate_target)
+        refuses('Preexisting symbolic-link candidate entry is refused before open',
+                lambda: record.main(
+                    archive, manifest, history, preexisting_candidate_link))
+        check('Symbolic-link candidate refusal preserves link, target, and history',
+              preexisting_candidate_link.is_symlink()
+              and linked_candidate_target.read_bytes()
+              == b'linked candidate target sentinel\n'
+              and history.read_bytes() == append_bytes)
+
+        actual_parent = Path(name) / 'actual-history-parent'
+        actual_parent.mkdir()
+        parent_history = actual_parent / 'legacy-release-files.json'
+        parent_history.write_bytes(append_bytes)
+        parent_alias = Path(name) / 'history-parent-alias'
+        try:
+            parent_alias.symlink_to(actual_parent, target_is_directory=True)
+        except OSError:
+            pass
+        else:
+            aliased_history = parent_alias / parent_history.name
+            aliased_candidate = parent_alias / 'parent-alias.candidate'
+            refuses('Candidate parent symbolic link or reparse point is refused',
+                    lambda: record.main(
+                        archive, manifest, aliased_history, aliased_candidate))
+            check('Parent reparse refusal preserves history and creates no candidate',
+                  parent_history.read_bytes() == append_bytes
+                  and parent_alias.is_symlink() and not aliased_candidate.exists())
+        for ambiguous_name in ('existing-sibling.json:review', 'CON', 'trailing.', 'trailing '):
+            ambiguous_candidate = Path(name) / ambiguous_name
+            refuses('Ambiguous Windows review-candidate name is refused: ' + ambiguous_name,
+                    lambda candidate_path=ambiguous_candidate: record.main(
+                        archive, manifest, history, candidate_path))
+            check('Ambiguous candidate refusal preserves authoritative history: '
+                  + ambiguous_name, history.read_bytes() == append_bytes)
+        if os.name == 'nt':
+            existing_sibling = Path(name) / 'existing-sibling.json'
+            existing_sibling.write_bytes(b'existing sibling sentinel\n')
+            existing_identity = record.history_identity(existing_sibling)
+            existing_details = existing_sibling.stat(follow_symlinks=False)
+            ads_candidate = Path(str(existing_sibling) + ':review')
+            cli = subprocess.run([
+                sys.executable, str(TOOLS / 'record_release_128_beta1_history.py'),
+                str(archive), str(manifest), '--history', str(history),
+                '--candidate', str(ads_candidate),
+            ], capture_output=True, text=True, check=False)
+            check('Windows full CLI refuses an existing-sibling NTFS ADS candidate',
+                  cli.returncode != 0 and 'candidate_prepared' not in cli.stdout)
+            check('Windows ADS refusal creates no stream or sibling metadata mutation',
+                  history.read_bytes() == append_bytes
+                  and existing_sibling.read_bytes() == b'existing sibling sentinel\n'
+                  and record.history_identity(existing_sibling) == existing_identity
+                  and existing_sibling.stat(follow_symlinks=False).st_ctime_ns
+                  == existing_details.st_ctime_ns
+                  and not ads_candidate.exists())
         fixed_token = 'a' * 32
         with patch.object(record.secrets, 'token_hex', return_value=fixed_token):
             occupied_candidate = record.suggested_candidate_path(history)
@@ -255,14 +353,20 @@ def main(archive=None, manifest=None, report=None):
         revalidate = record.revalidate_bound_file
         candidate_substitution = b'{"substituted":true}\n'
         substituted = False
+        original_candidate_key = None
+        substituted_identity = None
         candidate_revalidations = 0
         def substitute_candidate(path, identity, data, label):
-            nonlocal substituted, candidate_revalidations
+            nonlocal substituted, original_candidate_key, substituted_identity
+            nonlocal candidate_revalidations
             if label == 'History review candidate':
                 candidate_revalidations += 1
+                original_candidate_key = identity[:2]
             if label == 'History review candidate' and candidate_revalidations == 3:
                 substituted = True
+                path.unlink()
                 path.write_bytes(candidate_substitution)
+                substituted_identity = record.history_identity(path)
             return revalidate(path, identity, data, label)
         substituted_candidate = Path(name) / 'substituted-candidate.json'
         candidate_output = io.StringIO()
@@ -273,18 +377,23 @@ def main(archive=None, manifest=None, report=None):
                         archive, manifest, history, substituted_candidate))
         check('Final-window candidate substitution cannot change updater history',
               substituted and candidate_revalidations == 3
+              and substituted_identity[:2] != original_candidate_key
               and history.read_bytes() == append_bytes
               and substituted_candidate.read_bytes() == candidate_substitution
               and candidate_output.getvalue() == '')
 
         final_history_mutation = b'{"concurrent-history":true}\n'
         history_revalidations = 0
+        original_history_key = record.history_identity(history)[:2]
+        replaced_history_key = None
         def mutate_history_at_final_window(path, identity, data, label):
-            nonlocal history_revalidations
+            nonlocal history_revalidations, replaced_history_key
             if label == 'Updater history':
                 history_revalidations += 1
                 if history_revalidations == 3:
+                    path.unlink()
                     path.write_bytes(final_history_mutation)
+                    replaced_history_key = record.history_identity(path)[:2]
             return revalidate(path, identity, data, label)
         final_history_candidate = Path(name) / 'final-history-race-candidate.json'
         final_history_output = io.StringIO()
@@ -295,9 +404,93 @@ def main(archive=None, manifest=None, report=None):
                         archive, manifest, history, final_history_candidate))
         check('Final-window history bytes are never overwritten or reported as success',
               history_revalidations == 3
+              and replaced_history_key != original_history_key
               and history.read_bytes() == final_history_mutation
               and final_history_output.getvalue() == '')
         history.write_bytes(append_bytes)
+
+        link_methods = []
+        link_probe_target = Path(name) / 'link-probe-target'
+        link_probe_target.write_bytes(b'probe')
+        hardlink_probe = Path(name) / 'link-probe-hardlink'
+        try:
+            os.link(link_probe_target, hardlink_probe)
+        except OSError:
+            pass
+        else:
+            link_methods.append(('hardlink', os.link))
+            hardlink_probe.unlink()
+        symlink_probe = Path(name) / 'link-probe-symlink'
+        try:
+            symlink_probe.symlink_to(link_probe_target)
+        except OSError:
+            pass
+        else:
+            link_methods.append(('symlink', lambda source, destination: Path(
+                destination).symlink_to(source)))
+            symlink_probe.unlink()
+        link_probe_target.unlink()
+        check('Filesystem supports a link-based namespace-substitution regression',
+              bool(link_methods))
+
+        for link_label, create_link in link_methods:
+            history.write_bytes(append_bytes)
+            linked_candidate_target = Path(name) / ('candidate-' + link_label + '-target')
+            linked_candidate_target.write_bytes(candidate_substitution)
+            linked_candidate = Path(name) / ('candidate-' + link_label + '-substitution.json')
+            linked_candidate_revalidations = 0
+            def substitute_candidate_with_link(path, identity, data, label,
+                                               create=create_link):
+                nonlocal linked_candidate_revalidations
+                if label == 'History review candidate':
+                    linked_candidate_revalidations += 1
+                    if linked_candidate_revalidations == 3:
+                        path.unlink()
+                        create(linked_candidate_target, path)
+                return revalidate(path, identity, data, label)
+            linked_candidate_output = io.StringIO()
+            with redirect_stdout(linked_candidate_output), patch.object(
+                    record, 'revalidate_bound_file', substitute_candidate_with_link):
+                refuses('Final-window candidate ' + link_label + ' substitution is refused',
+                        lambda candidate_path=linked_candidate: record.main(
+                            archive, manifest, history, candidate_path))
+            check('Candidate ' + link_label + ' substitution has exact failure state',
+                  linked_candidate_revalidations == 3
+                  and history.read_bytes() == append_bytes
+                  and linked_candidate.read_bytes() == candidate_substitution
+                  and os.path.samefile(linked_candidate, linked_candidate_target)
+                  and linked_candidate_output.getvalue() == '')
+
+            history.write_bytes(append_bytes)
+            linked_history_target = Path(name) / ('history-' + link_label + '-target')
+            linked_history_target.write_bytes(final_history_mutation)
+            linked_history_candidate = Path(name) / (
+                'history-' + link_label + '-substitution.candidate')
+            linked_history_revalidations = 0
+            def substitute_history_with_link(path, identity, data, label,
+                                             create=create_link):
+                nonlocal linked_history_revalidations
+                if label == 'Updater history':
+                    linked_history_revalidations += 1
+                    if linked_history_revalidations == 3:
+                        path.unlink()
+                        create(linked_history_target, path)
+                return revalidate(path, identity, data, label)
+            linked_history_output = io.StringIO()
+            with redirect_stdout(linked_history_output), patch.object(
+                    record, 'revalidate_bound_file', substitute_history_with_link):
+                refuses('Final-window updater-history ' + link_label
+                        + ' substitution is refused',
+                        lambda candidate_path=linked_history_candidate: record.main(
+                            archive, manifest, history, candidate_path))
+            check('Updater-history ' + link_label + ' substitution has exact failure state',
+                  linked_history_revalidations == 3
+                  and history.read_bytes() == final_history_mutation
+                  and os.path.samefile(history, linked_history_target)
+                  and linked_history_candidate.is_file()
+                  and linked_history_output.getvalue() == '')
+            history.unlink()
+            history.write_bytes(append_bytes)
 
         replace_called = False
         def forbidden_replace(source, destination):
