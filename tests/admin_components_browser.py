@@ -1,0 +1,177 @@
+import argparse
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+VIEWPORTS = ((1440, 1000), (1024, 900), (390, 844), (320, 720))
+
+
+def fixture() -> str:
+    result = subprocess.run(
+        ['php', 'tests/admin_components_browser_fixture.php'],
+        cwd=ROOT,
+        capture_output=True,
+        check=False,
+    )
+    stdout = result.stdout.decode('utf-8', errors='strict')
+    stderr = result.stderr.decode('utf-8', errors='replace')
+    if result.returncode != 0 or stderr or '<main class="fixture">' not in stdout:
+        raise RuntimeError('Component fixture failed: ' + (stderr or stdout[-1000:]))
+    return stdout
+
+
+def run(output_dir: Path) -> dict:
+    html = fixture()
+    checks = []
+
+    def passed(name: str) -> None:
+        checks.append({'name': name, 'passed': True})
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(viewport={'width': 1440, 'height': 1000})
+            page.set_default_timeout(5000)
+            page.set_content(html, wait_until='load')
+            error_summaries = page.locator('[data-admin-error-summary]')
+            assert error_summaries.count() == 2
+            assert error_summaries.first.evaluate('(node)=>node===document.activeElement')
+            scoped_inputs = page.locator('input[name="software_name"]')
+            assert scoped_inputs.count() == 2
+            scoped_ids = scoped_inputs.evaluate_all('(nodes)=>nodes.map(node=>node.id)')
+            assert len(set(scoped_ids)) == 2 and all(scoped_ids)
+            passed('Stable form scopes keep repeated ordinary field names and error targets unique')
+
+            summary = page.locator('.admin-context-help > summary').first
+            popover = page.locator('.admin-context-help__popover').first
+            summary.hover()
+            page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+            assert page.locator('.admin-context-help').first.get_attribute('open') is not None
+            assert popover.evaluate('(node)=>node.getBoundingClientRect().width') > 0
+            assert popover.is_visible()
+            passed('Pointer hover reveals contextual help without changing private state')
+
+            summary.click()
+            assert summary.get_attribute('aria-expanded') == 'true'
+            page.keyboard.press('Escape')
+            page.wait_for_function('(node)=>node.getAttribute("aria-expanded")==="false"', arg=summary.element_handle())
+            assert summary.get_attribute('aria-expanded') == 'false'
+            assert summary.evaluate('(node)=>node===document.activeElement')
+            passed('Keyboard Escape closes help and restores focus')
+
+            error_summaries.nth(0).locator('a').first.click()
+            assert page.locator('form[data-fixture-form="product"] input[name="software_name"]').evaluate('(node)=>node===document.activeElement')
+            error_summaries.nth(1).locator('a').first.click()
+            assert page.locator('form[data-fixture-form="release"] input[name="software_name"]').evaluate('(node)=>node===document.activeElement')
+            passed('Every error summary moves focus to its scoped invalid field while initial focus remains first')
+
+            product_form = page.locator('form[data-fixture-form="product"]')
+            product_name = product_form.locator('input[name="software_name"]')
+            product_name.fill('Changed product')
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.addEventListener('submit',event=>{new FormData(node);event.preventDefault();},{once:true})")
+            product_form.locator('button[type="submit"]').click()
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.addEventListener('reset',event=>event.preventDefault(),{once:true})")
+            product_form.locator('button[type="reset"]').click()
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.dispatchEvent(new CustomEvent('admin:form-committed'))")
+            assert product_form.get_attribute('data-unsaved') is None
+            passed('Canceled FormData submit and reset retain dirty state until an explicit committed hook')
+
+            product_name.fill('Reset through the native form')
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.locator('button[type="reset"]').click()
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') is None
+            product_name.fill('Ready for an uncanceled submit')
+            assert product_form.get_attribute('data-unsaved') == 'true'
+            product_form.evaluate("node=>node.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+            page.wait_for_timeout(20)
+            assert product_form.get_attribute('data-unsaved') is None
+            passed('Uncanceled reset and submit clear dirty state after event cancellation is settled')
+
+            for width, height in VIEWPORTS:
+                page.set_viewport_size({'width': width, 'height': height})
+                page.evaluate('window.scrollTo(0,0)')
+                overflow = page.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
+                assert overflow <= 1, f'{width}px fixture overflows by {overflow}px'
+                if width <= 390:
+                    box = summary.bounding_box()
+                    assert box and box['width'] >= 44 and box['height'] >= 44
+                page.screenshot(path=output_dir / f'admin-components-{width}.png', full_page=True)
+                passed(f'Component fixture fits {width}px viewport')
+
+            no_script_context = browser.new_context(java_script_enabled=False, viewport={'width': 320, 'height': 720})
+            no_script = no_script_context.new_page()
+            try:
+                no_script.set_default_timeout(5000)
+                no_script.set_content(html, wait_until='load')
+                disclosure = no_script.locator('.admin-context-help').first
+                assert not disclosure.get_attribute('open')
+                no_script.locator('.admin-context-help > summary').first.click()
+                assert disclosure.get_attribute('open') is not None
+                no_script_popover = no_script.locator('.admin-context-help__popover').first
+                assert no_script_popover.evaluate('(node)=>node.getBoundingClientRect().width') > 0
+                assert no_script_popover.is_visible()
+                overflow = no_script.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
+                assert overflow <= 1, f'320px no-JavaScript fixture overflows by {overflow}px'
+                passed('Native contextual-help disclosure remains usable without JavaScript at 320px')
+            finally:
+                no_script_context.close()
+
+            touch_context = browser.new_context(
+                has_touch=True,
+                is_mobile=True,
+                viewport={'width': 320, 'height': 720},
+            )
+            touch = touch_context.new_page()
+            try:
+                touch.set_default_timeout(5000)
+                touch.set_content(html, wait_until='load')
+                touch_help = touch.locator('.admin-context-help').first
+                touch_summary = touch.locator('.admin-context-help > summary').first
+                assert touch_help.get_attribute('open') is None
+                assert touch_summary.get_attribute('aria-expanded') == 'false'
+                box = touch_summary.bounding_box()
+                assert box and box['width'] >= 44 and box['height'] >= 44
+                touch_summary.tap()
+                assert touch_help.get_attribute('open') is not None
+                touch.wait_for_function(
+                    '(node)=>node.getAttribute("aria-expanded")==="true"',
+                    arg=touch_summary.element_handle(),
+                )
+                touch.locator('h1').tap()
+                assert touch_help.get_attribute('open') is None
+                touch.wait_for_function(
+                    '(node)=>node.getAttribute("aria-expanded")==="false"',
+                    arg=touch_summary.element_handle(),
+                )
+                overflow = touch.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
+                assert overflow <= 1, f'320px touch fixture overflows by {overflow}px'
+                passed('Touch-enabled mobile tap opens and dismisses contextual help at 320px')
+            finally:
+                touch_context.close()
+        finally:
+            browser.close()
+    return {'passed': True, 'checks': checks, 'screenshots': [str(output_dir / f'admin-components-{width}.png') for width, _ in VIEWPORTS]}
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--output-dir', type=Path)
+    args = parser.parse_args()
+    if args.output_dir:
+        report = run(args.output_dir.resolve())
+    else:
+        with tempfile.TemporaryDirectory(prefix='cwp-admin-components-') as temporary:
+            report = run(Path(temporary))
+            report['screenshots'] = ['generated in temporary test directory']
+    print(json.dumps(report, indent=2))

@@ -25,7 +25,7 @@ function mail_message_identity(mixed $validity,mixed $uid): void {
 }
 function mail_message_authority(string $id,?int $revision=null,bool $ready=true): array {
     [$actor,$row]=mail_inbox_authority($id,$revision,false);
-    if($ready&&!mail_messages_ready())throw new RuntimeException('An owner must prepare message reading in Email accounts first.');
+    if($ready&&!mail_messages_ready())throw new AdminCorrectiveException('An owner must prepare message reading in Email accounts first.');
     return [$actor,$row];
 }
 function mail_message_transport(array $row,#[\SensitiveParameter] array $secrets,string $address,string $validity,string $uid,callable $authorize,string $folder='INBOX'): array {
@@ -73,9 +73,9 @@ function mail_message_request_internal(string $id,int $revision,string $validity
         try {EndpointPolicy::host($row['imap_host']);EndpointPolicy::port('imap',(int)$row['imap_port'],$row['imap_encryption']);}
         catch(InvalidArgumentException) {throw new InvalidArgumentException('Message reading requires a public incoming server on 993/TLS or 143/STARTTLS. Ask an owner to check the saved settings.');}
         $now=time();
-        if(one('SELECT id FROM '.table('mail_message_reads').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$id,$now-2]))throw new RuntimeException('Wait 2 seconds between message requests for this account.');
+        if(one('SELECT id FROM '.table('mail_message_reads').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$id,$now-2]))throw new AdminCorrectiveException('Wait 2 seconds between message requests for this account.');
         foreach(['account_id'=>$id,'actor_id'=>$actor['id']] as $column=>$value) {
-            if((int)query('SELECT COUNT(*) FROM '.table('mail_message_reads').' WHERE '.$column.'=? AND started_epoch>?',[$value,$now-3600])->fetchColumn()>=240)throw new RuntimeException('The hourly message request limit for this account or administrator has been reached. Try again later.');
+            if((int)query('SELECT COUNT(*) FROM '.table('mail_message_reads').' WHERE '.$column.'=? AND started_epoch>?',[$value,$now-3600])->fetchColumn()>=240)throw new AdminCorrectiveException('The hourly message request limit for this account or administrator has been reached. Try again later.');
         }
         $started=['id'=>bin2hex(random_bytes(16)),'account_id'=>$id,'account_revision'=>$revision,'actor_id'=>(int)$actor['id'],'folder'=>$folder,'uidvalidity'=>$validity,'uid'=>$uid,'started_at'=>gmdate('Y-m-d H:i:s',$now),'started_epoch'=>$now];
         query('INSERT INTO '.table('mail_message_reads').' (id,account_id,account_revision,actor_id,folder,uidvalidity,uid,started_at,started_epoch) VALUES (?,?,?,?,?,?,?,?,?)',array_values($started));

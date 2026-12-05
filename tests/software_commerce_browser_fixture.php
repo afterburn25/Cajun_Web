@@ -48,6 +48,20 @@ if($operation==='mail-off'){
     echo json_encode(['email_mode'=>'disabled'],JSON_THROW_ON_ERROR);
     exit;
 }
+if($operation==='wizard-draft'){
+    require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
+    if(!software_product_model_ready())throw new RuntimeException('Synthetic wizard draft requires prepared product organization.');
+    start_session();$actor=one('SELECT auth_version FROM '.table('users').' WHERE id=1');
+    if(!$actor)throw new RuntimeException('Synthetic owner is unavailable.');
+    $_SESSION=['uid'=>1,'auth_version'=>$actor['auth_version'],'login_at'=>time(),'last_activity'=>time()];
+    $draft=software_onboarding_wizard_seed();$draft['completed_step']=1;
+    $draft['name']='Browser alternate draft '.max(1,$invoice);
+    $draft['description']='Synthetic same-session resume and stale-form acceptance fixture.';
+    $saved=software_product_draft_save('',0,$draft);
+    echo json_encode(['request_key'=>$saved['request_key'],'revision'=>$saved['revision'],
+        'name'=>$saved['document']['name']],JSON_THROW_ON_ERROR);
+    exit;
+}
 if($operation==='legacy-software-product'){
     if(setting('catalog_schema_version')!=='1'||software_commerce_ready()){
         throw new RuntimeException('Synthetic legacy-product fixture requires a prepared catalog before software commerce.');

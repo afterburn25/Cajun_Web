@@ -109,6 +109,12 @@ function studio_admin_action(string $action,array $user): never {
         $changed=software_asset_visibility(gint($_POST,'asset_id',1,PHP_INT_MAX),$visible,posted('current_password',200));
         flash($changed?'Software release visibility updated.':'Software release visibility was already set that way.');
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_product_release_visibility'){
+        require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
+        $visible=gint($_POST,'customer_visible',0,1)===1;
+        $changed=software_product_model_release_visibility(gint($_POST,'release_id',1,PHP_INT_MAX),$visible,posted('current_password',200));
+        flash($changed?'Shared software release visibility updated as one unit.':'Shared software release visibility was already set that way.');
+        redirect(admin_url('studio-licenses'));
     }elseif($action==='software_subscription_charge_reconcile'){
         require_once CWP_CODE_ROOT.'/app/billing/software_subscription_settle.php';
         $state=software_subscription_charge_reconcile(
@@ -258,8 +264,42 @@ function studio_admin_action(string $action,array $user): never {
         software_commerce_prepare(posted('current_password',200));
         flash('Software license and purchase storage is prepared. Existing licenses were retained.');
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_license_customer_create'){
+        if(support_current()||array_key_exists('support',$_GET))throw new AdminCorrectiveException('Leave client support before preparing a customer license.');
+        staff_require('staff.manage');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        $catalog=software_license_wizard_current_catalog(software_license_wizard_session_sku());
+        $next=software_license_wizard_bound_state($catalog,$_POST,4);
+        $name=software_license_wizard_post_text($_POST,'new_customer_name',120);
+        $email=strtolower(software_license_wizard_post_text($_POST,'new_customer_email',190));
+        $replacementToken=bin2hex(random_bytes(32));
+        $GLOBALS['cwp_license_customer_attempt']=['name'=>$name,'email'=>$email];
+        $customerId=studio_client_save(0,'',$name,$email,true);
+        $next['customer_id']=$customerId;
+        if($next['licensee_name']==='')$next['licensee_name']=$name;
+        $next['token']=$replacementToken;
+        software_license_master_intent_reset();
+        $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$next;
+        flash('Active customer created and selected. No login, invitation, email, notification, payment, or license was created.');
+        redirect(admin_url('studio-licenses',['license_wizard'=>'4']).'#license-create');
+    }elseif($action==='software_license_wizard'){
+        if(support_current())throw new AdminCorrectiveException('Leave client support before preparing a customer license.');
+        staff_require('staff.manage');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        $lookup=is_string($_POST['catalog_sku']??null)?trim($_POST['catalog_sku']):'';
+        $catalog=software_license_wizard_current_catalog($lookup!==''?$lookup:software_license_wizard_session_sku());
+        $next=software_license_wizard_transition($catalog,$_POST);
+        software_license_master_intent_reset();
+        if(($next['step']??0)===6&&($next['license_type']??'')===SoftwareLicensePolicy::MASTER){
+            $review=software_license_master_review((int)$next['customer_id'],(string)$next['product_id'],
+                (string)$next['licensee_name'],(string)$next['master_purpose']);
+            software_license_master_intent_store($review);
+            $next['licensee_name']=$review['license']['licensee'];$next['master_purpose']=$review['purpose'];
+        }
+        $_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]=$next;
+        redirect(admin_url('studio-licenses',['license_wizard'=>(string)$_SESSION[SOFTWARE_LICENSE_WIZARD_SESSION]['step']]).'#license-create');
     }elseif($action==='software_license_review'){
-        if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
+        if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
         staff_require('staff.manage');
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
         $rawExpiry=posted('expires_at',19);
@@ -267,6 +307,10 @@ function studio_admin_action(string $action,array $user): never {
             throw new InvalidArgumentException('Use a valid UTC expiration for trial or temporary licenses.');
         }
         $normalizedExpiry=$rawExpiry===''?null:str_replace('T',' ',$rawExpiry).(strlen($rawExpiry)===16?':00':'');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        $reviewSku=strtoupper(posted('product_id',60));
+        $rulesProduct=software_license_wizard_selected_for_product(software_license_wizard_current_catalog($reviewSku),$reviewSku)['product'];
+        software_license_wizard_rules_assert($rulesProduct,posted('license_type',20),posted('domain',253),$normalizedExpiry);
         $review=software_grant_manual_review(
             gint($_POST,'customer_id',1,2147483647),posted('product_id',60),posted('license_type',20),
             posted('licensee_name',190),posted('domain',253),
@@ -284,9 +328,11 @@ function studio_admin_action(string $action,array $user): never {
         redirect(admin_url('studio-licenses',['license_review'=>'1']).'#license-create');
     }elseif($action==='software_license_review_clear'){
         unset($_SESSION['software_license_review']);
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        software_license_wizard_reset();
         redirect(admin_url('studio-licenses').'#license-create');
     }elseif($action==='software_license_issue'){
-        if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
+        if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
         staff_require('staff.manage');
         if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Review and confirm the exact customer license before issuing it.');
         $draft=$_SESSION['software_license_review']??null;
@@ -310,7 +356,7 @@ function studio_admin_action(string $action,array $user): never {
         if(db()->inTransaction())throw new LogicException('License issuance owns its transaction.');
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
         $issued=staff_locked(function()use($draft,$input,$user):array{
-            if(support_current())throw new RuntimeException('Leave client support before issuing a customer license.');
+            if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
             staff_require('staff.manage');
             db()->beginTransaction();
             try{
@@ -320,6 +366,10 @@ function studio_admin_action(string $action,array $user): never {
                 $current=software_grant_manual_review((int)$input['customer_id'],(string)$input['product_id'],
                     (string)$input['license_type'],(string)$input['licensee_name'],
                     $input['domain'],$input['expires_at']);
+                require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+                $rulesProduct=software_license_wizard_selected_for_product(software_license_wizard_current_catalog((string)$input['product_id']),(string)$input['product_id'])['product'];
+                software_license_wizard_rules_assert($rulesProduct,(string)$input['license_type'],
+                    is_string($input['domain'])?$input['domain']:null,$input['expires_at']);
                 if($current['release']===null){
                     unset($_SESSION['software_license_review']);
                     throw new RuntimeException('Approve a customer-visible software release, then review the license again before issuing.');
@@ -332,7 +382,7 @@ function studio_admin_action(string $action,array $user): never {
                 $result=software_grant_create((int)$input['customer_id'],(string)$input['product_id'],
                     (string)$input['license_type'],(string)$input['licensee_name'],
                     $input['domain'],$input['expires_at'],
-                    (int)$user['id'],null,null,'',false,$current['policy']);
+                    (int)$user['id'],null,null,'',false,$current['policy'],null,$current['edition_rules']);
                 db()->commit();
                 return ['result'=>$result,'current'=>$current];
             }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
@@ -341,6 +391,83 @@ function studio_admin_action(string $action,array $user): never {
         unset($_SESSION['software_license_review']);
         $_SESSION['license_key_created']=$result['key'];
         $_SESSION['license_created_summary']=$current['product']['title'].' issued to '.$current['customer']['name'].' for '.$current['license']['domain'];
+        $edition=$current['product']['title'];
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        try{
+            $wizardCatalog=software_license_wizard_current_catalog((string)$current['product']['sku']);
+            $wizardState=software_license_wizard_state($wizardCatalog);
+            if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===$current['product']['sku']){
+                $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
+            }
+        }catch(Throwable){/* Confirmation retains the exact product title when no grouping snapshot is available. */}
+        $_SESSION['license_created_confirmation']=[
+            'key'=>$result['key'],'software'=>$current['product']['title'],'edition'=>$edition,
+            'license_type'=>$current['license']['type'],'customer'=>$current['customer']['name'],
+            'domain'=>$current['license']['domain'],'expires_at'=>$current['license']['expires_at'],
+            'activation_status'=>'Active','billing_term'=>$current['product']['billing_term'],
+            'package'=>$current['release']===null?null:['version'=>$current['release']['version'],'title'=>$current['release']['title']],
+            'instructions'=>'Give the key to the named customer through an owner-approved private channel. The customer can sign in to the portal to download an entitled package; no message was sent automatically.',
+        ];
+        software_license_wizard_reset();
+        redirect(admin_url('studio-licenses').'#license-register');
+    }elseif($action==='software_license_master_issue'){
+        if(support_current())throw new AdminCorrectiveException('Leave client support before issuing an internal master license.');
+        staff_require('staff.manage');
+        require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+        require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
+        if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Review and confirm the exact internal master license before issuing it.');
+        $token=posted('master_review_token',64);
+        $claim=software_license_master_intent_claim($token);
+        if($claim['state']==='consumed'){
+            flash('That exact internal master review was already issued as license #'.(int)$claim['license_id'].'. No new key was created.');
+            redirect(admin_url('studio-licenses').'#license-register');
+        }
+        $intent=$claim['intent'];$review=$intent['review'];$password=posted('current_password',200);
+        try{
+            $issued=staff_locked(function()use($review,$intent,$user,$password):array{
+                if(support_current())throw new AdminCorrectiveException('Leave client support before issuing an internal master license.');
+                staff_require('staff.manage');
+                if(db()->inTransaction())throw new LogicException('Master license issuance owns its transaction.');
+                db()->beginTransaction();
+                try{
+                    $existing=software_license_master_existing_id($review);
+                    if($existing!==null){db()->commit();return ['created'=>false,'id'=>$existing,'review'=>$review];}
+                    $current=software_license_master_review((int)$review['customer']['id'],(string)$review['product']['sku'],
+                        (string)$review['license']['licensee'],(string)$review['purpose']);
+                    if(!hash_equals((string)$intent['review_hash'],software_license_master_review_hash($current))){
+                        throw new RuntimeException('The customer, product or license policy changed. Start a fresh internal master review.');
+                    }
+                    $result=software_grant_create((int)$current['customer']['id'],(string)$current['product']['sku'],
+                        SoftwareLicensePolicy::MASTER,(string)$current['license']['licensee'],null,null,(int)$user['id'],
+                        null,null,(string)$current['purpose'],false,$current['policy'],$password);
+                    db()->commit();return ['created'=>true,'id'=>(int)$result['id'],'key'=>(string)$result['key'],'review'=>$current];
+                }catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+            });
+        }catch(Throwable $error){software_license_master_intent_release($token);throw $error;}
+        software_license_master_intent_record($token,(int)$issued['id']);
+        if(!$issued['created']){
+            flash('This exact internal master license already exists as #'.(int)$issued['id'].'. No new key was created or displayed.');
+            software_license_wizard_reset();
+            redirect(admin_url('studio-licenses').'#license-register');
+        }
+        $review=$issued['review'];$_SESSION['license_key_created']=$issued['key'];
+        $edition=$review['product']['title'];
+        try{
+            $wizardCatalog=software_license_wizard_current_catalog((string)$review['product']['sku']);$wizardState=software_license_wizard_state($wizardCatalog);
+            if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===$review['product']['sku']){
+                $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
+            }
+        }catch(Throwable){/* Exact product title remains a safe confirmation fallback. */}
+        $release=one('SELECT version,title FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[$review['product']['sku']]);
+        if(!$release)$release=software_product_model_release_asset((string)$review['product']['sku'],null,true);
+        $_SESSION['license_created_confirmation']=[
+            'key'=>$issued['key'],'software'=>$review['product']['title'],'edition'=>$edition,
+            'license_type'=>SoftwareLicensePolicy::MASTER,'customer'=>$review['customer']['name'],'domain'=>null,'expires_at'=>null,
+            'activation_status'=>'Active','billing_term'=>$review['product']['billing_term'],'purpose'=>$review['purpose'],
+            'package'=>$release?['version'=>(string)$release['version'],'title'=>(string)$release['title']]:null,
+            'instructions'=>'Store this internal key in the approved staging secret location. Never deliver it through a customer portal, bundle, email, or public documentation.',
+        ];
+        software_license_wizard_reset();
         redirect(admin_url('studio-licenses').'#license-register');
     }elseif($action==='software_license_lifecycle'){
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
@@ -374,7 +501,7 @@ function studio_admin_action(string $action,array $user): never {
         staff_require('staff.manage');$owner=staff_owner(posted('current_password',200));
         $approved=posted('confirm',1)==='1';
         if($approved&&(!defined('CWP_FINANCE_PRODUCTION_PAYMENTS')||CWP_FINANCE_PRODUCTION_PAYMENTS!==true)){
-            throw new RuntimeException('The code-level financing production-payment gate is still locked.');
+            throw new AdminCorrectiveException('The code-level financing production-payment gate is still locked.');
         }
         save_setting('finance_gateway_production_reviewed',$approved?'1':'0');
         license_audit((int)$owner['id'],'financing.gateway.production_review',$approved?'Financing production payment review recorded':'Financing production payment review cleared');
@@ -426,7 +553,7 @@ function studio_admin_action(string $action,array $user): never {
         flash('Finance-agreement email draft prepared. Review it before sending.');
         redirect(admin_url('mail-send',['draft_id'=>$draft]));
     }elseif($action==='studio_license_financing_bind'){
-        throw new RuntimeException('Direct financing binding is retired. Create a customer finance agreement and have the customer sign it in their portal.');
+        throw new AdminCorrectiveException('Direct financing binding is retired. Create a customer finance agreement and have the customer sign it in their portal.');
     }elseif($action==='studio_license_financing_rights'){
         require_once CWP_CODE_ROOT.'/app/licenses/financing.php';
         $plan=license_financing_grant_rights(
@@ -465,26 +592,7 @@ function studio_admin_action(string $action,array $user): never {
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
         $advanced=software_commerce_ready()&&array_key_exists('license_type',$_POST);
         if($advanced){
-            require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
-            $kind=posted('license_type',20);$licensee=posted('licensee_name',190);
-            $master=$kind==='master';
-            $purpose='';$masterPassword=null;
-            if($master){
-                staff_require('staff.manage');
-                $masterPassword=posted('current_password',200);
-                staff_owner($masterPassword); // refuse before opening the issuance transaction
-                $purpose=posted('master_purpose',200);
-            }
-            $domain=$master?null:posted('domain',253);
-            $raw=posted('expires_at',19);
-            $expiry=$raw!==''?str_replace('T',' ',$raw).':00':null;
-            if(db()->inTransaction())throw new LogicException('License issuance owns its transaction.');
-            db()->beginTransaction();
-            try{
-                $result=software_grant_create($customerId,strtoupper($productId),$kind,$licensee,$domain,$expiry,
-                    (int)$user['id'],null,null,$purpose,false,null,$masterPassword);
-                db()->commit();$key=$result['key'];
-            }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+            throw new InvalidArgumentException('Use the guided software license review so the exact product, customer, rules and one-use issuance intent are preserved.');
         }else{
             $manual=in_array($productId,['restaurant','salon','generic'],true);
             $catalog=one('SELECT sku,family FROM '.table('catalog_products').' WHERE sku=?',[$productId]);
@@ -505,7 +613,34 @@ function studio_admin_action(string $action,array $user): never {
             }
             $key=license_create($customerId,$productId,(int)$user['id'],isset($_POST['master'])&&$_POST['master']==='1');
         }
-        $_SESSION['license_key_created']=$key;$target='studio-licenses';
+        $_SESSION['license_key_created']=$key;
+        if($advanced){
+            $product=one('SELECT title,term FROM '.table('catalog_products').' WHERE sku=?',[strtoupper($productId)]);
+            $customer=one('SELECT name FROM '.table('studio_clients').' WHERE id=?',[$customerId]);
+            $release=one('SELECT version,title FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[strtoupper($productId)]);
+            if(!$release)$release=software_product_model_release_asset(strtoupper($productId),null,true);
+            $edition=(string)($product['title']??$productId);
+            require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
+            try{
+                $wizardCatalog=software_license_wizard_current_catalog(strtoupper($productId));
+                $wizardState=software_license_wizard_state($wizardCatalog);
+                if(($wizardState['step']??0)===6&&($wizardState['product_id']??'')===strtoupper($productId)){
+                    $edition=software_license_wizard_selected($wizardCatalog,$wizardState)['edition']['name'];
+                }
+            }catch(Throwable){/* A created key must remain displayable if optional grouping is unavailable. */}
+            $_SESSION['license_created_confirmation']=[
+                'key'=>$key,'software'=>(string)($product['title']??$productId),'edition'=>$edition,
+                'license_type'=>$kind,'customer'=>(string)($customer['name']??'Internal reference customer'),
+                'domain'=>$domain,'expires_at'=>$expiry,'activation_status'=>'Active',
+                'billing_term'=>(string)($product['term']??'once'),
+                'package'=>$release?['version'=>(string)$release['version'],'title'=>(string)$release['title']]:null,
+                'instructions'=>$master
+                    ?'Store this internal key in the approved staging secret location. Never deliver it through a customer portal, bundle, email, or public documentation.'
+                    :'Give the key to the named customer through an owner-approved private channel. No message was sent automatically.',
+            ];
+            software_license_wizard_reset();
+        }
+        $target='studio-licenses';
     }elseif($action==='studio_license_deactivate'){
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
         $id=gint($_POST,'id',1,2147483647);if(!one('SELECT id FROM '.table('website_licenses').' WHERE id=?',[$id]))throw new InvalidArgumentException('License not found.');

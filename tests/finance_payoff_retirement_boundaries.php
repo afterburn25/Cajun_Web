@@ -40,7 +40,7 @@ function license_finance_anet_execute(string $method,array $request,?array $cont
 $recovery=file_get_contents($root.'/site/app/billing/finance_recovery.php');
 preg_match_all('/^function ([a-zA-Z0-9_]+)\(.*?(?=^function |\z)/ms',$recovery,$recoveryFunctions,PREG_SET_ORDER);
 foreach($recoveryFunctions as $function){
-    eval('namespace FinancePayoffRetirement; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; use \\PDOException; '.$function[0]);
+    eval('namespace FinancePayoffRetirement; use \\AdminCorrectiveException; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; use \\PDOException; '.$function[0]);
 }
 $groups=[
     'app/billing/finance_subscription.php'=>['license_finance_subscription_sandbox_initial','license_finance_subscription_enrollment_offer','license_finance_subscription_reserve',
@@ -58,6 +58,6 @@ foreach($groups as $path=>$names){
             if(in_array($name,['license_finance_subscription_payoff_due','license_finance_subscription_payoff_retire','license_finance_anet_retire_paid_off_subscription'],true))continue;
             throw new \RuntimeException('Missing source function '.$name);
         }
-        eval('namespace FinancePayoffRetirement; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; use \\PDOException; '.$match[0]);
+        eval('namespace FinancePayoffRetirement; use \\AdminCorrectiveException; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; use \\PDOException; '.$match[0]);
     }
 }

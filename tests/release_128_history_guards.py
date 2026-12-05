@@ -67,6 +67,9 @@ def main(archive=None, manifest=None, report=None):
     with tempfile.TemporaryDirectory(prefix='cwp-release127-history-') as name:
         history = Path(name) / 'legacy-release-files.json'
         shutil.copyfile(TOOLS / 'legacy-release-files.json', history)
+        predecessor = json.loads(history.read_text(encoding='utf-8'))
+        predecessor.pop('1.28.0-beta.1', None)
+        history.write_text(json.dumps(predecessor, indent=2) + '\n', encoding='utf-8')
         record.main(archive, manifest, history)
         result = json.loads(history.read_text(encoding='utf-8'))
         check('Recorder appends 1.27.0 after 1.26.1 exactly once',
