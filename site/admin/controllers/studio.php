@@ -33,7 +33,7 @@ function studio_admin_action(string $action,array $user): never {
         $result=database_schema_apply($bound['requested'],$bound['review_hash']);unset($_SESSION['database_schema_review']);
         flash('Database updates completed: '.implode(', ',array_column($result['rows'],'label')).'. Existing records were preserved.');redirect(admin_url('studio-upgrade'));
     }
-    if(in_array($action,['studio_migrate','studio_contacts_setup'],true))throw new RuntimeException('Use Version & database to check, review and apply this database setup.');
+    if(in_array($action,['studio_migrate','studio_contacts_setup'],true))throw new AdminCorrectiveException('Use Version & database to check, review and apply this database setup.');
     if(!studio_ready())throw new RuntimeException('Enable the workspace tables under Version & database first.');
     if($action==='studio_client'){
         $id=gint($_POST,'id',0,2147483647);$name=posted('name',120);$email=strtolower(posted('email',190));
