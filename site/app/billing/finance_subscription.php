@@ -17,7 +17,7 @@ function license_finance_subscription_replacement_contract(array $offer):array{
         return staff_locked(fn()=>staff_transaction(fn()=>license_finance_subscription_replacement_contract(
             license_finance_offer_row((string)$offer['id'],null,true))));
     }
-    if((string)($offer['status']??'')!=='signed')throw new RuntimeException('Finance agreement must be signed first.');
+    if((string)($offer['status']??'')!=='signed')throw new AdminCorrectiveException('Finance agreement must be signed first.');
     license_finance_recovery_offer_clear((string)$offer['id']);
     $schedule=recurring_billing_row((string)$offer['schedule_id']);
     $doc=recurring_billing_validate($schedule);
@@ -37,19 +37,19 @@ function license_finance_subscription_replacement_contract(array $offer):array{
         }
         $balance=ledger_balance($invoice);
         if($invoice['status']==='paid'&&(int)$balance['due_cents']===0){
-            if($offset!==null)throw new RuntimeException('A later financing installment already has payment. Reconcile the remaining schedule before restoring automatic billing.');
+            if($offset!==null)throw new AdminCorrectiveException('A later financing installment already has payment. Reconcile the remaining schedule before restoring automatic billing.');
             continue;
         }
         if($invoice['status']!=='issued'||(int)$balance['paid_cents']!==0||(int)$balance['revision']!==0
             ||(int)$balance['due_cents']!==(int)$invoice['amount_cents']){
-            throw new RuntimeException('A remaining financing installment has payment history. Reconcile it before restoring automatic billing.');
+            throw new AdminCorrectiveException('A remaining financing installment has payment history. Reconcile it before restoring automatic billing.');
         }
         $offset??=$period;
     }
-    if($offset===null)throw new RuntimeException('All signed financing installments are already paid.');
+    if($offset===null)throw new AdminCorrectiveException('All signed financing installments are already paid.');
     $period=$terms->period($offset);$start=(string)$period['start'];
     if($start<=gmdate('Y-m-d')){
-        throw new RuntimeException('Pay every currently due financing installment before restoring automatic billing.');
+        throw new AdminCorrectiveException('Pay every currently due financing installment before restoring automatic billing.');
     }
     // The original anchor is normally in the past after catch-up. Validate the
     // next unpaid signed period instead of applying initial-enrollment timing.
@@ -217,15 +217,15 @@ function license_finance_subscription_sandbox_initial(array $offer):bool{
 }
 /** Read-only admission; locked admission also checks authoritative installment balances. */
 function license_finance_subscription_enrollment_offer(string $offerId,?int $clientId=null,bool $lock=false,bool $sandboxProfile=false):array{
-    if(!license_finance_gateway_ready())throw new RuntimeException('Prepare financing gateway storage first.');
-    if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Financing enrollment is unavailable during support access.');
+    if(!license_finance_gateway_ready())throw new AdminCorrectiveException('Prepare financing gateway storage first.');
+    if(support_current()||array_key_exists('support',$_GET))throw new AdminCorrectiveException('Financing enrollment is unavailable during support access.');
     if($clientId!==null)service_plans_current_client($clientId);
     $offer=license_finance_offer_row($offerId,$clientId,$lock);
     $clientId=(int)$offer['client_id'];
     $client=one('SELECT active FROM '.table('studio_clients').' WHERE id=?'.($lock?' FOR UPDATE':''),[$clientId]);
-    if(!$client||(int)$client['active']!==1)throw new RuntimeException('Financing customer is unavailable.');
+    if(!$client||(int)$client['active']!==1)throw new AdminCorrectiveException('Financing customer is unavailable.');
     if(!license_finance_offer_initial_paid($offer)&&(!$sandboxProfile||!license_finance_subscription_sandbox_initial($offer))){
-        throw new RuntimeException('Complete the signed agreement initial payment first.');
+        throw new AdminCorrectiveException('Complete the signed agreement initial payment first.');
     }
     $plan=one('SELECT f.*,l.customer_id AS client_id,j.client_id AS project_client_id FROM '.table('license_financing').
         ' f JOIN '.table('website_licenses').' l ON l.id=f.license_id JOIN '.table('studio_jobs').' j ON j.id=? WHERE f.license_id=?'.($lock?' FOR UPDATE':''),
@@ -236,10 +236,10 @@ function license_finance_subscription_enrollment_offer(string $offerId,?int $cli
         ||!hash_equals((string)$plan['terms_sha256'],(string)$terms['schedule_terms_sha256'])){
         throw new RuntimeException('Financing enrollment ownership or schedule changed.');
     }
-    if($plan['paid_off_at']!==null||(string)$plan['state']==='paid_off')throw new RuntimeException('Paid-off financing cannot enroll more automatic installments.');
-    if(!in_array((string)$plan['state'],['pending_initial','active','grace'],true))throw new RuntimeException('Review financing access before enrolling automatic installments.');
+    if($plan['paid_off_at']!==null||(string)$plan['state']==='paid_off')throw new AdminCorrectiveException('Paid-off financing cannot enroll more automatic installments.');
+    if(!in_array((string)$plan['state'],['pending_initial','active','grace'],true))throw new AdminCorrectiveException('Review financing access before enrolling automatic installments.');
     [, $schedule]=license_financing_schedule($plan);
-    if($schedule->phase()!=='running')throw new RuntimeException('The signed financing schedule is no longer running.');
+    if($schedule->phase()!=='running')throw new AdminCorrectiveException('The signed financing schedule is no longer running.');
     if($lock){
         if(!db()->inTransaction()||!ledger_ready())throw new RuntimeException('Financing installment ledger is unavailable.');
         license_finance_recovery_offer_clear($offerId);
@@ -247,7 +247,7 @@ function license_finance_subscription_enrollment_offer(string $offerId,?int $cli
         // an unpaid obligation from the projected financing state alone.
         $periods=license_financing_periods($plan,$schedule);
         $evaluation=license_financing_evaluate($periods,(int)$offer['installments'],(int)$terms['grace_days'],gmdate('Y-m-d'));
-        if(!in_array($evaluation['state'],['active','grace'],true))throw new RuntimeException('Review current financing installment balances before automatic enrollment.');
+        if(!in_array($evaluation['state'],['active','grace'],true))throw new AdminCorrectiveException('Review current financing installment balances before automatic enrollment.');
         $maps=all('SELECT invoice_id FROM '.table('recurring_billing_invoices').' WHERE schedule_id=? AND period_index<? ORDER BY period_index FOR UPDATE',[$offer['schedule_id'],(int)$offer['installments']]);
         foreach($maps as $map){
             // A zero ledger balance does not resolve an already admitted charge.
@@ -255,7 +255,7 @@ function license_finance_subscription_enrollment_offer(string $offerId,?int $cli
             $invoice=ledger_invoice((int)$map['invoice_id']);$balance=ledger_balance($invoice);
             // Initial enrollment schedules every signed period. Any existing
             // partial/full receipt needs reconciliation, never another full ARB.
-            if($invoice['status']!=='issued'||(int)$balance['paid_cents']!==0)throw new RuntimeException('Existing installment payments require review before automatic enrollment.');
+            if($invoice['status']!=='issued'||(int)$balance['paid_cents']!==0)throw new AdminCorrectiveException('Existing installment payments require review before automatic enrollment.');
         }
     }
     return $offer;
@@ -265,12 +265,12 @@ function license_finance_subscription_reserve(array $offer,array $contract,array
         $current=license_finance_subscription_enrollment_offer((string)$offer['id'],$clientId,true,$clientId===null);
         if(!hash_equals((string)$current['terms_sha256'],(string)$offer['terms_sha256'])
             ||license_finance_subscription_contract($current)!==$contract){
-            throw new RuntimeException('Financing enrollment changed. Review the current agreement.');
+            throw new AdminCorrectiveException('Financing enrollment changed. Review the current agreement.');
         }
         $existing=license_finance_subscription_row((string)$offer['id'],true);
         if($existing){
-            if(in_array((string)$existing['status'],['creating','review'],true))throw new RuntimeException('A financing subscription attempt already exists and must be reconciled.');
-            throw new RuntimeException('This finance agreement already has a recurring payment subscription.');
+            if(in_array((string)$existing['status'],['creating','review'],true))throw new AdminCorrectiveException('A financing subscription attempt already exists and must be reconciled.');
+            throw new AdminCorrectiveException('This finance agreement already has a recurring payment subscription.');
         }
         $now=gmdate('Y-m-d H:i:s');
         query('INSERT INTO '.table('license_finance_subscriptions').' (offer_id,gateway_subscription_id,customer_profile_id,payment_profile_id,interval_months,amount_cents,total_occurrences,period_offset,replacement_count,start_date,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -279,7 +279,7 @@ function license_finance_subscription_reserve(array $offer,array $contract,array
     }));
 }
 function license_finance_subscription_create_profile(string $offerId,array $profiles):string{
-    if(!license_finance_gateway_ready())throw new RuntimeException('Prepare financing gateway storage first.');
+    if(!license_finance_gateway_ready())throw new AdminCorrectiveException('Prepare financing gateway storage first.');
     if(!preg_match('/^[0-9]{1,20}$/D',(string)($profiles['customer_profile_id']??''))
         ||!preg_match('/^[0-9]{1,20}$/D',(string)($profiles['payment_profile_id']??''))){
         throw new InvalidArgumentException('Verified customer payment profile is required.');
@@ -310,7 +310,7 @@ function license_finance_subscription_create_profile(string $offerId,array $prof
     }
 }
 function license_finance_subscription_enroll_opaque(string $offerId,int $clientId,string $descriptor,#[\SensitiveParameter]string $nonce):string{
-    if(support_current())throw new RuntimeException('Financing enrollment is unavailable during support access.');
+    if(support_current())throw new AdminCorrectiveException('Financing enrollment is unavailable during support access.');
     software_anet_nonce($descriptor,$nonce);
     $offer=license_finance_subscription_enrollment_offer($offerId,$clientId);
     $contract=license_finance_subscription_contract($offer);$profiles=['customer_profile_id'=>'','payment_profile_id'=>''];
@@ -346,12 +346,12 @@ function license_finance_subscription_replacement_reserve(string $offerId,?array
     return staff_locked(fn()=>staff_transaction(function()use($offerId,$contract,$clientId,$settings):array{
         if($clientId!==null)service_plans_current_client($clientId);
         $row=license_finance_subscription_row($offerId,true);
-        if(!$row||$row['gateway_subscription_id']===null)throw new RuntimeException('Suspended financing subscription is unavailable.');
-        if((string)$row['status']!=='billing_suspended')throw new RuntimeException('Automatic financing replacement is available only after confirmed billing suspension.');
+        if(!$row||$row['gateway_subscription_id']===null)throw new AdminCorrectiveException('Suspended financing subscription is unavailable.');
+        if((string)$row['status']!=='billing_suspended')throw new AdminCorrectiveException('Automatic financing replacement is available only after confirmed billing suspension.');
         $offer=license_finance_offer_row($offerId,$clientId,true);
         $currentContract=license_finance_subscription_replacement_contract($offer);
         if($contract!==null&&$currentContract!==$contract){
-            throw new RuntimeException('Remaining financing periods changed before replacement reservation.');
+            throw new AdminCorrectiveException('Remaining financing periods changed before replacement reservation.');
         }
         license_finance_recovery_reserve($offer,$row,$currentContract,$settings);
         query('UPDATE '.table('license_finance_subscriptions').' SET status=?,updated_at=? WHERE id=?',
@@ -427,7 +427,7 @@ function license_finance_subscription_replacement_finalize(string $offerId,strin
         $currentContract=license_finance_subscription_signed_remaining_contract($lockedOffer,(int)($contract['period_offset']??-1));
         foreach(['months','amount_cents','occurrences','start_date','period_offset'] as $field){
             if(($currentContract[$field]??null)!==($contract[$field]??null)){
-                throw new RuntimeException('Remaining financing periods changed during replacement enrollment. Reconcile the gateway result before continuing.');
+                throw new AdminCorrectiveException('Remaining financing periods changed during replacement enrollment. Reconcile the gateway result before continuing.');
             }
         }
         if(!$paidOff){
@@ -488,15 +488,15 @@ function license_finance_subscription_replacement_retire(string $offerId,#[\Sens
     }catch(Throwable $e){report_error($e);return 'review';}
 }
 function license_finance_subscription_reenroll_opaque(string $offerId,int $clientId,string $descriptor,#[\SensitiveParameter]string $nonce):string{
-    if(support_current())throw new RuntimeException('Financing re-enrollment is unavailable during support access.');
-    if(!license_finance_gateway_ready())throw new RuntimeException('Prepare financing gateway storage first.');
+    if(support_current())throw new AdminCorrectiveException('Financing re-enrollment is unavailable during support access.');
+    if(!license_finance_gateway_ready())throw new AdminCorrectiveException('Prepare financing gateway storage first.');
     service_plans_current_client($clientId);
     software_anet_nonce($descriptor,$nonce);
     $offer=license_finance_offer_row($offerId,$clientId);
-    if((string)$offer['status']!=='signed')throw new RuntimeException('Finance agreement must be signed first.');
+    if((string)$offer['status']!=='signed')throw new AdminCorrectiveException('Finance agreement must be signed first.');
     $plan=license_financing_sync((int)$offer['license_id']);
     if(!$plan||!in_array((string)$plan['state'],['active','grace'],true)){
-        throw new RuntimeException('Catch up the financing obligation before restoring automatic payments.');
+        throw new AdminCorrectiveException('Catch up the financing obligation before restoring automatic payments.');
     }
     $contract=license_finance_subscription_replacement_contract($offer);
     $settings=license_finance_anet_settings();
@@ -574,15 +574,15 @@ function license_finance_subscription_reenroll_opaque(string $offerId,int $clien
 }
 
 function license_finance_subscription_reconcile(string $offerId,string $gatewayId,#[\SensitiveParameter]string $password):string{
-    if(support_current())throw new RuntimeException('Financing subscription reconciliation is unavailable during support access.');
-    if(!license_finance_gateway_ready())throw new RuntimeException('Prepare financing gateway storage first.');
+    if(support_current())throw new AdminCorrectiveException('Financing subscription reconciliation is unavailable during support access.');
+    if(!license_finance_gateway_ready())throw new AdminCorrectiveException('Prepare financing gateway storage first.');
     license_finance_offer_id($offerId);
     if(!preg_match('/^[0-9]{1,25}$/D',$gatewayId))throw new InvalidArgumentException('Enter the verified Authorize.Net subscription ID.');
     $actor=staff_owner($password);
     $offer=license_finance_offer_row($offerId);
-    if((string)$offer['status']!=='signed')throw new RuntimeException('Finance agreement is not signed.');
+    if((string)$offer['status']!=='signed')throw new AdminCorrectiveException('Finance agreement is not signed.');
     $row=license_finance_subscription_row($offerId);
-    if(!$row)throw new RuntimeException('Financing subscription reservation is missing.');
+    if(!$row)throw new AdminCorrectiveException('Financing subscription reservation is missing.');
 
     $currentId=(string)($row['gateway_subscription_id']??'');
     $local=(string)$row['status'];
@@ -614,7 +614,7 @@ function license_finance_subscription_reconcile(string $offerId,string $gatewayI
     if(in_array($local,['active','pending_first_payment','sandbox_test'],true)
         &&hash_equals($currentId,$gatewayId))return 'already_linked';
     if(!in_array($local,['creating','replacing','review','payment_failed','billing_suspended'],true)){
-        throw new RuntimeException('This financing subscription state cannot be reconciled.');
+        throw new AdminCorrectiveException('This financing subscription state cannot be reconciled.');
     }
 
     $details=license_finance_anet_execute('ARBGetSubscriptionRequest',['subscriptionId'=>$gatewayId,'includeTransactions'=>false]);
@@ -656,7 +656,7 @@ function license_finance_subscription_reconcile(string $offerId,string $gatewayI
                 if(!$current||(string)$current['id']!==(string)$row['id']
                     ||(string)($current['gateway_subscription_id']??'')!==(string)($row['gateway_subscription_id']??'')
                     ||(string)$current['status']!==(string)$row['status']){
-                    throw new RuntimeException('Financing subscription changed during gateway verification. Retry reconciliation.');
+                    throw new AdminCorrectiveException('Financing subscription changed during gateway verification. Retry reconciliation.');
                 }
                 query('UPDATE '.table('license_finance_subscriptions').' SET status=?,updated_at=? WHERE id=?',
                     ['review',gmdate('Y-m-d H:i:s'),$current['id']]);
@@ -678,7 +678,7 @@ function license_finance_subscription_reconcile(string $offerId,string $gatewayI
             if((string)$current['id']!==(string)$row['id']
                 ||(string)($current['gateway_subscription_id']??'')!==(string)($row['gateway_subscription_id']??'')
                 ||(string)$current['status']!==(string)$row['status']){
-                throw new RuntimeException('Financing subscription changed during gateway verification. Retry reconciliation.');
+                throw new AdminCorrectiveException('Financing subscription changed during gateway verification. Retry reconciliation.');
             }
             query('UPDATE '.table('license_finance_subscriptions').' SET gateway_subscription_id=?,customer_profile_id=?,payment_profile_id=?,status=?,updated_at=? WHERE id=?',
                 [$gatewayId,$profiles['customer_profile_id'],$profiles['payment_profile_id'],$state,gmdate('Y-m-d H:i:s'),$current['id']]);
@@ -693,14 +693,14 @@ function license_finance_subscription_reconcile(string $offerId,string $gatewayI
 }
 
 function license_finance_subscription_charge_reconcile(string $transactionId,#[\SensitiveParameter]string $password):string{
-    if(support_current())throw new RuntimeException('Financing recurring-charge reconciliation is unavailable during support access.');
-    if(!license_finance_gateway_ready())throw new RuntimeException('Prepare financing gateway storage first.');
+    if(support_current())throw new AdminCorrectiveException('Financing recurring-charge reconciliation is unavailable during support access.');
+    if(!license_finance_gateway_ready())throw new AdminCorrectiveException('Prepare financing gateway storage first.');
     if(!preg_match('/^[0-9]{5,30}$/D',$transactionId))throw new InvalidArgumentException('Enter a verified recurring financing transaction ID.');
     $actor=staff_owner($password);
     $details=license_finance_anet_execute('getTransactionDetailsRequest',['transId'=>$transactionId]);
     $verified=license_finance_anet_subscription_details($details,$transactionId);
     if(!license_finance_subscription_known_gateway_id((string)$verified['subscription_id'])){
-        throw new RuntimeException('Verified recurring transaction is not linked to a financing agreement.');
+        throw new AdminCorrectiveException('Verified recurring transaction is not linked to a financing agreement.');
     }
     $state=license_finance_subscription_settle($details,$transactionId,true,$password);
     license_audit((int)$actor['id'],'financing.subscription.charge.reconcile','Financing recurring transaction '.$transactionId.' reconciled as '.$state);
@@ -740,7 +740,7 @@ function license_finance_subscription_lifecycle_review(string $eventType,string 
 function license_finance_subscription_settle(array $details,string $transactionId,bool $ownerReconcile=false,
     #[\SensitiveParameter]?string $ownerPassword=null):string{
     if($ownerReconcile)staff_owner($ownerPassword??'');
-    if(!license_finance_gateway_ready()||!ledger_ready())throw new RuntimeException('Financing settlement is not prepared.');
+    if(!license_finance_gateway_ready()||!ledger_ready())throw new AdminCorrectiveException('Financing settlement is not prepared.');
     $verified=license_finance_anet_subscription_details($details,$transactionId);
     $gateway=license_finance_anet_settings();
     $sub=one('SELECT * FROM '.table('license_finance_subscriptions').' WHERE gateway_subscription_id=?',[$verified['subscription_id']]);
@@ -764,8 +764,8 @@ function license_finance_subscription_settle(array $details,string $transactionI
     try{$period=license_financing_period_from_replacement_pay_num(
         (int)$verified['pay_num'],(int)$sub['total_occurrences'],(int)$sub['period_offset'],(int)$offer['installments']
     );}
-    catch(InvalidArgumentException $e){throw new RuntimeException('Verified financing subscription charge does not match the retained installment contract.',0,$e);}
-    if((int)$verified['amount_cents']!==(int)$sub['amount_cents'])throw new RuntimeException('Verified financing subscription charge does not match the retained installment amount.');
+    catch(InvalidArgumentException $e){throw new AdminCorrectiveException('Verified financing subscription charge does not match the retained installment contract.',0,$e);}
+    if((int)$verified['amount_cents']!==(int)$sub['amount_cents'])throw new AdminCorrectiveException('Verified financing subscription charge does not match the retained installment amount.');
     $invoiceId=null;$offerId=(string)$sub['offer_id'];$reviewRequired=false;
     staff_locked(function()use($transactionId,$verified,$period,$offerId,$ownerReconcile,$ownerPassword,$gateway,&$invoiceId,&$reviewRequired):void{
         staff_transaction(function()use($transactionId,$verified,$period,$offerId,$ownerReconcile,$ownerPassword,$gateway,&$invoiceId,&$reviewRequired):void{

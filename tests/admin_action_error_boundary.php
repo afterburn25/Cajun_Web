@@ -64,23 +64,79 @@ function aeb_literal_throws(string $source):array{
     }
     return $throws;
 }
-$liveCorrectionFiles=[
-    'admin/controllers/mail_accounts.php','admin/controllers/mail_drafts.php',
-    'app/mail/accounts.php','app/mail/connections.php','app/mail/copies.php','app/mail/drafts.php',
-    'app/mail/files.php','app/mail/replies.php','app/mail/submissions.php',
-    'app/billing/finance_authorize_net.php',
+function aeb_required_paths(string $source,string $pattern):array{
+    preg_match_all("~require(?:_once)?\\s+CWP_CODE_ROOT\\.'/((?:".$pattern."))'~",$source,$matches);
+    return array_values(array_unique($matches[1]));
+}
+function aeb_expand_dependencies(array $seeds,string $pattern,array &$errors):array{
+    $queue=array_values(array_unique($seeds));$seen=[];
+    while($queue!==[]){
+        $file=array_shift($queue);
+        if(isset($seen[$file]))continue;
+        $source=file_get_contents(CWP_CODE_ROOT.'/'.$file);
+        if(!is_string($source)){$errors[]=$file.': unreadable route dependency';continue;}
+        $seen[$file]=$source;
+        foreach(aeb_required_paths($source,$pattern) as $dependency)if(!isset($seen[$dependency]))$queue[]=$dependency;
+    }
+    ksort($seen);return $seen;
+}
+
+// Derive the maintained boundary from the live dispatcher and its recursive application includes.
+$routeErrors=[];$actionsSource=file_get_contents(CWP_CODE_ROOT.'/admin/controllers/actions.php');
+$routerSource=file_get_contents(CWP_CODE_ROOT.'/admin/controllers/router.php');
+$controllerSources=[];$mailHandlers=[];
+if(!is_string($actionsSource)||!is_string($routerSource))$routeErrors[]='administration dispatcher unreadable';
+else preg_match_all('/\\b(mail_[a-z_]+_admin_action)\\(\\$action\\b/',$actionsSource,$mailHandlers);
+$mailSeeds=aeb_required_paths((string)$routerSource,"app/mail/[^']+\\.php");
+foreach(array_values(array_unique($mailHandlers[1]??[])) as $handler){
+    $matches=[];
+    foreach(glob(CWP_CODE_ROOT.'/admin/controllers/mail_*.php')?:[] as $path){
+        $source=file_get_contents($path);
+        if(is_string($source)&&str_contains($source,'function '.$handler.'('))$matches[]=substr(str_replace('\\','/',$path),strlen(str_replace('\\','/',CWP_CODE_ROOT))+1);
+    }
+    if(count($matches)!==1){$routeErrors[]=$handler.': expected one controller';continue;}
+    $controllerSources[$matches[0]]=file_get_contents(CWP_CODE_ROOT.'/'.$matches[0]);$mailSeeds[]=$matches[0];
+}
+$mailSources=aeb_expand_dependencies($mailSeeds,"app/mail/[^']+\\.php",$routeErrors)+$controllerSources;
+
+$studioFile='admin/controllers/studio.php';$studioSource=file_get_contents(CWP_CODE_ROOT.'/'.$studioFile);
+$financeActions=[];
+if(!is_string($studioSource))$routeErrors[]=$studioFile.': unreadable';
+else preg_match_all('/\$action===\'(studio_license_financ(?:e|ing)[a-z_]*)\'/',$studioSource,$financeActions);
+$financePattern="app/(?:billing/finance_[^']+|licenses/financing[^']*)\\.php";
+$financeSources=aeb_expand_dependencies(aeb_required_paths((string)$studioSource,$financePattern),$financePattern,$routeErrors);
+$financeStart=strpos((string)$studioSource,"}elseif(\$action==='studio_license_financing_setup')");
+$financeEnd=$financeStart===false?false:strpos((string)$studioSource,"}elseif(in_array(\$action",$financeStart);
+if($financeStart===false||$financeEnd===false)$routeErrors[]=$studioFile.': finance action block markers changed';
+else{
+    $financeSlice=substr((string)$studioSource,$financeStart,$financeEnd-$financeStart);
+    foreach(array_values(array_unique($financeActions[1]??[])) as $action)if(!str_contains($financeSlice,"\$action==='".$action."'"))$routeErrors[]=$action.': outside maintained finance action block';
+    $financeSources[$studioFile]=$financeSlice;
+}
+$liveSources=$mailSources+$financeSources;ksort($liveSources);
+$requiredRoutedFiles=[
+    'admin/controllers/mail_inbox.php','admin/controllers/mail_message.php','admin/controllers/mail_submissions.php',
+    'admin/controllers/mail_templates.php','admin/controllers/studio.php',
+    'app/mail/templates.php','app/mail/inbox.php','app/mail/flags.php','app/mail/notices.php','app/mail/messages.php','app/mail/submission_views.php',
+    'app/licenses/financing_offers.php','app/billing/finance_authorize_net.php','app/billing/finance_charge.php','app/billing/finance_subscription.php',
 ];
-$administratorGuidance='/\\b(?:reload|prepare|enable|save|confirm|leave|wait|reconcile|try again|do not retry|do not resend|current .+ required|only an owner|only a saved draft|an owner must|an active administrator|your account has no|checkout is disabled|is locked until|configuration is incomplete|cURL is required|storage is unavailable|may still collect|needs reconciliation)\\b/i';
-$internalInvariant='/\\b(?:damaged|inconsistent|unrecognized|unexpected|no matching successful source read|request was already used|repeated source-message content changed|different copy result|changed actor|changed state|changed content|payment number is missing|payment number is invalid|readback was not successful|does not match the signed agreement)\\b/i';
+$requiredFinanceActions=[
+    'studio_license_finance_gateway_review','studio_license_finance_charge_reconcile',
+    'studio_license_finance_subscription_reconcile','studio_license_finance_subscription_charge_reconcile',
+    'studio_license_finance_offer_create','studio_license_finance_offer_withdraw','studio_license_finance_offer_email',
+];
+foreach($requiredRoutedFiles as $file)if(!isset($liveSources[$file]))$routeErrors[]=$file.': absent from derived live route graph';
+foreach($requiredFinanceActions as $action)if(!in_array($action,$financeActions[1]??[],true))$routeErrors[]=$action.': absent from studio dispatcher';
+aeb_ok($routeErrors===[]&&count($mailSources)>=24&&count($financeSources)>=8,
+    'Live dispatcher and recursive dependencies define the complete maintained mail and finance boundary');
+
+$administratorGuidance='/\\b(?:reload|reopen|refresh your recent|prepare (?:email|inbox|message|finance agreements|financing gateway|financing settlement|local email)|enable the template|wait [0-9]+ seconds|hourly (?:inbox|message|flag) request limit|leave client support to use your own templates|unavailable to (?:your current administrator account|this administrator)|current email Send permission is required|only (?:its creator|an unsigned current finance offer)|production-payment gate is still locked|reconciliation is unavailable during support access|cannot be reconciled|retry reconciliation|not linked to a financing agreement|not available for email|reservation is missing|charge history is missing|does not exactly confirm)\\b/i';
+$internalInvariant='/\\b(?:damaged|inconsistent|unrecognized financing gateway response|unexpected|no matching successful source read|request was already used|repeated source-message content changed|different copy result|changed actor|changed state|changed content|identifier (?:collision|unavailable)|immutable submission changed|reviewed (?:sender|draft origin|draft content|draft files) changed|gateway attempt no longer matches|invoice changed during payment|reservation disappeared|retained financing subscription contract is invalid|identity changed|was reused for another installment|maps outside the signed installment count|installment invoice is unavailable)\\b/i';
 $mistyped=[];$correctiveCount=0;$runtimeCount=0;
-foreach($liveCorrectionFiles as $file){
-    $source=file_get_contents(CWP_CODE_ROOT.'/'.$file);
-    if(!is_string($source)){$mistyped[]=$file.': unreadable';continue;}
-    $throws=aeb_literal_throws($source);
-    if(!array_filter($throws,fn(array $throw):bool=>$throw['type']==='AdminCorrectiveException'))$mistyped[]=$file.': no corrective throw';
-    foreach($throws as $throw){
+foreach($liveSources as $file=>$source){
+    foreach(aeb_literal_throws($source) as $throw){
         if($throw['type']==='AdminCorrectiveException')$correctiveCount++;else $runtimeCount++;
-        if($throw['type']==='RuntimeException'&&preg_match($administratorGuidance,$throw['message'])){
+        if($throw['type']==='RuntimeException'&&preg_match($administratorGuidance,$throw['message'])&&!preg_match($internalInvariant,$throw['message'])){
             $mistyped[]=$file.':'.$throw['line'].' hidden correction: '.$throw['message'];
         }
         if($throw['type']==='AdminCorrectiveException'&&preg_match($internalInvariant,$throw['message'])){
@@ -88,8 +144,29 @@ foreach($liveCorrectionFiles as $file){
         }
     }
 }
-aeb_ok($mistyped===[]&&$correctiveCount>=65&&$runtimeCount>=45,
-    'All maintained live mail and finance correction families use the explicit type while invariants remain hidden');
+if($mistyped!==[])throw new RuntimeException('Mistyped routed corrections: '.implode(' | ',$mistyped));
+aeb_ok($correctiveCount>=100&&$runtimeCount>=100,
+    'Every routed mail and finance source is inspected for explicit corrections and concealed invariants');
+
+$omittedRegressionCases=[
+    'admin/controllers/studio.php'=>['The code-level financing production-payment gate is still locked.'],
+    'app/mail/templates.php'=>['This template changed. Reload it before saving; your submitted text has been kept below.'],
+    'app/mail/inbox.php'=>['Wait 15 seconds between requests for this inbox.'],
+    'app/mail/flags.php'=>['The hourly flag request limit for this account or administrator has been reached. Try again later.'],
+    'app/mail/notices.php'=>['This email notice is unavailable. Refresh your recent email notices.'],
+    'app/licenses/financing_offers.php'=>['The financing schedule changed. Review it before withdrawing this offer.'],
+    'app/billing/finance_charge.php'=>['Gateway transaction does not exactly confirm this financing invoice and amount.'],
+    'app/billing/finance_subscription.php'=>[
+        'Financing subscription changed during gateway verification. Retry reconciliation.',
+        'Verified financing subscription charge does not match the retained installment contract.',
+    ],
+];
+$regressions=[];
+foreach($omittedRegressionCases as $file=>$messages){
+    $source=file_get_contents(CWP_CODE_ROOT.'/'.$file);
+    foreach($messages as $message)if(!is_string($source)||!str_contains($source,"AdminCorrectiveException('".$message."'"))$regressions[]=$file.': '.$message;
+}
+aeb_ok($regressions===[],'Previously omitted routed mail and finance correction families remain explicit');
 
 $retainedCorrections=[
     'app/settings/revisions.php'=>'Another session changed this content. Reload and review the newer version before saving.',
@@ -125,6 +202,15 @@ $fixtureContracts=[
     'admin_session_no_reentry.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
     'software_license_master_intent_contract.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
     'license_finance_replacement_contract.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'finance_charge_attempt_bindings.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'finance_reconcile_snapshot.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'finance_replacement_outcomes.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'finance_enrollment_payoff_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
+    'finance_initial_receipts_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
+    'finance_payoff_retirement_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
+    'finance_payoff_retirement_settlement.php'=>['use \\\\AdminCorrectiveException;'],
+    'finance_replacement_payoff_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
+    'finance_replacement_payoff_recovery_boundaries.php'=>['use \\\\AdminCorrectiveException;'],
     'mail_copied_draft_storage.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
     'finance_replacement_payoff_gateway_cases.php'=>['use \AdminCorrectiveException;'],
     'hosting_catalog_recovery_guard.php'=>["require_once \$root.'/site/includes/errors.php';",'use \\\\AdminCorrectiveException;'],

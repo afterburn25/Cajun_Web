@@ -44,7 +44,7 @@ function mail_submissions_review(string $draft,?int $revision=null,?int $account
     return staff_locked(function()use($draft,$revision,$accountRevision):array {
         $actor=mail_submissions_actor();$saved=mail_drafts_get($draft);$thread=null;$originFingerprint=null;
         if($saved['status']==='source') {
-            if(!mail_replies_ready())throw new RuntimeException('This copied-message draft requires prepared Reply/Forward storage.');
+            if(!mail_replies_ready())throw new AdminCorrectiveException('This copied-message draft requires prepared Reply/Forward storage.');
             $saved=mail_reply_drafts_get($draft);
             $copied=mail_reply_drafts_for_submission($draft,$actor);
             $thread=$copied['thread'];$originFingerprint=$copied['origin_fingerprint'];
@@ -52,7 +52,7 @@ function mail_submissions_review(string $draft,?int $revision=null,?int $account
         // Preserve already prepared history, including an interrupted submission after a failed POST.
         $existing=one('SELECT id FROM '.table('mail_submissions').' WHERE draft_id=? AND draft_revision=? AND owner_id=?',[$draft,$revision??(int)$saved['revision'],$actor['id']]);
         if($existing)return ['existing'=>mail_submissions_get($existing['id'])];
-        if($saved['status']!=='draft' || ($revision!==null&&$revision!==(int)$saved['revision']) || ($accountRevision!==null&&$accountRevision!==(int)$saved['account_revision']))throw new RuntimeException('The reviewed draft changed. Reopen the saved draft before sending.');
+        if($saved['status']!=='draft' || ($revision!==null&&$revision!==(int)$saved['revision']) || ($accountRevision!==null&&$accountRevision!==(int)$saved['account_revision']))throw new AdminCorrectiveException('The reviewed draft changed. Reopen the saved draft before sending.');
         mail_submissions_prior_attempt($draft);$account=mail_drafts_account($saved['account_id'],(int)$saved['account_revision']);
         // Same maintained preparation gate as dispatch, including the exact
         // attachment set; the preview identity is never persisted.

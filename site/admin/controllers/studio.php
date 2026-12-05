@@ -483,7 +483,7 @@ function studio_admin_action(string $action,array $user): never {
         staff_require('staff.manage');$owner=staff_owner(posted('current_password',200));
         $approved=posted('confirm',1)==='1';
         if($approved&&(!defined('CWP_FINANCE_PRODUCTION_PAYMENTS')||CWP_FINANCE_PRODUCTION_PAYMENTS!==true)){
-            throw new RuntimeException('The code-level financing production-payment gate is still locked.');
+            throw new AdminCorrectiveException('The code-level financing production-payment gate is still locked.');
         }
         save_setting('finance_gateway_production_reviewed',$approved?'1':'0');
         license_audit((int)$owner['id'],'financing.gateway.production_review',$approved?'Financing production payment review recorded':'Financing production payment review cleared');
