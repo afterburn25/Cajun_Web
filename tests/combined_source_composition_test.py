@@ -34,6 +34,44 @@ def run(root=ROOT):
         else:
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
+    assert proof.validate_admin_nav_state_checkout_history(
+        proof.ADMIN_NAV_STATE_SOURCE, [proof.ADMIN_NAV_STATE_FAILED_SOURCE],
+        proof.ADMIN_NAV_STATE_SOURCE_TREE, proof.ADMIN_NAV_STATE_SOURCE,
+        [proof.ADMIN_NAV_STATE_FAILED_SOURCE], proof.ADMIN_NAV_STATE_SOURCE_TREE,
+    ) == proof.ADMIN_NAV_STATE_SOURCE
+    passed('Navigation-state proof preparation admits the exact mobile correction child')
+    nav_proof = '5' * 40
+    nav_tree = '6' * 40
+    assert proof.validate_admin_nav_state_checkout_history(
+        nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree,
+        nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree,
+    ) == nav_proof
+    assert proof.validate_admin_nav_state_checkout_history(
+        '7' * 40, [proof.ADMIN_FOUNDATION_BASE, nav_proof], nav_tree,
+        nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree,
+    ) == nav_proof
+    refuses('Navigation-state proof refuses an unrelated direct parent',
+            lambda: proof.validate_admin_nav_state_checkout_history(
+                nav_proof, ['8' * 40], nav_tree,
+                nav_proof, ['8' * 40], nav_tree))
+    refuses('Navigation-state merge refuses reversed parents',
+            lambda: proof.validate_admin_nav_state_checkout_history(
+                '7' * 40, [nav_proof, proof.ADMIN_FOUNDATION_BASE], nav_tree,
+                nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree))
+    refuses('Navigation-state merge refuses a nonidentical result tree',
+            lambda: proof.validate_admin_nav_state_checkout_history(
+                '7' * 40, [proof.ADMIN_FOUNDATION_BASE, nav_proof], '9' * 40,
+                nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree))
+    assert (proof.ADMIN_NAV_STATE_MODIFIED.isdisjoint(
+                proof.ADMIN_NAV_STATE_ADDITIONS)
+            and proof.ADMIN_NAV_STATE_PATHS
+            == proof.ADMIN_NAV_STATE_MODIFIED | proof.ADMIN_NAV_STATE_ADDITIONS
+            and set(proof.ADMIN_NAV_STATE_SHA256)
+            == proof.ADMIN_NAV_STATE_PATHS
+            and proof.ADMIN_NAV_STATE_PROOF_PATHS
+            == frozenset((proof.RECEIPT, proof.VERIFIER, proof.REGRESSION)))
+    passed('Navigation-state source and proof scopes are finite and disjoint')
+
     admin_source_parent = proof.ADMIN_FOUNDATION_COMPONENTS[-1][0]
     assert proof.validate_admin_foundation_checkout_history(
         proof.ADMIN_FOUNDATION_SOURCE, [admin_source_parent],
@@ -3284,6 +3322,87 @@ def run(root=ROOT):
             target.symlink_to('software_orders.php')
 
         refuses('Refuses a real symlink replacing current application source', lambda: modified(path, symlink))
+        refuses('Navigation-state binding refuses changed disclosure script bytes',
+                lambda: modified('site/assets/js/admin.js',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes() + b'\n// unreviewed state source\n')))
+        refuses('Navigation-state binding refuses changed mobile-topbar stylesheet bytes',
+                lambda: modified('site/assets/css/admin.css',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes().replace(
+                                         b'.admin-profile{flex-shrink:0}',
+                                         b'.admin-profile{flex-shrink:1}', 1))))
+        refuses('Navigation-state binding refuses a stale revision inventory expectation',
+                lambda: modified('tests/revisions/workflow_contract.py',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes().replace(
+                                         b'679bb0bf1051d1f5e004dde2f027a3b3ee3af2dc7192db9b31951af0ef190ff3',
+                                         b'194f1e2a71a2d5b322ad154ecaa3adf2c0e03f6d7b017faffe8d83f343ad0c69', 1))))
+        refuses('Navigation-state binding refuses its missing executable contract',
+                lambda: modified('tests/admin_navigation_state_contract.js',
+                                 lambda target: target.unlink()))
+        refuses('Navigation-state binding refuses executable browser evidence',
+                lambda: executable_mode('tests/release_cases.py'))
+        refuses('Navigation-state binding refuses the stale nonexistent client label',
+                lambda: modified(
+                    'tests/release_cases.py',
+                    lambda target: target.write_bytes(target.read_bytes().replace(
+                        b"name='Client workspace',exact=True",
+                        b"name='Clients',exact=True", 1))))
+        refuses('Navigation-state binding refuses a symlinked contract',
+                lambda: modified('tests/admin_navigation_state_contract.js', symlink))
+
+        original_nav_source_tree = proof.ADMIN_NAV_STATE_SOURCE_TREE
+        try:
+            proof.ADMIN_NAV_STATE_SOURCE_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted source identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_SOURCE_TREE = original_nav_source_tree
+
+        original_nav_predecessor_tree = proof.ADMIN_NAV_STATE_PREDECESSOR_TREE
+        try:
+            proof.ADMIN_NAV_STATE_PREDECESSOR_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted predecessor identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_PREDECESSOR_TREE = original_nav_predecessor_tree
+
+        original_nav_failed_tree = proof.ADMIN_NAV_STATE_FAILED_SOURCE_TREE
+        try:
+            proof.ADMIN_NAV_STATE_FAILED_SOURCE_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted failed-source identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_FAILED_SOURCE_TREE = original_nav_failed_tree
+
+        with proof.admin_nav_state_projection(fixture):
+            refuses('Navigation-state projection refuses nesting',
+                    lambda: proof.admin_nav_state_projection(fixture).__enter__())
+            nav_index = proof.raw_current_index_entries(fixture)
+            changed_nav_index = dict(nav_index)
+            changed_nav_index['site/assets/js/admin.js'] = ('100644', '0' * 40)
+            refuses('Navigation-state projection refuses a changed source index entry',
+                    lambda: proof.admin_nav_state_projected_index_entries(
+                        fixture, changed_nav_index))
+            refuses('Navigation-state projection refuses a changed proof index entry',
+                    lambda: proof.admin_nav_state_historical_proof_index_entry(
+                        fixture, proof.VERIFIER, ('100644', '0' * 40)))
+            for nav_path in proof.ADMIN_NAV_STATE_MODIFIED:
+                assert (proof.admin_nav_state_projected_bytes(
+                            fixture, nav_path, proof.actual_ordinary(fixture, nav_path))
+                        == proof.git(fixture, 'cat-file', 'blob',
+                                     proof.ADMIN_NAV_STATE_BASE + ':' + nav_path))
+            proof_path = proof.VERIFIER
+            assert (proof.admin_nav_state_historical_proof_bytes(
+                        fixture, proof_path, proof.actual_ordinary(fixture, proof_path))
+                    == proof.git(fixture, 'cat-file', 'blob',
+                                 proof.ADMIN_NAV_STATE_BASE + ':' + proof_path))
+            tracked = set(proof.git(fixture, 'ls-files', '-z').decode().split('\0')) - {''}
+            assert proof.ADMIN_NAV_STATE_ADDITIONS.isdisjoint(
+                proof.actual_paths(fixture, tracked))
+        passed('Navigation-state projection restores exact failed-head bytes and removes only its addition')
+
         refuses('Administration-foundation binding refuses changed navigation script bytes',
                 lambda: modified('site/assets/js/admin.js',
                                  lambda target: target.write_bytes(
