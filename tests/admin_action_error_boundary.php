@@ -50,30 +50,90 @@ aeb_ok($rollback['rolled_back']===1&&preg_match('/^The administration action cou
     &&array_column($rollback['reported'],'message')===['ROLLBACK_SECRET','ORIGINAL_SECRET'],
     'Rollback failure cannot mask or disclose the original error and records both references');
 
-$correctiveSources=[
-    'app/settings/revisions.php'=>['Another session changed this content. Reload and review the newer version before saving.'],
-    'app/mail/accounts.php'=>['This email account changed. Reload before saving; your submitted settings are kept below.'],
-    'app/marketing/reviews.php'=>['This review changed. Reload before saving; your submitted values remain below.'],
-    'app/licenses/legacy.php'=>['This invoice already has a license. Review its existing record.'],
-    'app/licenses/software_license_wizard.php'=>['This license wizard step is stale. Reload and review the current selections.','Software licensing is not prepared.'],
-    'app/licenses/software_onboarding.php'=>['The staged ZIP changed. Upload it again; no product was changed.','The saved software draft changed. Reload its latest version.'],
-    'app/providers/force_ssl_controls.php'=>['This request already has a dispatch record. No recovery is needed.'],
-    'app/providers/directory_listing_controls.php'=>['This request already has a dispatch record. No recovery is needed.'],
+/** Direct constant-message throws; dynamic or wrapped invariant failures stay outside this disclosure contract. */
+function aeb_literal_throws(string $source):array{
+    preg_match_all("/throw\\s+new\\s+(AdminCorrectiveException|RuntimeException)\\s*\\(\\s*('(?:\\\\\\\\.|[^'\\\\\\\\])*')/s",$source,$matches,PREG_SET_ORDER|PREG_OFFSET_CAPTURE);
+    $throws=[];
+    foreach($matches as $match){
+        $literal=substr($match[2][0],1,-1);
+        $throws[]=[
+            'type'=>$match[1][0],
+            'message'=>str_replace(["\\\\'","\\\\\\\\"],["'","\\"],$literal),
+            'line'=>substr_count(substr($source,0,$match[0][1]),"\n")+1,
+        ];
+    }
+    return $throws;
+}
+$liveCorrectionFiles=[
+    'admin/controllers/mail_accounts.php','admin/controllers/mail_drafts.php',
+    'app/mail/accounts.php','app/mail/connections.php','app/mail/copies.php','app/mail/drafts.php',
+    'app/mail/files.php','app/mail/replies.php','app/mail/submissions.php',
+    'app/billing/finance_authorize_net.php',
+];
+$administratorGuidance='/\\b(?:reload|prepare|enable|save|confirm|leave|wait|reconcile|try again|do not retry|do not resend|current .+ required|only an owner|only a saved draft|an owner must|an active administrator|your account has no|checkout is disabled|is locked until|configuration is incomplete|cURL is required|storage is unavailable|may still collect|needs reconciliation)\\b/i';
+$internalInvariant='/\\b(?:damaged|inconsistent|unrecognized|unexpected|no matching successful source read|request was already used|repeated source-message content changed|different copy result|changed actor|changed state|changed content|payment number is missing|payment number is invalid|readback was not successful|does not match the signed agreement)\\b/i';
+$mistyped=[];$correctiveCount=0;$runtimeCount=0;
+foreach($liveCorrectionFiles as $file){
+    $source=file_get_contents(CWP_CODE_ROOT.'/'.$file);
+    if(!is_string($source)){$mistyped[]=$file.': unreadable';continue;}
+    $throws=aeb_literal_throws($source);
+    if(!array_filter($throws,fn(array $throw):bool=>$throw['type']==='AdminCorrectiveException'))$mistyped[]=$file.': no corrective throw';
+    foreach($throws as $throw){
+        if($throw['type']==='AdminCorrectiveException')$correctiveCount++;else $runtimeCount++;
+        if($throw['type']==='RuntimeException'&&preg_match($administratorGuidance,$throw['message'])){
+            $mistyped[]=$file.':'.$throw['line'].' hidden correction: '.$throw['message'];
+        }
+        if($throw['type']==='AdminCorrectiveException'&&preg_match($internalInvariant,$throw['message'])){
+            $mistyped[]=$file.':'.$throw['line'].' disclosed invariant: '.$throw['message'];
+        }
+    }
+}
+aeb_ok($mistyped===[]&&$correctiveCount>=65&&$runtimeCount>=45,
+    'All maintained live mail and finance correction families use the explicit type while invariants remain hidden');
+
+$retainedCorrections=[
+    'app/settings/revisions.php'=>'Another session changed this content. Reload and review the newer version before saving.',
+    'app/marketing/reviews.php'=>'This review changed. Reload before saving; your submitted values remain below.',
+    'app/licenses/legacy.php'=>'This invoice already has a license. Review its existing record.',
+    'app/licenses/software_license_wizard.php'=>'This license wizard step is stale. Reload and review the current selections.',
+    'app/licenses/software_onboarding.php'=>'The staged ZIP changed. Upload it again; no product was changed.',
+    'app/providers/force_ssl_controls.php'=>'This request already has a dispatch record. No recovery is needed.',
+    'app/providers/directory_listing_controls.php'=>'This request already has a dispatch record. No recovery is needed.',
 ];
 $missing=[];
-foreach($correctiveSources as $file=>$messages){
+foreach($retainedCorrections as $file=>$message){
     $source=file_get_contents(CWP_CODE_ROOT.'/'.$file);
-    foreach($messages as $message)if(!is_string($source)||!str_contains($source,"AdminCorrectiveException('".$message."')"))$missing[]=$file.': '.$message;
+    if(!is_string($source)||!str_contains($source,"AdminCorrectiveException('".$message."')"))$missing[]=$file;
 }
-aeb_ok($missing===[],'Maintained stale, readiness and recovery guidance uses the explicit corrective type');
+aeb_ok($missing===[],'Previously maintained stale and recovery correction families remain explicit');
 $licenseSource=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php');
 $onboardingSource=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_onboarding.php');
-aeb_ok(is_string($licenseSource)&&is_string($onboardingSource)
+$filesSource=file_get_contents(CWP_CODE_ROOT.'/app/mail/files.php');
+$submissionsSource=file_get_contents(CWP_CODE_ROOT.'/app/mail/submissions.php');
+$financeSource=file_get_contents(CWP_CODE_ROOT.'/app/billing/finance_authorize_net.php');
+aeb_ok(is_string($licenseSource)&&is_string($onboardingSource)&&is_string($filesSource)&&is_string($submissionsSource)&&is_string($financeSource)
     &&str_contains($licenseSource,"RuntimeException('Normalized software edition rules are invalid.')")
-    &&str_contains($onboardingSource,"RuntimeException('Software upload metadata needs recovery.')"),
-    'Internal licensing invariants remain hidden runtime failures rather than public corrections');
-$fixture=file_get_contents(dirname(__DIR__).'/tests/admin_session_no_reentry.php');
-aeb_ok(is_string($fixture)&&str_contains($fixture,"require CWP_CODE_ROOT.'/includes/errors.php';"),
-    'Direct session-policy fixture loads the same explicit correction type');
+    &&str_contains($onboardingSource,"RuntimeException('Software upload metadata needs recovery.')")
+    &&str_contains($filesSource,"RuntimeException('Saved draft files are unavailable.')")
+    &&str_contains($submissionsSource,"RuntimeException('The reviewed sender changed. No message was submitted.')")
+    &&str_contains($submissionsSource,"RuntimeException('The reviewed draft origin changed. No message was submitted.')")
+    &&str_contains($submissionsSource,"RuntimeException('The reviewed draft content changed. No message was submitted.')")
+    &&str_contains($submissionsSource,"RuntimeException('The reviewed draft files changed. No message was submitted.')")
+    &&str_contains($financeSource,"RuntimeException('Unrecognized financing gateway response.')"),
+    'Internal licensing, mail and gateway invariants remain hidden runtime failures');
+$fixtureContracts=[
+    'admin_session_no_reentry.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'software_license_master_intent_contract.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'license_finance_replacement_contract.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'mail_copied_draft_storage.php'=>["require CWP_CODE_ROOT.'/includes/errors.php';"],
+    'finance_replacement_payoff_gateway_cases.php'=>['use \AdminCorrectiveException;'],
+    'hosting_catalog_recovery_guard.php'=>["require_once \$root.'/site/includes/errors.php';",'use \\\\AdminCorrectiveException;'],
+];
+$fixtureMissing=[];
+foreach($fixtureContracts as $file=>$needles){
+    $fixture=file_get_contents(__DIR__.'/'.$file);
+    foreach($needles as $needle)if(!is_string($fixture)||!str_contains($fixture,$needle))$fixtureMissing[]=$file.': '.$needle;
+}
+aeb_ok($fixtureMissing===[],'Direct and namespaced extracted fixtures resolve the explicit correction type');
 
 echo json_encode(['passed'=>true,'checks'=>$checks],JSON_PRETTY_PRINT).PHP_EOL;

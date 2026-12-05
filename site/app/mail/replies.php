@@ -12,11 +12,11 @@ use CajunWebPro\Foundation\MailCompose\{CopiedDraftSource,DraftContent,DraftOrig
 
 function mail_replies_ready():bool{return (one('SELECT value FROM '.table('settings').' WHERE name=?',['mail_replies_schema_version'])['value']??'')==='1';}
 function mail_reply_drafts_actor():array{
-    $actor=mail_drafts_actor();if(!mail_replies_ready())throw new RuntimeException('An owner must prepare protected Reply/Forward drafts first.');return $actor;
+    $actor=mail_drafts_actor();if(!mail_replies_ready())throw new AdminCorrectiveException('An owner must prepare protected Reply/Forward drafts first.');return $actor;
 }
 function mail_reply_drafts_source(int $actor,string $account,int $revision):void{
     [$current]=mail_message_authority($account,$revision);
-    if((int)$current['id']!==$actor)throw new RuntimeException('Current source-message authority is required.');
+    if((int)$current['id']!==$actor)throw new AdminCorrectiveException('Current source-message authority is required.');
 }
 /** Exact journal metadata is evidence of the read, not a reusable permission grant. */
 function mail_reply_drafts_read_record(array $origin):array{
@@ -97,15 +97,15 @@ function mail_reply_drafts_write(array $loaded,array $actor,string $account,int 
 function mail_reply_drafts_save(string $id,int $revision,string $account,int $accountRevision,DraftContent $content,bool $confirmSenderChange=false):void{
     staff_locked(fn()=>staff_transaction(function()use($id,$revision,$account,$accountRevision,$content,$confirmSenderChange):void{
         $actor=mail_reply_drafts_actor();$loaded=mail_reply_drafts_load($id,$actor,true);$base=$loaded['base'];mail_drafts_account($account,$accountRevision);
-        if($revision<1||$revision>=2147483646||(int)$base['revision']!==$revision||$loaded['row']['status']!=='draft')throw new RuntimeException('The draft changed. Reload before saving.');
-        if(($base['account_id']!==$account||(int)$base['account_revision']!==$accountRevision)&&!$confirmSenderChange)throw new RuntimeException('Confirm the current sending account before saving this change.');
+        if($revision<1||$revision>=2147483646||(int)$base['revision']!==$revision||$loaded['row']['status']!=='draft')throw new AdminCorrectiveException('The draft changed. Reload before saving.');
+        if(($base['account_id']!==$account||(int)$base['account_revision']!==$accountRevision)&&!$confirmSenderChange)throw new AdminCorrectiveException('Confirm the current sending account before saving this change.');
         mail_reply_drafts_write($loaded,$actor,$account,$accountRevision,$content,'draft','save');
     }));
 }
 function mail_reply_drafts_discard(string $id,int $revision):void{
     staff_locked(fn()=>staff_transaction(function()use($id,$revision):void{
         $actor=mail_reply_drafts_actor();$loaded=mail_reply_drafts_load($id,$actor,true);$base=$loaded['base'];
-        if($revision<1||$revision>=2147483646||(int)$base['revision']!==$revision||$loaded['row']['status']!=='draft')throw new RuntimeException('The draft changed. Reload before discarding.');
+        if($revision<1||$revision>=2147483646||(int)$base['revision']!==$revision||$loaded['row']['status']!=='draft')throw new AdminCorrectiveException('The draft changed. Reload before discarding.');
         mail_reply_drafts_write($loaded,$actor,$base['account_id'],(int)$base['account_revision'],$loaded['content'],'discarded','discard');
     }));
 }

@@ -20,16 +20,16 @@ function mail_accounts_ready(): bool {
     return (one('SELECT value FROM '.table('settings').' WHERE name=?',['mail_accounts_schema_version'])['value']??'')==='1';
 }
 function mail_accounts_actor(bool $ready=true): array {
-    if (support_current() || array_key_exists('support',$_GET)) throw new RuntimeException('Leave client support before using staff email accounts.');
+    if (support_current() || array_key_exists('support',$_GET)) throw new AdminCorrectiveException('Leave client support before using staff email accounts.');
     $actor=admin_user();
-    if (!$actor) throw new RuntimeException('An active administrator account is required.');
-    if (!staff_ready()) throw new RuntimeException('Enable administrator accounts in Administrators first, then return to email accounts.');
-    if ($ready && !mail_accounts_ready()) throw new RuntimeException('An owner must enable email accounts first.');
+    if (!$actor) throw new AdminCorrectiveException('An active administrator account is required.');
+    if (!staff_ready()) throw new AdminCorrectiveException('Enable administrator accounts in Administrators first, then return to email accounts.');
+    if ($ready && !mail_accounts_ready()) throw new AdminCorrectiveException('An owner must enable email accounts first.');
     return $actor;
 }
 function mail_accounts_manager(bool $ready=true): array {
     $actor=mail_accounts_actor($ready);
-    if ($actor['role']!=='owner' || !staff_can('mail.accounts.manage',$actor)) throw new RuntimeException('Only an owner can manage email accounts and assignments.');
+    if ($actor['role']!=='owner' || !staff_can('mail.accounts.manage',$actor)) throw new AdminCorrectiveException('Only an owner can manage email accounts and assignments.');
     return $actor;
 }
 function mail_accounts_owner(#[\SensitiveParameter] string $password,bool $ready=true): array {
@@ -124,7 +124,7 @@ function mail_accounts_save(string $id,int $revision,array $input,bool $enabled,
 function mail_accounts_state(string $id,int $revision,string $action,#[\SensitiveParameter] string $password): void {
     staff_locked(fn()=>staff_transaction(function() use ($id,$revision,$action,$password): void {
         $actor=mail_accounts_owner($password);$row=mail_accounts_load($id,true);
-        if ($revision<1 || (int)$row['revision']!==$revision) throw new RuntimeException('This email account changed. Reload before changing its state.');
+        if ($revision<1 || (int)$row['revision']!==$revision) throw new AdminCorrectiveException('This email account changed. Reload before changing its state.');
         if (!in_array($action,['enable','disable','clear'],true)) throw new InvalidArgumentException('Unknown email account action.');
         if ($action==='enable') {
             mail_accounts_profile($row);mail_accounts_passwords(mail_accounts_unseal($id,$row['credentials']));
@@ -146,7 +146,7 @@ function mail_accounts_grant(string $id,int $userId,int $revision,bool $read,boo
     staff_locked(fn()=>staff_transaction(function() use ($id,$userId,$revision,$read,$send,$enabled,$days,$password): void {
         $actor=mail_accounts_owner($password);mail_accounts_load($id,true);
         $old=one('SELECT * FROM '.table('mail_account_grants').' WHERE account_id=? AND user_id=? FOR UPDATE',[$id,$userId]);
-        if ((int)($old['revision']??0)!==$revision) throw new RuntimeException('This assignment changed. Reload before saving it.');
+        if ((int)($old['revision']??0)!==$revision) throw new AdminCorrectiveException('This assignment changed. Reload before saving it.');
         $user=one('SELECT * FROM '.table('users').' WHERE id=?',[$userId]);$profile=$user?staff_profile($user):null;
         if (!$user || ($enabled && (!$profile || $user['password_hash']===''))) throw new InvalidArgumentException('Choose an enabled administrator who has finished password setup. Disabled assignments may still be revoked.');
         if ($enabled && !$read && !$send) throw new InvalidArgumentException('Choose read or send access for an enabled assignment.');
@@ -181,7 +181,7 @@ function mail_accounts_access(array $actor): bool {
 }
 function mail_accounts_assigned(int $page=1): array {
     $actor=mail_accounts_actor();
-    if (!mail_accounts_access($actor)) throw new RuntimeException('Your account has no staff email permission.');
+    if (!mail_accounts_access($actor)) throw new AdminCorrectiveException('Your account has no staff email permission.');
     $permissions=json_decode($actor['permissions'],true);$owner=$actor['role']==='owner';
     $read=$owner || in_array('mail.read',$permissions,true);$send=$owner || in_array('mail.send',$permissions,true);
     $page=max(1,min($page,100000));$now=time();

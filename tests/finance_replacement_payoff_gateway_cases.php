@@ -17,7 +17,7 @@ function curl_close(object $handle):void{}
 $frgAdapterSource=file_get_contents($root.'/site/app/billing/finance_authorize_net.php');
 foreach(['license_finance_anet_settings','license_finance_anet_execute'] as $frgAdapterName){
     if(!preg_match('/^function '.$frgAdapterName.'\(.*?(?=^function |\z)/ms',$frgAdapterSource,$frgAdapterMatch))throw new \RuntimeException('Missing actual adapter body.');
-    eval('namespace FinanceRecoveryAdapter; use \RuntimeException; use \InvalidArgumentException; '.$frgAdapterMatch[0]);
+    eval('namespace FinanceRecoveryAdapter; use \AdminCorrectiveException; use \RuntimeException; use \InvalidArgumentException; '.$frgAdapterMatch[0]);
 }
 }
 namespace {

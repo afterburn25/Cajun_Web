@@ -12,17 +12,17 @@ function license_finance_anet_production_enabled():bool{
         && setting('finance_gateway_production_reviewed')==='1';
 }
 function license_finance_anet_settings():array{
-    if(!payments_ready())throw new RuntimeException('Prepare payment gateway settings first.');
+    if(!payments_ready())throw new AdminCorrectiveException('Prepare payment gateway settings first.');
     $mode=(string)setting('software_gateway_mode','disabled');
     if(!in_array($mode,['sandbox','production'],true))throw new AdminCorrectiveException('Authorize.Net checkout is disabled.');
     if($mode==='production'&&(!software_anet_production_enabled()||!license_finance_anet_production_enabled())){
-        throw new RuntimeException('Production financing checkout is locked until explicit code-level and owner-reviewed activation.');
+        throw new AdminCorrectiveException('Production financing checkout is locked until explicit code-level and owner-reviewed activation.');
     }
     $row=one('SELECT credentials,validation,revision FROM '.table('payment_gateways').' WHERE environment=?',[$mode]);
-    if(!$row||!is_string($row['credentials'])||$row['credentials']==='')throw new RuntimeException('Save Authorize.Net credentials for this environment first.');
+    if(!$row||!is_string($row['credentials'])||$row['credentials']==='')throw new AdminCorrectiveException('Save Authorize.Net credentials for this environment first.');
     $secrets=payments_unseal($mode,$row['credentials']);
     if($secrets['api_login_id']===''||$secrets['transaction_key']===''||$secrets['public_client_key']===''){
-        throw new RuntimeException('Authorize.Net financing configuration is incomplete.');
+        throw new AdminCorrectiveException('Authorize.Net financing configuration is incomplete.');
     }
     return ['mode'=>$mode,'login'=>$secrets['api_login_id'],'key'=>$secrets['transaction_key'],'client_key'=>$secrets['public_client_key'],'revision'=>(int)$row['revision']];
 }
@@ -36,9 +36,9 @@ function license_finance_anet_execute(string $method,array $request,#[\Sensitive
     $cfg=license_finance_anet_settings();
     if($context!==null&&(($context['mode']??null)!==$cfg['mode']
         ||!is_string($context['login']??null)||!hash_equals($context['login'],$cfg['login']))){
-        throw new RuntimeException('Financing gateway account or environment changed before transport.');
+        throw new AdminCorrectiveException('Financing gateway account or environment changed before transport.');
     }
-    if(!function_exists('curl_init'))throw new RuntimeException('cURL is required for financing payments.');
+    if(!function_exists('curl_init'))throw new AdminCorrectiveException('cURL is required for financing payments.');
     $url=$cfg['mode']==='sandbox'?'https://apitest.authorize.net/xml/v1/request.api':'https://api.authorize.net/xml/v1/request.api';
     $payload=json_encode([$method=>['merchantAuthentication'=>['name'=>$cfg['login'],'transactionKey'=>$cfg['key']]]+$request],JSON_THROW_ON_ERROR);
     $ch=curl_init($url);if(!$ch)throw new RuntimeException('Financing gateway transport unavailable.');
@@ -47,7 +47,7 @@ function license_finance_anet_execute(string $method,array $request,#[\Sensitive
             CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_TIMEOUT=>20,CURLOPT_CONNECTTIMEOUT=>8,
             CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_FOLLOWLOCATION=>false]);
         $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
-        if($status!==200||!is_string($body))throw new RuntimeException('Financing payment outcome unknown. Reconcile at Authorize.Net before another attempt.');
+        if($status!==200||!is_string($body))throw new AdminCorrectiveException('Financing payment outcome unknown. Reconcile at Authorize.Net before another attempt.');
         $reply=json_decode(ltrim($body,"\xEF\xBB\xBF"),true,32,JSON_THROW_ON_ERROR);
         if(!is_array($reply))throw new RuntimeException('Unrecognized financing gateway response.');
         return $reply;
@@ -181,11 +181,11 @@ function license_finance_anet_retire_subscription(string $offerId,array $old,?ca
     $status=(string)$read()['status'];
     if($status==='suspended'){
         $reply=$execute('ARBCancelSubscriptionRequest',['subscriptionId'=>$id]);
-        if(($reply['messages']['resultCode']??'')!=='Ok')throw new RuntimeException('The prior financing subscription could not be retired. Reconcile it before replacing billing.');
+        if(($reply['messages']['resultCode']??'')!=='Ok')throw new AdminCorrectiveException('The prior financing subscription could not be retired. Reconcile it before replacing billing.');
         $status=(string)$read()['status'];
     }
     if(!in_array($status,['canceled','expired','terminated'],true)){
-        throw new RuntimeException('The prior financing subscription may still collect payments. Reconcile it before replacing billing.');
+        throw new AdminCorrectiveException('The prior financing subscription may still collect payments. Reconcile it before replacing billing.');
     }
     return $status;
 }
@@ -203,9 +203,9 @@ function license_finance_anet_retire_paid_off_subscription(string $offerId,array
     $status=$read();
     if(in_array($status,['active','suspended'],true)){
         $reply=$execute('ARBCancelSubscriptionRequest',['subscriptionId'=>$id]);
-        if(($reply['messages']['resultCode']??'')!=='Ok')throw new RuntimeException('Paid-off financing subscription cancellation needs reconciliation.');
+        if(($reply['messages']['resultCode']??'')!=='Ok')throw new AdminCorrectiveException('Paid-off financing subscription cancellation needs reconciliation.');
         $status=$read();
     }
-    if(!in_array($status,['canceled','expired','terminated'],true))throw new RuntimeException('Paid-off financing subscription may still collect payments.');
+    if(!in_array($status,['canceled','expired','terminated'],true))throw new AdminCorrectiveException('Paid-off financing subscription may still collect payments.');
     return $status;
 }
