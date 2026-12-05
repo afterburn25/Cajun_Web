@@ -1135,6 +1135,13 @@ def run_browser(env, browser):
     stale_step.locator('[name=software_description]').fill('A stale tab must not overwrite the resumed draft.')
     stale_step.locator('button[name=wizard_target][value="1"]').click()
     expect(stale_save.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    stale_recovery=stale_save.locator('#software-onboarding')
+    expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    check('Stale wizard response renders authoritative resumed-draft values',
+          stale_recovery.locator('[name=software_description]').input_value()
+          !='A stale tab must not overwrite the resumed draft.')
+    stale_recovery.locator('button[name=wizard_target][value="1"]').click()
+    expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
     stale_discard_form=stale_discard.locator('form').filter(
         has=stale_discard.locator('[name=action][value="catalog_software_wizard_discard"]'))
     stale_discard_form.locator('[name=confirm]').check();stale_discard_form.get_by_role('button',name='Discard draft').click()
@@ -1144,6 +1151,7 @@ def run_browser(env, browser):
     check('Installed two-tab wizard refuses stale save and discard after exact resume',
           len(retained_two_tabs)==2 and all(row['state']=='editing' for row in retained_two_tabs)
           and sorted(row['name'] for row in retained_two_tabs)==['Browser alternate draft 1','Installed Guided Product'])
+    p.reload();wizard=p.locator('#software-onboarding')
     current_details=wizard.locator('details').filter(has_text='Resume another saved draft');current_details.locator('summary').click()
     current_form=current_details.locator('form').filter(
         has=p.locator(f'[name="draft_key"][value="{saved_drafts[0]["request_key"]}"]'))
@@ -1178,6 +1186,12 @@ def run_browser(env, browser):
           and not p.locator('#software-existing-package-tools details').first.evaluate('element => element.open')
           and not p.locator('#catalog-advanced-tools').evaluate('element => element.open'))
     capture_admin_wizard('Product wizard step 5','Software-Product-Wizard-Step-5')
+    wizard.get_by_role('button',name='Create 6 draft offering(s)').click()
+    expect(p.get_by_text('6 private draft offering(s) created',exact=False)).to_be_visible(timeout=40000)
+    created_offers=db("SELECT sku,status,term FROM ci_catalog_products WHERE sku LIKE 'SOFTWARE-INSTALLED-GUIDED-PRODUCT-%' ORDER BY sku")
+    check('Installed final create consumes its reviewed binding and retains a private generic six-offer graph',
+          len(created_offers)==6 and all(row['status']=='draft' for row in created_offers)
+          and sorted(row['term'] for row in created_offers)==['month','month','once','once','year','year'])
     guided_zip.unlink()
 
     # The six-step license flow uses the already approved synthetic software

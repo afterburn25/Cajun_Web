@@ -201,7 +201,11 @@ function software_onboarding_wizard_form_binding(array $draft):array{
     $_SESSION['software_product_wizard_form_tokens']=$tokens;
     return $identity+['form_token'=>$token];
 }
+function software_onboarding_wizard_post_recovery_allowed():bool{
+    return ($GLOBALS['software_onboarding_wizard_bound_post']??false)===true;
+}
 function software_onboarding_wizard_bound_draft(array $input):array{
+    $GLOBALS['software_onboarding_wizard_bound_post']=false;
     software_onboarding_require();$token=$input['wizard_form_token']??null;
     $tokens=$_SESSION['software_product_wizard_form_tokens']??[];
     $bound=is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token)&&is_array($tokens)
@@ -225,6 +229,7 @@ function software_onboarding_wizard_bound_draft(array $input):array{
         ||!hash_equals($current['document_hash'],$hash)){
         throw new InvalidArgumentException('This software wizard form is stale. Reload the current draft before changing it.');
     }
+    $GLOBALS['software_onboarding_wizard_bound_post']=true;
     return $draft;
 }
 function software_onboarding_wizard_store(array $draft):array{

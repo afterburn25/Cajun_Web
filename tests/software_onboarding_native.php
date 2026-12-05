@@ -30,6 +30,9 @@ function soon_zip(string $path,array $manifest,string $payload='payload'):void{
 }
 function soon_wizard_bound(array $input):array{
     $binding=software_onboarding_wizard_form_binding(software_onboarding_wizard_session());
+    return soon_wizard_binding_input($binding,$input);
+}
+function soon_wizard_binding_input(array $binding,array $input=[]):array{
     return array_merge($input,[
         'wizard_draft_key'=>$binding['draft_key'],
         'wizard_draft_revision'=>(string)$binding['revision'],
@@ -64,6 +67,33 @@ try{
     soon_deny(fn()=>software_product_policy_save_in_transaction(1,0,'','',0,2,''),'Policy composition refuses a caller without the owning transaction');
 
     software_onboarding_wizard_clear();$seed=software_onboarding_wizard_session();
+    $registryBindings=[];for($index=0;$index<97;$index++)$registryBindings[]=software_onboarding_wizard_form_binding($seed);
+    $registry=$_SESSION['software_product_wizard_form_tokens']??[];
+    soon_ok(is_array($registry)&&count($registry)===96
+        &&!isset($registry[$registryBindings[0]['form_token']])
+        &&isset($registry[$registryBindings[96]['form_token']]),
+        'Wizard form-token registry retains only the newest 96 exact bindings');
+    $expired=software_onboarding_wizard_form_binding($seed);
+    $_SESSION['software_product_wizard_form_tokens'][$expired['form_token']]['issued_at']=time()-1801;
+    soon_deny(fn()=>software_onboarding_wizard_bound_draft(soon_wizard_binding_input($expired)),
+        'Expired wizard form token cannot authorize a draft mutation');
+    soon_ok(!software_onboarding_wizard_post_recovery_allowed(),
+        'Expired token cannot authorize posted-value recovery into a fresh form');
+    $replay=software_onboarding_wizard_form_binding($seed);
+    software_onboarding_wizard_bound_draft(soon_wizard_binding_input($replay));
+    soon_ok(software_onboarding_wizard_post_recovery_allowed(),
+        'Exact one-use binding authorizes validation recovery after authentication');
+    soon_deny(fn()=>software_onboarding_wizard_bound_draft(soon_wizard_binding_input($replay)),
+        'Consumed wizard form token cannot be replayed');
+    soon_ok(!software_onboarding_wizard_post_recovery_allowed(),
+        'Rejected token replay clears posted-value recovery authority');
+    foreach(['wizard_draft_key','wizard_draft_revision','wizard_document_hash'] as $field){
+        $binding=software_onboarding_wizard_form_binding($seed);$tampered=soon_wizard_binding_input($binding);
+        $tampered[$field]=$field==='wizard_draft_key'?str_repeat('a',64):($field==='wizard_draft_revision'?'1':str_repeat('b',64));
+        soon_deny(fn()=>software_onboarding_wizard_bound_draft($tampered),
+            'Wizard binding refuses tampered '.$field);
+    }
+    software_onboarding_wizard_clear();$seed=software_onboarding_wizard_session();
     $tabA=software_onboarding_wizard_form_binding($seed);$tabB=software_onboarding_wizard_form_binding($seed);
     $stepOne=static fn(array $binding,string $name):array=>array_merge([
         'wizard_step'=>'1','wizard_target'=>'1','software_name'=>$name,
@@ -86,7 +116,8 @@ try{
         'software_description'=>'Resume and discard binding acceptance.','image_ref'=>'','visibility'=>'draft',
         'edition_count'=>'1','edition_name_0'=>'Standard','edition_description_0'=>'Default edition',
     ]));
-    $identityY=$_SESSION['software_product_wizard_identity'];$staleY=software_onboarding_wizard_form_binding($draftY);
+    $identityY=$_SESSION['software_product_wizard_identity'];
+    $staleYStep=software_onboarding_wizard_form_binding($draftY);$staleYDiscard=software_onboarding_wizard_form_binding($draftY);
     $resumeX=software_onboarding_wizard_form_binding($draftY);
     $resumedX=software_onboarding_wizard_resume($identityX['request_key'],[
         'wizard_draft_key'=>$resumeX['draft_key'],'wizard_draft_revision'=>(string)$resumeX['revision'],
@@ -95,9 +126,28 @@ try{
     soon_ok($resumedX['name']==='Two-tab draft X'
         &&$_SESSION['software_product_wizard_identity']['request_key']===$identityX['request_key'],
         'A bound resume switches to the exact selected saved draft');
+    $staleStep=$stepOne($staleYStep,'Rejected stale draft Y');$staleError='';
+    try{software_onboarding_wizard_step($staleStep);soon_ok(false,'A stale tab cannot submit values for a different resumed draft');}
+    catch(InvalidArgumentException $error){$staleError=$error->getMessage();soon_ok(str_contains($staleError,'form is stale'),
+        'A stale tab cannot submit values for a different resumed draft');}
+    soon_ok(!software_onboarding_wizard_post_recovery_allowed(),
+        'Stale object rejection cannot rebind its posted values to the resumed draft');
+    $previousPost=$_POST;$_POST=['action'=>'catalog_software_wizard_step']+$staleStep;
+    ob_start();software_onboarding_wizard_admin_view($staleError);$staleHtml=(string)ob_get_clean();$_POST=$previousPost;
+    soon_ok(str_contains($staleHtml,'value="Two-tab draft X"')
+        &&!str_contains($staleHtml,'value="Rejected stale draft Y"'),
+        'Stale error response redisplays authoritative resumed-draft values instead of rejected input');
+    $followup=software_onboarding_wizard_step(soon_wizard_bound([
+        'wizard_step'=>'1','wizard_target'=>'1','software_name'=>'Two-tab draft X',
+        'software_description'=>'Same-session wizard object binding acceptance.','image_ref'=>'','visibility'=>'draft',
+        'edition_count'=>'1','edition_name_0'=>'Standard','edition_description_0'=>'Default edition',
+    ]));
+    soon_ok($followup['name']==='Two-tab draft X'
+        &&software_product_draft_load($identityY['request_key'])['document']['name']==='Two-tab draft Y',
+        'Fresh follow-up submission cannot copy rejected stale values across drafts');
     soon_deny(fn()=>software_onboarding_wizard_discard([
-        'wizard_draft_key'=>$staleY['draft_key'],'wizard_draft_revision'=>(string)$staleY['revision'],
-        'wizard_document_hash'=>$staleY['document_hash'],'wizard_form_token'=>$staleY['form_token'],
+        'wizard_draft_key'=>$staleYDiscard['draft_key'],'wizard_draft_revision'=>(string)$staleYDiscard['revision'],
+        'wizard_document_hash'=>$staleYDiscard['document_hash'],'wizard_form_token'=>$staleYDiscard['form_token'],
     ]),'A stale tab cannot discard a different draft resumed in the same session');
     soon_ok(software_product_draft_load($identityX['request_key'])['state']==='editing'
         &&software_product_draft_load($identityY['request_key'])['state']==='editing',
@@ -154,6 +204,11 @@ try{
     soon_ok(($wizardRequest['metadata']['wizard_plan_hash']??'')===software_onboarding_wizard_plan_hash($wizard)
         &&software_onboarding_wizard_request_matches($wizardRequest,$wizard),
         'Validated upload is bound to the canonical pre-upload commercial and licensing plan');
+    $createBinding=software_onboarding_wizard_form_binding($wizard);
+    $createDraft=software_onboarding_wizard_bound_draft(soon_wizard_binding_input($createBinding));
+    soon_ok($createDraft['request_key']===$wizardRequest['request_key']
+        &&software_onboarding_wizard_post_recovery_allowed(),
+        'Final create boundary consumes an exact reviewed-draft form binding before persistence');
     $wizardCreated=software_onboarding_finish($wizardRequest['request_key'],[]);
     soon_ok($wizardCreated['variant_count']===6&&count($wizardCreated['product_ids'])===6
         &&count($wizardCreated['asset_ids'])===1&&$wizardCreated['group_id']>0&&$wizardCreated['release_id']>0,

@@ -112,11 +112,17 @@ try{
         &&str_contains($view,"studio_hidden('wizard_form_token'"),
         'Every product-wizard mutation carries exact rendered draft identity and a one-use form token');
     spw_ok(str_contains($service,'function software_onboarding_wizard_bound_draft(array $input):array')
+        &&str_contains($service,"\$GLOBALS['software_onboarding_wizard_bound_post']=false")
+        &&str_contains($service,"\$GLOBALS['software_onboarding_wizard_bound_post']=true")
         &&str_contains($service,'unset($tokens[$token])')
         &&str_contains($service,"\$bound['issued_at']<time()-1800")
         &&str_contains($service,"if(!hash_equals(\$current['draft_key'],\$key)||\$current['revision']!==(int)\$revision")
         &&str_contains($service,'This software wizard form is stale.'),
         'Wizard service consumes bounded tokens and refuses changed session object identity before mutation');
+    spw_ok(str_contains($view,'$recoverPosted=$wizardError&&software_onboarding_wizard_post_recovery_allowed();')
+        &&!str_contains($view,"\$name=\$wizardError?software_onboarding_posted('software_name'")
+        &&!str_contains($view,"\$version=\$wizardError?software_onboarding_posted('version'"),
+        'Only an authenticated current-draft POST can recover values into a newly bound wizard form');
     spw_ok(str_contains($controller,'$draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted(')
         &&str_contains($controller,'software_onboarding_wizard_discard($_POST)')
         &&str_contains($controller,"software_onboarding_wizard_resume(posted('draft_key',64),\$_POST)"),
@@ -138,7 +144,7 @@ try{
     spw_ok(str_contains($view,'Trials remain explicit')&&str_contains($view,'Full and upgrade roles stay explicit')
         &&str_contains($view,'name="upgrade_package"'),
         'Normalized capabilities and separately validated package roles are explicit');
-    spw_ok(str_contains($view,"\$version=\$wizardError?software_onboarding_posted('version'")
+    spw_ok(str_contains($view,"\$version=\$recoverPosted?software_onboarding_posted('version'")
         &&preg_match('/<input type="file" name="package"(?![^>]*\svalue=)/',$view)===1,
         'Invalid Step-4 version text is preserved while the package input remains blank');
     spw_ok(!str_contains($view,'After normalized persistence is integrated')
