@@ -17,11 +17,13 @@ function st_render_worker(string $scenario,string $root):never {
             'queue'=>['items'=>[
                 st_fixture_item(str_repeat('a',32),'Login <problem>','Café & Co','open',4,2,1764921600),
                 st_fixture_item(str_repeat('b',32),'Billing question','Bayou Studio','resolved',null,0,1764835200),
+                st_fixture_item(str_repeat('c',32),'Domain handoff','Cypress Studio','pending',104,1,1764748800),
             ],'more'=>true,'page'=>$page],
+            'bounded-assignee'=>['items'=>[st_fixture_item(str_repeat('c',32),'Domain handoff','Cypress Studio','pending',104,1,1764748800)],'more'=>false,'page'=>$page],
             default=>['items'=>[],'more'=>false,'page'=>$page],
         };
     }
-    function support_tickets_staff_choices():array{return ['items'=>[['id'=>4,'name'=>'Alex <Support>']],'more'=>false];}
+    function support_tickets_staff_choices():array{return ['items'=>[['id'=>4,'name'=>'Alex <Support>']],'more'=>true];}
     function admin_select(string $name,string $label,array $options,mixed $selected):void{echo '<label>'.esc($label).'<select name="'.esc($name).'">';foreach($options as $value=>$text)echo '<option value="'.esc($value).'"'.((string)$selected===(string)$value?' selected':'').'>'.esc($text).'</option>';echo '</select></label>';}
     function admin_input(string $name,string $label,mixed $value,string $type='text',string $attributes=''):void{echo '<label>'.esc($label).'<input name="'.esc($name).'" type="'.esc($type).'" value="'.esc($value).'" '.$attributes.'></label>';}
     function admin_component_help(string $label,string $summary,array $details=[],string $href='',string $linkLabel=''):void{echo '<details role="note"><summary aria-label="Help: '.esc($label).'">?</summary><p>'.esc($summary).'</p>';foreach($details as $detail)echo '<p>'.esc($detail).'</p>';echo '</details>';}
@@ -30,6 +32,7 @@ function st_render_worker(string $scenario,string $root):never {
     function empty_admin(string $title,string $text,string $link='',string $button=''):void{echo '<div class="admin-empty">'.icon('layers').'<h2>'.esc($title).'</h2><p>'.esc($text).'</p>';if($link!=='')echo '<a href="'.esc($link).'">'.esc($button).'</a>';echo '</div>';}
     $_GET=[];$view='tickets';
     if($scenario==='queue')$_GET=['p'=>'1','status'=>'open','client'=>'7','assignee'=>'4'];
+    elseif($scenario==='bounded-assignee')$_GET=['assignee'=>'104'];
     elseif($scenario==='filtered-empty')$_GET=['status'=>'closed'];
     include $root.'/site/admin/views/tickets.php';exit(0);
 }
@@ -45,14 +48,19 @@ st_ok('Queue render exits cleanly',$queue['status']===0&&$queue['error']==='');
 st_ok('Ticket workspace identifies the current destination',str_contains($html,'aria-label="Support ticket workspace"')&&preg_match('/aria-current="page"[^>]+view=tickets/',$html)===1);
 st_ok('Privacy help distinguishes public replies and private notes',str_contains($html,'Help: Support conversation privacy')&&str_contains($html,'Private staff notes remain hidden')&&str_contains($html,'does not send a message or change a ticket'));
 st_ok('Real filters preserve selected status client and staff',str_contains($html,'name="status"')&&str_contains($html,'value="open" selected')&&str_contains($html,'name="client" type="number" value="7"')&&str_contains($html,'value="4" selected'));
-st_ok('Bounded queue scope and real count are explicit',str_contains($html,'up to 10 conversations')&&str_contains($html,'Page 2 currently contains 2 conversations.'));
+st_ok('Bounded queue scope and real count are explicit',str_contains($html,'up to 10 conversations')&&str_contains($html,'Page 2 currently contains 3 conversations.'));
 st_ok('Stored subject client and staff values are escaped',str_contains($html,'Login &lt;problem&gt;')&&!str_contains($html,'Login <problem>')&&str_contains($html,'Café &amp; Co')&&str_contains($html,'Alex &lt;Support&gt;'));
 st_ok('Table retains real status unread and UTC update facts',str_contains($html,'<span class="status-badge">open</span>')&&str_contains($html,'>2</td>')&&str_contains($html,'2025-12-05 08:00:00 UTC'));
 st_ok('Unassigned state remains explicit',str_contains($html,'Billing question')&&str_contains($html,'Unassigned'));
+st_ok('Row outside the bounded chooser avoids guessing staff lifecycle',str_contains($html,'Domain handoff')&&str_contains($html,'Assigned staff not in current chooser')&&!str_contains($html,'Former or unavailable'));
 st_ok('Queue is an accessible responsive table region',str_contains($html,'class="admin-card table-wrap" role="region"')&&str_contains($html,'tabindex="0"')&&str_contains($html,'<th scope="col">Assigned staff</th>'));
 st_ok('Detail action preserves exact ticket destination and descriptive label',str_contains($html,'ticket='.str_repeat('a',32))&&str_contains($html,'aria-label="Review Login &lt;problem&gt; for Café &amp; Co"'));
 st_ok('Pagination preserves current filters and direction',str_contains($html,'rel="prev"')&&str_contains($html,'rel="next"')&&str_contains($html,'status=open&amp;client=7&amp;assignee=4'));
 st_ok('Read-only queue introduces no mutation form',!str_contains($html,'method="post"')&&!str_contains($html,'name="action"'));
+
+$bounded=st_render('bounded-assignee');$html=$bounded['html'];
+st_ok('Selected assignee outside the bounded chooser remains filterable without guessed history',$bounded['status']===0&&$bounded['error']===''&&str_contains($html,'value="104" selected')&&str_contains($html,'Assigned staff not in current chooser')&&!str_contains($html,'Previously assigned'));
+st_ok('Help discloses bounded staff-name scope',str_contains($html,'bounded current assignment chooser')&&str_contains($html,'without guessing why it is absent'));
 
 $filtered=st_render('filtered-empty');$html=$filtered['html'];
 st_ok('Filtered empty render exits cleanly',$filtered['status']===0&&$filtered['error']==='');
