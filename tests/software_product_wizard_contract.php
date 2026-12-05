@@ -21,6 +21,7 @@ function spw_require_focused_visual_sources(string $workflow,array $paths):void{
 }
 try{
     $view=spw_source('site/admin/views/software_onboarding.php');
+    $components=spw_source('site/includes/layout/admin_components.php');
     $service=spw_source('site/app/licenses/software_onboarding.php');
     $controller=spw_source('site/admin/controllers/catalog.php');
     $actions=spw_source('site/admin/controllers/actions.php');
@@ -31,21 +32,30 @@ try{
     $focusedWorkflow=spw_source('.github/workflows/software-focused-acceptance.yml');
     foreach(['Product information','Pricing and billing','Licensing rules','Packages and releases','Review and create'] as $heading)
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
-    spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
-        &&str_contains($view,'aria-current="step"'),'Wizard uses the shared accessible five-step component');
+    spw_ok(str_contains($view,"admin_component_wizard_steps(['Product','Pricing','Licensing','Packages','Review'],\$current)")
+        &&!str_contains($view,'class="admin-steps"'),'Wizard delegates progress to the shared accessible five-step component');
     $helpTopics=['Editions','Billing options','Installation limit','Maximum lifetime activations','Update entitlement',
         'Support entitlement','Staging domains','Development domains','Domain restriction','License duration'];
-    spw_ok(!array_filter($helpTopics,static fn(string $topic):bool=>!str_contains($view,"admin_help('".$topic."'")),
-        'Wizard uses keyboard and touch accessible shared help for product, billing and every entitlement decision');
-    spw_ok(str_contains($view,'Deactivating a domain frees a concurrent installation slot')
-        &&str_contains($view,'customer issuance fails closed until that resolver is available')
-        &&str_contains($view,'cannot be combined with a recurring offer or a perpetual customer license'),
+    spw_ok(!array_filter($helpTopics,static fn(string $topic):bool=>stripos($view,$topic)===false)&&substr_count($view,"'summary'=>")>=11,
+        'Wizard uses shared contextual help for product, billing and every entitlement decision');
+    $lowerView=strtolower($view);
+    spw_ok(str_contains($lowerView,'deactivating a domain frees a concurrent installation slot')
+        &&str_contains($lowerView,'customer issuance fails closed until a selected resolver mode is supported')
+        &&str_contains($lowerView,'cannot be combined with a recurring offer or a perpetual customer license'),
         'Entitlement guidance distinguishes lifetime use, resolver readiness and fixed-duration compatibility');
-    spw_ok(str_contains($view,'current runtime does not enforce support access from this value')
-        &&substr_count($view,'current runtime does not classify')===2
-        &&substr_count($view,'every registered domain still counts toward the installation and lifetime activation limits')===2
-        &&!str_contains($view,'additional non-production'),
+    spw_ok(str_contains($lowerView,'current runtime does not enforce support access from this value')
+        &&substr_count($lowerView,'current runtime does not classify')===2
+        &&substr_count($lowerView,'every registered domain still counts toward installation and lifetime activation limits')===2
+        &&!str_contains($lowerView,'additional non-production'),
         'Policy metadata guidance does not promise unenforced support access or extra environment-domain slots');
+    spw_ok(substr_count($view,'data-admin-unsaved-warning')===4
+        &&str_contains($view,"admin_component_input('software-wizard-step1','software_name'")
+        &&str_contains($view,"admin_component_textarea('software-wizard-step4','release_notes'")
+        &&str_contains($view,"admin_component_notice('error','Could not save this step'"),
+        'Every editable wizard step opts into shared fields, error notice and unsaved-change protection');
+    spw_ok(str_contains($view,"<details><summary>Advanced settings</summary><?php admin_component_input('software-wizard-step1','image_ref'")
+        &&str_contains($view,'Reviewed media identifier')&&str_contains($view,'It does not upload or fetch an image.'),
+        'Optional raw media identifier is confined to an accurately described advanced boundary');
     spw_ok(str_contains($view,'data-software-editions')&&str_contains($view,'data-software-edition-count')
         &&str_contains($view,'data-software-edition-add')&&str_contains($view,'Add another edition')
         &&str_contains($view,'data-software-edition-configured='),
@@ -222,10 +232,11 @@ try{
     spw_ok(!preg_match('/authorize_net|software_charge_run|software_subscription_enroll|twentyi_/i',$service),
         'Wizard service performs no gateway, subscription enrollment or provider operation');
     spw_ok(str_contains($view,'Trials remain explicit')&&str_contains($view,'Full and upgrade roles stay explicit')
-        &&str_contains($view,'name="upgrade_package"'),
+        &&str_contains($view,"admin_component_input('software-wizard-step4','upgrade_package'"),
         'Normalized capabilities and separately validated package roles are explicit');
     spw_ok(str_contains($view,"\$version=\$recoverPosted?software_onboarding_posted('version'")
-        &&preg_match('/<input type="file" name="package"(?![^>]*\svalue=)/',$view)===1,
+        &&str_contains($view,"admin_component_input('software-wizard-step4','package'")
+        &&str_contains($components,"\$type !== 'file' && \$type !== 'password'"),
         'Invalid Step-4 version text is preserved while the package input remains blank');
     spw_ok(!str_contains($view,'After normalized persistence is integrated')
         &&str_contains($view,'Accepted creation saves draft catalog offerings and owner-private package records.')
