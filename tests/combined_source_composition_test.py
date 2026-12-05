@@ -35,9 +35,9 @@ def run(root=ROOT):
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
     assert proof.validate_admin_nav_state_checkout_history(
-        proof.ADMIN_NAV_STATE_SOURCE, [proof.ADMIN_NAV_STATE_FAILED_SOURCE],
+        proof.ADMIN_NAV_STATE_SOURCE, [proof.ADMIN_NAV_STATE_REVISION_PROOF],
         proof.ADMIN_NAV_STATE_SOURCE_TREE, proof.ADMIN_NAV_STATE_SOURCE,
-        [proof.ADMIN_NAV_STATE_FAILED_SOURCE], proof.ADMIN_NAV_STATE_SOURCE_TREE,
+        [proof.ADMIN_NAV_STATE_REVISION_PROOF], proof.ADMIN_NAV_STATE_SOURCE_TREE,
     ) == proof.ADMIN_NAV_STATE_SOURCE
     passed('Navigation-state proof preparation admits the exact mobile correction child')
     nav_proof = '5' * 40
@@ -3338,6 +3338,12 @@ def run(root=ROOT):
                                      target.read_bytes().replace(
                                          b'679bb0bf1051d1f5e004dde2f027a3b3ee3af2dc7192db9b31951af0ef190ff3',
                                          b'194f1e2a71a2d5b322ad154ecaa3adf2c0e03f6d7b017faffe8d83f343ad0c69', 1))))
+        refuses('Navigation-state binding refuses the ambiguous mail-result status locator',
+                lambda: modified(
+                    'tests/mail_submissions_cases.py',
+                    lambda target: target.write_bytes(target.read_bytes().replace(
+                        b"submission_status = page.get_by_role('main').get_by_role('status')",
+                        b"submission_status = page.locator('[role=status]')", 1))))
         refuses('Navigation-state binding refuses its missing executable contract',
                 lambda: modified('tests/admin_navigation_state_contract.js',
                                  lambda target: target.unlink()))
@@ -3375,6 +3381,22 @@ def run(root=ROOT):
                     lambda: proof.validate_admin_nav_state_source(fixture))
         finally:
             proof.ADMIN_NAV_STATE_FAILED_SOURCE_TREE = original_nav_failed_tree
+
+        original_nav_revision_tree = proof.ADMIN_NAV_STATE_REVISION_SOURCE_TREE
+        try:
+            proof.ADMIN_NAV_STATE_REVISION_SOURCE_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted revision-source identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_REVISION_SOURCE_TREE = original_nav_revision_tree
+
+        original_nav_revision_proof_tree = proof.ADMIN_NAV_STATE_REVISION_PROOF_TREE
+        try:
+            proof.ADMIN_NAV_STATE_REVISION_PROOF_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted revision-proof identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_REVISION_PROOF_TREE = original_nav_revision_proof_tree
 
         with proof.admin_nav_state_projection(fixture):
             refuses('Navigation-state projection refuses nesting',

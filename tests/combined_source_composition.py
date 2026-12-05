@@ -269,12 +269,16 @@ ADMIN_NAV_STATE_PREDECESSOR = '6f3cbfcf1db42e07215bebc91712e62e637f452f'
 ADMIN_NAV_STATE_PREDECESSOR_TREE = 'd37b09a404ea1334179bab45f6eaa1ef6dc0f9b6'
 ADMIN_NAV_STATE_FAILED_SOURCE = '52ba4b7e43ed716c60b620648dad239f0efc683d'
 ADMIN_NAV_STATE_FAILED_SOURCE_TREE = '08c991ff60d15f8080d38aef59b4f37b83368535'
-ADMIN_NAV_STATE_SOURCE = '9a6a8a074ce0597a6a6179f9356129b2e67f71ee'
-ADMIN_NAV_STATE_SOURCE_TREE = '17c04e4454eddb1c25bc998bdbc94d5b0b0e842c'
+ADMIN_NAV_STATE_REVISION_SOURCE = '9a6a8a074ce0597a6a6179f9356129b2e67f71ee'
+ADMIN_NAV_STATE_REVISION_SOURCE_TREE = '17c04e4454eddb1c25bc998bdbc94d5b0b0e842c'
+ADMIN_NAV_STATE_REVISION_PROOF = '38b8b9d77cc5c29fb9b30658c834595794656bcd'
+ADMIN_NAV_STATE_REVISION_PROOF_TREE = '40e7e8ea742bed1df74d86dac8d850ecccd8e128'
+ADMIN_NAV_STATE_SOURCE = 'cb051accba93dfe73399b805f87489c4139c404a'
+ADMIN_NAV_STATE_SOURCE_TREE = 'ef1831cb7ab686a0fae8afe42da354db792df287'
 ADMIN_NAV_STATE_MODIFIED = frozenset((
     'site/assets/css/admin.css', 'site/assets/js/admin.js',
     'site/install/inventory.generated.php', 'tests/release_cases.py',
-    'tests/revisions/workflow_contract.py',
+    'tests/revisions/workflow_contract.py', 'tests/mail_submissions_cases.py',
 ))
 ADMIN_NAV_STATE_ADDITIONS = frozenset((
     'tests/admin_navigation_state_contract.js',
@@ -286,6 +290,7 @@ ADMIN_NAV_STATE_SHA256 = {
     'site/assets/js/admin.js': 'a6968d9f8adf4a01ccb03308d6b2f86ff39c17218114d2bef42d2f4252a3151f',
     'site/install/inventory.generated.php': '6b75a122263d9b47cebfaae9a63a166c251a80c1faa4f2a7645d129d62ccbe67',
     'tests/admin_navigation_state_contract.js': '007458a79dcff531a71a4861f457e38c539cff570bae3d5e80ad5185a0f4c7c6',
+    'tests/mail_submissions_cases.py': '67655d6cccac1bd5767e34ba00347f18f8b1da646c7528fae3f4a76f0fd7bca6',
     'tests/release_cases.py': '20ad6e131ab77bcdbed326d2b363685930ede5bffec4650d792627ffe1861418',
     'tests/revisions/workflow_contract.py': '4235f40574334b27432f4fe2243cb168ac9c1d1c50069d18822ca77f44c0cc71',
 }
@@ -2966,7 +2971,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '67c472718760ce12fa4b7b7af18d775fb09cefd2cd0cdaeb5a26011537b88220'
+REGRESSION_SHA256 = '7a98459c42ac0eab3e46a59ffb950404e88273c52d1f8738472f4beb2bb86e49'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -16364,7 +16369,7 @@ def validate_admin_nav_state_checkout_history(
                     for parents in (checkout_parents, proof_parents)),
             'Malformed administration navigation-state checkout history')
     if checkout_head == ADMIN_NAV_STATE_SOURCE:
-        require(checkout_parents == [ADMIN_NAV_STATE_FAILED_SOURCE]
+        require(checkout_parents == [ADMIN_NAV_STATE_REVISION_PROOF]
                 and proof_head == checkout_head
                 and proof_parents == checkout_parents
                 and proof_tree == checkout_tree,
@@ -16392,22 +16397,42 @@ def validate_admin_nav_state_source(root):
             .decode().strip() == ADMIN_NAV_STATE_PREDECESSOR_TREE
             and git(root, 'rev-parse', ADMIN_NAV_STATE_FAILED_SOURCE + '^{tree}')
             .decode().strip() == ADMIN_NAV_STATE_FAILED_SOURCE_TREE
+            and git(root, 'rev-parse', ADMIN_NAV_STATE_REVISION_SOURCE + '^{tree}')
+            .decode().strip() == ADMIN_NAV_STATE_REVISION_SOURCE_TREE
+            and git(root, 'rev-parse', ADMIN_NAV_STATE_REVISION_PROOF + '^{tree}')
+            .decode().strip() == ADMIN_NAV_STATE_REVISION_PROOF_TREE
             and git(root, 'rev-parse', ADMIN_NAV_STATE_SOURCE + '^{tree}')
             .decode().strip() == ADMIN_NAV_STATE_SOURCE_TREE,
-            'Administration navigation-state base, predecessor, failed source or successor tree changed')
+            'Administration navigation-state base, predecessor, failed source, revision proof or successor tree changed')
     require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_PREDECESSOR)
             .decode().strip().split() == [ADMIN_NAV_STATE_BASE],
             'Administration navigation-state predecessor is not the direct child')
     require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_FAILED_SOURCE)
             .decode().strip().split() == [ADMIN_NAV_STATE_PREDECESSOR],
             'Administration navigation-state failed source is not the direct child')
-    require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_SOURCE)
+    require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_REVISION_SOURCE)
             .decode().strip().split() == [ADMIN_NAV_STATE_FAILED_SOURCE],
             'Administration navigation-state proof correction is not the direct failed-source child')
+    require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_REVISION_PROOF)
+            .decode().strip().split() == [ADMIN_NAV_STATE_REVISION_SOURCE],
+            'Administration navigation-state revision proof is not the direct correction child')
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                ADMIN_NAV_STATE_REVISION_SOURCE, ADMIN_NAV_STATE_REVISION_PROOF)
+            .decode().splitlines()
+            == ['M\t' + path for path in sorted(ADMIN_NAV_STATE_PROOF_PATHS)],
+            'Administration navigation-state revision proof changed nonproof source')
+    require(git(root, 'show', '-s', '--format=%P', ADMIN_NAV_STATE_SOURCE)
+            .decode().strip().split() == [ADMIN_NAV_STATE_REVISION_PROOF],
+            'Administration navigation-state browser correction is not the direct revision-proof child')
+    require(git(root, 'diff', '--name-status', '--no-renames',
+                ADMIN_NAV_STATE_REVISION_PROOF, ADMIN_NAV_STATE_SOURCE)
+            .decode().splitlines() == ['M\ttests/mail_submissions_cases.py'],
+            'Administration navigation-state browser correction changed unrelated source')
     changes = git(root, 'diff', '--name-status', '--no-renames',
                   ADMIN_NAV_STATE_BASE, ADMIN_NAV_STATE_SOURCE).decode().splitlines()
     expected = (['A\t' + path for path in sorted(ADMIN_NAV_STATE_ADDITIONS)]
-                + ['M\t' + path for path in sorted(ADMIN_NAV_STATE_MODIFIED)])
+                + ['M\t' + path for path in sorted(
+                    ADMIN_NAV_STATE_MODIFIED | ADMIN_NAV_STATE_PROOF_PATHS)])
     require(sorted(changes) == sorted(expected)
             and not ADMIN_NAV_STATE_MODIFIED & ADMIN_NAV_STATE_ADDITIONS
             and ADMIN_NAV_STATE_PATHS
@@ -16482,6 +16507,8 @@ def validate_admin_nav_state_source(root):
                            ADMIN_NAV_STATE_SOURCE + ':tests/activity_cases.py')
     revision_contract = git(root, 'cat-file', 'blob',
                             ADMIN_NAV_STATE_SOURCE + ':tests/revisions/workflow_contract.py')
+    mail_browser = git(root, 'cat-file', 'blob',
+                       ADMIN_NAV_STATE_SOURCE + ':tests/mail_submissions_cases.py')
     require(b'.admin-topbar>div:first-child{min-width:0;flex:1}' in stylesheet
             and b'.admin-profile{flex-shrink:0}' in stylesheet
             and b'const snapshotGroups=()=>{' in script
@@ -16500,6 +16527,11 @@ def validate_admin_nav_state_source(root):
             and b"check('Admin activity center and bell fit 320px',p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))" in activity_browser
             and b'"assets/css/admin.css": "679bb0bf1051d1f5e004dde2f027a3b3ee3af2dc7192db9b31951af0ef190ff3"' in revision_contract,
             'Administration navigation or mobile-topbar behavior and executable evidence changed')
+    require(b"submission_status = page.get_by_role('main').get_by_role('status')" in mail_browser
+            and b"expect(submission_status).to_contain_text('Server accepted')" in mail_browser
+            and b"'does not confirm recipient delivery' in submission_status.inner_text()" in mail_browser
+            and b"expect(page.locator('[role=status]')).to_contain_text('Server accepted')" not in mail_browser,
+            'Administration mail-result browser scope changed')
     return worktree_oids, proof_head
 
 
