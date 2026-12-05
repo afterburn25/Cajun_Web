@@ -369,15 +369,15 @@ def main(archive=None, manifest=None, report=None):
         revalidate = record.revalidate_bound_file
         candidate_substitution = b'{"substituted":true}\n'
         substituted = False
-        original_candidate_key = None
+        original_candidate_identity = None
         substituted_identity = None
         candidate_revalidations = 0
         def substitute_candidate(path, identity, data, label):
-            nonlocal substituted, original_candidate_key, substituted_identity
+            nonlocal substituted, original_candidate_identity, substituted_identity
             nonlocal candidate_revalidations
             if label == 'History review candidate':
                 candidate_revalidations += 1
-                original_candidate_key = identity[:2]
+                original_candidate_identity = identity
             if label == 'History review candidate' and candidate_revalidations == 3:
                 substituted = True
                 path.unlink()
@@ -393,23 +393,23 @@ def main(archive=None, manifest=None, report=None):
                         archive, manifest, history, substituted_candidate))
         check('Final-window candidate substitution cannot change updater history',
               substituted and candidate_revalidations == 3
-              and substituted_identity[:2] != original_candidate_key
+              and substituted_identity != original_candidate_identity
               and history.read_bytes() == append_bytes
               and substituted_candidate.read_bytes() == candidate_substitution
               and candidate_output.getvalue() == '')
 
         final_history_mutation = b'{"concurrent-history":true}\n'
         history_revalidations = 0
-        original_history_key = record.history_identity(history)[:2]
-        replaced_history_key = None
+        original_history_identity = record.history_identity(history)
+        replaced_history_identity = None
         def mutate_history_at_final_window(path, identity, data, label):
-            nonlocal history_revalidations, replaced_history_key
+            nonlocal history_revalidations, replaced_history_identity
             if label == 'Updater history':
                 history_revalidations += 1
                 if history_revalidations == 3:
                     path.unlink()
                     path.write_bytes(final_history_mutation)
-                    replaced_history_key = record.history_identity(path)[:2]
+                    replaced_history_identity = record.history_identity(path)
             return revalidate(path, identity, data, label)
         final_history_candidate = Path(name) / 'final-history-race-candidate.json'
         final_history_output = io.StringIO()
@@ -420,7 +420,7 @@ def main(archive=None, manifest=None, report=None):
                         archive, manifest, history, final_history_candidate))
         check('Final-window history bytes are never overwritten or reported as success',
               history_revalidations == 3
-              and replaced_history_key != original_history_key
+              and replaced_history_identity != original_history_identity
               and history.read_bytes() == final_history_mutation
               and final_history_output.getvalue() == '')
         history.write_bytes(append_bytes)
