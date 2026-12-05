@@ -178,8 +178,13 @@ function software_onboarding_wizard_binding_identity(array $draft):array{
     $draft=software_onboarding_wizard_stored($draft,false);
     $identity=$_SESSION['software_product_wizard_identity']??null;
     if($identity===null){
+        if($draft['saved_at']===''){
+            try{$encoded=json_encode($draft,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);}
+            catch(JsonException){throw new InvalidArgumentException('Software draft contains unsupported values.');}
+            if(strlen($encoded)>131072)throw new InvalidArgumentException('Software draft is too large.');
+        }else{$encoded=software_product_draft_document($draft);}
         return ['draft_key'=>'','revision'=>0,
-            'document_hash'=>hash('sha256',software_product_draft_document($draft))];
+            'document_hash'=>hash('sha256',$encoded)];
     }
     $key=is_array($identity)?($identity['request_key']??null):null;
     $revision=is_array($identity)?($identity['revision']??null):null;

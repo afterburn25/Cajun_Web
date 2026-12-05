@@ -255,6 +255,19 @@ try{
         &&str_contains($view,'It does not publish, charge, enroll a subscription, issue a license, or message a customer.'),
         'Wizard describes current private normalized persistence without claiming publication or live operations');
     define('CWP_BOOT',true);define('CWP_CODE_ROOT',$root.'/site');require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
+    $_SESSION=[];$seedIdentity=software_onboarding_wizard_binding_identity(software_onboarding_wizard_seed());
+    spw_ok($seedIdentity['draft_key']===''&&$seedIdentity['revision']===0
+        &&preg_match('/^[a-f0-9]{64}$/D',$seedIdentity['document_hash'])===1,
+        'Initial unsaved wizard receives a finite stale-form binding without durable draft identity');
+    $changedSeed=software_onboarding_wizard_seed();$changedSeed['name']='Changed unsaved product';
+    $changedIdentity=software_onboarding_wizard_binding_identity($changedSeed);
+    spw_ok(!hash_equals($seedIdentity['document_hash'],$changedIdentity['document_hash']),
+        'Unsaved wizard binding covers the normalized finite draft contents');
+    $invalidSavedSeed=software_onboarding_wizard_seed();$invalidSavedSeed['saved_at']='not-a-save-time';
+    spw_deny(fn()=>software_onboarding_wizard_binding_identity($invalidSavedSeed),
+        'A nonempty wizard save identity still requires strict durable-draft validation');
+    spw_ok(str_contains($view,"admin_action('catalog_software_upload')"),
+        'Catalog retains the legacy protected package-upload form after initial wizard binding');
     $draft=software_onboarding_wizard_seed();$draft['completed_step']=3;$draft['name']='Future Product';$draft['description']='Generic product description';
     $draft['editions']=[
         ['key'=>'edition-1','name'=>'Lite','description'=>'Entry edition','rules'=>software_onboarding_wizard_rule_defaults()],
