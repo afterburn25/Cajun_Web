@@ -16,8 +16,9 @@ try{
         spw_ok(str_contains($view,$heading),'Wizard renders '.$heading);
     spw_ok(str_contains($view,'class="admin-steps"')&&str_contains($view,'--admin-step-count:5')
         &&str_contains($view,'aria-current="step"'),'Wizard uses the shared accessible five-step component');
-    spw_ok(str_contains($view,"admin_help('Editions'")&&str_contains($view,"admin_help('Installation limit'")
-        &&str_contains($view,"admin_help('Update entitlement'"),'Wizard uses keyboard and touch accessible shared help');
+    spw_ok(str_contains($view,"admin_help('Editions'")&&str_contains($view,"admin_help('Billing options'")
+        &&str_contains($view,"admin_help('Installation limit'")&&str_contains($view,"admin_help('Update entitlement'"),
+        'Wizard uses keyboard and touch accessible shared help for product, billing and entitlement decisions');
     spw_ok(str_contains($view,'data-software-editions')&&str_contains($view,'data-software-edition-count')
         &&str_contains($view,'data-software-edition-add')&&str_contains($view,'Add another edition')
         &&str_contains($view,'data-software-edition-configured='),
@@ -117,7 +118,10 @@ try{
     spw_ok(str_contains($view,"\$version=\$wizardError?software_onboarding_posted('version'")
         &&preg_match('/<input type="file" name="package"(?![^>]*\svalue=)/',$view)===1,
         'Invalid Step-4 version text is preserved while the package input remains blank');
-    spw_ok(!str_contains($view,'complete software family'),'Wizard does not claim normalized persistence before integration');
+    spw_ok(!str_contains($view,'After normalized persistence is integrated')
+        &&str_contains($view,'Accepted creation saves draft catalog offerings and owner-private package records.')
+        &&str_contains($view,'It does not publish, charge, enroll a subscription, issue a license, or message a customer.'),
+        'Wizard describes current private normalized persistence without claiming publication or live operations');
     define('CWP_BOOT',true);define('CWP_CODE_ROOT',$root.'/site');require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
     $draft=software_onboarding_wizard_seed();$draft['completed_step']=3;$draft['name']='Future Product';$draft['description']='Generic product description';
     $draft['editions']=[

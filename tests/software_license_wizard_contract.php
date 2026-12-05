@@ -161,6 +161,11 @@ lw_ok(is_string($view)&&str_contains($view,'--admin-step-count:6')&&str_contains
     'Administration view provides six guided steps and preserves exact review action');
 lw_ok(str_contains($view,'Create a new customer')&&str_contains($view,'automatic renewal')&&str_contains($view,'data-copy-license-key'),
     'Wizard exposes customer creation boundary, renewal warning and copyable one-time confirmation');
+lw_ok(str_contains($view,"admin_help('Billing option'")&&str_contains($view,"admin_help('License type'")
+    &&str_contains($view,"admin_help('Paid-through and expiration'")
+    &&str_contains($view,"admin_help('Internal staging master safety'")
+    &&str_contains($view,"admin_help('Installation and update limits'"),
+    'Wizard provides accessible contextual help for cadence, license type, paid-through expiry, policy limits and internal-master safety');
 lw_ok(str_contains($view,'<strong>Billing option</strong>')&&str_contains($view,'no automatic renewal was enrolled'),
     'One-time confirmation distinguishes the billing option without claiming subscription enrollment');
 lw_ok(str_contains($controller,"elseif(\$action==='software_license_wizard')")
