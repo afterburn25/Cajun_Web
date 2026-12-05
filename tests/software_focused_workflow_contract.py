@@ -29,6 +29,15 @@ for source in shared_sources:
     check(f"Push watches shared administration source {source}", trigger in push)
     check(f"Pull request watches shared administration source {source}", trigger in pull_request)
 
+state_contracts = (
+    "tests/software_upload_unsaved_contract.js",
+    "tests/admin_navigation_state_contract.js",
+)
+for source in state_contracts:
+    trigger = f"      - '{source}'"
+    check(f"Push watches bounded administration state contract {source}", push.count(trigger) == 1)
+    check(f"Pull request watches bounded administration state contract {source}", pull_request.count(trigger) == 1)
+
 check(
     "Workflow contract changes trigger focused acceptance",
     text.count("      - 'tests/software_focused_workflow_contract.py'") == 2,
@@ -56,6 +65,8 @@ required_receipt = (
     "site/assets/js/admin.js",
     "tests/software_commerce_cases.py",
     "tests/software_commerce_browser_fixture.php",
+    "tests/software_upload_unsaved_contract.js",
+    "tests/admin_navigation_state_contract.js",
     "tests/browser_acceptance.py",
     "tests/software_focused_workflow_contract.py",
 )
@@ -99,6 +110,17 @@ check(
 check(
     "Exact source receipt is preserved as workflow evidence",
     "            qa/software-focused-source/\n" in text,
+)
+check(
+    "Bounded administration state contracts are syntax-checked and executed once",
+    all(text.count(f"          node --check {source}\n") == 1 for source in state_contracts)
+    and text.count("          node tests/software_upload_unsaved_contract.js | tee qa/software-upload-unsaved-contract.log\n") == 1
+    and text.count("          node tests/admin_navigation_state_contract.js | tee qa/admin-navigation-state-contract.json\n") == 1,
+)
+check(
+    "Bounded administration state evidence is preserved",
+    text.count("            qa/software-upload-unsaved-contract.log\n") == 1
+    and text.count("            qa/admin-navigation-state-contract.json\n") == 1,
 )
 
 print(f"PASS: {len(checks)} focused workflow contract checks")

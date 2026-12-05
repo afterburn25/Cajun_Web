@@ -5,6 +5,8 @@ on:
     paths:
       - 'tests/software_commerce_cases.py'
       - 'tests/software_commerce_browser_fixture.php'
+      - 'tests/software_upload_unsaved_contract.js'
+      - 'tests/admin_navigation_state_contract.js'
       - 'tests/browser_acceptance.py'
       - 'tests/software_focused_workflow_contract.py'
       - 'tests/native.php'
@@ -51,6 +53,8 @@ on:
     paths:
       - 'tests/software_commerce_cases.py'
       - 'tests/software_commerce_browser_fixture.php'
+      - 'tests/software_upload_unsaved_contract.js'
+      - 'tests/admin_navigation_state_contract.js'
       - 'tests/browser_acceptance.py'
       - 'tests/software_focused_workflow_contract.py'
       - 'tests/native.php'
@@ -143,6 +147,8 @@ jobs:
             site/assets/js/admin.js
             tests/software_commerce_cases.py
             tests/software_commerce_browser_fixture.php
+            tests/software_upload_unsaved_contract.js
+            tests/admin_navigation_state_contract.js
             tests/browser_acceptance.py
             tests/software_focused_workflow_contract.py
           )
@@ -168,6 +174,14 @@ jobs:
           done
       - name: Verify focused workflow contract
         run: python3 -B tests/software_focused_workflow_contract.py
+      - name: Run bounded administration state contracts
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          node --check tests/software_upload_unsaved_contract.js
+          node tests/software_upload_unsaved_contract.js | tee qa/software-upload-unsaved-contract.log
+          node --check tests/admin_navigation_state_contract.js
+          node tests/admin_navigation_state_contract.js | tee qa/admin-navigation-state-contract.json
       - name: Install isolated PHP and browser runtime
         run: |
           sudo apt-get update -qq
@@ -212,6 +226,8 @@ jobs:
             qa/Software-License-Wizard-Confirmation-Desktop.png
             qa/Software-License-Wizard-Confirmation-Mobile.png
             qa/software-wizard-visual-evidence.json
+            qa/software-upload-unsaved-contract.log
+            qa/admin-navigation-state-contract.json
             qa/fresh-install-result.json
             qa/software-focused-source/
           retention-days: 14
