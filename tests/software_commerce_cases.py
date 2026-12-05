@@ -1309,8 +1309,60 @@ def run_browser(env, browser):
     capture_admin_wizard('License wizard step 3','Software-License-Wizard-Step-3')
     license_wizard.get_by_role('button',name='Continue to customer').click()
     expect(license_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
-    license_wizard.locator('[name=customer_id]').select_option('1')
-    license_wizard.locator('[name=licensee_name]').fill('Wizard Acceptance Customer')
+    inline_name='Wizard Inline Customer'
+    inline_email='wizard-inline-customer@example.invalid'
+    before_inline={
+        'clients':db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n'],
+        'audit':db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n'],
+        'messages':db('SELECT COUNT(*) AS n FROM ci_studio_messages')[0]['n'],
+        'payment_notifications':db('SELECT COUNT(*) AS n FROM ci_payment_notifications')[0]['n'],
+    }
+    stale=context.new_page();stale.goto(p.url)
+    stale_wizard=stale.locator('#license-create')
+    expect(stale_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
+    stale_create=stale_wizard.locator('form').filter(
+        has=stale_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+    stale_create.locator('[name=new_customer_name]').fill('Rejected stale customer')
+    stale_create.locator('[name=new_customer_email]').fill('rejected-stale@example.invalid')
+    inline_create=license_wizard.locator('form').filter(
+        has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+    inline_create.locator('[name=new_customer_name]').fill(inline_name)
+    inline_create.locator('[name=new_customer_email]').fill(inline_email)
+    inline_create.get_by_role('button',name='Create and select customer').click()
+    expect(license_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
+    expect(p.get_by_text('Active customer created and selected.',exact=False)).to_be_visible()
+    created_customer=db('SELECT id,name,email,active,password_hash,invite_hash,invite_expires FROM ci_studio_clients WHERE email=?',[inline_email])
+    created_customer_id=int(created_customer[0]['id']) if len(created_customer)==1 else 0
+    check('Installed license wizard creates and selects one inactive-credential customer without messaging',
+          len(created_customer)==1 and created_customer[0]['name']==inline_name
+          and int(created_customer[0]['active'])==1 and created_customer[0]['password_hash'] is None
+          and created_customer[0]['invite_hash'] is None and created_customer[0]['invite_expires'] is None
+          and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
+          and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
+          and db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
+          and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client' AND detail=?",[f'Client {created_customer_id}'])==[{'n':1}]
+          and db('SELECT COUNT(*) AS n FROM ci_studio_messages')[0]['n']==before_inline['messages']
+          and db('SELECT COUNT(*) AS n FROM ci_payment_notifications')[0]['n']==before_inline['payment_notifications'])
+    stale_create.get_by_role('button',name='Create and select customer').click()
+    expect(stale.get_by_role('alert')).to_contain_text('changed in another tab')
+    check('Stale license-wizard tab cannot create another customer or audit record',
+          db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
+          and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n']==before_inline['audit']+1
+          and db('SELECT COUNT(*) AS n FROM ci_studio_clients WHERE email=?',['rejected-stale@example.invalid'])==[{'n':0}])
+    stale.close()
+    inline_create=license_wizard.locator('form').filter(
+        has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+    inline_create.locator('[name=new_customer_name]').fill('Duplicate rejected customer')
+    inline_create.locator('[name=new_customer_email]').fill(inline_email)
+    inline_create.get_by_role('button',name='Create and select customer').click()
+    expect(p.get_by_role('alert')).to_contain_text('could not be saved')
+    check('Duplicate inline customer fails atomically and retains current license selection',
+          db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
+          and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n']==before_inline['audit']+1
+          and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
+          and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
+          and inline_create.locator('[name=new_customer_name]').input_value()=='Duplicate rejected customer'
+          and inline_create.locator('[name=new_customer_email]').input_value()==inline_email)
     capture_admin_wizard('License wizard step 4','Software-License-Wizard-Step-4')
     license_wizard.get_by_role('button',name='Continue to restrictions').click()
     expect(license_wizard.get_by_role('heading',name='Step 5 of 6',exact=False)).to_be_visible()
@@ -1331,7 +1383,7 @@ def run_browser(env, browser):
     expect(confirmation.locator('#license-copy-status')).not_to_have_text('Copy this key now and store it through an approved private channel.')
     check('Installed license wizard creates one reviewed key without payment, renewal, message or provider action',
           confirmation.get_by_text('No payment, automatic renewal, customer message, or provider operation was performed.').count()==1
-          and db("SELECT COUNT(*) AS n FROM ci_website_licenses WHERE product_id='SOFTWARE-HTTP-ACCEPT' AND domain='wizard-acceptance.example'")==[{'n':1}])
+          and db("SELECT COUNT(*) AS n FROM ci_website_licenses WHERE customer_id=? AND product_id='SOFTWARE-HTTP-ACCEPT' AND domain='wizard-acceptance.example'",[created_customer_id])==[{'n':1}])
     capture_admin_wizard('License wizard confirmation','Software-License-Wizard-Confirmation')
     visual_manifest=qa/'software-wizard-visual-evidence.json'
     check('Software wizard visual manifest target is new',not visual_manifest.exists())
