@@ -34,6 +34,76 @@ def run(root=ROOT):
         else:
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
+    assert proof.validate_admin_nav_state_checkout_history(
+        proof.ADMIN_NAV_STATE_SOURCE, [proof.ADMIN_NAV_STATE_PREDECESSOR],
+        proof.ADMIN_NAV_STATE_SOURCE_TREE, proof.ADMIN_NAV_STATE_SOURCE,
+        [proof.ADMIN_NAV_STATE_PREDECESSOR], proof.ADMIN_NAV_STATE_SOURCE_TREE,
+    ) == proof.ADMIN_NAV_STATE_SOURCE
+    passed('Navigation-state proof preparation admits the exact mobile correction child')
+    nav_proof = '5' * 40
+    nav_tree = '6' * 40
+    assert proof.validate_admin_nav_state_checkout_history(
+        nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree,
+        nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree,
+    ) == nav_proof
+    assert proof.validate_admin_nav_state_checkout_history(
+        '7' * 40, [proof.ADMIN_FOUNDATION_BASE, nav_proof], nav_tree,
+        nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree,
+    ) == nav_proof
+    refuses('Navigation-state proof refuses an unrelated direct parent',
+            lambda: proof.validate_admin_nav_state_checkout_history(
+                nav_proof, ['8' * 40], nav_tree,
+                nav_proof, ['8' * 40], nav_tree))
+    refuses('Navigation-state merge refuses reversed parents',
+            lambda: proof.validate_admin_nav_state_checkout_history(
+                '7' * 40, [nav_proof, proof.ADMIN_FOUNDATION_BASE], nav_tree,
+                nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree))
+    refuses('Navigation-state merge refuses a nonidentical result tree',
+            lambda: proof.validate_admin_nav_state_checkout_history(
+                '7' * 40, [proof.ADMIN_FOUNDATION_BASE, nav_proof], '9' * 40,
+                nav_proof, [proof.ADMIN_NAV_STATE_SOURCE], nav_tree))
+    assert (proof.ADMIN_NAV_STATE_MODIFIED.isdisjoint(
+                proof.ADMIN_NAV_STATE_ADDITIONS)
+            and proof.ADMIN_NAV_STATE_PATHS
+            == proof.ADMIN_NAV_STATE_MODIFIED | proof.ADMIN_NAV_STATE_ADDITIONS
+            and set(proof.ADMIN_NAV_STATE_SHA256)
+            == proof.ADMIN_NAV_STATE_PATHS
+            and proof.ADMIN_NAV_STATE_PROOF_PATHS
+            == frozenset((proof.RECEIPT, proof.VERIFIER, proof.REGRESSION)))
+    passed('Navigation-state source and proof scopes are finite and disjoint')
+
+    admin_source_parent = proof.ADMIN_FOUNDATION_COMPONENTS[-1][0]
+    assert proof.validate_admin_foundation_checkout_history(
+        proof.ADMIN_FOUNDATION_SOURCE, [admin_source_parent],
+        proof.ADMIN_FOUNDATION_SOURCE_TREE, proof.ADMIN_FOUNDATION_SOURCE,
+        [admin_source_parent], proof.ADMIN_FOUNDATION_SOURCE_TREE,
+    ) == proof.ADMIN_FOUNDATION_SOURCE
+    passed('Administration-foundation proof preparation admits only the exact source checkpoint')
+    admin_proof = '7' * 40
+    admin_tree = '8' * 40
+    assert proof.validate_admin_foundation_checkout_history(
+        admin_proof, [proof.ADMIN_FOUNDATION_SOURCE], admin_tree,
+        admin_proof, [proof.ADMIN_FOUNDATION_SOURCE], admin_tree,
+    ) == admin_proof
+    passed('Administration-foundation proof preparation admits one direct proof child')
+    refuses('Administration-foundation proof refuses an unrelated parent',
+            lambda: proof.validate_admin_foundation_checkout_history(
+                admin_proof, ['9' * 40], admin_tree,
+                admin_proof, ['9' * 40], admin_tree))
+    refuses('Administration-foundation merge refuses a nonidentical result tree',
+            lambda: proof.validate_admin_foundation_checkout_history(
+                'a' * 40, [proof.ADMIN_FOUNDATION_BASE, admin_proof], 'b' * 40,
+                admin_proof, [proof.ADMIN_FOUNDATION_SOURCE], admin_tree))
+    assert (proof.ADMIN_FOUNDATION_MODIFIED.isdisjoint(
+                proof.ADMIN_FOUNDATION_ADDITIONS)
+            and proof.ADMIN_FOUNDATION_PATHS
+            == proof.ADMIN_FOUNDATION_MODIFIED | proof.ADMIN_FOUNDATION_ADDITIONS
+            and set(proof.ADMIN_FOUNDATION_SHA256)
+            == proof.ADMIN_FOUNDATION_PATHS
+            and proof.ADMIN_FOUNDATION_PROOF_PATHS
+            == frozenset((proof.RECEIPT, proof.VERIFIER, proof.REGRESSION)))
+    passed('Administration-foundation source and proof scopes are finite and disjoint')
+
     source_parent = proof.STAGING_BETA_COMPONENTS[-1][0]
     assert proof.validate_staging_beta_checkout_history(
         proof.STAGING_BETA_SOURCE, [source_parent], proof.STAGING_BETA_SOURCE_TREE,
@@ -984,7 +1054,8 @@ def run(root=ROOT):
                         and proof.digest(projected)
                         == proof.REL127_PROOF_SHA256[path])
                 if path in proof.STAGING_BETA_MODIFIED:
-                    assert (proof.actual_ordinary(root, path)
+                    assert (proof.admin_foundation_projected_bytes(
+                                root, path, proof.actual_ordinary(root, path))
                             == proof.git(root, 'cat-file', 'blob',
                                          proof.STAGING_BETA_SOURCE + ':' + path))
                 else:
@@ -3251,6 +3322,103 @@ def run(root=ROOT):
             target.symlink_to('software_orders.php')
 
         refuses('Refuses a real symlink replacing current application source', lambda: modified(path, symlink))
+        refuses('Navigation-state binding refuses changed disclosure script bytes',
+                lambda: modified('site/assets/js/admin.js',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes() + b'\n// unreviewed state source\n')))
+        refuses('Navigation-state binding refuses changed mobile-topbar stylesheet bytes',
+                lambda: modified('site/assets/css/admin.css',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes().replace(
+                                         b'.admin-profile{flex-shrink:0}',
+                                         b'.admin-profile{flex-shrink:1}', 1))))
+        refuses('Navigation-state binding refuses its missing executable contract',
+                lambda: modified('tests/admin_navigation_state_contract.js',
+                                 lambda target: target.unlink()))
+        refuses('Navigation-state binding refuses executable browser evidence',
+                lambda: executable_mode('tests/release_cases.py'))
+        refuses('Navigation-state binding refuses the stale nonexistent client label',
+                lambda: modified(
+                    'tests/release_cases.py',
+                    lambda target: target.write_bytes(target.read_bytes().replace(
+                        b"name='Client workspace',exact=True",
+                        b"name='Clients',exact=True", 1))))
+        refuses('Navigation-state binding refuses a symlinked contract',
+                lambda: modified('tests/admin_navigation_state_contract.js', symlink))
+
+        original_nav_source_tree = proof.ADMIN_NAV_STATE_SOURCE_TREE
+        try:
+            proof.ADMIN_NAV_STATE_SOURCE_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted source identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_SOURCE_TREE = original_nav_source_tree
+
+        original_nav_predecessor_tree = proof.ADMIN_NAV_STATE_PREDECESSOR_TREE
+        try:
+            proof.ADMIN_NAV_STATE_PREDECESSOR_TREE = '0' * 40
+            refuses('Navigation-state binding refuses substituted predecessor identity',
+                    lambda: proof.validate_admin_nav_state_source(fixture))
+        finally:
+            proof.ADMIN_NAV_STATE_PREDECESSOR_TREE = original_nav_predecessor_tree
+
+        with proof.admin_nav_state_projection(fixture):
+            refuses('Navigation-state projection refuses nesting',
+                    lambda: proof.admin_nav_state_projection(fixture).__enter__())
+            nav_index = proof.raw_current_index_entries(fixture)
+            changed_nav_index = dict(nav_index)
+            changed_nav_index['site/assets/js/admin.js'] = ('100644', '0' * 40)
+            refuses('Navigation-state projection refuses a changed source index entry',
+                    lambda: proof.admin_nav_state_projected_index_entries(
+                        fixture, changed_nav_index))
+            refuses('Navigation-state projection refuses a changed proof index entry',
+                    lambda: proof.admin_nav_state_historical_proof_index_entry(
+                        fixture, proof.VERIFIER, ('100644', '0' * 40)))
+            for nav_path in proof.ADMIN_NAV_STATE_MODIFIED:
+                assert (proof.admin_nav_state_projected_bytes(
+                            fixture, nav_path, proof.actual_ordinary(fixture, nav_path))
+                        == proof.git(fixture, 'cat-file', 'blob',
+                                     proof.ADMIN_NAV_STATE_BASE + ':' + nav_path))
+            proof_path = proof.VERIFIER
+            assert (proof.admin_nav_state_historical_proof_bytes(
+                        fixture, proof_path, proof.actual_ordinary(fixture, proof_path))
+                    == proof.git(fixture, 'cat-file', 'blob',
+                                 proof.ADMIN_NAV_STATE_BASE + ':' + proof_path))
+            tracked = set(proof.git(fixture, 'ls-files', '-z').decode().split('\0')) - {''}
+            assert proof.ADMIN_NAV_STATE_ADDITIONS.isdisjoint(
+                proof.actual_paths(fixture, tracked))
+        passed('Navigation-state projection restores exact failed-head bytes and removes only its addition')
+
+        refuses('Administration-foundation binding refuses changed navigation script bytes',
+                lambda: modified('site/assets/js/admin.js',
+                                 lambda target: target.write_bytes(
+                                     target.read_bytes() + b'\n// unreviewed navigation source\n')))
+        refuses('Administration-foundation binding refuses its missing design document',
+                lambda: modified('docs/ADMINISTRATION_REDESIGN.md',
+                                 lambda target: target.unlink()))
+        refuses('Administration-foundation binding refuses executable layout source',
+                lambda: executable_mode('site/includes/layout/admin.php'))
+        refuses('Administration-foundation binding refuses a symlinked navigation source',
+                lambda: modified('site/assets/js/admin.js', symlink))
+
+        original_admin_source_tree = proof.ADMIN_FOUNDATION_SOURCE_TREE
+        try:
+            proof.ADMIN_FOUNDATION_SOURCE_TREE = '0' * 40
+            refuses('Administration-foundation binding refuses substituted source identity',
+                    lambda: proof.validate_admin_foundation_source(fixture))
+        finally:
+            proof.ADMIN_FOUNDATION_SOURCE_TREE = original_admin_source_tree
+
+        with proof.admin_foundation_projection(fixture):
+            proof_path = proof.VERIFIER
+            assert proof.ordinary(fixture, proof_path) == proof.actual_ordinary(fixture, proof_path)
+            assert proof.admin_foundation_historical_proof_bytes(
+                fixture, proof_path, proof.actual_ordinary(fixture, proof_path)) == proof.git(
+                    fixture, 'cat-file', 'blob', proof.ADMIN_FOUNDATION_BASE + ':' + proof_path)
+            release_path = 'tests/release_cases.py'
+            assert proof.ordinary(fixture, release_path) == proof.git(
+                fixture, 'cat-file', 'blob', proof.ADMIN_FOUNDATION_BASE + ':' + release_path)
+        passed('Administration projection keeps live proof visible and separately restores exact predecessor source')
 
         def addition(path):
             target = fixture / path
@@ -4365,9 +4533,32 @@ def shallow_acceptance(root=ROOT):
         missing = subprocess.run(['git', 'cat-file', '-e', proof.BASE + '^{tree}'], cwd=fixture, capture_output=True)
         check('Required historical component ancestry is genuinely absent before hydration', missing.returncode != 0)
         workflow_path = '.github/workflows/application-tests.yml'
-        current_workflow = proof.ordinary(fixture, workflow_path)
-        predecessor_workflow = proof.reconstruct_repair(
-            json.loads(proof.ordinary(fixture, proof.RECEIPT)), workflow_path, current_workflow)
+        with proof.verification_projection_cache(fixture):
+            with proof.immutable_blob_batch(fixture):
+                raw_workflow = proof.actual_ordinary(fixture, workflow_path)
+                current_workflow = proof.ordinary(fixture, workflow_path)
+                receipt = json.loads(proof.ordinary(fixture, proof.RECEIPT))
+        check('Protected workflow raw bytes retain the authenticated Application-bootstrap source',
+              raw_workflow
+              == proof.git(root, 'cat-file', 'blob',
+                           proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + workflow_path)
+              and proof.digest(raw_workflow)
+              == proof.APPLICATION_BOOTSTRAP_SOURCE_SHA256[workflow_path])
+        check('Protected workflow projection restores the qualified Application base',
+              current_workflow
+              == proof.git(root, 'cat-file', 'blob',
+                           proof.APPLICATION_BOOTSTRAP_BASE + ':' + workflow_path))
+        with proof.verification_projection_cache(root):
+            with proof.immutable_blob_batch(root):
+                ux09 = proof.validate_ux09_source(root)
+                repair_current = proof.project_component_union_source(
+                    root, ux09, workflow_path, current_workflow)
+                predecessor_workflow = proof.reconstruct_repair(
+                    receipt, workflow_path, repair_current, root=root)
+        check('Protected workflow component projection restores the exact repair-current identity',
+              proof.digest(repair_current)
+              == receipt['integration_repairs'][workflow_path]['current_sha256']
+              == proof.REPAIR_SHA256[workflow_path])
         check('Protected complete application workflow retains its original exact bytes through the finite repair',
               predecessor_workflow
               == proof.git(root, 'cat-file', 'blob', proof.REPAIR_BASE + ':' + workflow_path)
