@@ -6,7 +6,7 @@ $blockedTransports=['curl_exec','curl_multi_exec','fsockopen','pfsockopen','stre
 if(filter_var(ini_get('allow_url_fopen'),FILTER_VALIDATE_BOOL))exit(2);
 foreach($blockedTransports as $function)if(function_exists($function))exit(2);
 $allowed=realpath(__DIR__.'/../test-runtime/release127-populated');$root=realpath($argv[1]);$mode=$argv[2];
-if(!$allowed||!$root||!str_starts_with($root,$allowed.DIRECTORY_SEPARATOR)||is_link($argv[1])||!in_array($mode,['seed','snapshot','revoke','capabilities','release-state','candidate-data','candidate-replay','representative-data','representative-replay'],true))exit(2);
+if(!$allowed||!$root||!str_starts_with($root,$allowed.DIRECTORY_SEPARATOR)||is_link($argv[1])||!in_array($mode,['seed','snapshot','revoke','capabilities','release-state','candidate-data','candidate-replay','representative-data','representative-replay','beta1-software-state'],true))exit(2);
 define('CWP_BOOT',true);define('CWP_ROOT',$root);require $root.'/includes/bootstrap.php';
 $GLOBALS['cwp_config']=require $root.'/config.php';$c=config();
 if($c['db']['name']!=='cwp_test'||$c['db']['host']!=='127.0.0.1'||!preg_match('/^ug127[rs]_$/D',$c['db']['prefix']))exit(2);
@@ -143,6 +143,69 @@ function release127_representative_create():array {
     }catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
     $after=release127_representative_state();if(!release127_representative_complete($after))throw new RuntimeException('Representative release fixture is incomplete.');return $after;
 }
+function release128_beta1_software_state():array {
+    $product=one('SELECT id,sku,title,family,status,term,currency,amount_cents,revision FROM '.table('catalog_products').' WHERE sku=?',['SOFTWARE-BETA1-RETAINED']);
+    $policy=$product?one('SELECT product_id,module_key,dependencies,update_months,max_installations,revision FROM '.table('software_product_policies').' WHERE product_id=?',[(int)$product['id']]):null;
+    $license=one('SELECT id,customer_id,product_id,is_active,is_master FROM '.table('website_licenses').' WHERE product_id=?',['SOFTWARE-BETA1-RETAINED']);
+    $entitlement=$license?one('SELECT license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,purpose,invoice_id,unit_number FROM '.table('software_entitlements').' WHERE license_id=?',[(int)$license['id']]):null;
+    $domain=$license?one('SELECT license_id,domain,is_active FROM '.table('license_domains').' WHERE license_id=?',[(int)$license['id']]):null;
+    $subscription=one('SELECT invoice_id,client_id,interval_months,amount_cents,status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[128001]);
+    $asset=one('SELECT sku,version,title,file_path,sha256,byte_size,is_published,released_at FROM '.table('software_assets').' WHERE sku=? AND version=?',['SOFTWARE-BETA1-RETAINED','1.0.0-beta.1']);
+    $private=realpath(config()['storage']);$path=$private&&$asset?$private.DIRECTORY_SEPARATOR.str_replace('/',DIRECTORY_SEPARATOR,(string)$asset['file_path']):'';
+    $file=$path!==''&&is_file($path)&&!is_link($path)?['sha256'=>hash_file('sha256',$path),'bytes'=>filesize($path)]:null;
+    $rows=[$product,$policy,$license,$entitlement,$domain,$subscription,$asset];
+    $complete=!in_array(null,$rows,true)&&$file===['sha256'=>'75e97310ff5e64da4a16e7824f600b18b159909f1bdabd38118be0efcb6d33f2','bytes'=>156]
+        &&$product['family']==='software'&&$product['term']==='year'&&$policy['module_key']==='beta1-retained'
+        &&$entitlement['license_type']==='annual'&&$entitlement['updates_until']==='2027-12-05 00:00:00'
+        &&(int)$entitlement['max_installations']===3&&$domain['domain']==='beta1-retained.example.invalid'
+        &&(int)$subscription['interval_months']===12&&$subscription['status']==='active'
+        &&$asset['file_path']==='software/release128-beta1-retained.zip';
+    return ['complete'=>$complete,'fingerprint'=>hash('sha256',json_encode([$rows,$file],JSON_THROW_ON_ERROR)),
+        'file'=>$file,'network_calls'=>0,'live_operations'=>0,'transport_guard'=>true];
+}
+function release128_beta1_software_create():array {
+    if(CWP_VERSION!=='1.28.0-beta.1')throw new RuntimeException('Beta.1 licensing fixture requires exact beta.1 code.');
+    require_once CWP_ROOT.'/database/migrations/software_commerce_migrate.php';
+    require_once CWP_ROOT.'/database/migrations/software_onboarding_migrate.php';
+    software_commerce_prepare($GLOBALS['password']);software_onboarding_prepare();
+    if(release128_beta1_software_state()['complete'])throw new RuntimeException('Beta.1 licensing fixture already exists.');
+    $private=realpath(config()['storage']);if(!$private||is_link($private))throw new RuntimeException('Missing private beta.1 fixture storage.');
+    $directory=$private.DIRECTORY_SEPARATOR.'software';
+    if(!is_dir($directory)&&!mkdir($directory,0700,true))throw new RuntimeException('Cannot create private beta.1 package directory.');
+    $directoryReal=realpath($directory);if(!$directoryReal||is_link($directory)||!str_starts_with($directoryReal,$private.DIRECTORY_SEPARATOR))throw new RuntimeException('Unsafe private beta.1 package directory.');
+    $path=$directoryReal.DIRECTORY_SEPARATOR.'release128-beta1-retained.zip';
+    $bytes=base64_decode('UEsDBBQAAAAAAAAAhV22M8zVIgAAACIAAAAMAAAAbWFuaWZlc3QudHh0U3ludGhldGljIGJldGEuMSByZXRhaW5lZCBwYWNrYWdlClBLAQIUABQAAAAAAAAAhV22M8zVIgAAACIAAAAMAAAAAAAAAAAAAACkgQAAAABtYW5pZmVzdC50eHRQSwUGAAAAAAEAAQA6AAAATAAAAAAA',true);
+    if(!is_string($bytes)||strlen($bytes)!==156||hash('sha256',$bytes)!=='75e97310ff5e64da4a16e7824f600b18b159909f1bdabd38118be0efcb6d33f2')throw new RuntimeException('Invalid beta.1 package fixture bytes.');
+    $handle=@fopen($path,'xb');if(!is_resource($handle))throw new RuntimeException('Beta.1 package fixture already exists.');
+    try{if(fwrite($handle,$bytes)!==strlen($bytes)||!fflush($handle))throw new RuntimeException('Cannot write beta.1 package fixture.');}
+    finally{fclose($handle);}
+    @chmod($path,0600);
+    $now='2026-12-05 00:00:00';
+    try{
+        db()->beginTransaction();
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            ['SOFTWARE-BETA1-RETAINED','Retained beta.1 annual software','software','draft','year','USD',12000,0,null,'','Synthetic upgrade fixture','Annual entitlement','Synthetic terms',0,1,$now,$now]);
+        $product=(int)db()->lastInsertId();
+        query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+            [$product,'beta1-retained','[]',12,3,1,1,$now]);
+        query('INSERT INTO '.table('website_licenses').' (license_key,customer_id,product_id,invoice_id,is_active,is_master,created_at,updated_at) VALUES (?,?,?,NULL,1,0,?,?)',
+            ['B128-BETA-RETA-INED-0000-0000-0000-0001',1,'SOFTWARE-BETA1-RETAINED',$now,$now]);
+        $license=(int)db()->lastInsertId();
+        query('INSERT INTO '.table('license_domains').' (license_id,domain,is_active,registered_at,deactivated_at) VALUES (?,?,1,?,NULL)',[$license,'beta1-retained.example.invalid',$now]);
+        query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$license,'annual','Retained synthetic client','2027-12-05 00:00:00','2027-12-05 00:00:00',3,1,1,'beta1-upgrade-retention',128001,1,$now]);
+        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,NULL,?,?,?,?,?)',
+            [128001,1,12,12000,'active',$now,$now]);
+        query('INSERT INTO '.table('software_assets').' (sku,version,title,file_path,sha256,byte_size,is_published,released_at,created_at) VALUES (?,?,?,?,?,?,1,?,?)',
+            ['SOFTWARE-BETA1-RETAINED','1.0.0-beta.1','Retained universal beta.1 package','software/release128-beta1-retained.zip','75e97310ff5e64da4a16e7824f600b18b159909f1bdabd38118be0efcb6d33f2',156,$now,$now]);
+        query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (1,?,?,?)',['fixture.release128.beta1-software','Synthetic beta.1 product, policy, license, annual entitlement, subscription and package; no transport',$now]);
+        db()->commit();
+    }catch(Throwable $error){if(db()->inTransaction())db()->rollBack();@unlink($path);throw $error;}
+    $state=release128_beta1_software_state();if(!$state['complete'])throw new RuntimeException('Beta.1 licensing fixture is incomplete.');return $state;
+}
+if($mode==='beta1-software-state'){
+    echo json_encode(release128_beta1_software_state(),JSON_THROW_ON_ERROR);exit;
+}
 if($mode==='candidate-data'){
     echo json_encode(['mode'=>$mode,'created'=>true,'state'=>release127_candidate_create(),'network_calls'=>0,'live_operations'=>0],JSON_THROW_ON_ERROR);exit;
 }
@@ -188,6 +251,7 @@ if($mode==='seed'){
     $private=realpath($c['storage']);if(!$private||str_starts_with($private,$root.DIRECTORY_SEPARATOR))throw new RuntimeException('Unsafe private fixture');
     write_private_file($private.'/retained-upload.php',CWP_GUARD.'SYNTHETIC ORIGINAL CUSTOMER UPLOAD');
     save_setting('owner_upgrade_retained_setting','Original site content — unchanged');
+    if(CWP_VERSION==='1.28.0-beta.1')release128_beta1_software_create();
     log_event('fixture.seed','Synthetic upgrade records only; no provider or merchant call');
     echo json_encode(['seeded'=>true,'version'=>CWP_VERSION],JSON_THROW_ON_ERROR);exit;
 }

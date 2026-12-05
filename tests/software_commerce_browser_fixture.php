@@ -15,7 +15,7 @@ require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/clients/workspace.php';
 
 if(in_array($operation,['commerce-marker-off','commerce-marker-on'],true)){
-    save_setting('software_commerce_version',$operation==='commerce-marker-on'?'3':'');
+    save_setting('software_commerce_version',$operation==='commerce-marker-on'?'4':'');
     echo json_encode(['software_commerce_version'=>(string)setting('software_commerce_version')],JSON_THROW_ON_ERROR);
     exit;
 }

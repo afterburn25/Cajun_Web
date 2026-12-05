@@ -14,7 +14,7 @@ from release_127_archive import candidate_snapshot, extract_snapshot, retained_s
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_TARGETS = {
-    'software_commerce_version': '3', 'software_product_model_version': '2',
+    'software_commerce_version': '4', 'software_product_model_version': '2',
     'software_onboarding_version': '1', 'client_identity_schema_version': '1',
     'hosting_storefront_version': '1', 'gateway_receipts_schema_version': '1',
     'notification_feed_version': '1', 'hosting_payments_schema_version': '1',
@@ -53,6 +53,9 @@ def main(output):
     archive = (ROOT / 'tests/release_127_archive.py').read_text(encoding='utf-8')
     builder = (ROOT / 'tools/build.py').read_text(encoding='utf-8')
     defaults = (ROOT / 'site/config/defaults.php').read_text(encoding='utf-8')
+    database_schemas = (ROOT / 'site/app/settings/database_schemas.php').read_text(encoding='utf-8')
+    commerce_migration = (ROOT / 'site/database/migrations/software_commerce_migrate.php').read_text(encoding='utf-8')
+    commerce_native = (ROOT / 'tests/software_commerce_native.php').read_text(encoding='utf-8')
     disabled = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
                 'stream_socket_server,stream_socket_sendto,socket_create,socket_create_pair,'
                 'socket_import_stream,socket_connect,socket_send,socket_sendto,socket_sendmsg,'
@@ -227,14 +230,39 @@ def main(output):
               'gateway_receipts_schema_version', 'notification_feed_version',
               'hosting_payments_schema_version', 'mail_replies_schema_version',
           }))
-    check('Private beta.1 baseline migrates both generic software storage layers only',
+    check('Private beta.1 fixture marker state is exact and pending migrations are derived',
           isinstance(baseline_128_beta1_markers, dict)
           and set(baseline_128_beta1_markers) == MARKERS
-          and baseline_128_beta1_markers['software_commerce_version'] == ''
+          and baseline_128_beta1_markers['software_commerce_version'] == '3'
           and baseline_128_beta1_markers['software_product_model_version'] == ''
-          and all(value == release_migrations[name]
+          and baseline_128_beta1_markers['software_onboarding_version'] == '1'
+          and all(value == baseline_127_markers[name]
                   for name, value in baseline_128_beta1_markers.items()
-                  if name not in {'software_commerce_version', 'software_product_model_version'}))
+                  if name not in {'software_commerce_version', 'software_product_model_version',
+                                  'software_onboarding_version'})
+          and "'migrations': {marker: version for marker, version in MIGRATIONS.items()" in acceptance
+          and 'if BASELINE_128_BETA1_MARKERS[marker] != version' in acceptance)
+    check('Beta.1 source creates and rechecks populated licensing and package retention before migration',
+          all(term in probe for term in [
+              "CWP_VERSION==='1.28.0-beta.1'", 'software_commerce_prepare($GLOBALS[\'password\'])',
+              'software_onboarding_prepare()', "'SOFTWARE-BETA1-RETAINED'",
+              "'software_product_policies'", "'software_entitlements'",
+              "'software_subscriptions'", "'software_assets'",
+              "'beta1-software-state'", "'network_calls'=>0",
+          ])
+          and acceptance.count("probe(installed, 'beta1-software-state')") >= 4
+          and 'beta1_software_fixture_valid' in acceptance
+          and 'survive product-model preparation exactly' in acceptance)
+    check('Beta.1 commerce v3 has a reviewed v4 successor before product-model preparation',
+          "'software_commerce_version'=>'4'" in database_schemas
+          and "'software_commerce_version'=>['1','2','3']" in database_schemas
+          and "setting('software_commerce_version')!=='4'" in commerce_migration
+          and "in_array($v,['1','2','3'],true)" in commerce_migration
+          and commerce_migration.count("save_setting('software_commerce_version','4')") == 2
+          and "save_setting('software_commerce_version','3')" in commerce_native
+          and 'Private beta.1 v3 storage upgrades to v4 with exact paid-through entitlement retention' in commerce_native
+          and "'software_commerce_version': ('3', '4')" in acceptance
+          and "'software_entitlements': {'max_activations', 'edition_rules'}" in acceptance)
     check('Formatted-draft migration proves the real legacy column addition and retained row',
           all(term in probe for term in ['Published 1.26.1 retained draft',
                                          "column_name=?',[$c['db']['prefix'].'mail_drafts','body_html']",
@@ -250,6 +278,9 @@ def main(output):
           setting_change_allowlists == [{
               'mail_inbox_schema_version': ('1', '2'),
               'mail_messages_schema_version': ('1', '2'),
+              'payments_schema_version': ('1', '2'),
+          }, {
+              'software_commerce_version': ('3', '4'),
               'payments_schema_version': ('1', '2'),
           }, {
               'payments_schema_version': ('1', '2'),

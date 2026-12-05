@@ -16,6 +16,8 @@ This unpublished staging build delivers the first administration redesign milest
 
 Existing installations, products, licenses, entitlements, package history and upgrade baselines are preserved. Prices remain configurable. Software identity and billing relationships are generic and do not contain Adult Core-specific issuer logic. One universal software package may serve multiple editions and billing variants.
 
+The staged database plan records software commerce version 4 so beta.1 version-3 storage receives the new nullable activation and edition-rule snapshots through an explicit reviewed migration before generic product-model preparation.
+
 ## Known limitations
 
 - Automatic switching among one-time, monthly and annual plans remains unfinished.

@@ -52,7 +52,7 @@ BASELINE_PROFILES = {
     },
 }
 MIGRATIONS = {
-    'software_commerce_version': '3', 'software_product_model_version': '2',
+    'software_commerce_version': '4', 'software_product_model_version': '2',
     'software_onboarding_version': '1',
     'client_identity_schema_version': '1',
     'hosting_storefront_version': '1', 'gateway_receipts_schema_version': '1',
@@ -89,15 +89,17 @@ BASELINE_PROFILES['1.27.0'].update({
     'mail_drafts_body_html': True,
 })
 BASELINE_128_BETA1_MARKERS = {
-    marker: ('' if marker in {'software_commerce_version', 'software_product_model_version'} else version)
-    for marker, version in MIGRATIONS.items()
+    marker: {
+        'software_commerce_version': '3',
+        'software_product_model_version': '',
+        'software_onboarding_version': '1',
+    }.get(marker, BASELINE_127_MARKERS[marker])
+    for marker in MIGRATIONS
 }
 BASELINE_PROFILES['1.28.0-beta.1'].update({
     'markers': BASELINE_128_BETA1_MARKERS,
-    'migrations': {
-        'software_commerce_version': '3',
-        'software_product_model_version': '2',
-    },
+    'migrations': {marker: version for marker, version in MIGRATIONS.items()
+                   if BASELINE_128_BETA1_MARKERS[marker] != version},
     'mail_drafts_body_html': True,
 })
 DISABLED_FUNCTIONS = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
@@ -330,6 +332,17 @@ def representative_fixture_valid(result):
             and re.fullmatch(r'[0-9a-f]{64}', state.get('fingerprint', '')) is not None)
 
 
+def beta1_software_fixture_valid(state):
+    file_state = state.get('file', {})
+    return (state.get('complete') is True and state.get('network_calls') == 0
+            and state.get('live_operations') == 0 and state.get('transport_guard') is True
+            and re.fullmatch(r'[0-9a-f]{64}', state.get('fingerprint', '')) is not None
+            and file_state == {
+                'sha256': '75e97310ff5e64da4a16e7824f600b18b159909f1bdabd38118be0efcb6d33f2',
+                'bytes': 156,
+            })
+
+
 def main():
     if os.environ.get('CWP_TEST_DATABASE') != 'cwp_test' or os.environ.get('CWP_TEST_HOST') != '127.0.0.1':
         raise SystemExit('Disposable loopback database only')
@@ -416,6 +429,11 @@ def main():
                           storage.is_relative_to(private_parent.resolve(strict=True))
                           and not storage.is_relative_to(web.resolve(strict=True)))
                     check(label + ' original code seeded without provider calls', probe(installed, 'seed') == {'seeded': True, 'version': initial})
+                    beta1_software = (probe(installed, 'beta1-software-state')
+                                      if baseline_version == '1.28.0-beta.1' else None)
+                    if beta1_software is not None:
+                        check(label + ' exact beta.1 code prepares a retained annual software product policy license entitlement subscription and package without transport',
+                              beta1_software_fixture_valid(beta1_software))
                     before = probe(installed, 'snapshot')
                     check(label + ' populated original has customers invoices products and encrypted provider records',
                           all(before['tables'][t]['count'] > 0 for t in ['studio_clients', 'studio_jobs', 'studio_invoices', 'catalog_products', 'provider_profiles']))
@@ -468,6 +486,9 @@ def main():
                           ordinary_file_bytes(installed / '.htaccess', installed) == normal_policy)
                     check(label + ' all preexisting SQL column values and private bytes retained', same_retained(before, after, allow_settings_additions=False))
                     check(label + ' provider credential still decrypts after update', probe(installed, 'capabilities')['provider_secret_retained'] is True)
+                    if beta1_software is not None:
+                        check(label + ' beta.1 licensing relationships and private package survive the file update exactly',
+                              probe(installed, 'beta1-software-state') == beta1_software)
                     markers_before = probe(installed, 'release-state')
                     check(label + ' reviewed release schema state matches the exact published baseline',
                           markers_before['markers'] == baseline_markers
@@ -515,6 +536,9 @@ def main():
                               and candidate_fixture_valid(candidate_replay))
                         check(label + ' optional schemas remain absent after recovery and reapply',
                               probe(installed, 'release-state') == markers_before)
+                        if beta1_software is not None:
+                            check(label + ' beta.1 licensing relationships and private package survive recovery and reapply exactly',
+                                  probe(installed, 'beta1-software-state') == beta1_software)
                         final = reapplied
                     else:
                         database_url = admin + '?view=studio-upgrade'
@@ -554,6 +578,16 @@ def main():
                                     'mail_messages_schema_version': ('1', '2'),
                                     'payments_schema_version': ('1', '2'),
                                 })
+                        elif baseline_version == '1.28.0-beta.1':
+                            retained = same_retained(
+                                candidate_data_snapshot, migrated,
+                                allow_null_columns={
+                                    'software_entitlements': {'max_activations', 'edition_rules'},
+                                },
+                                allow_setting_changes={
+                                    'software_commerce_version': ('3', '4'),
+                                    'payments_schema_version': ('1', '2'),
+                                })
                         else:
                             retained = same_retained(
                                 candidate_data_snapshot, migrated,
@@ -562,6 +596,9 @@ def main():
                                 })
                         check(label + ' additive schema preparation retains every original and candidate-era row and key',
                               retained)
+                        if beta1_software is not None:
+                            check(label + ' beta.1 licensing relationships and private package survive product-model preparation exactly',
+                                  probe(installed, 'beta1-software-state') == beta1_software)
                         representative = probe(installed, 'representative-data')
                         check(label + ' representative identity payment notification note and disabled-mail rows are created without transport',
                               representative.get('created') is True and representative_fixture_valid(representative))
