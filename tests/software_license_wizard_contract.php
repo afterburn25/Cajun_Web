@@ -3,6 +3,7 @@
 declare(strict_types=1);
 define('CWP_BOOT',true);
 define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
 require CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
 
 $checks=0;

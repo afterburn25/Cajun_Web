@@ -102,7 +102,7 @@ function mail_accounts_snapshot(string $id,int $revision,int $actor,string $acti
 function mail_accounts_save(string $id,int $revision,array $input,bool $enabled,#[\SensitiveParameter] array $passwords,#[\SensitiveParameter] string $password): string {
     return staff_locked(fn()=>staff_transaction(function() use ($id,$revision,$input,$enabled,$passwords,$password): string {
         $actor=mail_accounts_owner($password);$old=$id!==''?mail_accounts_load($id,true):null;
-        if ($revision<0 || (int)($old['revision']??0)!==$revision) throw new RuntimeException('This email account changed. Reload before saving; your submitted settings are kept below.');
+        if ($revision<0 || (int)($old['revision']??0)!==$revision) throw new AdminCorrectiveException('This email account changed. Reload before saving; your submitted settings are kept below.');
         $values=mail_accounts_content($input);$id=$old?$id:bin2hex(random_bytes(16));
         $secrets=mail_accounts_unseal($id,$old['credentials']??'');
         foreach (array_keys($secrets) as $key) {

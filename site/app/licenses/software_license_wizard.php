@@ -188,14 +188,14 @@ function software_license_wizard_current_catalog(string $exactSku=''):array{
             }
         }
     }
-    if(!$exactReady)throw new RuntimeException('That software product needs a valid owner-reviewed license policy before issuance.');
+    if(!$exactReady)throw new AdminCorrectiveException('That software product needs a valid owner-reviewed license policy before issuance.');
     return software_license_wizard_catalog($products,$relationships);
 }
 
 /** Exact owner review for one internal master grant; no key is created here. */
 function software_license_master_review(int $customerId,string $sku,string $licensee,string $purpose):array{
     require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
-    if(!software_commerce_ready())throw new RuntimeException('Software licensing is not prepared.');
+    if(!software_commerce_ready())throw new AdminCorrectiveException('Software licensing is not prepared.');
     $customer=one('SELECT id,name FROM '.table('studio_clients').' WHERE id=? AND active=1',[$customerId]);
     if(!$customer)throw new InvalidArgumentException('Choose an active customer reference.');
     $licensee=trim($licensee)===''?(string)$customer['name']:software_license_wizard_label($licensee,'Licensee',190);
@@ -231,7 +231,7 @@ function software_license_master_intent_validate(mixed $stored):array{
         ||!is_int($stored['created_at']??null)||!in_array($stored['status']??null,['open','issuing'],true)
         ||!is_array($stored['review']??null)||!is_string($stored['review_hash']??null)
         ||!preg_match('/^[a-f0-9]{64}$/D',$stored['review_hash'])){
-        throw new RuntimeException('That internal master review is invalid. Start again.');
+        throw new AdminCorrectiveException('That internal master review is invalid. Start again.');
     }
     $review=$stored['review'];$customer=$review['customer']??null;$product=$review['product']??null;
     $license=$review['license']??null;$policy=$review['policy']??null;
@@ -242,7 +242,7 @@ function software_license_master_intent_validate(mixed $stored):array{
         ||!is_string($review['purpose']??null)||strlen($review['purpose'])<10||strlen($review['purpose'])>200
         ||!is_array($policy)||!is_int($policy['revision']??null)||$policy['revision']<1
         ||!hash_equals($stored['review_hash'],software_license_master_review_hash($review))){
-        throw new RuntimeException('That internal master review is invalid. Start again.');
+        throw new AdminCorrectiveException('That internal master review is invalid. Start again.');
     }
     software_license_wizard_term_label($product['billing_term']);
     return $stored;
@@ -272,16 +272,16 @@ function software_license_master_intent_matches_state(array $intent,array $state
 
 /** Claim once in the current locked PHP session; durable tuple idempotence is checked in the DB transaction. */
 function software_license_master_intent_claim(string $token,?int $now=null):array{
-    if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new RuntimeException('That internal master review is invalid. Start again.');
+    if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new AdminCorrectiveException('That internal master review is invalid. Start again.');
     $receipts=$_SESSION[SOFTWARE_LICENSE_MASTER_RECEIPTS_SESSION]??[];
     if(is_array($receipts)&&is_array($receipts[$token]??null)&&is_int($receipts[$token]['license_id']??null)){
         return ['state'=>'consumed','license_id'=>$receipts[$token]['license_id']];
     }
     $intent=software_license_master_intent_current();
-    if($intent===null||!hash_equals($intent['token'],$token))throw new RuntimeException('That internal master review expired. Start again.');
+    if($intent===null||!hash_equals($intent['token'],$token))throw new AdminCorrectiveException('That internal master review expired. Start again.');
     $now=$now??time();
-    if($intent['created_at']>$now+60||$now-$intent['created_at']>1800){software_license_master_intent_reset();throw new RuntimeException('That internal master review expired. Start again.');}
-    if($intent['status']!=='open')throw new RuntimeException('That internal master review is already being processed.');
+    if($intent['created_at']>$now+60||$now-$intent['created_at']>1800){software_license_master_intent_reset();throw new AdminCorrectiveException('That internal master review expired. Start again.');}
+    if($intent['status']!=='open')throw new AdminCorrectiveException('That internal master review is already being processed.');
     $intent['status']='issuing';$_SESSION[SOFTWARE_LICENSE_MASTER_INTENT_SESSION]=$intent;
     return ['state'=>'claimed','intent'=>$intent];
 }
@@ -359,16 +359,16 @@ function software_license_wizard_rules_assert(array $product,string $kind,?strin
     if($rules===null||$kind===SoftwareLicensePolicy::MASTER)return;
     $policy=$product['license_policy']??null;
     if(is_array($policy)&&($policy['max_installations']!==$rules['max_installations']||$policy['update_months']!==$rules['update_months'])){
-        throw new RuntimeException('This edition’s installation or update rules differ from its current entitlement policy. Reconcile them before manual issuance.');
+        throw new AdminCorrectiveException('This edition’s installation or update rules differ from its current entitlement policy. Reconcile them before manual issuance.');
     }
     if($rules['domain_mode']!=='required'){
-        throw new RuntimeException('This edition uses optional or domain-free licensing, which manual issuance cannot safely represent yet. Complete resolver and entitlement storage integration first.');
+        throw new AdminCorrectiveException('This edition uses optional or domain-free licensing, which manual issuance cannot safely represent yet. Complete resolver and entitlement storage integration first.');
     }
     SoftwareLicensePolicy::domain($domain??'');
     $days=$rules['license_duration_days'];
     if($days>0){
         if($kind===SoftwareLicensePolicy::STANDARD){
-            throw new RuntimeException('This edition has a finite license-duration limit and cannot be issued as a perpetual standard license.');
+            throw new AdminCorrectiveException('This edition has a finite license-duration limit and cannot be issued as a perpetual standard license.');
         }
         if($expires===null||trim($expires)==='')throw new InvalidArgumentException('This edition requires a finite expiration within '.$days.' days.');
         $value=str_replace('T',' ',trim($expires));if(strlen($value)===16)$value.=':00';
@@ -438,10 +438,10 @@ function software_license_wizard_post_text(array $input,string $name,int $max):s
 function software_license_wizard_transition(array $catalog,array $input):array{
     $state=software_license_wizard_state($catalog);
     $token=software_license_wizard_post_text($input,'wizard_token',64);
-    if(!hash_equals($state['token'],$token))throw new RuntimeException('This license wizard changed in another tab. Reload and review the current selections.');
+    if(!hash_equals($state['token'],$token))throw new AdminCorrectiveException('This license wizard changed in another tab. Reload and review the current selections.');
     $postedStep=$input['wizard_step']??null;
     if(!is_string($postedStep)||!preg_match('/^[1-6]$/D',$postedStep)||(int)$postedStep!==$state['step']){
-        throw new RuntimeException('This license wizard step is stale. Reload and review the current selections.');
+        throw new AdminCorrectiveException('This license wizard step is stale. Reload and review the current selections.');
     }
     $move=software_license_wizard_post_text($input,'wizard_move',12);
     if($move==='restart')return software_license_wizard_default_state();
@@ -460,7 +460,7 @@ function software_license_wizard_transition(array $catalog,array $input):array{
             foreach($catalog['groups'][$key]['editions'] as $edition){
                 foreach($edition['offers'] as $offer){$product=$offer;break 2;}
             }
-            if(!is_array($product))throw new RuntimeException('That software has no available offering.');
+            if(!is_array($product))throw new AdminCorrectiveException('That software has no available offering.');
             $lookup=(string)$product['sku'];
         }
         if(!isset($catalog['groups'][$key]))throw new InvalidArgumentException('Choose available software or enter its exact SKU.');
@@ -518,7 +518,7 @@ function software_license_wizard_transition(array $catalog,array $input):array{
 }
 
 function software_license_wizard_review_values(array $catalog,array $state):array{
-    if(($state['step']??0)!==6)throw new RuntimeException('Complete every license wizard step before review.');
+    if(($state['step']??0)!==6)throw new AdminCorrectiveException('Complete every license wizard step before review.');
     $selected=software_license_wizard_selected($catalog,$state);
     $master=($state['license_type']??'')===SoftwareLicensePolicy::MASTER;
     $renewal=$master

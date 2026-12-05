@@ -50,4 +50,30 @@ aeb_ok($rollback['rolled_back']===1&&preg_match('/^The administration action cou
     &&array_column($rollback['reported'],'message')===['ROLLBACK_SECRET','ORIGINAL_SECRET'],
     'Rollback failure cannot mask or disclose the original error and records both references');
 
+$correctiveSources=[
+    'app/settings/revisions.php'=>['Another session changed this content. Reload and review the newer version before saving.'],
+    'app/mail/accounts.php'=>['This email account changed. Reload before saving; your submitted settings are kept below.'],
+    'app/marketing/reviews.php'=>['This review changed. Reload before saving; your submitted values remain below.'],
+    'app/licenses/legacy.php'=>['This invoice already has a license. Review its existing record.'],
+    'app/licenses/software_license_wizard.php'=>['This license wizard step is stale. Reload and review the current selections.','Software licensing is not prepared.'],
+    'app/licenses/software_onboarding.php'=>['The staged ZIP changed. Upload it again; no product was changed.','The saved software draft changed. Reload its latest version.'],
+    'app/providers/force_ssl_controls.php'=>['This request already has a dispatch record. No recovery is needed.'],
+    'app/providers/directory_listing_controls.php'=>['This request already has a dispatch record. No recovery is needed.'],
+];
+$missing=[];
+foreach($correctiveSources as $file=>$messages){
+    $source=file_get_contents(CWP_CODE_ROOT.'/'.$file);
+    foreach($messages as $message)if(!is_string($source)||!str_contains($source,"AdminCorrectiveException('".$message."')"))$missing[]=$file.': '.$message;
+}
+aeb_ok($missing===[],'Maintained stale, readiness and recovery guidance uses the explicit corrective type');
+$licenseSource=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php');
+$onboardingSource=file_get_contents(CWP_CODE_ROOT.'/app/licenses/software_onboarding.php');
+aeb_ok(is_string($licenseSource)&&is_string($onboardingSource)
+    &&str_contains($licenseSource,"RuntimeException('Normalized software edition rules are invalid.')")
+    &&str_contains($onboardingSource,"RuntimeException('Software upload metadata needs recovery.')"),
+    'Internal licensing invariants remain hidden runtime failures rather than public corrections');
+$fixture=file_get_contents(dirname(__DIR__).'/tests/admin_session_no_reentry.php');
+aeb_ok(is_string($fixture)&&str_contains($fixture,"require CWP_CODE_ROOT.'/includes/errors.php';"),
+    'Direct session-policy fixture loads the same explicit correction type');
+
 echo json_encode(['passed'=>true,'checks'=>$checks],JSON_PRETTY_PRINT).PHP_EOL;

@@ -14,7 +14,7 @@ function license_finance_anet_production_enabled():bool{
 function license_finance_anet_settings():array{
     if(!payments_ready())throw new RuntimeException('Prepare payment gateway settings first.');
     $mode=(string)setting('software_gateway_mode','disabled');
-    if(!in_array($mode,['sandbox','production'],true))throw new RuntimeException('Authorize.Net checkout is disabled.');
+    if(!in_array($mode,['sandbox','production'],true))throw new AdminCorrectiveException('Authorize.Net checkout is disabled.');
     if($mode==='production'&&(!software_anet_production_enabled()||!license_finance_anet_production_enabled())){
         throw new RuntimeException('Production financing checkout is locked until explicit code-level and owner-reviewed activation.');
     }

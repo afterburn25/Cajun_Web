@@ -8,8 +8,8 @@ require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 
 function software_onboarding_require():array{
-    if(!software_onboarding_ready())throw new RuntimeException('Prepare guided software uploads first.');
-    if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before managing software packages.');
+    if(!software_onboarding_ready())throw new AdminCorrectiveException('Prepare guided software uploads first.');
+    if(support_current()||array_key_exists('support',$_GET))throw new AdminCorrectiveException('Leave support mode before managing software packages.');
     staff_require('catalog.manage');staff_require('staff.manage');
     return staff_owner('');
 }
@@ -161,7 +161,7 @@ function software_onboarding_wizard_session():array{
         }
         $row=software_product_draft_load($key);
         if($row['state']!=='editing'||$row['revision']!==$revision){
-            throw new RuntimeException('The saved software draft changed. Reload its latest version.');
+            throw new AdminCorrectiveException('The saved software draft changed. Reload its latest version.');
         }
         $encoded=software_product_draft_document($row['document']);
         if(!hash_equals($hash,hash('sha256',$encoded)))throw new RuntimeException('The saved software draft needs recovery.');
@@ -235,7 +235,7 @@ function software_onboarding_wizard_bound_draft(array $input):array{
 function software_onboarding_wizard_store(array $draft):array{
     software_onboarding_require();
     $draft=software_onboarding_wizard_stored($draft,false);$draft['saved_at']=gmdate('Y-m-d H:i:s');
-    if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization before saving a software draft.');
+    if(!software_product_model_ready())throw new AdminCorrectiveException('Prepare software product organization before saving a software draft.');
     $identity=$_SESSION['software_product_wizard_identity']??[];
     $key=is_array($identity)&&is_string($identity['request_key']??null)?$identity['request_key']:'';
     $revision=is_array($identity)&&is_int($identity['revision']??null)?$identity['revision']:0;
@@ -272,13 +272,13 @@ function software_onboarding_wizard_draft_completion(array $draft):array{
     $identity=$_SESSION['software_product_wizard_identity']??null;
     if(!is_array($identity)||!is_string($identity['request_key']??null)||!is_int($identity['revision']??null)
         ||!is_string($identity['document_hash']??null)||!preg_match('/^[a-f0-9]{64}$/D',$identity['document_hash'])){
-        throw new RuntimeException('Save the reviewed software draft before creating it.');
+        throw new AdminCorrectiveException('Save the reviewed software draft before creating it.');
     }
     $row=software_product_draft_load($identity['request_key']);$encoded=software_product_draft_document($row['document']);
     if($row['state']!=='editing'||$row['revision']!==$identity['revision']
         ||!hash_equals($identity['document_hash'],hash('sha256',$encoded))
         ||software_onboarding_wizard_plan_hash($row['document'])!==software_onboarding_wizard_plan_hash($draft)){
-        throw new RuntimeException('The saved software draft changed. Reload and review it before creation.');
+        throw new AdminCorrectiveException('The saved software draft changed. Reload and review it before creation.');
     }
     return ['draft_key'=>$identity['request_key'],'expected_revision'=>$identity['revision'],'document_hash'=>$identity['document_hash']];
 }
@@ -600,25 +600,25 @@ function software_onboarding_finish_wizard(array $request,array $inspection):arr
     $contract=software_onboarding_wizard_contract($request['metadata']['wizard']??[]);
     $draft=software_onboarding_wizard_session();
     if(!software_onboarding_wizard_request_matches($request,$draft))
-        throw new RuntimeException('The software plan changed after package validation. Upload the full package again and review the new exact plan.');
+        throw new AdminCorrectiveException('The software plan changed after package validation. Upload the full package again and review the new exact plan.');
     $blockers=software_onboarding_wizard_persistence_blockers($contract);
     if($blockers)throw new RuntimeException('This plan needs normalized persistence before creation: '.implode(' ',$blockers));
     if(($request['metadata']['package_role']??null)!=='full')throw new RuntimeException('The reviewed full-package role needs recovery.');
     $upgradeRequest=null;$upgradeInspection=null;$counterpart=$request['metadata']['counterpart_request_key']??null;
     if($contract['packages']['upgrade']['enabled']){
-        if(!is_string($counterpart))throw new RuntimeException('The reviewed upgrade package is missing.');
+        if(!is_string($counterpart))throw new AdminCorrectiveException('The reviewed upgrade package is missing.');
         $upgradeRequest=software_onboarding_request($counterpart,true);
         if($upgradeRequest['state']!=='review'||($upgradeRequest['metadata']['package_role']??null)!=='upgrade'
             ||($upgradeRequest['metadata']['counterpart_request_key']??null)!==$request['request_key']
             ||!software_onboarding_wizard_request_plan_matches($upgradeRequest,$draft)){
-            throw new RuntimeException('The reviewed upgrade-package role changed. Upload both packages again.');
+            throw new AdminCorrectiveException('The reviewed upgrade-package role changed. Upload both packages again.');
         }
         $upgradePath=software_asset_resolve_path((string)$upgradeRequest['stored_path']);
-        if($upgradePath===null)throw new RuntimeException('The staged upgrade ZIP is missing. Upload both packages again.');
+        if($upgradePath===null)throw new AdminCorrectiveException('The staged upgrade ZIP is missing. Upload both packages again.');
         $upgradeInspection=software_asset_inspect($upgradePath);
         if(!hash_equals((string)$upgradeRequest['sha256'],$upgradeInspection['sha256'])
             ||(int)$upgradeRequest['byte_size']!==$upgradeInspection['byte_size']){
-            throw new RuntimeException('The staged upgrade ZIP changed. Upload both packages again.');
+            throw new AdminCorrectiveException('The staged upgrade ZIP changed. Upload both packages again.');
         }
     }elseif($counterpart!==null){throw new RuntimeException('The reviewed package roles need recovery.');}
     $draftCompletion=software_onboarding_wizard_draft_completion($draft);
@@ -691,10 +691,10 @@ function software_onboarding_finish(string $requestKey,array $input):array{
         $title=gtext($input,'title',120);$version=gtext($input,'version',40);$productId=gint($input,'product_id',0,2147483647);
         $boundProductId=(int)($request['metadata']['target_product_id']??0);
         $resolved=software_asset_resolve_path((string)$request['stored_path']);
-        if($resolved===null)throw new RuntimeException('The staged ZIP is missing. Upload it again; no product was changed.');
+        if($resolved===null)throw new AdminCorrectiveException('The staged ZIP is missing. Upload it again; no product was changed.');
         $inspection=software_asset_inspect($resolved);
         if(!hash_equals((string)$request['sha256'],$inspection['sha256'])||(int)$request['byte_size']!==$inspection['byte_size'])
-            throw new RuntimeException('The staged ZIP changed. Upload it again; no product was changed.');
+            throw new AdminCorrectiveException('The staged ZIP changed. Upload it again; no product was changed.');
         if(isset($request['metadata']['wizard']))return software_onboarding_finish_wizard($request,$inspection);
         if($title===''||!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))throw new InvalidArgumentException('Review the software name and enter a supported version.');
         if($boundProductId>0&&$productId!==$boundProductId)throw new InvalidArgumentException('This upload is bound to its selected software product. Start a new upload to choose another product.');
@@ -711,7 +711,7 @@ function software_onboarding_finish(string $requestKey,array $input):array{
                 if($product['family']!=='software')throw new RuntimeException('The package SKU is already assigned to a non-software product.');
                 $same=one('SELECT id,sha256 FROM '.table('software_assets').' WHERE sku=? AND version=? FOR UPDATE',[$sku,$version]);
                 if(!$same||!hash_equals((string)$same['sha256'],$inspection['sha256']))
-                    throw new RuntimeException('This software identity already exists. Select that product before adding a version.');
+                    throw new AdminCorrectiveException('This software identity already exists. Select that product before adding a version.');
                 $productId=(int)$product['id'];
             }else{
                 $productId=catalog_save_in_transaction(0,0,['sku'=>$sku,'title'=>$title,'family'=>'software','status'=>'draft','term'=>'once','currency'=>'USD','amount'=>'','setup'=>'0.00','cost'=>'','provider_ref'=>'','summary'=>'','features'=>'','terms'=>'','sort_order'=>'0']);
@@ -721,7 +721,7 @@ function software_onboarding_finish(string $requestKey,array $input):array{
         $sku=(string)$product['sku'];
         $existing=one('SELECT id,sha256 FROM '.table('software_assets').' WHERE sku=? AND version=? FOR UPDATE',[$sku,$version]);
         if($existing){
-            if(!hash_equals((string)$existing['sha256'],$inspection['sha256']))throw new RuntimeException('That version already exists with different package bytes. Use a new version.');
+            if(!hash_equals((string)$existing['sha256'],$inspection['sha256']))throw new AdminCorrectiveException('That version already exists with different package bytes. Use a new version.');
             $assetId=(int)$existing['id'];$reused=true;
         }else{
             if(!$newProduct&&software_product_policy($productId)['revision']===0){
