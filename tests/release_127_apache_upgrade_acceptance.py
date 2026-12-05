@@ -46,9 +46,14 @@ BASELINE_PROFILES = {
         'bytes': 18_069_548,
         'sha256': 'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a',
         'source': '493eeb7c6b23ee0310d03f14e34f39bea657e41d',
-        'source_kind': 'private-draft-prerelease',
-        'release_id': 468265097, 'archive_asset_id': 828773688,
-        'manifest_asset_id': 828773691,
+        'source_kind': 'exact-source-reproduction',
+        'source_tree': '556c409764b8ff8f2ff60af997e94e05446c1b8a',
+        'source_parents': [
+            '0ebe5aad92153000dbc22ca910b2301844a059fb',
+            '6099eff51f180ef5b2db8b17457622c24f085f8c',
+        ],
+        'matched_release_id': 468265097, 'matched_archive_asset_id': 828773688,
+        'matched_manifest_asset_id': 828773691,
         'manifest_sha256': 'd218a2803e18bcfbe8009bc668c3802f114c18554f931584aa5905b558865494',
     },
 }
@@ -364,8 +369,9 @@ def main():
                   'baseline_sha256': profile['sha256'],
                   'baseline_provenance': {
                       key: profile[key] for key in (
-                          'source_kind', 'release_id', 'archive_asset_id',
-                          'manifest_asset_id', 'manifest_sha256') if key in profile},
+                          'source_kind', 'source_tree', 'source_parents',
+                          'matched_release_id', 'matched_archive_asset_id',
+                          'matched_manifest_asset_id', 'manifest_sha256') if key in profile},
                   'selected': selected(), 'scopes': scopes, 'checks': checks, 'failure': failure,
                   'scope': 'Actual Apache root/subfolder rewrite/no-rewrite ' + baseline_version + ' upgrade with synthetic retained data and disabled outbound PHP transports.'}
         (OUT / 'results.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

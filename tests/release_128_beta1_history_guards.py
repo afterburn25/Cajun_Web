@@ -151,7 +151,7 @@ def main(archive=None, manifest=None, report=None):
              'pass --archive and --manifest for byte and history validation.')
         return
     if archive is None or manifest is None or not archive.is_file() or not manifest.is_file():
-        raise RuntimeError('Both exact downloaded private beta.1 inputs are required')
+        raise RuntimeError('Both exact private beta.1 archive and manifest inputs are required')
     files = release.validate_manifest_bytes(manifest.read_bytes())
     release.validate_archive_bytes(archive.read_bytes(), files)
     check('Private beta.1 exact archive manifest and all members validate',
@@ -538,7 +538,7 @@ def main(archive=None, manifest=None, report=None):
                 lambda: record.main(
                     archive, tampered_manifest, history,
                     Path(name) / 'tampered-manifest-candidate.json'))
-    emit(report, 'Exact authenticated private beta.1 release metadata, archive, manifest, '
+    emit(report, 'Pinned private beta.1 release identity, exact reproduced archive, manifest, '
          'members and retained updater-history validation; no release mutation or publication.')
 
 

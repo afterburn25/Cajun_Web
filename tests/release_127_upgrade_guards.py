@@ -1,4 +1,4 @@
-"""Portable guards for published and authenticated-private upgrade baselines."""
+"""Portable guards for published and exact-source-reproduced upgrade baselines."""
 from pathlib import Path
 import argparse
 import ast
@@ -48,6 +48,7 @@ def main(output):
     loopback = (ROOT / 'tests/release_127_loopback_session.py').read_text(encoding='utf-8')
     release128 = (ROOT / 'tests/release_128_history_guards.py').read_text(encoding='utf-8')
     release128beta1 = (ROOT / 'tests/release_128_beta1_history_guards.py').read_text(encoding='utf-8')
+    reproduce128beta1 = (ROOT / 'tools/reproduce_release_128_beta1_baseline.py').read_text(encoding='utf-8')
     history = json.loads((ROOT / 'tools/legacy-release-files.json').read_text(encoding='utf-8'))
     requirements = (ROOT / 'tools/requirements-release127.txt').read_text(encoding='utf-8')
     archive = (ROOT / 'tests/release_127_archive.py').read_text(encoding='utf-8')
@@ -183,15 +184,29 @@ def main(output):
           and '--manifest test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.manifest.json' in workflow
           and '--report qa/release128-history-guards-results.json' in workflow
           and "if archive is None or manifest is None or not archive.is_file() or not manifest.is_file()" in release128)
-    check('Exact private beta.1 inputs are authenticated and byte-validated before acceptance',
+    check('Exact private beta.1 bytes are reproduced offline and byte-validated before acceptance',
           "baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']" in workflow
-          and workflow.count('tools/fetch_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip') == 2
+          and workflow.count('tools/reproduce_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip') == 2
+          and 'tools/fetch_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip' not in workflow
+          and 'GH_TOKEN' not in workflow and 'GITHUB_TOKEN' not in workflow
+          and 'github.token' not in workflow
           and workflow.count('tests/release_128_beta1_history_guards.py') == 2
+          and workflow.count('tests/release_128_beta1_reproduction_guards.py') == 2
+          and workflow.count('qa/release128-beta1-reproduction-guards-results.json') == 4
           and '--archive test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip' in workflow
           and '--manifest test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.manifest.json' in workflow
           and '--report qa/release128-beta1-history-guards-results.json' in workflow
           and 'release.ARCHIVE_SHA256 ==' in release128beta1
-          and 'release.MANIFEST_SHA256 ==' in release128beta1)
+          and 'release.MANIFEST_SHA256 ==' in release128beta1
+          and "SOURCE_TREE = '556c409764b8ff8f2ff60af997e94e05446c1b8a'" in reproduce128beta1
+          and "'0ebe5aad92153000dbc22ca910b2301844a059fb'" in reproduce128beta1
+          and "'6099eff51f180ef5b2db8b17457622c24f085f8c'" in reproduce128beta1
+          and "'worktree', 'add', '--detach'" in reproduce128beta1
+          and "'worktree', 'remove', '--force'" in reproduce128beta1
+          and 'release.validate_manifest_bytes(manifest_data)' in reproduce128beta1
+          and 'release.validate_archive_bytes(archive_data, files)' in reproduce128beta1
+          and not any(token in reproduce128beta1 for token in (
+              'urllib.', 'requests.', 'http://', 'https://', 'GH_TOKEN', 'GITHUB_TOKEN')))
     check('Fetcher pins archive bytes hash source and both asset identities',
           all(value in fetch for value in ['17_429_306', '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3',
                                             '711656635', '711656643', '3072']))
