@@ -14,6 +14,7 @@ on:
       - 'site/app/billing/software_*.php'
       - 'site/app/billing/authorize_net_*.php'
       - 'site/app/licenses/software_*.php'
+      - 'site/app/clients/accounts.php'
       - 'site/api/software-download.php'
       - 'site/api/software-webhook.php'
       - 'site/api/handlers/license.php'
@@ -62,6 +63,7 @@ on:
       - 'site/app/billing/software_*.php'
       - 'site/app/billing/authorize_net_*.php'
       - 'site/app/licenses/software_*.php'
+      - 'site/app/clients/accounts.php'
       - 'site/api/software-download.php'
       - 'site/api/software-webhook.php'
       - 'site/api/handlers/license.php'
@@ -145,6 +147,7 @@ jobs:
             site/includes/layout/admin.php
             site/assets/css/admin.css
             site/assets/js/admin.js
+            site/app/clients/accounts.php
             tests/software_commerce_cases.py
             tests/software_commerce_browser_fixture.php
             tests/software_upload_unsaved_contract.js

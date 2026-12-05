@@ -38,6 +38,11 @@ for source in state_contracts:
     check(f"Push watches bounded administration state contract {source}", push.count(trigger) == 1)
     check(f"Pull request watches bounded administration state contract {source}", pull_request.count(trigger) == 1)
 
+inline_customer_source = "site/app/clients/accounts.php"
+inline_customer_trigger = f"      - '{inline_customer_source}'"
+check("Push watches canonical inline-customer service", push.count(inline_customer_trigger) == 1)
+check("Pull request watches canonical inline-customer service", pull_request.count(inline_customer_trigger) == 1)
+
 check(
     "Workflow contract changes trigger focused acceptance",
     text.count("      - 'tests/software_focused_workflow_contract.py'") == 2,
@@ -63,6 +68,7 @@ required_receipt = (
     "site/includes/layout/admin.php",
     "site/assets/css/admin.css",
     "site/assets/js/admin.js",
+    "site/app/clients/accounts.php",
     "tests/software_commerce_cases.py",
     "tests/software_commerce_browser_fixture.php",
     "tests/software_upload_unsaved_contract.js",
