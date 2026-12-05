@@ -25,4 +25,3 @@ Produce a private installable staging build for owner usability and commercial a
 ## Acceptance boundary
 
 The candidate is not qualified by local contracts alone. The final exact source must receive independent implementation/security/accessibility review, first-attempt hosted focused and full acceptance, normal merge, resulting-main verification, exact package/signature/checksum verification, and authenticated private-draft fetch-back.
-

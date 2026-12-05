@@ -26,4 +26,3 @@ The staged database plan records software commerce version 4 so beta.1 version-3
 - Administration redesign milestones planned for beta.3 and beta.4 are not included.
 - Hosted native-database, installed-browser, full Application and resulting-main qualification must pass for the final exact release source before the staging draft is created.
 - No production deployment, public stable publication, live payment, provider provisioning or customer message is authorized.
-

@@ -32,4 +32,3 @@ Internal staging masters are owner-only, product-specific controlled-test keys. 
 ## Preservation and retirement
 
 Retire a product to stop new sales while preserving orders, licenses and audit history. Do not delete a used product. Existing customer entitlements, package history and update cutoffs remain attached to their captured policy. Automatic plan switching and automated product-level end-of-support actions are not available in this beta.
-

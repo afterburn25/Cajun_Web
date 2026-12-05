@@ -18,4 +18,3 @@ Status: **prepared, not yet qualified**. Populate exact commit, tree, run, attem
 | Resulting main | mandatory gates pass on the normal merge commit | Pending |
 
 Local or parent evidence cannot replace the final exact-source hosted runs. Failed runs and infrastructure failures remain preserved. No retry is accepted as first-attempt provenance evidence.
-

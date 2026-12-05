@@ -27,4 +27,3 @@ Do not extract FULL-PROJECT into a public web root. It is a development/source a
 The file updater does not silently enable payments, imports, provider operations or customer messaging. Database rollback requires a coordinated backup restore; file recovery alone is not database rollback.
 
 The reviewed beta.1-to-beta.2 plan advances software commerce storage from version 3 to version 4 before preparing the generic product model. It adds nullable activation/edition-rule snapshots while preserving existing products, policies, licenses, paid-through entitlements, subscriptions and private package bytes. Do not bypass or manually rewrite that ordered plan.
-
