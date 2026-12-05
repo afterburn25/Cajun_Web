@@ -133,10 +133,28 @@ component_ok(str_contains($php, 'the Studio layout loads this helper')
     &&str_contains($urls,"'admin-components.js'=>'assets/js/admin-components.js'")
     &&str_contains($directoryMap,'"assets/admin-components.css": "assets/css/admin-components.css"'),
     'The shared helper and both assets must be wired through the installed Studio and package map.');
+component_ok(str_contains($layout, 'function admin_help(string $label,string $text): void { admin_component_help($label,$text); }')
+    && !str_contains($layout, '<details class="admin-help">'),
+    'Production page help must use the shared contextual-help disclosure and behavior.');
 component_ok(is_string($js) && !str_contains($js, 'innerHTML') && !str_contains($js, 'localStorage') && !str_contains($js, 'sessionStorage'), 'Enhancement JavaScript must not inject HTML or persist private form/help state.');
 component_ok(str_contains($js, "event.key==='Escape'") && str_contains($js, 'beforeunload') && str_contains($js, "event.pointerType==='touch'") && str_contains($js, 'textContent') === false, 'Enhancement JavaScript must support hover, touch, Escape, and unsaved-change warnings without rewriting text.');
 component_ok(str_contains($js, 'event.defaultPrevented') && str_contains($js, "'admin:form-committed'") && !str_contains($js, "form.addEventListener('formdata',clearChanged)") && str_contains($js, "querySelectorAll('[data-admin-error-summary]')"), 'Enhancements must retain dirty state for canceled FormData actions and wire every error summary.');
-component_ok(is_string($css) && str_contains($css, ':focus-visible') && str_contains($css, '@media(hover:hover)') && str_contains($css, '@media(max-width:760px)') && str_contains($css, 'prefers-reduced-motion'), 'Component styles must cover keyboard, hover, touch/mobile, and reduced motion.');
+component_ok(is_string($css) && str_contains($css, ':focus-visible') && str_contains($css, '@media(hover:hover)') && str_contains($css, '@media(hover:none),(pointer:coarse)') && str_contains($css, '@media(max-width:760px)') && str_contains($css, 'prefers-reduced-motion'), 'Component styles must cover keyboard, hover, coarse-pointer touch, mobile, and reduced motion.');
 component_ok(contrast_ratio('#f4d37c', '#0a1a2b') >= 4.5 && contrast_ratio('#dce7f0', '#10263a') >= 4.5, 'Primary help colors must meet WCAG AA contrast.');
+
+$adminCss = file_get_contents($root . '/site/assets/css/admin.css');
+component_ok(is_string($adminCss)
+    && str_contains($adminCss, '--admin-type-caption:10px')
+    && str_contains($adminCss, '--admin-type-small:11px')
+    && str_contains($adminCss, '--admin-type-control:12px')
+    && str_contains($adminCss, '.admin-body .admin-sidebar nav a{min-height:44px;font-size:var(--admin-type-control)}')
+    && str_contains($adminCss, '.admin-body .btn{min-height:44px;font-size:var(--admin-type-control)}'),
+    'The central administration type and target tokens must keep navigation and actions readable and touchable.');
+component_ok(str_contains($adminCss, '.admin-body .chip,.admin-body .status-badge{font-size:var(--admin-type-small)}')
+    && str_contains($adminCss, '.admin-body th{font-size:var(--admin-type-small)}')
+    && str_contains($adminCss, '.admin-body td,.admin-body td strong{font-size:var(--admin-type-control)}')
+    && str_contains($adminCss, '.admin-body td[data-label]::before{font-size:var(--admin-type-small)}')
+    && str_contains($adminCss, '.admin-body label,.admin-body .check{font-size:var(--admin-type-control)}'),
+    'Tables, status indicators and form labels must share the administration readability floor.');
 
 echo json_encode(['passed' => true, 'checks' => $checks], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
