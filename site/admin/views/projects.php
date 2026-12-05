@@ -4,7 +4,6 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
 function admin_projects_filters(array $query): array {
     $raw=is_string($query['q']??null)?trim($query['q']):'';
-    if(strlen($raw)>400)$raw=substr($raw,0,400);
     if($raw!==''&&preg_match('//u',$raw)!==1)$raw='';
     if($raw!==''&&preg_match('/^.{0,100}/us',$raw,$match)===1)$raw=$match[0];
     $status=is_string($query['status']??null)?$query['status']:'all';
@@ -16,18 +15,58 @@ function admin_projects_filters(array $query): array {
     return ['q'=>$raw,'status'=>$status,'type'=>$type,'page'=>max(1,min(100000,$page))];
 }
 
-function admin_projects_filtered(array $projects,array $filters): array {
-    return array_values(array_filter($projects,static function(array $project)use($filters):bool{
-        if($filters['status']!=='all'&&(string)($project['status']??'')!==$filters['status'])return false;
-        $concept=!empty($project['is_demo']);
-        if($filters['type']==='concept'&&!$concept)return false;
-        if($filters['type']==='client'&&$concept)return false;
-        if($filters['q']!==''){
-            $haystack=implode(' ',[(string)($project['title']??''),(string)($project['category']??''),(string)($project['summary']??'')]);
-            if(stripos($haystack,$filters['q'])===false)return false;
-        }
-        return true;
-    }));
+function admin_projects_where(array $filters): array {
+    $clauses=[];$params=[];
+    if($filters['status']!=='all'){$clauses[]='status=?';$params[]=$filters['status'];}
+    if($filters['type']==='concept')$clauses[]='COALESCE(is_demo,0)=1';
+    if($filters['type']==='client')$clauses[]='COALESCE(is_demo,0)=0';
+    if($filters['q']!==''){
+        $clauses[]="CONCAT_WS(' ',COALESCE(title,''),COALESCE(category,''),COALESCE(summary,'')) LIKE ? ESCAPE '='";
+        $params[]='%'.str_replace(['=','%','_'],['==','=%','=_'],$filters['q']).'%';
+    }
+    return [$clauses?' WHERE '.implode(' AND ',$clauses):'',$params];
+}
+
+function admin_projects_summary(): array {
+    $row=one(
+        'SELECT COUNT(*) AS total,'.
+        "SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published,".
+        "SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS draft,".
+        'SUM(CASE WHEN COALESCE(featured,0)=1 THEN 1 ELSE 0 END) AS featured,'.
+        'SUM(CASE WHEN COALESCE(is_demo,0)=1 THEN 1 ELSE 0 END) AS concepts '.
+        'FROM '.table('projects')
+    )?:[];
+    return [
+        'total'=>(int)($row['total']??0),
+        'published'=>(int)($row['published']??0),
+        'draft'=>(int)($row['draft']??0),
+        'featured'=>(int)($row['featured']??0),
+        'concepts'=>(int)($row['concepts']??0),
+    ];
+}
+
+function admin_projects_page(array $filters,int $perPage=25): array {
+    [$where,$params]=admin_projects_where($filters);
+    $countRow=one('SELECT COUNT(*) AS n FROM '.table('projects').$where,$params)?:[];
+    $filteredTotal=(int)($countRow['n']??0);
+    $pages=max(1,(int)ceil($filteredTotal/$perPage));
+    $page=min($filters['page'],$pages);
+    $offset=($page-1)*$perPage;
+    $rows=all(
+        'SELECT id,title,category,status,is_demo,featured,sort_order,updated_at FROM '.table('projects').$where.
+        ' ORDER BY sort_order,id LIMIT '.($perPage+1).' OFFSET '.$offset,
+        $params
+    );
+    $hasNext=count($rows)>$perPage;
+    if($hasNext)$rows=array_slice($rows,0,$perPage);
+    return [
+        'rows'=>$rows,
+        'filtered_total'=>$filteredTotal,
+        'page'=>$page,
+        'pages'=>$pages,
+        'has_previous'=>$page>1,
+        'has_next'=>$hasNext&&$page<$pages,
+    ];
 }
 
 function admin_projects_url(array $filters,int $page=1): string {
@@ -39,11 +78,8 @@ function admin_projects_url(array $filters,int $page=1): string {
     return admin_url('projects',$params);
 }
 
-function admin_projects_render(array $projects,array $filters): void {
-    $total=count($projects);
-    $published=count(array_filter($projects,static fn(array $project):bool=>(string)($project['status']??'')==='published'));
-    $draft=count(array_filter($projects,static fn(array $project):bool=>(string)($project['status']??'')==='draft'));
-    $featured=count(array_filter($projects,static fn(array $project):bool=>!empty($project['featured'])));
+function admin_projects_render(array $summary,array $result,array $filters): void {
+    $total=(int)$summary['total'];$filteredTotal=(int)$result['filtered_total'];$visible=$result['rows'];$page=(int)$result['page'];$pages=(int)$result['pages'];
     ?>
     <div class="admin-toolbar">
         <div>
@@ -55,20 +91,16 @@ function admin_projects_render(array $projects,array $filters): void {
     <section class="admin-summary-panel" aria-labelledby="portfolio-summary-title">
         <div class="card-header"><div><h2 id="portfolio-summary-title">Portfolio summary</h2><p class="hint">Counts reflect the complete retained portfolio before list filters are applied.</p></div><span class="chip"><?=esc((string)$total)?> TOTAL</span></div>
         <dl class="lead-facts">
-            <div><dt>Published</dt><dd><?=esc((string)$published)?></dd></div>
-            <div><dt>Draft</dt><dd><?=esc((string)$draft)?></dd></div>
-            <div><dt>Featured</dt><dd><?=esc((string)$featured)?></dd></div>
-            <div><dt>Concepts</dt><dd><?=esc((string)count(array_filter($projects,static fn(array $project):bool=>!empty($project['is_demo']))))?></dd></div>
+            <div><dt>Published</dt><dd><?=esc((string)$summary['published'])?></dd></div>
+            <div><dt>Draft</dt><dd><?=esc((string)$summary['draft'])?></dd></div>
+            <div><dt>Featured</dt><dd><?=esc((string)$summary['featured'])?></dd></div>
+            <div><dt>Concepts</dt><dd><?=esc((string)$summary['concepts'])?></dd></div>
         </dl>
     </section>
-    <?php if(!$projects):
+    <?php if($total===0):
         admin_component_empty_state('Your portfolio starts here.','Add a project, choose genuine imagery and describe the work without inventing customer claims.',admin_url('project'),'Add a project');
         return;
-    endif;
-    $filtered=admin_projects_filtered($projects,$filters);
-    $filteredTotal=count($filtered);$perPage=25;$pages=max(1,(int)ceil($filteredTotal/$perPage));$page=min($filters['page'],$pages);
-    $visible=array_slice($filtered,($page-1)*$perPage,$perPage);
-    ?>
+    endif; ?>
     <section class="admin-card" aria-labelledby="portfolio-library-title">
         <div class="card-header"><div><h2 id="portfolio-library-title">Project library</h2><p class="hint"><?=esc((string)$filteredTotal)?> of <?=esc((string)$total)?> projects match this view.</p></div><?php admin_component_help('Project list filters','Searches the retained title, category and summary. Status and type filters do not change project records or public visibility.'); ?></div>
         <form class="filter-form" method="get" action="<?=esc(admin_url('projects'))?>">
@@ -85,11 +117,11 @@ function admin_projects_render(array $projects,array $filters): void {
                 $id=(int)($project['id']??0);$category=trim((string)($project['category']??''));$updated=trim((string)($project['updated_at']??'')); ?>
                 <tr data-project-id="<?=$id?>"><td><a class="table-project" href="<?=esc(admin_url('project',['id'=>$id]))?>"><img src="<?=esc(image_url($project))?>" alt="" width="70" height="44" loading="lazy"><strong><?=esc((string)($project['title']??''))?></strong></a></td><td><?=$category!==''?esc($category):'<span class="hint">Not set</span>'?></td><td><?=badge((string)($project['status']??''))?></td><td><?=!empty($project['is_demo'])?'Concept':'Client work'?><?=!empty($project['featured'])?' · Featured':''?></td><td><?=esc((string)(int)($project['sort_order']??0))?></td><td><?php if($updated!==''): ?><time datetime="<?=esc(str_replace(' ','T',$updated).'Z')?>"><?=esc($updated)?></time><?php else: ?><span class="hint">Not recorded</span><?php endif; ?></td><td><a class="row-link" href="<?=esc(admin_url('project',['id'=>$id]))?>">Edit <span aria-hidden="true">↗</span></a></td></tr>
             <?php endforeach; ?></tbody></table></div>
-            <?php if($pages>1): ?><nav class="pagination" aria-label="Project list pages"><span>Page <?=esc((string)$page)?> of <?=esc((string)$pages)?></span><?php if($page>1): ?><a href="<?=esc(admin_projects_url($filters,$page-1))?>">← Previous page</a><?php endif; ?><?php if($page<$pages): ?><a href="<?=esc(admin_projects_url($filters,$page+1))?>">Next page →</a><?php endif; ?></nav><?php endif; ?>
+            <?php if($pages>1): ?><nav class="pagination" aria-label="Project list pages"><span>Page <?=esc((string)$page)?> of <?=esc((string)$pages)?></span><?php if($result['has_previous']): ?><a href="<?=esc(admin_projects_url($filters,$page-1))?>">← Previous page</a><?php endif; ?><?php if($result['has_next']): ?><a href="<?=esc(admin_projects_url($filters,$page+1))?>">Next page →</a><?php endif; ?></nav><?php endif; ?>
         <?php endif; ?>
     </section>
     <?php
 }
 
-$projects=all('SELECT * FROM '.table('projects').' ORDER BY sort_order,id');
-admin_projects_render($projects,admin_projects_filters($_GET));
+$filters=admin_projects_filters($_GET);
+admin_projects_render(admin_projects_summary(),admin_projects_page($filters),$filters);
