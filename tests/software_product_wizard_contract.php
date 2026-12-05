@@ -25,6 +25,11 @@ try{
         &&str_contains($view,'customer issuance fails closed until that resolver is available')
         &&str_contains($view,'cannot be combined with a recurring offer or a perpetual customer license'),
         'Entitlement guidance distinguishes lifetime use, resolver readiness and fixed-duration compatibility');
+    spw_ok(str_contains($view,'current runtime does not enforce support access from this value')
+        &&substr_count($view,'current runtime does not classify')===2
+        &&substr_count($view,'every registered domain still counts toward the installation and lifetime activation limits')===2
+        &&!str_contains($view,'additional non-production'),
+        'Policy metadata guidance does not promise unenforced support access or extra environment-domain slots');
     spw_ok(str_contains($view,'data-software-editions')&&str_contains($view,'data-software-edition-count')
         &&str_contains($view,'data-software-edition-add')&&str_contains($view,'Add another edition')
         &&str_contains($view,'data-software-edition-configured='),
