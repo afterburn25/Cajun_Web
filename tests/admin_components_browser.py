@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 VIEWPORTS = ((1440, 1000), (1024, 900), (390, 844), (320, 720))
 
 
+def deep_link_lifecycle_page(corrective: bool = False) -> str:
+    correction = '<input id="corrective-focus" value="Fix this">' if corrective else ''
+    return f'''<!doctype html><html><head><meta charset="utf-8"><title>Deep-link lifecycle focus</title></head>
+<body tabindex="-1">{correction}<section id="software-existing-package-tools" tabindex="-1" data-admin-deep-link-target>
+<h1>Existing software packages</h1></section></body></html>'''
+
+
 def fixture() -> str:
     result = subprocess.run(
         ['php', 'tests/admin_components_browser_fixture.php'],
@@ -26,6 +33,7 @@ def fixture() -> str:
 
 def run(output_dir: Path) -> dict:
     html = fixture()
+    admin_js = (ROOT / 'site/assets/js/admin.js').read_text(encoding='utf-8')
     checks = []
 
     def passed(name: str) -> None:
@@ -108,6 +116,62 @@ def run(output_dir: Path) -> dict:
                     assert box and box['width'] >= 44 and box['height'] >= 44
                 page.screenshot(path=output_dir / f'admin-components-{width}.png', full_page=True)
                 passed(f'Component fixture fits {width}px viewport')
+
+            lifecycle_context = browser.new_context(viewport={'width': 1024, 'height': 768})
+            try:
+                lifecycle = lifecycle_context.new_page()
+                lifecycle_errors = []
+                lifecycle.on('pageerror', lambda error: lifecycle_errors.append(str(error)))
+                lifecycle_html = deep_link_lifecycle_page()
+                lifecycle.route('http://admin-focus.test/**', lambda route: route.fulfill(
+                    status=200,
+                    content_type='text/html',
+                    body=lifecycle_html,
+                ))
+                lifecycle.goto(
+                    'http://admin-focus.test/review#software-existing-package-tools',
+                    wait_until='load',
+                )
+                lifecycle.add_script_tag(content=admin_js)
+                lifecycle.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                lifecycle.evaluate('''async()=>{
+                    window.dispatchEvent(new PageTransitionEvent('pageshow'));
+                    document.body.focus();
+                    await new Promise(resolve=>requestAnimationFrame(resolve));
+                }''')
+                assert lifecycle.locator('#software-existing-package-tools').evaluate(
+                    '(node)=>node===document.activeElement'
+                )
+                assert not lifecycle_errors
+                passed('Post-pageshow frame restores the exact administration deep-link focus')
+
+                corrective = lifecycle_context.new_page()
+                corrective_errors = []
+                corrective.on('pageerror', lambda error: corrective_errors.append(str(error)))
+                corrective_html = deep_link_lifecycle_page(corrective=True)
+                corrective.route('http://admin-corrective.test/**', lambda route: route.fulfill(
+                    status=200,
+                    content_type='text/html',
+                    body=corrective_html,
+                ))
+                corrective.goto(
+                    'http://admin-corrective.test/review#software-existing-package-tools',
+                    wait_until='load',
+                )
+                corrective.add_script_tag(content=admin_js)
+                corrective.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                corrective.evaluate('''async()=>{
+                    window.dispatchEvent(new PageTransitionEvent('pageshow'));
+                    document.getElementById('corrective-focus').focus();
+                    await new Promise(resolve=>requestAnimationFrame(resolve));
+                }''')
+                assert corrective.locator('#corrective-focus').evaluate(
+                    '(node)=>node===document.activeElement'
+                )
+                assert not corrective_errors
+                passed('Post-pageshow frame preserves meaningful corrective focus')
+            finally:
+                lifecycle_context.close()
 
             no_script_context = browser.new_context(java_script_enabled=False, viewport={'width': 320, 'height': 720})
             no_script = no_script_context.new_page()

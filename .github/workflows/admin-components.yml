@@ -9,6 +9,7 @@ on:
       - 'site/includes/layout/admin.php'
       - 'site/includes/urls.php'
       - 'site/assets/css/admin-components.css'
+      - 'site/assets/js/admin.js'
       - 'site/assets/js/admin-components.js'
       - 'tools/directory-map.json'
       - 'tests/admin_components_contract.php'
@@ -23,6 +24,7 @@ on:
       - 'site/includes/layout/admin.php'
       - 'site/includes/urls.php'
       - 'site/assets/css/admin-components.css'
+      - 'site/assets/js/admin.js'
       - 'site/assets/js/admin-components.js'
       - 'tools/directory-map.json'
       - 'tests/admin_components_contract.php'
@@ -62,6 +64,7 @@ jobs:
             site/includes/layout/admin.php \
             site/includes/urls.php \
             site/assets/css/admin-components.css \
+            site/assets/js/admin.js \
             site/assets/js/admin-components.js \
             tools/directory-map.json \
             tests/admin_components_contract.php \

@@ -138,6 +138,7 @@ function load(storage, {deepLink = false} = {}) {
     },
   };
   const window = new EventTarget();
+  const animationFrames = [];
   vm.runInNewContext(script, {
     document,
     localStorage: storage,
@@ -145,10 +146,14 @@ function load(storage, {deepLink = false} = {}) {
       pathname: '/admin/index.php',
       hash: deepLink ? '#software-existing-package-tools' : '',
     },
-    requestAnimationFrame: callback => callback(),
+    requestAnimationFrame: callback => animationFrames.push(callback),
     window,
   });
-  return {groups, search, status, document, window, deepLinkTarget};
+  const flushAnimationFrame = () => {
+    const callbacks = animationFrames.splice(0);
+    for (const callback of callbacks) callback();
+  };
+  return {groups, search, status, document, window, deepLinkTarget, flushAnimationFrame};
 }
 
 const flushToggles = () => new Promise(resolve => setImmediate(resolve));
@@ -198,16 +203,20 @@ const keydown = (search, key) => search.dispatch('keydown', {key});
   assert.equal(unavailable.groups[0].open, true, 'in-memory restoration remains available when localStorage fails');
 
   const deepLink = load(storage, {deepLink: true});
+  deepLink.flushAnimationFrame();
   assert.equal(deepLink.document.activeElement, deepLink.deepLinkTarget, 'initial frame focuses the exact administration deep link');
-  deepLink.document.activeElement = deepLink.document.body;
   deepLink.window.dispatch('pageshow');
-  assert.equal(deepLink.document.activeElement, deepLink.deepLinkTarget, 'pageshow restores focus after browser fragment handling returns it to the document');
+  deepLink.document.activeElement = deepLink.document.body;
+  deepLink.flushAnimationFrame();
+  assert.equal(deepLink.document.activeElement, deepLink.deepLinkTarget, 'post-pageshow frame restores focus after browser fragment handling returns it to the document');
 
   const retainedFocus = load(storage, {deepLink: true});
+  retainedFocus.flushAnimationFrame();
+  retainedFocus.window.dispatch('pageshow');
   const errorSummary = {};
   retainedFocus.document.activeElement = errorSummary;
-  retainedFocus.window.dispatch('pageshow');
-  assert.equal(retainedFocus.document.activeElement, errorSummary, 'pageshow never steals meaningful corrective focus');
+  retainedFocus.flushAnimationFrame();
+  assert.equal(retainedFocus.document.activeElement, errorSummary, 'post-pageshow frame never steals meaningful corrective focus');
 
   process.stdout.write(JSON.stringify({passed: true, checks: 10}) + '\n');
 })().catch(error => {

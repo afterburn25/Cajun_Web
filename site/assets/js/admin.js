@@ -117,8 +117,9 @@ if(location.hash){
    target.focus({preventScroll:true});
   }
  };
- requestAnimationFrame(focusDeepLink);
- window.addEventListener('pageshow',focusDeepLink,{once:true});
+ const scheduleDeepLinkFocus=()=>requestAnimationFrame(focusDeepLink);
+ scheduleDeepLinkFocus();
+ window.addEventListener('pageshow',scheduleDeepLinkFocus,{once:true});
 }
 
 for(const form of document.querySelectorAll('form[data-software-package-upload]')){
