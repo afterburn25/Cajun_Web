@@ -20,20 +20,23 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 <?php elseif($result['code']!=='ok'): ?><p class="notice error" role="alert"><?=esc(mail_inbox_message($result['code']))?></p>
 <?php else: $batch=$result['batch']; ?>
 <p class="notice" data-inbox-loaded><?=esc($batch['folder'])?> · Loaded <?=esc($result['loaded_at'])?> UTC · <?=count($batch['messages'])?> of <?=(int)$batch['total']?> messages at the time of the request.</p>
-<?php if(!$batch['messages']): ?><p data-inbox-empty>The server reported an empty folder.</p><?php endif; ?>
-<div class="inbox-headers"><?php foreach($batch['messages'] as $message): ?>
-<article class="workspace-card inbox-header" data-inbox-uid="<?=esc($message['uid'])?>">
-<p class="hint"><?=esc($message['seen']?'Read on server':'Unread on server')?></p>
-<h3><?=esc($message['subject']!==''?$message['subject']:'(No subject)')?></h3>
-<p><strong>From:</strong> <?=esc($message['from']!==''?$message['from']:'Not provided')?></p>
-<p><strong>Date from message:</strong> <?=esc($message['date']!==''?$message['date']:'Not provided')?></p>
-<?php if($message['headers_truncated']): ?><p class="hint">A long header has been shortened for this view.</p><?php endif; ?>
-<?php if(mail_messages_ready()): $messageRoute=['account_id'=>$accountId,'revision'=>(string)$record['revision'],'uidvalidity'=>$batch['uidvalidity'],'uid'=>$message['uid'],'folder'=>$batch['folder']]; ?>
+<?php if(!$batch['messages']): ?><p data-inbox-empty>The server reported an empty folder.</p><?php else: ?>
+<div class="admin-card table-wrap" role="region" aria-labelledby="loaded-headers-heading" tabindex="0"><table>
+<caption id="loaded-headers-heading" class="sr-only">Loaded <?=esc($batch['folder'])?> message headers</caption>
+<thead><tr><th scope="col">Server status</th><th scope="col">Message</th><th scope="col">Sender</th><th scope="col">Reported date</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+<tbody><?php foreach($batch['messages'] as $message): ?>
+<tr data-inbox-uid="<?=esc($message['uid'])?>">
+<td><?=esc($message['seen']?'Read on server':'Unread on server')?></td>
+<td><strong><?=esc($message['subject']!==''?$message['subject']:'(No subject)')?></strong><?php if($message['headers_truncated']): ?><small>A long header has been shortened for this view.</small><?php endif; ?></td>
+<td><?=esc($message['from']!==''?$message['from']:'Not provided')?></td>
+<td><?=esc($message['date']!==''?$message['date']:'Not provided')?></td>
+<td><?php if(mail_messages_ready()): $messageRoute=['account_id'=>$accountId,'revision'=>(string)$record['revision'],'uidvalidity'=>$batch['uidvalidity'],'uid'=>$message['uid'],'folder'=>$batch['folder']]; ?>
 <form method="post" action="<?=esc(admin_url('mail-message',$messageRoute))?>" data-open-message><?php admin_action('mail_message_read'); ?>
 <?php foreach($messageRoute as $key=>$value): ?><input type="hidden" name="<?=esc($key)?>" value="<?=esc($value)?>"><?php endforeach; ?>
-<button class="btn outline">Open message</button></form>
+<button class="btn outline">Open message<span class="sr-only">: <?=esc($message['subject']!==''?$message['subject']:'(No subject)')?></span></button></form>
 <?php else: ?><p class="hint">An owner must prepare message reading before you can open this message.</p><?php endif; ?>
-</article><?php endforeach; ?></div>
+</td></tr><?php endforeach; ?></tbody></table></div>
+<?php endif; ?>
 <?php endif; ?>
 <?php $historyPage=max(1,min((int)($_GET['p']??1),100000));$history=mail_inbox_history($accountId,$historyPage); ?>
 <h3>Your recent folder requests</h3><p class="hint">This history keeps request outcomes and counts. Message headers are not saved in the history.</p>
