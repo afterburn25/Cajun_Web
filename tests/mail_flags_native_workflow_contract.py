@@ -30,7 +30,9 @@ def validate(text):
     readiness_step=text.index('      - name: Prove disposable database readiness')
     acceptance_step=text.index('      - name: Run isolated message-flag SQL acceptance')
     evidence_step=text.index('      - name: Preserve named exact-matrix evidence')
-    check('Every native SQL step uses one dynamically assigned database service port',text.count("ports: ['")==1 and text.count("ports: ['3306']")==1 and port_lines==[assigned_port,assigned_port] and text[readiness_step:acceptance_step].count(assigned_port)==1 and text[acceptance_step:evidence_step].count(assigned_port)==1)
+    readiness_header='      - name: Prove disposable database readiness\n        env:\n          '+assigned_port+'\n        run: |'
+    acceptance_header='      - name: Run isolated message-flag SQL acceptance\n        env:\n          '+assigned_port+'\n        run: |'
+    check('Every native SQL step uses one dynamically assigned database service port',text.count("ports: ['")==1 and text.count("ports: ['3306']")==1 and port_lines==[assigned_port,assigned_port] and text[readiness_step:acceptance_step].count(assigned_port)==1 and text[acceptance_step:evidence_step].count(assigned_port)==1 and text.count(readiness_header)==1 and text.count(acceptance_header)==1)
     check('Disposable official PHP includes PDO MySQL and mbstring','FROM php:${PHP_VERSION}-cli' in text and 'docker-php-ext-install pdo_mysql mbstring' in text)
     check('MySQL trigger fixtures receive only their required local setting',"SET GLOBAL log_bin_trust_function_creators=1" in text and '${{ job.services.database.id }}' in text and 'mysql-global.stdout.log' in text and 'mysql-global.stderr.log' in text)
     check('Synthetic database readiness is bounded and retained','for($i=0;$i<60;$i++)' in text and 'usleep(500000)' in text and 'readiness.stdout.log' in text and 'readiness.stderr.log' in text)
@@ -67,14 +69,20 @@ def self_test(text):
         try: validate(text.replace(old,new,1))
         except AssertionError: checks.append({'name':'Regression rejected: '+name,'passed':True})
         else: raise AssertionError('Regression accepted: '+name)
-    readiness_binding='      - name: Prove disposable database readiness\n        env:\n          '+assigned_port+'\n        run:'
-    prepare_binding='      - name: Prepare disposable official PHP\n        env:\n          PHP_VERSION: ${{ matrix.php }}\n        run:'
+    readiness_binding='      - name: Prove disposable database readiness\n        env:\n          '+assigned_port+'\n        run: |'
+    prepare_binding='      - name: Prepare disposable official PHP\n        env:\n          PHP_VERSION: ${{ matrix.php }}\n        run: |'
     require(readiness_binding in text and prepare_binding in text,'Port relocation mutation fixture disappeared')
-    relocated=text.replace(readiness_binding,'      - name: Prove disposable database readiness\n        run:',1)
-    relocated=relocated.replace(prepare_binding,'      - name: Prepare disposable official PHP\n        env:\n          '+assigned_port+'\n          PHP_VERSION: ${{ matrix.php }}\n        run:',1)
+    relocated=text.replace(readiness_binding,'      - name: Prove disposable database readiness\n        run: |',1)
+    relocated=relocated.replace(prepare_binding,'      - name: Prepare disposable official PHP\n        env:\n          '+assigned_port+'\n          PHP_VERSION: ${{ matrix.php }}\n        run: |',1)
     try: validate(relocated)
     except AssertionError: checks.append({'name':'Regression rejected: relocated database port binding','passed':True})
     else: raise AssertionError('Regression accepted: relocated database port binding')
+    acceptance_binding='      - name: Run isolated message-flag SQL acceptance\n        env:\n          '+assigned_port+'\n        run: |'
+    require(acceptance_binding in text,'Run-body mutation fixture disappeared')
+    run_body=text.replace(acceptance_binding,'      - name: Run isolated message-flag SQL acceptance\n        run: |\n          '+assigned_port,1)
+    try: validate(run_body)
+    except AssertionError: checks.append({'name':'Regression rejected: run-body database port binding','passed':True})
+    else: raise AssertionError('Regression accepted: run-body database port binding')
     return {'passed':True,'scope':__doc__+' No hosted, browser, package, provider, customer-message, or live-operation result.','checks':checks}
 
 if __name__=='__main__':
