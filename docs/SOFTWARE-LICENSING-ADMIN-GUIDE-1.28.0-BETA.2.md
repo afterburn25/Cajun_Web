@@ -12,6 +12,46 @@ Open **Catalog & Licensing → Service catalog**, then choose **Add software**. 
 
 The wizard does not publish a product, charge a customer, enroll a subscription, send a message or contact a provider. Existing licenses retain the exact policy captured when issued.
 
+## Adult Core beta.13 six-product staging catalog
+
+This staging guide is compatible with Adult Core source
+`5dafcd18338834df111402b6d7475c6cb287b8f3` (version `1.0.0-beta.13`).
+Use the owner-only Adult Core private staging release reserved as
+`v1.0.0-beta.13-private-staging-5dafcd183388`. Its universal full-install
+archive is `adult-core-1.0.0-beta.13.zip`, SHA-256
+`4f9125748535985ddcb1ed12ee8f63bf1e83a4ed2dad7b2cc68f60a0c2b1598b`.
+Verify that checksum and the Adult Core signed release-set before attaching the
+archive to Cajun Web Pro. The upgrade archive is not a separately licensed
+product asset.
+
+Create these six products through the same generic software wizard used for
+every present and future software family:
+
+| Exact SKU | Edition | Billing term | Package |
+|---|---|---|---|
+| `SOFTWARE-ADULT-CORE-LITE` | Lite | One time | Universal full-install archive |
+| `SOFTWARE-ADULT-CORE-LITE-MONTH` | Lite | Monthly | Same universal full-install archive |
+| `SOFTWARE-ADULT-CORE-LITE-YEAR` | Lite | Annual | Same universal full-install archive |
+| `SOFTWARE-ADULT-CORE-PRO` | Pro | One time | Same universal full-install archive |
+| `SOFTWARE-ADULT-CORE-PRO-MONTH` | Pro | Monthly | Same universal full-install archive |
+| `SOFTWARE-ADULT-CORE-PRO-YEAR` | Pro | Annual | Same universal full-install archive |
+
+Keep all six products private drafts until their prices, terms, installation
+limits, update entitlements and support dates are entered and reviewed. Do not
+copy prices from another product, invent prices in code or documentation, or
+add Adult Core-specific issuer logic. Create one approved release record for
+the exact universal archive, then attach that identical release identity and
+SHA-256 to all six product policies. Confirm each SKU is unique and uses the
+expected `once`, `month` or `year` term before publication.
+
+For staging acceptance, issue a separate controlled test key for every SKU and
+registered disposable domain. Verify that the same archive installs under each
+correct grant, refuses a different SKU/domain, preserves Lite/Pro and billing
+term identity, and honors expiration, cancellation and restored paid-through
+authority. These checks do not authorize live payments, production catalog
+publication or customer messages. Automatic switching between existing plans
+remains an explicitly unfinished commercial Gate 1 requirement.
+
 ## Issue a license
 
 Open **Catalog & Licensing → Licenses & software**, then choose **Create license**.

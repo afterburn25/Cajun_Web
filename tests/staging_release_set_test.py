@@ -24,6 +24,25 @@ def sha(data: bytes) -> str:
 def run() -> list[dict]:
     checks = []
     passed = lambda name: checks.append({"name": name, "passed": True})
+    licensing_guide = (
+        ROOT / "docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md"
+    ).read_text(encoding="utf-8")
+    adult_core_skus = (
+        "SOFTWARE-ADULT-CORE-LITE",
+        "SOFTWARE-ADULT-CORE-LITE-MONTH",
+        "SOFTWARE-ADULT-CORE-LITE-YEAR",
+        "SOFTWARE-ADULT-CORE-PRO",
+        "SOFTWARE-ADULT-CORE-PRO-MONTH",
+        "SOFTWARE-ADULT-CORE-PRO-YEAR",
+    )
+    assert all(licensing_guide.count("`" + sku + "`") == 1 for sku in adult_core_skus)
+    assert "5dafcd18338834df111402b6d7475c6cb287b8f3" in licensing_guide
+    assert "adult-core-1.0.0-beta.13.zip" in licensing_guide
+    assert "4f9125748535985ddcb1ed12ee8f63bf1e83a4ed2dad7b2cc68f60a0c2b1598b" in licensing_guide
+    assert "Same universal full-install archive" in licensing_guide
+    assert "Do not\ncopy prices" in licensing_guide
+    assert "Adult Core-specific issuer logic" in licensing_guide
+    passed("Signed beta.2 guide binds current Adult Core source, six SKUs and one package without prices")
     workflow = (ROOT / ".github/workflows/private-staging-release.yml").read_text(encoding="utf-8")
     required_workflow_controls = (
         "github.ref == 'refs/heads/main'",
