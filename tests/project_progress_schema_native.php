@@ -176,7 +176,7 @@ try{
     db()->exec('DROP TRIGGER progressaudit_fail');project_progress_migrate();
     pp_ok('Verified empty storage recovers through normal activation',setting('project_progress_schema_version')==='1');
 
-    pp_owner(2);pp_refuse('Non-owner administrator cannot prepare storage',fn()=>project_progress_migrate(),pp_exact(RuntimeException::class,'Your account does not have access to this action.'));
+    pp_owner(2);pp_refuse('Non-owner administrator cannot prepare storage',fn()=>project_progress_migrate(),pp_exact(AdminCorrectiveException::class,'Your account does not have access to this action.'));
     pp_owner(1);$_GET['support']='synthetic';pp_refuse('Support context cannot prepare storage',fn()=>project_progress_migrate(),pp_exact(RuntimeException::class,'Leave client support before preparing project progress.'));unset($_GET['support']);
     $stale=(string)one('SELECT auth_version FROM '.table('users').' WHERE id=1')['auth_version'];$replacement=str_repeat('f',32);
     query('UPDATE '.table('users').' SET auth_version=? WHERE id=1',[$replacement]);$rotated=pp_snapshot();
