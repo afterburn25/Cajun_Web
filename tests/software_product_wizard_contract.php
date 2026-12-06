@@ -23,6 +23,7 @@ try{
     $view=spw_source('site/admin/views/software_onboarding.php');
     $components=spw_source('site/includes/layout/admin_components.php');
     $service=spw_source('site/app/licenses/software_onboarding.php');
+    $studio=spw_source('site/admin/controllers/studio.php');
     $controller=spw_source('site/admin/controllers/catalog.php');
     $actions=spw_source('site/admin/controllers/actions.php');
     $adminJs=spw_source('site/assets/js/admin.js');
@@ -172,12 +173,17 @@ try{
         &&str_contains($workflow,'php8.3 tests/software_product_wizard_contract.php')
         &&str_contains($workflow,'php8.3 -n tests/software_product_wizard_contract.php')
         &&str_contains($workflow,"cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}")
+        &&substr_count($workflow,"      - 'site/admin/controllers/studio.php'")===1
         &&substr_count($workflow,"      - 'site/includes/layout/admin.php'")===1
         &&substr_count($workflow,"      - 'site/includes/layout/admin_components.php'")===1
-        &&str_contains($workflow,'site/admin/views/software_onboarding.php site/includes/layout/admin.php site/includes/layout/admin_components.php site/app/licenses/software_onboarding.php')
+        &&str_contains($workflow,'site/admin/controllers/studio.php site/admin/controllers/catalog.php site/admin/views/software_onboarding.php site/includes/layout/admin.php site/includes/layout/admin_components.php site/app/licenses/software_onboarding.php')
+        &&str_contains($studio,'function studio_hidden(string $name,mixed $value): void')
         &&str_contains($native,"require_once CWP_CODE_ROOT.'/includes/layout/admin.php';")
+        &&str_contains($native,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
         &&str_contains($native,"require_once CWP_CODE_ROOT.'/admin/views/software_onboarding.php';")
         &&strpos($native,"require_once CWP_CODE_ROOT.'/includes/layout/admin.php';")
+            <strpos($native,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
+        &&strpos($native,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
             <strpos($native,"require_once CWP_CODE_ROOT.'/admin/views/software_onboarding.php';"),
         'Hosted onboarding acceptance binds portable and native object-binding source without cancelling main evidence');
     spw_ok(str_contains($browser,"('Mobile',320,800)")

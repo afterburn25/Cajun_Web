@@ -51,6 +51,7 @@ try{
     require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
     require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
     require_once CWP_CODE_ROOT.'/includes/layout/admin.php';
+    require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';
     require_once CWP_CODE_ROOT.'/admin/views/software_onboarding.php';
     $jobSource=file_get_contents(CWP_CODE_ROOT.'/app/jobs/run.php');
     soon_ok(is_string($jobSource)&&str_contains($jobSource,'software_onboarding_cleanup_expired(false)'),'Shared-host CLI runner invokes bounded software staging expiry without browser authority');
