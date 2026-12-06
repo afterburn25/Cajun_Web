@@ -2,7 +2,11 @@ import argparse
 import json
 import subprocess
 import tempfile
+import threading
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
@@ -15,6 +19,63 @@ def deep_link_lifecycle_page(corrective: bool = False) -> str:
     return f'''<!doctype html><html><head><meta charset="utf-8"><title>Deep-link lifecycle focus</title></head>
 <body tabindex="-1">{correction}<section id="software-existing-package-tools" tabindex="-1" data-admin-deep-link-target>
 <h1>Existing software packages</h1></section></body></html>'''
+
+
+def upload_redirect_page(admin_js: str, review: bool = False) -> str:
+    if review:
+        body = '<section id="software-existing-package-tools" tabindex="-1" data-admin-deep-link-target><h1>Existing software packages</h1></section>'
+    else:
+        body = '''<form method="post" action="/upload" data-software-package-upload>
+<progress value="0" max="100" hidden data-upload-progress></progress><p data-upload-status>Ready.</p>
+<button type="submit">Upload and review</button></form>'''
+    return f'<!doctype html><html><head><meta charset="utf-8"><title>XHR redirect focus</title></head><body>{body}<script>{admin_js}</script></body></html>'
+
+
+@contextmanager
+def upload_redirect_server(admin_js: str):
+    start = upload_redirect_page(admin_js).encode()
+    review = upload_redirect_page(admin_js, review=True).encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def response(self, body: bytes) -> None:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            path = urlparse(self.path).path
+            if path == '/start':
+                self.response(start)
+            elif path == '/review':
+                self.response(review)
+            else:
+                self.send_error(404)
+
+        def do_POST(self) -> None:
+            if urlparse(self.path).path != '/upload':
+                self.send_error(404)
+                return
+            length = int(self.headers.get('Content-Length', '0'))
+            if length:
+                self.rfile.read(length)
+            self.send_response(303)
+            self.send_header('Location', '/review?software_upload=accepted#software-existing-package-tools')
+            self.end_headers()
+
+        def log_message(self, _format: str, *args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f'http://127.0.0.1:{server.server_port}'
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
 
 
 def fixture() -> str:
@@ -36,8 +97,11 @@ def run(output_dir: Path) -> dict:
     admin_js = (ROOT / 'site/assets/js/admin.js').read_text(encoding='utf-8')
     checks = []
 
-    def passed(name: str) -> None:
-        checks.append({'name': name, 'passed': True})
+    def passed(name: str, evidence: dict | None = None) -> None:
+        row = {'name': name, 'passed': True}
+        if evidence is not None:
+            row['evidence'] = evidence
+        checks.append(row)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
@@ -143,7 +207,11 @@ def run(output_dir: Path) -> dict:
                     '(node)=>node===document.activeElement'
                 )
                 assert not lifecycle_errors
-                passed('Post-pageshow frame restores the exact administration deep-link focus')
+                lifecycle_active = lifecycle.evaluate('''()=>{
+                    const node=document.activeElement;
+                    return {tag:node?.tagName||'',id:node?.id||'',name:node?.getAttribute?.('name')||'',type:node?.getAttribute?.('type')||''};
+                }''')
+                passed('Post-pageshow frame restores the exact administration deep-link focus', lifecycle_active)
 
                 corrective = lifecycle_context.new_page()
                 corrective_errors = []
@@ -169,7 +237,29 @@ def run(output_dir: Path) -> dict:
                     '(node)=>node===document.activeElement'
                 )
                 assert not corrective_errors
-                passed('Post-pageshow frame preserves meaningful corrective focus')
+                corrective_active = corrective.evaluate('''()=>{
+                    const node=document.activeElement;
+                    return {tag:node?.tagName||'',id:node?.id||'',name:node?.getAttribute?.('name')||'',type:node?.getAttribute?.('type')||''};
+                }''')
+                passed('Post-pageshow frame preserves meaningful corrective focus', corrective_active)
+
+                xhr = lifecycle_context.new_page()
+                xhr_errors = []
+                xhr.on('pageerror', lambda error: xhr_errors.append(str(error)))
+                with upload_redirect_server(admin_js) as origin:
+                    xhr.goto(origin + '/start', wait_until='load')
+                    xhr.get_by_role('button', name='Upload and review').click()
+                    xhr.wait_for_url(origin + '/review?software_upload=accepted#software-existing-package-tools')
+                    xhr.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                assert xhr.locator('#software-existing-package-tools').evaluate(
+                    '(node)=>node===document.activeElement'
+                )
+                assert not xhr_errors
+                xhr_active = xhr.evaluate('''()=>{
+                    const node=document.activeElement;
+                    return {tag:node?.tagName||'',id:node?.id||'',url:location.href};
+                }''')
+                passed('Fragmentless XHR response restores its fixed review hash and focus', xhr_active)
             finally:
                 lifecycle_context.close()
 

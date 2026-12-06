@@ -151,7 +151,21 @@ async function exerciseUpload({status, responseURL, eventType = 'load'}) {
     responseURL: 'https://example.test/admin/index.php?view=catalog&software_wizard_upload=accepted',
   });
   assert.match(accepted.assigned, /software_wizard_upload=accepted/);
+  assert.equal(new URL(accepted.assigned).hash, '#software-onboarding');
   assert.equal(accepted.navigationPrevented, false, 'recognized same-origin success must clear dirty state before navigation');
+
+  const acceptedLegacy = await exerciseUpload({
+    status: 200,
+    responseURL: 'https://example.test/admin/index.php?view=catalog&software_upload=accepted',
+  });
+  assert.equal(new URL(acceptedLegacy.assigned).hash, '#software-existing-package-tools');
+  assert.equal(acceptedLegacy.navigationPrevented, false, 'recognized legacy success must clear dirty state before navigation');
+
+  const boundedLegacy = await exerciseUpload({
+    status: 200,
+    responseURL: 'https://example.test/admin/index.php?software_upload=accepted#arbitrary-target',
+  });
+  assert.equal(new URL(boundedLegacy.assigned).hash, '#software-existing-package-tools', 'recognized review navigation replaces arbitrary fragments with its fixed target');
 
   const failed = await exerciseUpload({
     status: 422,
@@ -174,6 +188,13 @@ async function exerciseUpload({status, responseURL, eventType = 'load'}) {
   assert.equal(unrecognized.assigned, null);
   assert.equal(unrecognized.retainedDirtyState, true, 'unrecognized response must preserve dirty-state protection');
 
+  const ambiguous = await exerciseUpload({
+    status: 200,
+    responseURL: 'https://example.test/admin/index.php?software_upload=one&software_wizard_upload=two',
+  });
+  assert.equal(ambiguous.assigned, null);
+  assert.equal(ambiguous.retainedDirtyState, true, 'ambiguous review identities must preserve dirty-state protection');
+
   const interrupted = await exerciseUpload({
     status: 0,
     responseURL: '',
@@ -182,7 +203,7 @@ async function exerciseUpload({status, responseURL, eventType = 'load'}) {
   assert.equal(interrupted.assigned, null);
   assert.equal(interrupted.retainedDirtyState, true, 'network errors must preserve dirty-state protection');
 
-  console.log('Software upload unsaved-state contract: 5 scenarios passed.');
+  console.log('Software upload unsaved-state contract: 8 scenarios passed.');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

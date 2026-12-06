@@ -1008,6 +1008,12 @@ def run_browser(env, browser):
     context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce')
     context.add_cookies([{'name':c.name,'value':c.value,'url':base+'/existing/'} for c in admin.cookies])
     p=context.new_page();onboarding_errors=[];p.on('pageerror',lambda e:onboarding_errors.append(str(e)))
+    def expect_focus_with_evidence(locator,label):
+        def active_element():
+            return p.evaluate("""()=>{const node=document.activeElement;return {tag:node?.tagName||'',id:node?.id||'',name:node?.getAttribute?.('name')||'',type:node?.getAttribute?.('type')||''}}""")
+        try:expect(locator).to_be_focused()
+        except AssertionError as error:raise AssertionError(label+'; active_element='+json.dumps(active_element(),sort_keys=True)) from error
+        active=active_element();check(label+' active element evidence '+json.dumps(active,sort_keys=True),active['id']==locator.get_attribute('id'))
     p.goto(catalog);expect(p.get_by_role('heading',name='Add software',exact=True)).to_be_visible()
     onboarding=p.locator('#software-existing-package-tools')
     legacy_tools=onboarding.locator('details').first
@@ -1027,7 +1033,7 @@ def run_browser(env, browser):
     expect(p.get_by_text('Stored securely.',exact=False)).to_be_visible(timeout=40000)
     onboarding=p.locator('#software-existing-package-tools')
     legacy_tools=onboarding.locator('details').first
-    expect(onboarding).to_be_focused()
+    expect_focus_with_evidence(onboarding,'Legacy upload review receives explicit application focus')
     expect(onboarding.locator('input[name=title]')).to_have_value('Installed Browser Capture')
     expect(onboarding.locator('input[name=version]')).to_have_value('4.0.0')
     check('Legacy upload success targets and opens the existing-package review section',
@@ -1047,7 +1053,7 @@ def run_browser(env, browser):
     p.get_by_role('button',name='Save draft product').click()
     expect(p.get_by_text('Draft software product saved.',exact=False)).to_be_visible(timeout=40000)
     onboarding=p.locator('#software-existing-package-tools');legacy_tools=onboarding.locator('details').first
-    expect(onboarding).to_be_focused()
+    expect_focus_with_evidence(onboarding,'Legacy save review receives explicit application focus')
     check('Legacy save success keeps the advanced existing-product section visibly open',
           urlparse(p.url).fragment=='software-existing-package-tools'
           and 'software_product' in parse_qs(urlparse(p.url).query)
@@ -1067,7 +1073,7 @@ def run_browser(env, browser):
     p.get_by_role('link',name='Add another version').click()
     onboarding=p.locator('#software-existing-package-tools');legacy_tools=onboarding.locator('details').first
     expect(onboarding.get_by_role('heading',name='Existing software packages')).to_be_visible()
-    expect(onboarding).to_be_focused()
+    expect_focus_with_evidence(onboarding,'Add another version receives explicit application focus')
     check('License review Add another version deep link opens the existing-product upload controls',
           urlparse(p.url).fragment=='software-existing-package-tools'
           and 'software_product' in parse_qs(urlparse(p.url).query)
