@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -27,21 +28,29 @@ def run() -> list[dict]:
     licensing_guide = (
         ROOT / "docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md"
     ).read_text(encoding="utf-8")
-    adult_core_skus = (
-        "SOFTWARE-ADULT-CORE-LITE",
-        "SOFTWARE-ADULT-CORE-LITE-MONTH",
-        "SOFTWARE-ADULT-CORE-LITE-YEAR",
-        "SOFTWARE-ADULT-CORE-PRO",
-        "SOFTWARE-ADULT-CORE-PRO-MONTH",
-        "SOFTWARE-ADULT-CORE-PRO-YEAR",
+    adult_core_section = licensing_guide.split(
+        "## Adult Core beta.13 six-product staging catalog\n", 1
+    )[1].split("\n## Issue a license\n", 1)[0]
+    adult_core_rows = (
+        "| `SOFTWARE-ADULT-CORE-LITE` | Lite | One time | Universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-LITE-MONTH` | Lite | Monthly | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-LITE-YEAR` | Lite | Annual | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-PRO` | Pro | One time | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-PRO-MONTH` | Pro | Monthly | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-PRO-YEAR` | Pro | Annual | Same universal full-install archive |",
     )
-    assert all(licensing_guide.count("`" + sku + "`") == 1 for sku in adult_core_skus)
-    assert "5dafcd18338834df111402b6d7475c6cb287b8f3" in licensing_guide
-    assert "adult-core-1.0.0-beta.13.zip" in licensing_guide
-    assert "4f9125748535985ddcb1ed12ee8f63bf1e83a4ed2dad7b2cc68f60a0c2b1598b" in licensing_guide
-    assert "Same universal full-install archive" in licensing_guide
-    assert "Do not\ncopy prices" in licensing_guide
-    assert "Adult Core-specific issuer logic" in licensing_guide
+    actual_rows = tuple(
+        line for line in adult_core_section.splitlines()
+        if line.startswith("| `SOFTWARE-ADULT-CORE-")
+    )
+    assert actual_rows == adult_core_rows
+    assert "| Exact SKU | Edition | Billing term | Package |" in adult_core_section
+    assert "5dafcd18338834df111402b6d7475c6cb287b8f3" in adult_core_section
+    assert "adult-core-1.0.0-beta.13.zip" in adult_core_section
+    assert "4f9125748535985ddcb1ed12ee8f63bf1e83a4ed2dad7b2cc68f60a0c2b1598b" in adult_core_section
+    assert "Do not\ncopy prices" in adult_core_section
+    assert "Adult Core-specific issuer logic" in adult_core_section
+    assert re.search(r"(?:[$€£]\s*\d|\bUSD\s+\d|\b\d+(?:\.\d{2})?\s+USD\b)", adult_core_section) is None
     passed("Signed beta.2 guide binds current Adult Core source, six SKUs and one package without prices")
     workflow = (ROOT / ".github/workflows/private-staging-release.yml").read_text(encoding="utf-8")
     required_workflow_controls = (
