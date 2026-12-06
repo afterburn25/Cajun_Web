@@ -1014,6 +1014,10 @@ def run_browser(env, browser):
         try:expect(locator).to_be_focused()
         except AssertionError as error:raise AssertionError(label+'; active_element='+json.dumps(active_element(),sort_keys=True)) from error
         active=active_element();check(label+' active element evidence '+json.dumps(active,sort_keys=True),active['id']==locator.get_attribute('id'))
+    def advanced_quick_issue():
+        details=p.locator('#license-create > details').filter(has_text='Advanced quick issue for experienced administrators')
+        expect(details).to_have_count(1)
+        return details
     p.goto(catalog);expect(p.get_by_role('heading',name='Add software',exact=True)).to_be_visible()
     onboarding=p.locator('#software-existing-package-tools')
     legacy_tools=onboarding.locator('details').first
@@ -1063,8 +1067,8 @@ def run_browser(env, browser):
     check('Installed onboarding browser retains the reviewed package owner-private',
           db("SELECT is_published FROM ci_software_assets WHERE sku='SOFTWARE-INSTALLED-CAPTURE' AND version='4.0.0'")==[{'is_published':0}])
     p.goto(licenses+'#license-create')
-    no_release_quick=p.locator('#license-create details').filter(has_text='Advanced quick issue').first
-    no_release_quick.locator('summary').click()
+    no_release_quick=advanced_quick_issue()
+    no_release_quick.get_by_text('Advanced quick issue for experienced administrators',exact=True).click()
     no_release_quick.locator('[name=product_id]').select_option('SOFTWARE-INSTALLED-CAPTURE')
     no_release_quick.locator('[name=customer_id]').select_option('1')
     no_release_quick.locator('[name=domain]').fill('no-release.example')
@@ -1295,15 +1299,15 @@ def run_browser(env, browser):
     p.goto(licenses+'#license-create')
     license_wizard=p.locator('#license-create')
     expect(license_wizard.get_by_role('heading',name='Step 1 of 6',exact=False)).to_be_visible()
-    quick_issue=license_wizard.locator('details').filter(has_text='Advanced quick issue').first
+    quick_issue=advanced_quick_issue()
     check('Installed license wizard keeps the experienced quick-issue form collapsed',
           not quick_issue.evaluate('element => element.open'))
-    quick_issue.locator('summary').click();expect(quick_issue).to_have_js_property('open',True)
+    quick_issue.get_by_text('Advanced quick issue for experienced administrators',exact=True).click();expect(quick_issue).to_have_js_property('open',True)
     quick_issue.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
     quick_issue.locator('[name=customer_id]').select_option('1')
     quick_issue.locator('[name=domain]').fill('invalid domain')
     quick_issue.get_by_role('button',name='Review customer license').click()
-    license_wizard=p.locator('#license-create');quick_issue=license_wizard.locator('details').filter(has_text='Advanced quick issue').first
+    license_wizard=p.locator('#license-create');quick_issue=advanced_quick_issue()
     expect(p.get_by_role('alert')).to_contain_text('Invalid installation domain.')
     check('Quick-issue validation overrides the stale stored review and reopens current corrective values',
           quick_issue.evaluate('element => element.open')
