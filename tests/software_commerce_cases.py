@@ -1219,6 +1219,7 @@ def run_browser(env, browser):
     resume_form.get_by_role('button',name='Resume Browser alternate draft 1',exact=False).click()
     expect(wizard.get_by_role('heading',name='Pricing and billing')).to_be_visible()
     resumed_choices=wizard.locator('details').filter(has_text='Resume another saved draft')
+    resumed_choices.locator('summary').click()
     expect(resumed_choices.get_by_role(
         'button',name='Resume Browser alternate draft 1',exact=False)).to_have_count(0)
     expect(resumed_choices.get_by_role(
