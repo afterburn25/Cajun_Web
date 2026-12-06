@@ -163,7 +163,7 @@ function setup_expected_files(): array { return [
     'app/activity/events.php'=>'c9cc1e4d73f89054f5380cce72ddbfadf700218926282a3cfe288e4b11711c14',
     'app/backups/archive.php'=>'8c02e5361957f16cf4e9196ad76491ae79838c17d6f1855a47900ae0fe05cd1e',
     'app/backups/records.php'=>'fa5a8c6968688c3ef566e8f1ffdc60704ff1db729ec5c2ea443bbbcc44fe0c38',
-    'app/billing/attempts.php'=>'54a83bc2bafd6b5783d246ce01d0e4bdba3524595640b0da57959f1e05aebfd6',
+    'app/billing/attempts.php'=>'a4dab7055ede93bba9992c60f74b461afcfc45a75b5fd09813183f9ed480eaf5',
     'app/billing/authorize.php'=>'72ae8bd186180f179f2c7d09f3f9248944ff4eab2227bcca79bf0e430a0641c4',
     'app/billing/authorize_net_client.php'=>'4fefc8fd35ce9bcbe15a443ab38893cafe99830bed8e87c09a1e2e5a6537a016',
     'app/billing/authorize_net_contract.php'=>'1f54b01aeb7df7e991c472953e90bef42e27c047a895db198b92c6c2faa01bbc',
