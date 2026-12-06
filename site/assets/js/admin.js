@@ -108,9 +108,17 @@ for(const fieldset of document.querySelectorAll('[data-software-editions]')){
 }
 
 if(location.hash){
- let target=null;
- try{target=document.querySelector(location.hash);}catch(e){/* Ignore malformed external fragments. */}
- if(target?.matches('[data-admin-deep-link-target]'))requestAnimationFrame(()=>target.focus({preventScroll:true}));
+ const focusDeepLink=()=>{
+  let target=null;
+  try{target=document.querySelector(location.hash);}catch(e){/* Ignore malformed external fragments. */}
+  if(target?.matches('[data-admin-deep-link-target]')){
+   const active=document.activeElement;
+   if(active&&active!==document.body&&active!==document.documentElement&&active!==target)return;
+   target.focus({preventScroll:true});
+  }
+ };
+ requestAnimationFrame(focusDeepLink);
+ window.addEventListener('pageshow',focusDeepLink,{once:true});
 }
 
 for(const form of document.querySelectorAll('form[data-software-package-upload]')){
