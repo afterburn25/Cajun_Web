@@ -25,6 +25,9 @@ def validate(text):
     check('Every hosted lane uses reviewed signed-source image admission and retains failure evidence before package networking',text.count('sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-ubuntu')==2 and text.count('prepare-ubuntu >')==2 and text.count('|| status=$?')>=2 and text.count('sudo test -f qa/ubuntu-apt-source-preflight.json')==2 and text.count('sudo mv qa/ubuntu-apt-source-preflight.json')==2 and text.count('if [ -f qa/ubuntu-apt-source.json ]; then sudo mv qa/ubuntu-apt-source.json')==2 and text.count('runner-image.log')==2 and text.index('prepare_ubuntu_apt.py prepare-ubuntu')<text.index('docker build --build-arg PHP_VERSION='))
     check('Source gate proves workflow, syntax, mirrors and exact portable counts','python3 tests/mail_flags_native_workflow_contract.py' in text and 'python3 -m py_compile tests/mail_inbox_cases.py tests/mail_inbox_http_server.py tests/mail_message_cases.py' in text and "for file in FlagSession.php FlagWriter.php ReadProfile.php ReceivingFailure.php" in text and 'flags="-n -d extension=ctype"' in text and text.count('php $flags tests/mail-receiving/flag_test.php')==1 and text.count('php $flags tests/database_schema_registry_policy.php')==1 and "('flags',48),('schema-registry',416)" in text and "assert report['passed'] is True and len(report['checks'])==count" in text and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text)
     check('Supported PHP and database matrix is complete',"php: ['8.2', '8.4']" in text and 'database: [mariadb, mysql]' in text and "image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11' || 'mysql:8.4' }}" in text)
+    assigned_port='CWP_TEST_PORT: ${{ job.services.database.ports[3306] }}'
+    port_lines=[line.strip() for line in text.splitlines() if line.strip().startswith('CWP_TEST_PORT:')]
+    check('Every native SQL step uses one dynamically assigned database service port',text.count("ports: ['")==1 and text.count("ports: ['3306']")==1 and port_lines==[assigned_port,assigned_port])
     check('Disposable official PHP includes PDO MySQL and mbstring','FROM php:${PHP_VERSION}-cli' in text and 'docker-php-ext-install pdo_mysql mbstring' in text)
     check('MySQL trigger fixtures receive only their required local setting',"SET GLOBAL log_bin_trust_function_creators=1" in text and '${{ job.services.database.id }}' in text and 'mysql-global.stdout.log' in text and 'mysql-global.stderr.log' in text)
     check('Synthetic database readiness is bounded and retained','for($i=0;$i<60;$i++)' in text and 'usleep(500000)' in text and 'readiness.stdout.log' in text and 'readiness.stderr.log' in text)
@@ -41,6 +44,8 @@ def self_test(text):
     mutations=(
         ('reduced PHP matrix',"php: ['8.2', '8.4']","php: ['8.4']"),
         ('reduced database matrix','database: [mariadb, mysql]','database: [mysql]'),
+        ('fixed database host port',"ports: ['3306']","ports: ['33306:3306']"),
+        ('lost assigned database port','CWP_TEST_PORT: ${{ job.services.database.ports[3306] }}','CWP_TEST_PORT: 3306'),
         ('moving source','ref: ${{ github.event.pull_request.head.sha || github.sha }}','ref: main'),
         ('writable repository','contents: read','contents: write'),
         ('rerun acceptance','test "$CWP_RUN_ATTEMPT" = "1"','test -n "$CWP_RUN_ATTEMPT"'),
