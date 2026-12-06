@@ -2,10 +2,10 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 $filter=is_string($_GET['status']??null)?$_GET['status']:'active';if (!in_array($filter,['active','all','requested','confirmed','declined','cancelled'],true))$filter='active';
-$search=is_string($_GET['q']??null)?trim($_GET['q']):'';$search=substr($search,0,80);
+$search=is_string($_GET['q']??null)?trim($_GET['q']):'';$search=substr($search,0,80);while($search!==''&&preg_match('//u',$search)!==1)$search=substr($search,0,-1);
 $page=max(1,min((int)($_GET['page']??1),100000));$params=[];$conditions=[];
 if ($filter==='active') {$conditions[]="a.status IN ('requested','confirmed') AND a.ends_at>?";$params[] = time();}elseif ($filter!=='all') {$conditions[]='a.status=?';$params[]=$filter;}
-if ($search!=='') {$conditions[]='(l.name LIKE ? OR l.email LIKE ? OR l.reference LIKE ?)';$pattern='%'.$search.'%';array_push($params,$pattern,$pattern,$pattern);}
+if ($search!=='') {$conditions[]="(l.name LIKE ? ESCAPE '=' OR l.email LIKE ? ESCAPE '=' OR l.reference LIKE ? ESCAPE '=')";$pattern='%'.strtr($search,['='=>'==','%'=>'=%','_'=>'=_']).'%';array_push($params,$pattern,$pattern,$pattern);}
 $where=$conditions?' WHERE '.implode(' AND ',$conditions):'';
 $rows=all('SELECT a.*,l.name,l.email,l.reference FROM '.table('appointments').' a JOIN '.table('leads').' l ON l.id=a.lead_id'.$where.' ORDER BY a.starts_at,a.id LIMIT 26 OFFSET '.(($page-1)*25),$params);$settings=appointments_settings();
 $visible=array_slice($rows,0,25);$requested=count(array_filter($visible,static fn(array $row):bool=>$row['status']==='requested'));$confirmed=count(array_filter($visible,static fn(array $row):bool=>$row['status']==='confirmed'));

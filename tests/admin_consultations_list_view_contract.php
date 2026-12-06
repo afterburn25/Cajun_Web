@@ -42,8 +42,8 @@ try{
     aclv_ok('List escapes prospect identity in text and accessible labels',str_contains($html,'Pending &lt;Prospect&gt;')&&!str_contains($html,'Pending <Prospect>')&&str_contains($html,'aria-label="Open consultation for Pending &lt;Prospect&gt;"'));
     aclv_ok('List uses a keyboard-accessible responsive table',str_contains($html,'class="admin-card table-wrap" role="region" aria-label="Consultation appointments" tabindex="0"')&&str_contains($html,'<caption class="sr-only">')&&substr_count($html,'scope="col"')===5);
     aclv_ok('List retains every supported status filter',array_reduce(['active','all','requested','confirmed','declined','cancelled'],static fn(bool $ok,string $value):bool=>$ok&&str_contains($html,'value="'.$value.'"'),true));
-    aclv_ok('List search is trimmed, bounded and escaped',str_contains($source,"substr(\$search,0,80)")&&str_contains($html,'name="q" type="search" value="Prospect"')&&str_contains($html,'maxlength="80"'));
-    aclv_ok('List query uses bound status and search parameters',str_contains($aclvSql,'a.status=?')&&str_contains($aclvSql,'l.name LIKE ?')&&$aclvParams===['requested','%Prospect%','%Prospect%','%Prospect%']);
+    aclv_ok('List search is trimmed, complete-character bounded and escaped',str_contains($source,"substr(\$search,0,80)")&&str_contains($source,"while(\$search!==''&&preg_match('//u',\$search)!==1)")&&str_contains($html,'name="q" type="search" value="Prospect"')&&str_contains($html,'maxlength="80"'));
+    aclv_ok('List query uses bound status and explicit literal-search semantics',str_contains($aclvSql,'a.status=?')&&substr_count($aclvSql,"LIKE ? ESCAPE '='")===3&&$aclvParams===['requested','%Prospect%','%Prospect%','%Prospect%']);
     aclv_ok('Filter targets the established administration route',str_contains($html,'method="get" action="/admin/index.php"')&&str_contains($html,'name="view" value="consultations"'));
     aclv_ok('List states the no-message boundary and separate staff decision',str_contains($html,'without implying that a customer message or calendar invitation was sent')&&str_contains($html,'Contact the prospect separately about every decision'));
     aclv_ok('Pagination is bounded and truthful on page one',str_contains($html,'Page 1')&&!str_contains($html,'← Previous')&&!str_contains($html,'Next →')&&str_contains($source,'LIMIT 26 OFFSET'));
@@ -53,6 +53,14 @@ try{
     $_GET=['status'=>'all','q'=>'Needle','page'=>'1'];
     $paged=aclv_render($root.'/site/admin/views/appointments.php');
     aclv_ok('List renders twenty-five rows and preserves filters in next-page navigation',substr_count($paged,'class="row-link"')===25&&str_contains($paged,'view=consultations&amp;page=2&amp;status=all&amp;q=Needle')&&str_contains($paged,'Next →'));
+
+    $aclvRows=[];$_GET=['status'=>'all','q'=>'50%_=','page'=>'1'];
+    aclv_render($root.'/site/admin/views/appointments.php');
+    aclv_ok('Percent underscore and escape characters remain literal bound search text',$aclvParams===['%50=%=_==%','%50=%=_==%','%50=%=_==%']&&substr_count($aclvSql,"LIKE ? ESCAPE '='")===3);
+
+    $complete=str_repeat('é',39);$aclvRows=[];$_GET=['status'=>'all','q'=>$complete.'€tail','page'=>'1'];
+    $multibyte=aclv_render($root.'/site/admin/views/appointments.php');
+    aclv_ok('Multibyte search is cut only at a complete UTF-8 boundary',preg_match('//u',$multibyte)===1&&str_contains($multibyte,'name="q" type="search" value="'.$complete.'"')&&$aclvParams===['%'.$complete.'%','%'.$complete.'%','%'.$complete.'%']);
 
     $aclvRows=[];$aclvSettings=['enabled'=>0];$_GET=['status'=>'bogus','q'=>'<missing>','page'=>'100001'];
     $empty=aclv_render($root.'/site/admin/views/appointments.php');
