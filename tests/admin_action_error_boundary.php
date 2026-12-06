@@ -259,6 +259,7 @@ aeb_ok($regressions===[],'Previously omitted routed mail and finance correction 
 $retainedCorrections=[
     'app/settings/revisions.php'=>'Another session changed this content. Reload and review the newer version before saving.',
     'app/marketing/reviews.php'=>'This review changed. Reload before saving; your submitted values remain below.',
+    'app/billing/attempts.php'=>'Invoice not found or already recorded as paid.',
     'app/licenses/legacy.php'=>'This invoice already has a license. Review its existing record.',
     'app/licenses/software_license_wizard.php'=>'This license wizard step is stale. Reload and review the current selections.',
     'app/licenses/software_onboarding.php'=>'The staged ZIP changed. Upload it again; no product was changed.',
