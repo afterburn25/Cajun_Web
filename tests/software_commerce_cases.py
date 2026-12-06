@@ -1217,7 +1217,14 @@ def run_browser(env, browser):
     resume_form=resume_details.locator('form').filter(
         has=p.locator(f'[name="draft_key"][value="{alternate["request_key"]}"]'))
     resume_form.get_by_role('button',name='Resume Browser alternate draft 1',exact=False).click()
-    expect(wizard.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    expect(wizard.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    resumed_choices=wizard.locator('details').filter(has_text='Resume another saved draft')
+    expect(resumed_choices.get_by_role(
+        'button',name='Resume Browser alternate draft 1',exact=False)).to_have_count(0)
+    expect(resumed_choices.get_by_role(
+        'button',name='Resume Installed Guided Product',exact=False)).to_be_visible()
+    check('Installed product wizard resumes the alternate draft at its next saved step',
+          parse_qs(urlparse(p.url).query).get('software_wizard_step')==['2'])
     stale_step=stale_save.locator('form').filter(
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     stale_step.locator('[name=software_description]').fill('A stale tab must not overwrite the resumed draft.')
