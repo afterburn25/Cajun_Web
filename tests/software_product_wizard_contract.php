@@ -23,6 +23,7 @@ try{
     $view=spw_source('site/admin/views/software_onboarding.php');
     $components=spw_source('site/includes/layout/admin_components.php');
     $service=spw_source('site/app/licenses/software_onboarding.php');
+    $router=spw_source('site/admin/controllers/router.php');
     $studio=spw_source('site/admin/controllers/studio.php');
     $controller=spw_source('site/admin/controllers/catalog.php');
     $actions=spw_source('site/admin/controllers/actions.php');
@@ -173,10 +174,18 @@ try{
         &&str_contains($workflow,'php8.3 tests/software_product_wizard_contract.php')
         &&str_contains($workflow,'php8.3 -n tests/software_product_wizard_contract.php')
         &&str_contains($workflow,"cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}")
+        &&substr_count($workflow,"      - 'site/admin/controllers/router.php'")===1
         &&substr_count($workflow,"      - 'site/admin/controllers/studio.php'")===1
         &&substr_count($workflow,"      - 'site/includes/layout/admin.php'")===1
         &&substr_count($workflow,"      - 'site/includes/layout/admin_components.php'")===1
-        &&str_contains($workflow,'site/admin/controllers/studio.php site/admin/controllers/catalog.php site/admin/views/software_onboarding.php site/includes/layout/admin.php site/includes/layout/admin_components.php site/app/licenses/software_onboarding.php')
+        &&str_contains($workflow,'site/admin/controllers/router.php site/admin/controllers/studio.php site/admin/controllers/catalog.php site/admin/views/software_onboarding.php site/includes/layout/admin.php site/includes/layout/admin_components.php site/app/licenses/software_onboarding.php')
+        &&str_contains($router,"require CWP_CODE_ROOT.'/includes/layout/admin.php';")
+        &&str_contains($router,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
+        &&str_contains($router,"require_once CWP_CODE_ROOT.'/admin/controllers/catalog.php';")
+        &&strpos($router,"require CWP_CODE_ROOT.'/includes/layout/admin.php';")
+            <strpos($router,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
+        &&strpos($router,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
+            <strpos($router,"require_once CWP_CODE_ROOT.'/admin/controllers/catalog.php';")
         &&str_contains($studio,'function studio_hidden(string $name,mixed $value): void')
         &&str_contains($native,"require_once CWP_CODE_ROOT.'/includes/layout/admin.php';")
         &&str_contains($native,"require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';")
