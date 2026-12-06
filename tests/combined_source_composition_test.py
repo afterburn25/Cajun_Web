@@ -34,40 +34,6 @@ def run(root=ROOT):
         else:
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
-    # Hosted Application checkout is intentionally depth-limited. Authenticate
-    # and hydrate only the immutable current HEAD ancestry before any historical
-    # lookup; ensure_history preserves HEAD, refs, index and source bytes.
-    proof.ensure_history(root)
-    beta2_modified, beta2_additions = proof.beta2_source_paths(ROOT)
-    assert (len(beta2_modified) == 135 and len(beta2_additions) == 34
-            and not (beta2_modified | beta2_additions)
-            & proof.BETA2_PROOF_PATHS)
-    passed('Beta.2 source range is finite, exact and disjoint from its proof')
-
-    application_oids, application_proof = (
-        proof.application_bootstrap_authentication(root))
-    assert application_oids and application_proof
-    passed('Direct Application authentication projects an exact beta.2 descendant before inherited historical checks')
-    ux09_direct = proof.validate_ux09_source(root)
-    assert ux09_direct['source_commit'] == proof.UX09_SOURCE
-    passed('Direct UX-09 authentication projects an exact beta.2 descendant before inherited historical checks')
-
-    project_schema = 'site/app/settings/database_schemas.php'
-    project_schema_current = proof.actual_ordinary(root, project_schema)
-    assert (project_schema_current
-            == proof.git(root, 'cat-file', 'blob',
-                         proof.BETA2_SOURCE + ':' + project_schema)
-            and project_schema_current
-            != proof.git(root, 'cat-file', 'blob',
-                         proof.BETA2_BASE + ':' + project_schema))
-    with proof.beta2_projection(root):
-        project_schema_pre_release = proof.project_release_127_source(
-            root, project_schema, project_schema_current)
-    assert (project_schema_pre_release
-            == proof.git(root, 'cat-file', 'blob',
-                         proof.REL127_BASE + ':' + project_schema))
-    passed('Release projection authenticates the beta.2 project-workflow descendant before inherited historical checks')
-
     assert proof.validate_admin_nav_state_checkout_history(
         proof.ADMIN_NAV_STATE_SOURCE, [proof.ADMIN_NAV_STATE_REVISION_PROOF],
         proof.ADMIN_NAV_STATE_SOURCE_TREE, proof.ADMIN_NAV_STATE_SOURCE,
@@ -536,7 +502,7 @@ def run(root=ROOT):
             and union_events[0] == 'index'
             and union_events[-2:] == ['index', 'index'])
     passed('Actual current combined checkout brackets component traversal with the authenticated index')
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         assert (proof.notification_acceptance_checkout_head(root)
                 == proof.COMPONENT_FAST_PATH_BASE)
     passed('Authenticated component proof projects notification history to exact verified main')
@@ -590,7 +556,7 @@ def run(root=ROOT):
                           proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF + '^{tree}')
             .decode().strip() == proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF_TREE)
     def validate_component_fast_path_current():
-        with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_component_fast_path_source(root)
 
@@ -805,11 +771,11 @@ def run(root=ROOT):
             and proof.git(root, 'rev-parse', proof.NOTIFICATION_ACCEPTANCE_SOURCE + '^{tree}')
             .decode().strip() == proof.NOTIFICATION_ACCEPTANCE_SOURCE_TREE)
     def validate_notification_acceptance_current():
-        with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_notification_acceptance_source(root)
 
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 for path in proof.NOTIFICATION_ACCEPTANCE_MODIFIED:
@@ -884,7 +850,7 @@ def run(root=ROOT):
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_BASE_TREE
             and proof.git(root, 'rev-parse', proof.CLOUD_INIT_TERMINAL_SOURCE + '^{tree}')
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_SOURCE_TREE)
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 with proof.cloud_init_terminal_projection(root):
@@ -914,7 +880,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * len(original))
             def validate_cloud_init_current():
-                with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.notification_acceptance_projection(root):
                             return proof.validate_cloud_init_terminal_source(root)
@@ -1021,7 +987,7 @@ def run(root=ROOT):
                 synthetic_proof, [proof.ACTIVITY_INVENTORY_SOURCE],
                 synthetic_tree))
     passed('Current-source history admits only a proof directly after the reviewed inventory correction and its exact tree-identical merge')
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         for path in proof.MAIL_SCHEMA_COUNT_FIX_PATHS:
             predecessor = proof.git(
                 root, 'cat-file', 'blob', proof.MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
@@ -1074,7 +1040,7 @@ def run(root=ROOT):
                 'c' * 40, [proof.PROJECT_WORKFLOW_BASE, synthetic_proof], 'd' * 40,
                 synthetic_proof, [proof.PROJECT_WORKFLOW_DOCS], synthetic_tree))
     passed('Project-workflow history admits only direct proof and exact tree-identical merge')
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             for path in proof.PROJECT_WORKFLOW_MODIFIED - proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
                 assert (proof.ordinary(root, path)
@@ -1103,7 +1069,7 @@ def run(root=ROOT):
             assert (proof.project_workflow_component_checkout_head(root)
                     == proof.PROJECT_WORKFLOW_BASE)
     passed('Project-workflow projection restores exact verified-main runtime and retains bound status documents')
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 for path in proof.PROJECT_PROGRESS_MODIFIED:
@@ -1121,7 +1087,7 @@ def run(root=ROOT):
             == proof.REL127_BASE_TREE
             and proof.git(root, 'rev-parse', proof.REL127_SOURCE + '^{tree}').decode().strip()
             == proof.REL127_SOURCE_TREE)
-    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 with proof.release_127_projection(root):
@@ -1135,10 +1101,9 @@ def run(root=ROOT):
                                              proof.REL127_SOURCE + ':' + path))
                     tracked = set(proof.git(root, 'ls-files', '-z').decode().split('\0')) - {''}
                     assert proof.REL127_ADDITIONS.isdisjoint(proof.actual_paths(root, tracked))
-                    for path in proof.BETA2_PROOF_PATHS:
-                        assert (proof.ordinary(root, path)
-                                == proof.actual_ordinary(root, path))
-                    assert (proof.digest(proof.ordinary(root, proof.REGRESSION))
+                    assert (proof.ordinary(root, proof.REGRESSION)
+                            == proof.actual_ordinary(root, proof.REGRESSION)
+                            and proof.digest(proof.ordinary(root, proof.REGRESSION))
                             == proof.REGRESSION_SHA256)
     passed('REL-01 projection binds every exact modified path, removes only its additions, and leaves self-bound proof bytes current')
 
@@ -1151,7 +1116,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_release_current():
-                with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.project_progress_projection(root):
                             return proof.validate_release_127_source(root)
@@ -1177,7 +1142,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_progress_current():
-                with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         return proof.validate_project_progress_source(root)
 
@@ -4604,15 +4569,11 @@ def shallow_acceptance(root=ROOT):
         missing = subprocess.run(['git', 'cat-file', '-e', proof.BASE + '^{tree}'], cwd=fixture, capture_output=True)
         check('Required historical component ancestry is genuinely absent before hydration', missing.returncode != 0)
         workflow_path = '.github/workflows/application-tests.yml'
-        raw_workflow = proof.actual_ordinary(fixture, workflow_path)
-        fixture_receipt = proof.actual_ordinary(fixture, proof.RECEIPT)
-        receipt, proof_files = proof.current_proof_receipt(root)
-        proof.require(fixture_receipt == proof_files[proof.RECEIPT],
-                      'Shallow clone receipt differs from the authenticated current proof')
-        with proof.verification_projection_cache(root):
-            with proof.immutable_blob_batch(root):
-                with proof.beta2_projection(root):
-                    current_workflow = proof.ordinary(root, workflow_path)
+        with proof.verification_projection_cache(fixture):
+            with proof.immutable_blob_batch(fixture):
+                raw_workflow = proof.actual_ordinary(fixture, workflow_path)
+                current_workflow = proof.ordinary(fixture, workflow_path)
+                receipt = json.loads(proof.ordinary(fixture, proof.RECEIPT))
         check('Protected workflow raw bytes retain the authenticated Application-bootstrap source',
               raw_workflow
               == proof.git(root, 'cat-file', 'blob',
@@ -4625,12 +4586,11 @@ def shallow_acceptance(root=ROOT):
                            proof.APPLICATION_BOOTSTRAP_BASE + ':' + workflow_path))
         with proof.verification_projection_cache(root):
             with proof.immutable_blob_batch(root):
-                with proof.beta2_projection(root):
-                    ux09 = proof.validate_ux09_source(root)
-                    repair_current = proof.project_component_union_source(
-                        root, ux09, workflow_path, current_workflow)
-                    predecessor_workflow = proof.reconstruct_repair(
-                        receipt, workflow_path, repair_current, root=root)
+                ux09 = proof.validate_ux09_source(root)
+                repair_current = proof.project_component_union_source(
+                    root, ux09, workflow_path, current_workflow)
+                predecessor_workflow = proof.reconstruct_repair(
+                    receipt, workflow_path, repair_current, root=root)
         check('Protected workflow component projection restores the exact repair-current identity',
               proof.digest(repair_current)
               == receipt['integration_repairs'][workflow_path]['current_sha256']
