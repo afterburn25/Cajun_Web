@@ -1185,6 +1185,9 @@ def run_browser(env, browser):
     expect(wizard.locator('[data-software-edition="1"]')).to_be_visible()
     check('Installed product wizard add-edition control moves keyboard focus to the new name',
           p.evaluate('document.activeElement && document.activeElement.name')=='edition_name_1')
+    check('Installed product wizard binds two visible editions before validation',
+          wizard.locator('[data-software-edition-count]').input_value()=='2'
+          and wizard.locator('[data-software-edition]:visible').count()==2)
     wizard.locator('[name=software_name]').fill('Installed Guided Product')
     wizard.locator('[name=software_description]').fill('Generic installed-browser wizard acceptance product.')
     wizard.locator('[name=edition_name_0]').fill('Lite')
@@ -1193,11 +1196,16 @@ def run_browser(env, browser):
     wizard.locator('[name=edition_description_1]').fill('Professional edition')
     wizard.locator('button[name=wizard_target][value="1"]').click()
     expect(wizard.get_by_role('alert')).to_contain_text('Each edition needs a different name.')
-    check('Installed product validation recovers all posted Step 1 values and edition visibility',
-          wizard.locator('[name=software_name]').input_value()=='Installed Guided Product'
-          and wizard.locator('[name=edition_name_0]').input_value()=='Lite'
-          and wizard.locator('[name=edition_name_1]').input_value()=='Lite'
-          and wizard.locator('[data-software-edition]:visible').count()==2)
+    check('Installed product validation recovers the posted software name',
+          wizard.locator('[name=software_name]').input_value()=='Installed Guided Product')
+    check('Installed product validation recovers the posted first edition name',
+          wizard.locator('[name=edition_name_0]').input_value()=='Lite')
+    check('Installed product validation recovers the posted duplicate edition name',
+          wizard.locator('[name=edition_name_1]').input_value()=='Lite')
+    check('Installed product validation recovers the authenticated edition count',
+          wizard.locator('[data-software-edition-count]').input_value()=='2')
+    check('Installed product validation server-renders exactly the recovered edition cards',
+          wizard.locator('[data-software-edition]:visible').count()==2)
     wizard.locator('[name=edition_name_1]').fill('Pro')
     wizard.locator('button[name=wizard_target][value="1"]').click()
     expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')

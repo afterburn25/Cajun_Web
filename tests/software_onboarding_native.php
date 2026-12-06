@@ -89,6 +89,30 @@ try{
         'Consumed wizard form token cannot be replayed');
     soon_ok(!software_onboarding_wizard_post_recovery_allowed(),
         'Rejected token replay clears posted-value recovery authority');
+    software_onboarding_wizard_clear();
+    $duplicatePost=soon_wizard_bound([
+        'wizard_step'=>'1','wizard_target'=>'1','software_name'=>'Recovered & Product',
+        'software_description'=>'Authenticated validation recovery.','image_ref'=>'','visibility'=>'draft',
+        // Deliberately stale: populated recovered fields remain authoritative
+        // for presentation after the exact one-use binding is authenticated.
+        'edition_count'=>'1','edition_name_0'=>'Lite','edition_description_0'=>'Entry edition',
+        'edition_name_1'=>'Lite','edition_description_1'=>'Professional edition',
+    ]);
+    $duplicateError='';
+    try{software_onboarding_wizard_step($duplicatePost);soon_ok(false,'Duplicate edition validation reaches the recovery response');}
+    catch(InvalidArgumentException $error){$duplicateError=$error->getMessage();soon_ok($duplicateError==='Each edition needs a different name.',
+        'Duplicate edition validation reaches the recovery response');}
+    $previousPost=$_POST;$_POST=['action'=>'catalog_software_wizard_step']+$duplicatePost;
+    ob_start();software_onboarding_wizard_admin_view($duplicateError);$duplicateHtml=(string)ob_get_clean();$_POST=$previousPost;
+    preg_match_all('/<div class="workspace-card software-edition-card"[^>]*>/', $duplicateHtml,$editionTags);
+    $hiddenTags=array_filter($editionTags[0]??[],static fn(string $tag):bool=>preg_match('/\shidden(?:\s|>)/',$tag)===1);
+    soon_ok(str_contains($duplicateHtml,'name="software_name" type="text" value="Recovered &amp; Product"')
+        &&substr_count($duplicateHtml,'type="text" value="Lite"')===2,
+        'Authenticated duplicate response escapes and recovers every posted product value');
+    soon_ok(str_contains($duplicateHtml,'name="edition_count" value="2" data-software-edition-count')
+        &&count($editionTags[0]??[])===6&&count($hiddenTags)===4
+        &&!str_contains($editionTags[0][0]??'',' hidden')&&!str_contains($editionTags[0][1]??'',' hidden'),
+        'Authenticated duplicate response server-renders both populated edition slots and hides the remaining four');
     foreach(['wizard_draft_key','wizard_draft_revision','wizard_document_hash'] as $field){
         $binding=software_onboarding_wizard_form_binding($seed);$tampered=soon_wizard_binding_input($binding);
         $tampered[$field]=$field==='wizard_draft_key'?str_repeat('a',64):($field==='wizard_draft_revision'?'1':str_repeat('b',64));

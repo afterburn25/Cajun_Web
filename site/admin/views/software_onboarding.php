@@ -15,6 +15,20 @@ function software_onboarding_product_choices(int $boundProductId):array{
 function software_onboarding_posted(string $name,string $fallback=''):string{
     return is_string($_POST[$name]??null)?$_POST[$name]:$fallback;
 }
+function software_onboarding_recovered_edition_count(array $draft,bool $recoverPosted):int{
+    $count=max(1,min(6,count($draft['editions'])));
+    if(!$recoverPosted)return $count;
+    $postedCount=$_POST['edition_count']??null;
+    if(is_string($postedCount)&&preg_match('/^[1-6]$/D',$postedCount))$count=max($count,(int)$postedCount);
+    // Edition values are independently recovered after an authenticated
+    // validation error. Never hide a populated recovered slot merely because
+    // the auxiliary client-maintained count was absent or stale.
+    for($index=0;$index<6;$index++)foreach(['edition_name_','edition_description_'] as $prefix){
+        $value=$_POST[$prefix.$index]??null;
+        if(is_string($value)&&trim($value)!=='')$count=max($count,$index+1);
+    }
+    return min(6,$count);
+}
 function software_onboarding_wizard_offer(array $draft,string $edition,string $term):?array{
     foreach($draft['offers'] as $offer)if($offer['edition_key']===$edition&&$offer['billing_term']===$term)return $offer;
     return null;
@@ -69,18 +83,17 @@ function software_onboarding_wizard_admin_view(string $error):void{
         admin_component_textarea('software-wizard-step1','software_description','Description',$description,['rows'=>4,'maxlength'=>1000],'Explain what the software does and who it is for.');
         admin_component_select('software-wizard-step1','visibility','Product visibility',['draft'=>'Private draft — publish only after release review'],'draft',[],'This wizard always creates a private draft. Publishing remains a separate reviewed action.'); ?>
         <details><summary>Advanced settings</summary><?php admin_component_input('software-wizard-step1','image_ref','Reviewed media identifier',$imageRef,'text',['maxlength'=>255,'placeholder'=>'reviewed-media-id'],'Optional. Use only an identifier from the reviewed media library, never a URL or file path.','',['summary'=>'This is an advanced reference to an already reviewed media item. It does not upload or fetch an image.','details'=>['when'=>'Leave this blank unless a reviewed media identifier is already available.','consequence'=>'An invalid or unavailable identifier cannot create or retrieve media.']]); ?></details>
-        <?php $editionCount=max(1,min(6,count($draft['editions'])));
-        if($recoverPosted&&is_string($_POST['edition_count']??null)&&preg_match('/^[1-6]$/D',$_POST['edition_count']))$editionCount=(int)$_POST['edition_count']; ?>
+        <?php $editionCount=software_onboarding_recovered_edition_count($draft,$recoverPosted); ?>
         <fieldset data-software-editions><legend>Available editions <?php admin_component_help('Editions','An edition is a customer-facing version of the same software, such as Standard or Pro. Billing choices are configured separately in the next step.'); ?></legend>
         <input type="hidden" name="edition_count" value="<?=$editionCount?>" data-software-edition-count>
         <div class="workspace-grid" id="software-edition-list" data-software-edition-list>
         <?php for($index=0;$index<6;$index++): $edition=$draft['editions'][$index]??['name'=>'','description'=>''];
             $editionName=$recoverPosted?software_onboarding_posted('edition_name_'.$index,$edition['name']):$edition['name'];
             $editionDescription=$recoverPosted?software_onboarding_posted('edition_description_'.$index,$edition['description']):$edition['description']; ?>
-            <div class="workspace-card software-edition-card" data-software-edition="<?=$index?>" data-software-edition-configured="<?=$index<$editionCount?'true':'false'?>"><strong>Edition <?=$index+1?></strong><?php admin_component_input('software-wizard-step1-edition-'.$index,'edition_name_'.$index,'Edition name',$editionName,'text',['maxlength'=>60,'required'=>$index===0],'Use the name customers compare, such as Lite or Pro.');admin_component_input('software-wizard-step1-edition-'.$index,'edition_description_'.$index,'Short edition description',$editionDescription,'text',['maxlength'=>300],'Summarize what distinguishes this edition.'); ?></div>
+            <div class="workspace-card software-edition-card" data-software-edition="<?=$index?>" data-software-edition-configured="<?=$index<$editionCount?'true':'false'?>"<?=$index<$editionCount?'':' hidden'?>><strong>Edition <?=$index+1?></strong><?php admin_component_input('software-wizard-step1-edition-'.$index,'edition_name_'.$index,'Edition name',$editionName,'text',['maxlength'=>60,'required'=>$index===0],'Use the name customers compare, such as Lite or Pro.');admin_component_input('software-wizard-step1-edition-'.$index,'edition_description_'.$index,'Short edition description',$editionDescription,'text',['maxlength'=>300],'Summarize what distinguishes this edition.'); ?></div>
         <?php endfor; ?></div>
         <div class="admin-page-actions" style="justify-content:flex-start"><button class="btn outline" type="button" data-software-edition-add aria-controls="software-edition-list"<?=$editionCount>=6?' hidden':''?>>Add another edition</button><span class="hint" data-software-edition-status aria-live="polite"><?=$editionCount?> of 6 edition slots shown.</span></div>
-        <noscript><p class="hint">JavaScript is unavailable, so all six optional edition slots are shown. Leave unused edition names blank.</p></noscript></fieldset>
+        <noscript><style>[data-software-editions] [data-software-edition][hidden]{display:block!important}</style><p class="hint">JavaScript is unavailable, so all six optional edition slots are shown. Leave unused edition names blank.</p></noscript></fieldset>
         <?php software_onboarding_wizard_form_actions(1,2); ?></form>
     <?php elseif($step===2): ?>
         <form method="post" data-admin-unsaved-warning><?php admin_action('catalog_software_wizard_step');software_onboarding_wizard_binding_fields($draft);studio_hidden('wizard_step',2); ?>

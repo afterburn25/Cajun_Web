@@ -67,9 +67,16 @@ try{
         &&str_contains($view,'data-software-edition-add')&&str_contains($view,'Add another edition')
         &&str_contains($view,'data-software-edition-configured='),
         'Product step renders only configured edition cards with an explicit bounded add control');
-    spw_ok(str_contains($view,'all six optional edition slots are shown')
+    spw_ok(str_contains($view,'function software_onboarding_recovered_edition_count(array $draft,bool $recoverPosted):int')
+        &&str_contains($view,"foreach(['edition_name_','edition_description_'] as \$prefix)")
+        &&str_contains($view,'$count=max($count,$index+1)')
+        &&str_contains($view,'$editionCount=software_onboarding_recovered_edition_count($draft,$recoverPosted);'),
+        'Authenticated validation recovery never hides a populated edition behind a stale auxiliary count');
+    spw_ok(str_contains($view,"?'':' hidden'?>>")
+        &&str_contains($view,'[data-software-editions] [data-software-edition][hidden]{display:block!important}')
+        &&str_contains($view,'all six optional edition slots are shown')
         &&str_contains($adminJs,'cards.forEach((card,index)=>{card.hidden=index>='),
-        'No-script product creation keeps all six edition slots available');
+        'Server-rendered edition visibility is authoritative while no-script creation retains all six slots');
     spw_ok(str_contains($adminJs,"cards.length!==6")&&str_contains($adminJs,"next.hidden=false;sync()")
         &&str_contains($adminJs,"input.focus()")&&str_contains($adminJs,"add.hidden=visible>=cards.length"),
         'Edition add control reveals one bounded slot, updates status and moves keyboard focus');
