@@ -85,7 +85,7 @@ $settingLabels=[
                 </details>
             <?php endif; ?>
 
-            <form method="post" aria-label="Restore <?=esc($label)?> from <?=esc((string)$r['created_at'])?> UTC">
+            <form method="post" aria-label="Restore <?=esc($label)?> from <?=esc((string)$r['created_at'])?> UTC, revision <?=esc((string)$id)?>">
                 <?php admin_action('studio_restore_content');
                 studio_hidden('id',$id);
                 studio_hidden('expected',hash('sha256',setting($r['setting_name'])));
