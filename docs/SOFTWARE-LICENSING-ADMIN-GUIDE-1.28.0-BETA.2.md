@@ -24,8 +24,12 @@ Verify that checksum and the Adult Core signed release-set before attaching the
 archive to Cajun Web Pro. The upgrade archive is not a separately licensed
 product asset.
 
-Create these six products through the same generic software wizard used for
-every present and future software family:
+Run **Add software** once. Set the software name to **Adult Core**, add the
+**Lite** and **Pro** editions, enable the one-time, monthly and annual offers
+for both editions, and upload the exact universal full-install archive once.
+The generic wizard creates one software group, two editions, six catalog
+offers and one group-level release automatically shared by every offer. Review
+the six generated SKUs before completing that single wizard run:
 
 | Exact SKU | Edition | Billing term | Package |
 |---|---|---|---|
@@ -39,10 +43,11 @@ every present and future software family:
 Keep all six products private drafts until their prices, terms, installation
 limits, update entitlements and support dates are entered and reviewed. Do not
 copy prices from another product, invent prices in code or documentation, or
-add Adult Core-specific issuer logic. Create one approved release record for
-the exact universal archive, then attach that identical release identity and
-SHA-256 to all six product policies. Confirm each SKU is unique and uses the
-expected `once`, `month` or `year` term before publication.
+add Adult Core-specific issuer logic. The wizard creates one owner-private
+group release from the uploaded archive; do not upload six archives or create
+six release records manually. Confirm every offer resolves to that same
+release identity and SHA-256, and that each unique SKU uses the expected
+`once`, `month` or `year` term before publication.
 
 For staging acceptance, issue a separate controlled test key for every SKU and
 registered disposable domain. Verify that the same archive installs under each

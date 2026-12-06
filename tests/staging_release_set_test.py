@@ -50,6 +50,10 @@ def run() -> list[dict]:
     assert "4f9125748535985ddcb1ed12ee8f63bf1e83a4ed2dad7b2cc68f60a0c2b1598b" in adult_core_section
     assert "Do not\ncopy prices" in adult_core_section
     assert "Adult Core-specific issuer logic" in adult_core_section
+    assert "Run **Add software** once" in adult_core_section
+    assert "one software group, two editions, six catalog\noffers" in adult_core_section
+    assert "one group-level release automatically shared by every offer" in adult_core_section
+    assert "do not upload six archives or create\nsix release records manually" in adult_core_section
     assert re.search(r"(?:[$€£]\s*\d|\bUSD\s+\d|\b\d+(?:\.\d{2})?\s+USD\b)", adult_core_section) is None
     passed("Signed beta.2 guide binds current Adult Core source, six SKUs and one package without prices")
     workflow = (ROOT / ".github/workflows/private-staging-release.yml").read_text(encoding="utf-8")
