@@ -127,9 +127,15 @@ try{
         &&str_contains($view,'role="region" aria-label="Edition pricing and billing options" tabindex="0"')
         &&str_contains(spw_source('site/assets/css/admin.css'),'.software-onboarding-layout>div{min-width:0}.software-pricing-table{max-width:100%;min-width:0;overscroll-behavior-x:contain}'),
         'Pricing matrix remains contained at narrow viewports and its intentional horizontal scroll is keyboard reachable');
-    spw_ok(str_contains($browser,"pricing_geometry['paneRight']<=pricing_geometry['gridRight']+1")
+    spw_ok(str_contains($browser,"p.evaluate('innerWidth')==320 and p.evaluate('innerHeight')==800")
+        &&str_contains($browser,"name='Edition pricing and billing options',exact=True")
+        &&str_contains($browser,"pricing_region.count()==1")
+        &&str_contains($browser,"pricing_geometry['paneRight']<=pricing_geometry['gridRight']+1")
+        &&str_contains($browser,"pricing_geometry['overflowX'] in ('auto','scroll')")
         &&str_contains($browser,"pricing_geometry['scroll']>pricing_geometry['client']")
-        &&str_contains($browser,"pricing_geometry['tabIndex']==0"),
+        &&str_contains($browser,"pricing_geometry['scrollStart']==0 and pricing_geometry['scrollEnd']>0")
+        &&str_contains($browser,"pricing_geometry['tabIndex']==0 and pricing_geometry['focused']")
+        &&str_contains($browser,"p.set_viewport_size({'width':1440,'height':1000})"),
         'Installed Step 2 mobile acceptance proves grid containment without hiding the locally scrollable pricing fields');
     $stepRead=strpos($service,"\$step=gint(\$input,'wizard_step',1,4);");
     $requestClear=strpos($service,"if(\$draft['request_key']!=='')",$stepRead===false?0:$stepRead);

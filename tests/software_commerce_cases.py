@@ -1308,15 +1308,30 @@ def run_browser(env, browser):
             wizard.locator(f'[name="offer_{edition}_{term}"]').check()
             wizard.locator(f'[name="price_{edition}_{term}"]').fill(price)
     capture_admin_wizard('Product wizard step 2','Software-Product-Wizard-Step-2')
-    pricing_region=wizard.get_by_role('region',name='Edition pricing and billing options')
+    p.set_viewport_size({'width':320,'height':800})
+    check('Product wizard step 2 containment probe uses the exact mobile viewport',
+          p.evaluate('innerWidth')==320 and p.evaluate('innerHeight')==800)
+    pricing_region=wizard.get_by_role('region',name='Edition pricing and billing options',exact=True)
+    check('Product wizard step 2 exposes one exact pricing region',pricing_region.count()==1)
     pricing_geometry=pricing_region.evaluate('''element => {
-      const box=element.getBoundingClientRect(),pane=element.closest('.software-onboarding-layout > div').getBoundingClientRect(),grid=element.closest('.software-onboarding-layout').getBoundingClientRect();
-      return {left:box.left,right:box.right,client:element.clientWidth,scroll:element.scrollWidth,tabIndex:element.tabIndex,paneRight:pane.right,gridRight:grid.right};
+      const box=element.getBoundingClientRect(),pane=element.closest('.software-onboarding-layout > div').getBoundingClientRect(),grid=element.closest('.software-onboarding-layout').getBoundingClientRect(),style=getComputedStyle(element);
+      element.scrollLeft=0;const scrollStart=element.scrollLeft;
+      element.scrollLeft=Math.min(48,element.scrollWidth-element.clientWidth);const scrollEnd=element.scrollLeft;
+      element.scrollLeft=0;element.focus();
+      return {left:box.left,right:box.right,client:element.clientWidth,scroll:element.scrollWidth,tabIndex:element.tabIndex,paneLeft:pane.left,paneRight:pane.right,gridLeft:grid.left,gridRight:grid.right,overflowX:style.overflowX,scrollStart,scrollEnd,focused:document.activeElement===element};
     }''')
     check('Product wizard step 2 mobile contains the pricing matrix in a keyboard-reachable local scroller',
-          pricing_geometry['left']>=-1 and pricing_geometry['right']<=p.evaluate('innerWidth')+1
+          p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+          and pricing_geometry['gridLeft']>=-1 and pricing_geometry['gridRight']<=p.evaluate('innerWidth')+1
+          and pricing_geometry['paneLeft']>=pricing_geometry['gridLeft']-1
           and pricing_geometry['paneRight']<=pricing_geometry['gridRight']+1
-          and pricing_geometry['scroll']>pricing_geometry['client'] and pricing_geometry['tabIndex']==0)
+          and pricing_geometry['left']>=pricing_geometry['paneLeft']-1
+          and pricing_geometry['right']<=pricing_geometry['paneRight']+1
+          and pricing_geometry['overflowX'] in ('auto','scroll')
+          and pricing_geometry['scroll']>pricing_geometry['client']
+          and pricing_geometry['scrollStart']==0 and pricing_geometry['scrollEnd']>0
+          and pricing_geometry['tabIndex']==0 and pricing_geometry['focused'])
+    p.set_viewport_size({'width':1440,'height':1000})
     wizard.locator('button[name=wizard_target][value="3"]').click()
     expect(wizard.get_by_role('heading',name='Licensing rules')).to_be_visible()
     first_rules=wizard.locator('fieldset.workspace-card').first
