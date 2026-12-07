@@ -60,12 +60,17 @@ $fresh = (int)one(
 $realProjects = (int)one(
     'SELECT COUNT(*) AS n FROM ' . table('projects') . " WHERE status='published' AND is_demo=0"
 )['n'];
-$emailAudit = one(
-    'SELECT MAX(CASE WHEN action=\'email.test\' THEN id ELSE 0 END) AS test_id,'
-    . ' MAX(CASE WHEN action=\'email.configure\' THEN id ELSE 0 END) AS configure_id'
-    . ' FROM ' . table('audit') . " WHERE action IN ('email.test','email.configure')"
-);
-$emailTransportAccepted = setting('email_mode', 'disabled') !== 'disabled'
+$emailMode = setting('email_mode', 'disabled');
+$emailGeneration = setting('email_configuration_generation', '');
+$emailGenerationValid = preg_match('/\A[a-f0-9]{32}\z/D', $emailGeneration) === 1;
+$emailAudit = $emailGenerationValid ? one(
+    'SELECT MAX(CASE WHEN action=\'email.test\' AND detail=? THEN id ELSE 0 END) AS test_id,'
+    . ' MAX(CASE WHEN action=\'email.configure\' AND detail=? THEN id ELSE 0 END) AS configure_id'
+    . ' FROM ' . table('audit') . " WHERE action IN ('email.test','email.configure')",
+    ['Configuration ' . $emailGeneration, 'Configuration ' . $emailGeneration . '; transport ' . $emailMode]
+) : ['test_id' => 0, 'configure_id' => 0];
+$emailTransportAccepted = $emailMode !== 'disabled'
+    && (int)($emailAudit['configure_id'] ?? 0) > 0
     && (int)($emailAudit['test_id'] ?? 0) > (int)($emailAudit['configure_id'] ?? 0);
 $setupChecks = [
     [

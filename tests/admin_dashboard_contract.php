@@ -14,9 +14,12 @@ function dashboard_ok(bool $condition, string $message): void {
 }
 function esc(mixed $value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function table(string $name): string { return 'ci_' . $name; }
-function one(string $sql): array {
+function one(string $sql, array $params = []): array {
     global $fixtureAudit;
-    if (str_contains($sql, 'FROM ci_audit')) { return $fixtureAudit; }
+    if (str_contains($sql, 'FROM ci_audit')) {
+        if ($params !== ['Configuration ' . str_repeat('a', 32), 'Configuration ' . str_repeat('a', 32) . '; transport smtp']) { throw new RuntimeException('Dashboard audit query is not bound to the exact current configuration generation.'); }
+        return $fixtureAudit;
+    }
     if (str_contains($sql, "ci_leads WHERE status='new'")) { return ['n' => 2]; }
     if (str_contains($sql, "ci_projects WHERE status='published' AND is_demo=0")) { return ['n' => 1]; }
     foreach (['projects' => 7, 'leads' => 5, 'services' => 3, 'testimonials' => 2] as $table => $count) {
@@ -61,7 +64,7 @@ function format_date(string $date): string { return substr($date, 0, 10); }
 function badge(string $status): string { return '<span class="status-badge ' . esc($status) . '">' . esc($status) . '</span>'; }
 
 $user = ['name' => 'Owner Person'];
-$fixtureSettings = ['email_mode' => 'smtp', 'contact_email' => '', 'site_published' => '0'];
+$fixtureSettings = ['email_mode' => 'smtp', 'email_configuration_generation' => str_repeat('a', 32), 'contact_email' => '', 'site_published' => '0'];
 $fixtureAudit = ['test_id' => 0, 'configure_id' => 9];
 $render = static function () use (&$user): string {
     ob_start();
@@ -106,7 +109,7 @@ try {
     dashboard_ok(str_contains($acceptedHtml, 'aria-valuenow="4"')
         && str_contains($acceptedHtml, 'aria-label="Email transport test accepted: Complete"'),
         'An accepted email.test event after the latest configuration must complete only the transport-test task.');
-    $fixtureSettings = ['email_mode' => 'smtp', 'contact_email' => 'public@example.invalid', 'site_published' => '1'];
+    $fixtureSettings = ['email_mode' => 'smtp', 'email_configuration_generation' => str_repeat('a', 32), 'contact_email' => 'public@example.invalid', 'site_published' => '1'];
     $completeHtml = $render();
     dashboard_ok(str_contains($completeHtml, 'aria-valuenow="6"')
         && str_contains($completeHtml, '>6 OF 6 COMPLETE</span>')
