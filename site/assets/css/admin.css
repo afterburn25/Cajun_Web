@@ -168,3 +168,4 @@
 .admin-body label,.admin-body .check{font-size:var(--admin-type-control)}
 .admin-body .hint,.admin-field__hint,.admin-field__error{font-size:var(--admin-type-small)}
 .admin-body .admin-profile span{font-size:var(--admin-type-control)!important}
+.admin-body input:not([type="checkbox"]):not([type="radio"]),.admin-body select,.admin-body textarea{box-sizing:border-box;min-width:0;max-width:100%}

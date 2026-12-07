@@ -171,8 +171,9 @@ component_ok(is_string($adminCss)
 component_ok(str_contains($adminCss, '.admin-body .chip,.admin-body .status-badge{font-size:var(--admin-type-small)}')
     && str_contains($adminCss, '.admin-body th{font-size:var(--admin-type-small)}')
     && str_contains($adminCss, '.admin-body td,.admin-body td strong{font-size:var(--admin-type-control)}')
-    && str_contains($adminCss, '.admin-body label,.admin-body .check{font-size:var(--admin-type-control)}'),
-    'Tables, status indicators and form labels must share the administration readability floor.');
+    && str_contains($adminCss, '.admin-body label,.admin-body .check{font-size:var(--admin-type-control)}')
+    && str_contains($adminCss, '.admin-body input:not([type="checkbox"]):not([type="radio"]),.admin-body select,.admin-body textarea{box-sizing:border-box;min-width:0;max-width:100%}'),
+    'Tables, status indicators and form controls must share the administration readability and containment floor.');
 $legacyCatalogLabel = strrpos($adminCss, '#catalog-products td[data-label]::before{content:attr(data-label)');
 $catalogLabelFloor = strrpos($adminCss, '.admin-body #catalog-products td[data-label]::before{font-size:var(--admin-type-small)}');
 $legacyProfile = strrpos($adminCss, '.admin-profile span{font-size:9px!important}');

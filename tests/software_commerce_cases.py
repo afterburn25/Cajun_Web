@@ -1180,15 +1180,22 @@ def run_browser(env, browser):
                   if(!region||!boundary)return {missing:true};
                   const boundaryStyle=getComputedStyle(boundary);
                   const regionStyle=getComputedStyle(region);
-                  const documentOffenders=[...document.body.querySelectorAll('*')].filter(node=>{
-                    if(region.contains(node))return false;
-                    const box=node.getBoundingClientRect();
-                    return box.left < -1 || box.right > innerWidth + 1;
-                  }).slice(0,12).map(node=>{const box=node.getBoundingClientRect(),style=getComputedStyle(node);return {
+                  const describe=node=>{const box=node.getBoundingClientRect(),style=getComputedStyle(node);return {
                     tag:node.tagName.toLowerCase(),id:node.id,className:typeof node.className==='string'?node.className:'',
                     name:node.getAttribute('name'),left:box.left,right:box.right,width:box.width,
                     clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,minWidth:style.minWidth,maxWidth:style.maxWidth,
-                    overflowX:style.overflowX,whiteSpace:style.whiteSpace};});
+                    overflowX:style.overflowX,whiteSpace:style.whiteSpace};};
+                  const locallyContained=node=>{const box=node.getBoundingClientRect();
+                    for(let ancestor=node.parentElement;ancestor&&ancestor!==document.body;ancestor=ancestor.parentElement){
+                      if(region===ancestor||region.contains(node))return true;
+                      const overflowX=getComputedStyle(ancestor).overflowX;
+                      if(!['auto','scroll','hidden','clip'].includes(overflowX))continue;
+                      const edge=ancestor.getBoundingClientRect();
+                      if(box.left<edge.left-1||box.right>edge.right+1)return true;
+                    }return false;};
+                  const nodes=[...document.body.querySelectorAll('*')];
+                  const rightOffenders=nodes.filter(node=>node.getBoundingClientRect().right>innerWidth+1&&!locallyContained(node)).slice(0,20).map(describe);
+                  const leftOffenders=nodes.filter(node=>node.getBoundingClientRect().left < -1&&!locallyContained(node)).slice(0,8).map(describe);
                   document.documentElement.scrollLeft=0;document.body.scrollLeft=0;region.scrollLeft=0;
                   const documentScrollStart=document.documentElement.scrollLeft;
                   const bodyScrollStart=document.body.scrollLeft;
@@ -1206,7 +1213,7 @@ def run_browser(env, browser):
                     regionClient:region.clientWidth,regionScroll:region.scrollWidth,
                     regionOverflowX:regionStyle.overflowX,regionContain:regionStyle.contain,
                     documentScrollStart,documentScrollEnd,bodyScrollStart,bodyScrollEnd,
-                    regionScrollStart,regionScrollEnd,steps:region.children.length,documentOffenders};
+                    regionScrollStart,regionScrollEnd,steps:region.children.length,rightOffenders,leftOffenders};
                 }''')
                 check(label+' mobile progress containment '+json.dumps(
                     progress_containment,sort_keys=True,separators=(',',':')),
