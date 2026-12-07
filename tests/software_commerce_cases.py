@@ -1646,7 +1646,8 @@ def run_browser(env, browser):
     expect(confirmation.locator('#license-copy-status')).not_to_have_text('Copy this key now and store it through an approved private channel.')
     check('Installed license wizard creates one reviewed key without payment, renewal, message or provider action',
           confirmation.get_by_text('No payment, automatic renewal, customer message, or provider operation was performed.').count()==1
-          and db("SELECT COUNT(*) AS n FROM ci_website_licenses WHERE customer_id=? AND product_id='SOFTWARE-HTTP-ACCEPT' AND domain='wizard-acceptance.example'",[created_customer_id])==[{'n':1}])
+          and db('SELECT COUNT(*) AS n FROM ci_website_licenses l JOIN ci_license_domains d ON d.license_id=l.id AND d.is_active=1 WHERE l.customer_id=? AND l.product_id=? AND d.domain=?',
+                 [created_customer_id,'SOFTWARE-HTTP-ACCEPT','wizard-acceptance.example'])==[{'n':1}])
     capture_admin_wizard('License wizard confirmation','Software-License-Wizard-Confirmation')
     visual_manifest=qa/'software-wizard-visual-evidence.json'
     check('Software wizard visual manifest target is new',not visual_manifest.exists())
