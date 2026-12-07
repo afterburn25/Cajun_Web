@@ -18,8 +18,14 @@ function table(string $name):string{return 'cwp_'.$name;}
 function all(string $sql,array $params=[]):array{
     global $portfolioProjects,$portfolioMedia;
     if(str_contains($sql,'cwp_media')){
-        if(str_contains($sql,'WHERE id IN'))return array_values(array_filter($portfolioMedia,static fn(array $row):bool=>in_array((string)$row['id'],$params,true)));
-        return array_slice($portfolioMedia,0,101);
+        $rows=str_contains($sql,'WHERE id IN')?array_values(array_filter($portfolioMedia,static fn(array $row):bool=>in_array((string)$row['id'],$params,true))):$portfolioMedia;
+        $idDirection=str_contains($sql,'created_at DESC,id DESC')?'desc':(str_contains($sql,'created_at DESC,id ASC')?'asc':'none');
+        usort($rows,static function(array $left,array $right)use($idDirection):int{
+            $byTime=strcmp((string)($right['created_at']??''),(string)($left['created_at']??''));
+            if($byTime!==0)return $byTime;
+            return match($idDirection){'desc'=>strcmp((string)$right['id'],(string)$left['id']),'asc'=>strcmp((string)$left['id'],(string)$right['id']),default=>0};
+        });
+        return str_contains($sql,'WHERE id IN')?$rows:array_slice($rows,0,101);
     }
     if(str_contains($sql,'cwp_projects'))return array_slice($portfolioProjects,0,101);
     throw new RuntimeException('Unexpected portfolio view query: '.$sql);
@@ -69,6 +75,9 @@ portfolio_ok(str_contains($source,'admin-context-panel')&&str_contains($source,'
 portfolio_ok(str_contains($source,'aria-describedby="portfolio-upload-help"')&&str_contains($source,'aria-labelledby="portfolio-guidance-title"'),'Upload help and assignment guidance have programmatic relationships.');
 portfolio_ok(substr_count($source,'LIMIT 101')===2&&substr_count($source,'array_slice(')===2&&str_contains($source,'count($projectRows)>100')&&str_contains($source,'count($latestMediaRows)>100'),'Project and recent-media reads use one sentinel row and cap their ordinary rendered sets at 100.');
 portfolio_ok(str_contains($source,"WHERE id IN (")&&str_contains($source,'$missingAssignedIds'),'The bounded media selector also retrieves older captures already assigned to visible projects instead of silently clearing them.');
+portfolio_ok(substr_count($source,"ORDER BY created_at DESC,id DESC")===2
+    &&str_contains($source,"SELECT id,original_name FROM '.table('media').' ORDER BY created_at DESC,id DESC LIMIT 101")
+    &&str_contains($source,"WHERE id IN ('.\$placeholders.') ORDER BY created_at DESC,id DESC"),'Recent and recovered assigned media use the same stable newest-first timestamp and identifier order.');
 portfolio_ok(str_contains($source,"SELECT COUNT(*) AS n FROM '.table('projects')")&&str_contains($source,"SELECT COUNT(*) AS n FROM '.table('media')"),'Displayed global totals come from retained database records rather than placeholders.');
 
 $mediaId='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -108,20 +117,36 @@ portfolio_ok(!str_contains($empty,'name="action" value="studio_portfolio"')&&str
 $noMedia=portfolio_render([['id'=>1,'title'=>'Unassigned project']],[],[]);
 portfolio_ok(str_contains($noMedia,'role="status">No portfolio captures are stored yet.')&&substr_count($noMedia,'>Not set</option>')===3,'A project without stored media receives an honest status and only the safe unassigned capture choice.');
 
+$tiedTimestamp='2026-12-06 20:00:00';
+$tied=portfolio_render(
+    [['id'=>15,'title'=>'Equal-time project']],
+    [
+        ['id'=>'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','original_name'=>'Equal A.png','created_at'=>$tiedTimestamp],
+        ['id'=>'cccccccccccccccccccccccccccccccc','original_name'=>'Equal C.png','created_at'=>$tiedTimestamp],
+        ['id'=>'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','original_name'=>'Equal B.png','created_at'=>$tiedTimestamp],
+    ],
+    []
+);
+$tiedC=strpos($tied,'Equal C.png');$tiedB=strpos($tied,'Equal B.png');$tiedA=strpos($tied,'Equal A.png');
+portfolio_ok($tiedC!==false&&$tiedB!==false&&$tiedA!==false&&$tiedC<$tiedB&&$tiedB<$tiedA,'Equal-timestamp recent media is rendered in deterministic descending identifier order.');
+
 $manyProjects=[];$manyMedia=[];$manySettings=[];
 for($index=102;$index>=1;$index--){
     $manyProjects[]=['id'=>$index,'title'=>'Bounded project '.$index];
     $mediaKey=str_pad(dechex($index),32,'0',STR_PAD_LEFT);
-    $manyMedia[]=['id'=>$mediaKey,'original_name'=>'Bounded media '.$index.'.png'];
+    $manyMedia[]=['id'=>$mediaKey,'original_name'=>'Bounded media '.$index.'.png','created_at'=>$tiedTimestamp];
 }
 $olderAssignedId=str_pad(dechex(1),32,'0',STR_PAD_LEFT);
-$manySettings['growth_portfolio_102']=['desktop'=>$olderAssignedId];
+$secondOlderAssignedId=str_pad(dechex(2),32,'0',STR_PAD_LEFT);
+$manySettings['growth_portfolio_102']=['desktop'=>$olderAssignedId,'mobile'=>$secondOlderAssignedId];
 $bounded=portfolio_render($manyProjects,$manyMedia,$manySettings);
+$assignedTwo=strpos($bounded,'Bounded media 2.png');$assignedOne=strpos($bounded,'Bounded media 1.png');
 portfolio_ok(substr_count($bounded,'name="action" value="studio_portfolio"')===100
     &&!str_contains($bounded,'id="portfolio-project-2"')
     &&str_contains($bounded,'Showing the latest 100 of 102 saved projects.')
     &&str_contains($bounded,'Selectors show the newest 100 of 102 stored images')
     &&str_contains($bounded,'value="'.$olderAssignedId.'" selected')
-    &&str_contains($bounded,'Bounded media 1.png'),'The rendered project set is capped at 100 while an older assigned capture is retained alongside the bounded recent-media options.');
+    &&str_contains($bounded,'value="'.$secondOlderAssignedId.'" selected')
+    &&$assignedTwo!==false&&$assignedOne!==false&&$assignedTwo<$assignedOne,'The rendered project set is capped at 100 while older equal-timestamp assigned captures are retained in deterministic descending identifier order.');
 
 echo json_encode(['passed'=>true,'checks'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;

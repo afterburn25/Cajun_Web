@@ -19,14 +19,14 @@ foreach($projects as $project){
     if($captureCount>0||($previews['walkthrough']??'')!==''||($previews['caption']??'')!=='')$configuredProjects++;
     $portfolio[]=['project'=>$project,'previews'=>$previews,'capture_count'=>$captureCount];
 }
-$latestMediaRows=all('SELECT id,original_name FROM '.table('media').' ORDER BY created_at DESC LIMIT 101');
+$latestMediaRows=all('SELECT id,original_name FROM '.table('media').' ORDER BY created_at DESC,id DESC LIMIT 101');
 $mediaMore=count($latestMediaRows)>100;
 $mediaRows=array_slice($latestMediaRows,0,100);
 $knownMediaIds=array_fill_keys(array_map('strval',array_column($mediaRows,'id')),true);
 $missingAssignedIds=array_values(array_diff(array_keys($assignedMediaIds),array_keys($knownMediaIds)));
 if($missingAssignedIds){
     $placeholders=implode(',',array_fill(0,count($missingAssignedIds),'?'));
-    foreach(all('SELECT id,original_name FROM '.table('media').' WHERE id IN ('.$placeholders.') ORDER BY created_at DESC',$missingAssignedIds) as $assignedMedia){
+    foreach(all('SELECT id,original_name FROM '.table('media').' WHERE id IN ('.$placeholders.') ORDER BY created_at DESC,id DESC',$missingAssignedIds) as $assignedMedia){
         $assignedId=(string)$assignedMedia['id'];
         if(!isset($knownMediaIds[$assignedId])){$mediaRows[]=$assignedMedia;$knownMediaIds[$assignedId]=true;}
     }
