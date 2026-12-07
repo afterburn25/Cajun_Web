@@ -51,7 +51,7 @@ else: ?>
         <td><?=badge($l['status'])?></td>
         <td><?=badge($l['notification_status'])?></td>
         <td><?=esc(format_date($l['created_at']))?></td>
-        <td><a class="row-link" href="<?=esc(admin_url('lead',['id'=>$l['id']]))?>" aria-label="Open inquiry from <?=esc($l['name'])?>">Open ↗</a></td>
+        <td><a class="row-link" href="<?=esc(admin_url('lead',['id'=>$l['id']]))?>" aria-label="Open inquiry from <?=esc($l['name'])?>, record <?=esc($l['id'])?>">Open ↗</a></td>
     </tr><?php endforeach;?></tbody>
 </table></div>
 <nav class="pagination" aria-label="Inquiry pages"><span><?=$countLabel?> · Page <?=$pg?> of <?=$pages?></span><?php if($pg>1):?><a href="<?=esc(admin_url('leads',['status'=>$status,'q'=>$search,'p'=>$pg-1]))?>">← Previous</a><?php endif;if($pg<$pages):?><a href="<?=esc(admin_url('leads',['status'=>$status,'q'=>$search,'p'=>$pg+1]))?>">Next →</a><?php endif;?></nav>
