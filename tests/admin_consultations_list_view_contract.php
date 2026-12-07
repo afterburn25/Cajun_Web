@@ -31,7 +31,7 @@ try{
     $future=time()+86400;
     $aclvRows=[
         ['id'=>1,'lead_id'=>7,'name'=>'Pending <Prospect>','email'=>'pending@example.invalid','reference'=>'CONS-0007','starts_at'=>$future,'ends_at'=>$future+1800,'timezone'=>'America/Chicago','status'=>'requested'],
-        ['id'=>2,'lead_id'=>8,'name'=>'Confirmed Prospect','email'=>'confirmed@example.invalid','reference'=>'CONS-0008','starts_at'=>$future+3600,'ends_at'=>$future+5400,'timezone'=>'UTC','status'=>'confirmed'],
+        ['id'=>2,'lead_id'=>8,'name'=>'Pending <Prospect>','email'=>'confirmed@example.invalid','reference'=>'CONS-<0008>&','starts_at'=>$future+3600,'ends_at'=>$future+5400,'timezone'=>'UTC','status'=>'confirmed'],
     ];
     $aclvSettings=['enabled'=>1];
     $_GET=['status'=>'requested','q'=>'  Prospect  ','page'=>'1'];
@@ -39,10 +39,12 @@ try{
 
     aclv_ok('List keeps its boot guard',str_contains($source,"if (!defined('CWP_BOOT'))"));
     aclv_ok('List renders actual on-page counts and configured state',str_contains($html,'2 appointments on this page · 1 pending · 1 confirmed')&&str_contains($html,'status-badge enabled'));
-    aclv_ok('List escapes prospect identity in text and accessible labels',str_contains($html,'Pending &lt;Prospect&gt;')&&!str_contains($html,'Pending <Prospect>')&&str_contains($html,'aria-label="Open consultation for Pending &lt;Prospect&gt;"'));
+    aclv_ok('List escapes prospect identity in text and accessible labels',str_contains($html,'Pending &lt;Prospect&gt;')&&!str_contains($html,'Pending <Prospect>'));
+    aclv_ok('Duplicate HTML-sensitive prospect names retain distinguishable escaped inquiry-reference labels',substr_count($html,'<strong>Pending &lt;Prospect&gt;</strong>')===2&&str_contains($html,'aria-label="Open consultation for Pending &lt;Prospect&gt;, inquiry CONS-0007"')&&str_contains($html,'aria-label="Open consultation for Pending &lt;Prospect&gt;, inquiry CONS-&lt;0008&gt;&amp;"')&&!str_contains($html,'CONS-<0008>&'));
     aclv_ok('List uses a keyboard-accessible responsive table',str_contains($html,'class="admin-card table-wrap" role="region" aria-label="Consultation appointments" tabindex="0"')&&str_contains($html,'<caption class="sr-only">')&&substr_count($html,'scope="col"')===5);
     aclv_ok('List retains every supported status filter',array_reduce(['active','all','requested','confirmed','declined','cancelled'],static fn(bool $ok,string $value):bool=>$ok&&str_contains($html,'value="'.$value.'"'),true));
     aclv_ok('List search is trimmed, complete-character bounded and escaped',str_contains($source,"substr(\$search,0,80)")&&str_contains($source,"while(\$search!==''&&preg_match('//u',\$search)!==1)")&&str_contains($html,'name="q" type="search" value="Prospect"')&&str_contains($html,'maxlength="80"'));
+    aclv_ok('List query selects only rendered appointment and prospect fields',str_contains($aclvSql,'SELECT a.lead_id,a.status,a.starts_at,a.ends_at,a.timezone,l.name,l.email,l.reference FROM ')&&!str_contains($aclvSql,'a.*'));
     aclv_ok('List query uses bound status and explicit literal-search semantics',str_contains($aclvSql,'a.status=?')&&substr_count($aclvSql,"LIKE ? ESCAPE '='")===3&&$aclvParams===['requested','%Prospect%','%Prospect%','%Prospect%']);
     aclv_ok('Filter targets the established administration route',str_contains($html,'method="get" action="/admin/index.php"')&&str_contains($html,'name="view" value="consultations"'));
     aclv_ok('List states the no-message boundary and separate staff decision',str_contains($html,'without implying that a customer message or calendar invitation was sent')&&str_contains($html,'Contact the prospect separately about every decision'));

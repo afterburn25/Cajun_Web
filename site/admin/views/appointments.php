@@ -7,7 +7,7 @@ $page=max(1,min((int)($_GET['page']??1),100000));$params=[];$conditions=[];
 if ($filter==='active') {$conditions[]="a.status IN ('requested','confirmed') AND a.ends_at>?";$params[] = time();}elseif ($filter!=='all') {$conditions[]='a.status=?';$params[]=$filter;}
 if ($search!=='') {$conditions[]="(l.name LIKE ? ESCAPE '=' OR l.email LIKE ? ESCAPE '=' OR l.reference LIKE ? ESCAPE '=')";$pattern='%'.strtr($search,['='=>'==','%'=>'=%','_'=>'=_']).'%';array_push($params,$pattern,$pattern,$pattern);}
 $where=$conditions?' WHERE '.implode(' AND ',$conditions):'';
-$rows=all('SELECT a.*,l.name,l.email,l.reference FROM '.table('appointments').' a JOIN '.table('leads').' l ON l.id=a.lead_id'.$where.' ORDER BY a.starts_at,a.id LIMIT 26 OFFSET '.(($page-1)*25),$params);$settings=appointments_settings();
+$rows=all('SELECT a.lead_id,a.status,a.starts_at,a.ends_at,a.timezone,l.name,l.email,l.reference FROM '.table('appointments').' a JOIN '.table('leads').' l ON l.id=a.lead_id'.$where.' ORDER BY a.starts_at,a.id LIMIT 26 OFFSET '.(($page-1)*25),$params);$settings=appointments_settings();
 $visible=array_slice($rows,0,25);$requested=count(array_filter($visible,static fn(array $row):bool=>$row['status']==='requested'));$confirmed=count(array_filter($visible,static fn(array $row):bool=>$row['status']==='confirmed'));
 ?>
 <div class="admin-toolbar">
@@ -27,7 +27,7 @@ $visible=array_slice($rows,0,25);$requested=count(array_filter($visible,static f
         <td><?=esc(appointments_label((int)$row['starts_at'],(int)$row['ends_at'],$row['timezone']))?><small><?=esc($row['timezone'])?></small></td>
         <td><?=badge($row['status'])?></td>
         <td><?=esc($row['reference'])?></td>
-        <td><a class="row-link" href="<?=esc(admin_url('consultation',['id'=>$row['lead_id']]))?>" aria-label="Open consultation for <?=esc($row['name'])?>">Open ↗</a></td>
+        <td><a class="row-link" href="<?=esc(admin_url('consultation',['id'=>$row['lead_id']]))?>" aria-label="Open consultation for <?=esc($row['name'])?>, inquiry <?=esc($row['reference'])?>">Open ↗</a></td>
     </tr><?php endforeach; ?></tbody>
 </table></div>
 <?php endif; ?>
