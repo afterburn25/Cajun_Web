@@ -20,8 +20,8 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "09cf14c7aac1d3703bd8ef90e55d7c02c1a849d0a7cd9ac4447504ca00bd3c4c",
-  "regression_sha256": "7a98459c42ac0eab3e46a59ffb950404e88273c52d1f8738472f4beb2bb86e49",
+  "verifier_sha256": "4e853f47a969c3a7eb60624f28145aea6f0a8bd43333f81a915ddc221cd22e87",
+  "regression_sha256": "5aa6c89eea74f43422ce12382151fdd64a5e4b93a7acd9146931feb8b15b5ed4",
   "adapters": {
     "tests/tickets_integration_contract.py": {
       "component": "account",
@@ -1865,7 +1865,7 @@
     },
     "site/admin/controllers/catalog.php": {
       "original_sha256": "b14e00fdae172fc823764eb642fc852fdec08b6fc17f7076808bcfc9a0ad5ce3",
-      "current_sha256": "586e03f6637fb952be7f095e28366e080ff83dec950681d888a1d2c82abd2ee2",
+      "current_sha256": "59a0ef95373cfad84942c9216c50ee039f3218a863db1764710ea2d1fdf15366",
       "edits": [
         [
           "            flash('Observed hosting type saved as a local draft, or its existing draft retained. Review its price, terms and image. No product was published or ordered.');redirect(admin_url('catalog',['id'=>$id]));\n        }\n        if($action==='catalog_import_image'){\n            $id=gint($_POST,'id',1,9999999);provider_catalog_import_image($id,gint($_POST,'revision',1,9999999),gint($_POST,'image_revision',0,9999999),posted('remove_image',1)==='1',posted('owner_password',1000));flash('Draft product image saved. Publication has not changed.');redirect(admin_url('catalog',['id'=>$id]));\n        }\n        throw new InvalidArgumentException('Unknown catalog import action.');\n    }\n",
