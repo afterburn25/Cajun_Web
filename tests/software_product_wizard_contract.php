@@ -261,8 +261,11 @@ try{
         &&substr_count($browser,'.admin-context-help')===4
         &&str_contains($browser,"not p.locator('.admin-sidebar').is_visible()")
         &&str_contains($browser,"p.locator('.sidebar-toggle').is_visible()")
+        &&str_contains($browser,"mobile progress containment ")
+        &&str_contains($browser,"boundaryOverflowX")
+        &&str_contains($browser,"regionScrollEnd")
         &&substr_count($browser,'capture_admin_wizard(')===15,
-        'Installed acceptance captures every product and license wizard state at deterministic desktop and 320px mobile viewports');
+        'Installed acceptance captures every product and license wizard state with deterministic 320px progress containment evidence');
     spw_ok(str_contains($browser,"navigation_search=p.locator('[data-admin-nav-search]')")
         &&str_contains($browser,"catalog_group=navigation.locator('[data-nav-group=\"catalog\"]')")
         &&str_contains($browser,"Installed administration search narrows organized navigation to the matching page")

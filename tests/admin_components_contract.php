@@ -153,7 +153,9 @@ component_ok(is_string($css) && str_contains($css, ':focus-visible') && str_cont
 component_ok(str_contains($css, '.admin-wizard-progress{min-width:0;max-width:100%')
     && str_contains($css, '.admin-wizard-progress>ol{box-sizing:border-box;')
     && str_contains($css, '.admin-wizard-progress>ol{contain:inline-size;display:flex;width:100%;overflow-x:auto;')
-    && str_contains($css, 'overscroll-behavior-inline:contain'),
+    && str_contains($css, 'overscroll-behavior-inline:contain')
+    && str_contains($css, '.admin-wizard-progress{overflow-x:hidden}')
+    && str_contains($css, '@supports (overflow:clip){@media(max-width:760px){.admin-wizard-progress{overflow-x:clip;overflow-clip-margin:8px}}}'),
     'Five- and six-step wizard progress must stay inside a bounded local mobile scroller.');
 component_ok(contrast_ratio('#f4d37c', '#0a1a2b') >= 4.5 && contrast_ratio('#dce7f0', '#10263a') >= 4.5, 'Primary help colors must meet WCAG AA contrast.');
 

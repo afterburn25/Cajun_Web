@@ -1171,6 +1171,57 @@ def run_browser(env, browser):
                     and pricing_containment['regionScrollStart']==0
                     and pricing_containment['regionScrollEnd']>0
                     and pricing_containment['offenders']==[])
+            if size=='Mobile':
+                progress_containment=p.evaluate('''() => {
+                  const region=document.querySelector('.admin-wizard-progress > ol');
+                  const boundary=region&&region.parentElement;
+                  const compact=node=>{const box=node.getBoundingClientRect();return {
+                    left:box.left,right:box.right,width:box.width};};
+                  if(!region||!boundary)return {missing:true};
+                  const boundaryStyle=getComputedStyle(boundary);
+                  const regionStyle=getComputedStyle(region);
+                  document.documentElement.scrollLeft=0;document.body.scrollLeft=0;region.scrollLeft=0;
+                  const documentScrollStart=document.documentElement.scrollLeft;
+                  const bodyScrollStart=document.body.scrollLeft;
+                  const regionScrollStart=region.scrollLeft;
+                  region.scrollLeft=Math.min(48,region.scrollWidth-region.clientWidth);
+                  const documentScrollEnd=document.documentElement.scrollLeft;
+                  const bodyScrollEnd=document.body.scrollLeft;
+                  const regionScrollEnd=region.scrollLeft;
+                  region.scrollLeft=0;
+                  return {missing:false,innerWidth,documentWidth:document.documentElement.scrollWidth,
+                    bodyWidth:document.body.scrollWidth,boundary:compact(boundary),region:compact(region),
+                    boundaryClient:boundary.clientWidth,boundaryScroll:boundary.scrollWidth,
+                    boundaryOverflowX:boundaryStyle.overflowX,
+                    boundaryOverflowClipMargin:boundaryStyle.overflowClipMargin,
+                    regionClient:region.clientWidth,regionScroll:region.scrollWidth,
+                    regionOverflowX:regionStyle.overflowX,regionContain:regionStyle.contain,
+                    documentScrollStart,documentScrollEnd,bodyScrollStart,bodyScrollEnd,
+                    regionScrollStart,regionScrollEnd,steps:region.children.length};
+                }''')
+                check(label+' mobile progress containment '+json.dumps(
+                    progress_containment,sort_keys=True,separators=(',',':')),
+                    not progress_containment.get('missing')
+                    and progress_containment['innerWidth']==320
+                    and progress_containment['documentWidth']<=321
+                    and progress_containment['bodyWidth']<=321
+                    and progress_containment['boundary']['left']>=-1
+                    and progress_containment['boundary']['right']<=321
+                    and progress_containment['region']['left']>=progress_containment['boundary']['left']-1
+                    and progress_containment['region']['right']<=progress_containment['boundary']['right']+1
+                    and progress_containment['boundaryClient']>0
+                    and progress_containment['regionClient']>0
+                    and progress_containment['regionScroll']>progress_containment['regionClient']
+                    and progress_containment['boundaryOverflowX'] in ('hidden','clip')
+                    and progress_containment['regionOverflowX'] in ('auto','scroll')
+                    and 'inline-size' in progress_containment['regionContain']
+                    and progress_containment['documentScrollStart']==0
+                    and progress_containment['documentScrollEnd']==0
+                    and progress_containment['bodyScrollStart']==0
+                    and progress_containment['bodyScrollEnd']==0
+                    and progress_containment['regionScrollStart']==0
+                    and progress_containment['regionScrollEnd']>0
+                    and progress_containment['steps'] in (5,6))
             check(label+' '+size.lower()+' fits viewport',
                   p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
             if size=='Mobile':
