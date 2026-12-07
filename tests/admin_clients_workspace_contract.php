@@ -241,6 +241,12 @@ $invalidUtf8=render_client_workspace($clients,[],[],true,null,null,['q'=>"broken
 client_workspace_ok(str_contains($invalidUtf8,'North &lt;script&gt;')&&str_contains($invalidUtf8,'Archived Client')
     &&str_contains($invalidUtf8,'name="q" type="search" value=""'), 'Invalid UTF-8 search fails closed to the bounded default list.');
 
+foreach(["\0archived"=>'leading',"archived\0"=>'trailing',"arch\0ived"=>'embedded'] as $nulSearch=>$position){
+    $nulResult=render_client_workspace($clients,[],[],true,null,null,['q'=>$nulSearch]);
+    client_workspace_ok(str_contains($nulResult,'North &lt;script&gt;')&&str_contains($nulResult,'Archived Client')
+        &&str_contains($nulResult,'name="q" type="search" value=""'), ucfirst($position).' NUL search is rejected before trimming or filtering.');
+}
+
 $literalClients=[
     ['id'=>12,'name'=>'Literal 50%_= customer','email'=>'literal@example.invalid','active'=>1,'auth_version'=>'client-v12'],
     ['id'=>11,'name'=>'Wildcard 50expandedZ= decoy','email'=>'wildcard@example.invalid','active'=>1,'auth_version'=>'client-v11'],
@@ -321,6 +327,8 @@ client_workspace_ok(count($progressIds)===100
 $source = file_get_contents(CWP_CODE_ROOT.'/admin/views/studio/clients.php');
 client_workspace_ok(is_string($source) && str_contains($source, "ORDER BY id DESC LIMIT 100"), 'The client read model remains bounded to the latest 100 records.');
 client_workspace_ok(str_contains((string)$source,"is_string(\$_GET['q']??null)")
+    &&str_contains((string)$source,'!str_contains($requestedSearch,"\\0")')
+    &&str_contains((string)$source,'?trim($requestedSearch)')
     &&str_contains((string)$source,"preg_match('/^.{0,120}/us',\$clientSearch,\$match)")
     &&!str_contains((string)$source,'strlen($requestedSearch)')
     &&str_contains((string)$source,"in_array(\$requestedStatus,['active','inactive'],true)")
