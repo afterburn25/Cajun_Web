@@ -1107,11 +1107,30 @@ def run_browser(env, browser):
                   const identify=node=>node.tagName.toLowerCase()
                     +(node.id?'#'+node.id:'')
                     +([...node.classList].slice(0,3).map(value=>'.'+value).join(''));
+                  const clippedLocally=node=>{
+                    const closed=node.closest('details:not([open])');
+                    if(closed){
+                      const summary=closed.querySelector(':scope > summary');
+                      if(!summary||!summary.contains(node))return true;
+                    }
+                    const box=node.getBoundingClientRect();
+                    for(let ancestor=node.parentElement;ancestor&&ancestor!==document.body;ancestor=ancestor.parentElement){
+                      const overflowX=getComputedStyle(ancestor).overflowX;
+                      if(!['auto','scroll','hidden','clip'].includes(overflowX))continue;
+                      const boundary=ancestor.getBoundingClientRect();
+                      if(box.left<boundary.left-1||box.right>boundary.right+1)return true;
+                    }
+                    return false;
+                  };
                   const offenders=[...document.body.querySelectorAll('*')]
                     .filter(node=>node!==region&&!region.contains(node))
-                    .map(node=>({node:identify(node),...compact(node)}))
+                    .map(node=>({element:node,node:identify(node),...compact(node)}))
                     .filter(item=>item.width>0&&item.right>innerWidth+1)
+                    .filter(item=>!clippedLocally(item.element))
+                    .map(({element,...item})=>item)
                     .slice(0,12);
+                  const active=document.activeElement,activeStyle=active?getComputedStyle(active):null;
+                  const activeRect=active?compact(active):null;
                   document.documentElement.scrollLeft=0;document.body.scrollLeft=0;region.scrollLeft=0;
                   const documentScrollStart=document.documentElement.scrollLeft;
                   const regionScrollStart=region.scrollLeft;
@@ -1119,12 +1138,14 @@ def run_browser(env, browser):
                   const documentScrollEnd=document.documentElement.scrollLeft;
                   const regionScrollEnd=region.scrollLeft;
                   region.scrollLeft=0;
-                  const style=getComputedStyle(region),active=document.activeElement;
+                  const style=getComputedStyle(region);
                   return {innerWidth,documentWidth:document.documentElement.scrollWidth,
                     bodyWidth:document.body.scrollWidth,grid:compact(grid),pane:compact(pane),
                     form:compact(form),region:compact(region),regionClient:region.clientWidth,
                     regionScroll:region.scrollWidth,overflowX:style.overflowX,
                     activeName:active&&active.getAttribute('name'),activeInside:region.contains(active),
+                    activeRect,activeOutlineWidth:activeStyle&&activeStyle.outlineWidth,
+                    activeOutlineOffset:activeStyle&&activeStyle.outlineOffset,
                     documentScrollStart,documentScrollEnd,regionScrollStart,regionScrollEnd,offenders};
                 }''')
                 check('Product wizard step 2 mobile populated focused containment '+json.dumps(
@@ -1145,6 +1166,8 @@ def run_browser(env, browser):
                     and pricing_containment['overflowX'] in ('auto','scroll')
                     and pricing_containment['activeName']=='price_1_year'
                     and pricing_containment['activeInside']
+                    and pricing_containment['activeOutlineWidth']=='2px'
+                    and pricing_containment['activeOutlineOffset']=='-2px'
                     and pricing_containment['documentScrollStart']==0
                     and pricing_containment['documentScrollEnd']==0
                     and pricing_containment['regionScrollStart']==0
