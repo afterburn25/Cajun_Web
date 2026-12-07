@@ -1027,7 +1027,8 @@ def run_browser(env, browser):
                 has=p.locator('button[name=wizard_move][value="next"]'))
         else:
             form=root.locator('form').filter(
-                has=p.locator('input[name=action][value="software_license_review"]'))
+                has=p.locator('input[name=action][value="software_license_review"]')).filter(
+                has=p.get_by_role('button',name='Continue to exact policy review',exact=True))
         expect(form).to_have_count(1)
         return form
     p.goto(catalog);expect(p.get_by_role('heading',name='Add software',exact=True)).to_be_visible()

@@ -268,6 +268,7 @@ try{
         &&str_contains($browser,'if step<6:')
         &&str_contains($browser,'button[name=wizard_move][value="next"]')
         &&str_contains($browser,'input[name=action][value="software_license_review"]')
+        &&str_contains($browser,"has=p.get_by_role('button',name='Continue to exact policy review',exact=True)")
         &&str_contains($browser,'license_form=guided_license_form(3)')
         &&str_contains($browser,"license_form.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')")
         &&!str_contains($browser,"license_wizard.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')")
