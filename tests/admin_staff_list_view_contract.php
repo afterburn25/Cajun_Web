@@ -9,8 +9,8 @@ function asl_render_worker(string $scenario,string $root):never {
     $_SESSION=[];
     $GLOBALS['asl_rows']=$scenario==='empty'?[]:[
         ['id'=>7,'name'=>'Owner <Primary>','email'=>'owner+primary@example.invalid','password_hash'=>'PRIVATE_OWNER_HASH','role'=>'owner','enabled'=>1,'permissions'=>'[]'],
-        ['id'=>8,'name'=>'Alex & Team','email'=>'alex@example.invalid','password_hash'=>'PRIVATE_ADMIN_HASH','role'=>'administrator','enabled'=>1,'permissions'=>'["clients.manage"]'],
-        ['id'=>9,'name'=>'Setup Pending','email'=>'pending@example.invalid','password_hash'=>'','role'=>'administrator','enabled'=>1,'permissions'=>'[]'],
+        ['id'=>8,'name'=>'Alex <Team>','email'=>'alex@example.invalid','password_hash'=>'PRIVATE_ADMIN_HASH','role'=>'administrator','enabled'=>1,'permissions'=>'["clients.manage"]'],
+        ['id'=>9,'name'=>'Alex <Team>','email'=>'pending@example.invalid','password_hash'=>'','role'=>'administrator','enabled'=>1,'permissions'=>'[]'],
         ['id'=>10,'name'=>'Former Owner','email'=>'former@example.invalid','password_hash'=>'PRIVATE_DISABLED_HASH','role'=>'owner','enabled'=>0,'permissions'=>'[]'],
     ];
     function esc(mixed $value):string{return htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
@@ -48,14 +48,16 @@ asl_ok('Team list renders cleanly',$render['status']===0&&$render['error']==='')
 asl_ok('Summary is labelled for assistive technology',str_contains($html,'class="admin-summary-panel" aria-labelledby="staff-summary-title"')&&str_contains($html,'id="staff-summary-title">Team access summary'));
 asl_ok('Summary counts are derived from the complete saved team',str_contains($html,'<dt>Administrators</dt><dd>4</dd>')&&str_contains($html,'<dt>Ready to sign in</dt><dd>2</dd>')&&str_contains($html,'<dt>Setup needed</dt><dd>1</dd>')&&str_contains($html,'<dt>Disabled</dt><dd>1</dd>')&&str_contains($html,'<dt>Owners</dt><dd>2</dd>'));
 asl_ok('Summary truthfully states its read-only effect',str_contains($html,'Viewing this page does not create links, send email or change access.'));
-asl_ok('Semantic team collection and each card have stable accessible labels',str_contains($html,'<section class="workspace-grid" aria-labelledby="staff-team-title">')&&str_contains($html,'aria-labelledby="staff-member-7"')&&str_contains($html,'id="staff-member-7"')&&str_contains($html,'</section><p class="hint">Access changes invalidate'));
+asl_ok('Semantic team collection and each card have stable accessible labels',str_contains($html,'<section class="workspace-grid" aria-labelledby="staff-team-title">')&&str_contains($html,'aria-labelledby="staff-member-7"')&&str_contains($html,'id="staff-member-7" aria-label="Administrator Owner &lt;Primary&gt;, record #7, your account"')&&str_contains($html,'</section><p class="hint">Access changes invalidate'));
 asl_ok('Current account is distinguished in its heading',str_contains($html,'Owner &lt;Primary&gt; · Your account'));
-asl_ok('Names and addresses remain escaped',str_contains($html,'Owner &lt;Primary&gt;')&&!str_contains($html,'Owner <Primary>')&&str_contains($html,'Alex &amp; Team')&&!str_contains($html,'Alex & Team'));
+asl_ok('Names and addresses remain escaped',str_contains($html,'Owner &lt;Primary&gt;')&&!str_contains($html,'Owner <Primary>')&&substr_count($html,'Alex &lt;Team&gt;')>=2&&!str_contains($html,'Alex <Team>'));
 asl_ok('Cards expose truthful role descriptions',str_contains($html,'Owner — all administration controls')&&str_contains($html,'Administrator — selected access only'));
 asl_ok('Cards distinguish ready, setup-needed and disabled status',substr_count($html,'>Ready to sign in</span>')===2&&str_contains($html,'>Password setup needed</span>')&&str_contains($html,'>Disabled</span>'));
 asl_ok('Password hashes never render',!str_contains($html,'PRIVATE_OWNER_HASH')&&!str_contains($html,'PRIVATE_ADMIN_HASH')&&!str_contains($html,'PRIVATE_DISABLED_HASH'));
 asl_ok('Existing save controls remain for add and every account',substr_count($html,'name="action" value="staff_save"')===5&&str_contains($html,'name="id" value="0"')&&str_contains($html,'Save access and revoke old sessions'));
 asl_ok('Setup-link controls remain limited to enabled other accounts',substr_count($html,'name="action" value="staff_invite"')===2&&substr_count($html,'Create / replace setup link')===2);
+asl_ok('Duplicate HTML-sensitive administrator names retain distinct edit forms and controls',str_contains($html,'aria-label="Edit administrator Alex &lt;Team&gt;, record #8"')&&str_contains($html,'aria-label="Edit administrator Alex &lt;Team&gt;, record #9"')&&str_contains($html,'aria-label="Save access for administrator Alex &lt;Team&gt;, record #8 and revoke old sessions"')&&str_contains($html,'aria-label="Save access for administrator Alex &lt;Team&gt;, record #9 and revoke old sessions"'));
+asl_ok('Duplicate administrator setup-link controls retain distinct escaped record identities',substr_count($html,'aria-label="Create or replace setup link for administrator Alex &lt;Team&gt;, record #8"')===2&&substr_count($html,'aria-label="Create or replace setup link for administrator Alex &lt;Team&gt;, record #9"')===2&&!str_contains($html,'aria-label="Create or replace setup link for administrator Alex <Team>'));
 asl_ok('No setup link is created merely by viewing the list',!str_contains($html,'data-staff-invite'));
 
 $empty=asl_render('empty');$emptyHtml=$empty['html'];
