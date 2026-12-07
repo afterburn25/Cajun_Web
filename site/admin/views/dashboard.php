@@ -60,6 +60,13 @@ $fresh = (int)one(
 $realProjects = (int)one(
     'SELECT COUNT(*) AS n FROM ' . table('projects') . " WHERE status='published' AND is_demo=0"
 )['n'];
+$emailAudit = one(
+    'SELECT MAX(CASE WHEN action=\'email.test\' THEN id ELSE 0 END) AS test_id,'
+    . ' MAX(CASE WHEN action=\'email.configure\' THEN id ELSE 0 END) AS configure_id'
+    . ' FROM ' . table('audit') . " WHERE action IN ('email.test','email.configure')"
+);
+$emailTransportAccepted = setting('email_mode', 'disabled') !== 'disabled'
+    && (int)($emailAudit['test_id'] ?? 0) > (int)($emailAudit['configure_id'] ?? 0);
 $setupChecks = [
     [
         'label' => 'Secure connection',
@@ -74,10 +81,10 @@ $setupChecks = [
         'next' => 'Remove the installer after confirming this installation is complete.',
     ],
     [
-        'label' => 'Email method configured',
-        'complete' => setting('email_mode') !== 'disabled',
+        'label' => 'Email transport test accepted',
+        'complete' => $emailTransportAccepted,
         'link' => 'email',
-        'next' => 'Choose and save an email delivery method, then send a test message.',
+        'next' => 'Send an email delivery test, then confirm that the message arrives in the administrator inbox.',
     ],
     [
         'label' => 'Public business email added',
@@ -126,6 +133,7 @@ foreach ($setupChecks as $check) {
 <?php else: ?>
     <p class="hint">Essential setup is complete. Recheck email delivery, backups, and integrations before important launches.</p>
 <?php endif; ?>
+    <p class="hint">An accepted email transport test is not proof of inbox delivery. Confirm receipt in the administrator inbox and spam folder.</p>
   </section>
 </div>
 
