@@ -1308,6 +1308,15 @@ def run_browser(env, browser):
             wizard.locator(f'[name="offer_{edition}_{term}"]').check()
             wizard.locator(f'[name="price_{edition}_{term}"]').fill(price)
     capture_admin_wizard('Product wizard step 2','Software-Product-Wizard-Step-2')
+    pricing_region=wizard.get_by_role('region',name='Edition pricing and billing options')
+    pricing_geometry=pricing_region.evaluate('''element => {
+      const box=element.getBoundingClientRect(),pane=element.closest('.software-onboarding-layout > div').getBoundingClientRect(),grid=element.closest('.software-onboarding-layout').getBoundingClientRect();
+      return {left:box.left,right:box.right,client:element.clientWidth,scroll:element.scrollWidth,tabIndex:element.tabIndex,paneRight:pane.right,gridRight:grid.right};
+    }''')
+    check('Product wizard step 2 mobile contains the pricing matrix in a keyboard-reachable local scroller',
+          pricing_geometry['left']>=-1 and pricing_geometry['right']<=p.evaluate('innerWidth')+1
+          and pricing_geometry['paneRight']<=pricing_geometry['gridRight']+1
+          and pricing_geometry['scroll']>pricing_geometry['client'] and pricing_geometry['tabIndex']==0)
     wizard.locator('button[name=wizard_target][value="3"]').click()
     expect(wizard.get_by_role('heading',name='Licensing rules')).to_be_visible()
     first_rules=wizard.locator('fieldset.workspace-card').first

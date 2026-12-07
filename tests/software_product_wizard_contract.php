@@ -122,6 +122,15 @@ try{
         &&str_contains($service,"in_array(\$term,['once','month','year'],true)"),'Generic pricing supports one-time, monthly and annual choices');
     spw_ok(str_contains($view,'Save as draft')&&str_contains($view,"software_onboarding_wizard_link(\$step-1,'Previous')")
         &&str_contains($service,"\$_SESSION['software_product_wizard']"),'Previous, next and session draft controls are explicit');
+    spw_ok(str_contains($view,'workspace-grid software-onboarding-layout')
+        &&str_contains($view,'table-wrap software-pricing-table')
+        &&str_contains($view,'role="region" aria-label="Edition pricing and billing options" tabindex="0"')
+        &&str_contains(spw_source('site/assets/css/admin.css'),'.software-onboarding-layout>div{min-width:0}.software-pricing-table{max-width:100%;min-width:0;overscroll-behavior-x:contain}'),
+        'Pricing matrix remains contained at narrow viewports and its intentional horizontal scroll is keyboard reachable');
+    spw_ok(str_contains($browser,"pricing_geometry['paneRight']<=pricing_geometry['gridRight']+1")
+        &&str_contains($browser,"pricing_geometry['scroll']>pricing_geometry['client']")
+        &&str_contains($browser,"pricing_geometry['tabIndex']==0"),
+        'Installed Step 2 mobile acceptance proves grid containment without hiding the locally scrollable pricing fields');
     $stepRead=strpos($service,"\$step=gint(\$input,'wizard_step',1,4);");
     $requestClear=strpos($service,"if(\$draft['request_key']!=='')",$stepRead===false?0:$stepRead);
     $stepDemotion=strpos($service,"\$draft['completed_step']=min((int)\$draft['completed_step'],3);",$requestClear===false?0:$requestClear);
