@@ -264,6 +264,10 @@ try{
         &&str_contains($browser,"mobile progress containment ")
         &&str_contains($browser,"boundaryOverflowX")
         &&str_contains($browser,"regionScrollEnd")
+        &&str_contains($browser,'def guided_license_form(step):')
+        &&str_contains($browser,'license_form=guided_license_form(3)')
+        &&str_contains($browser,"license_form.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')")
+        &&!str_contains($browser,"license_wizard.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')")
         &&substr_count($browser,'capture_admin_wizard(')===15,
         'Installed acceptance captures every product and license wizard state with deterministic 320px progress containment evidence');
     spw_ok(str_contains($browser,"navigation_search=p.locator('[data-admin-nav-search]')")

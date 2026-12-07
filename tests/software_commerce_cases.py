@@ -1018,6 +1018,13 @@ def run_browser(env, browser):
         details=p.locator('#license-create > details').filter(has_text='Advanced quick issue for experienced administrators')
         expect(details).to_have_count(1)
         return details
+    def guided_license_form(step):
+        root=p.locator('#license-create')
+        form=root.locator('form').filter(
+            has=p.locator('input[name=action][value="software_license_wizard"]')).filter(
+            has=p.locator(f'input[name=wizard_step][value="{step}"]'))
+        expect(form).to_have_count(1)
+        return form
     p.goto(catalog);expect(p.get_by_role('heading',name='Add software',exact=True)).to_be_visible()
     onboarding=p.locator('#software-existing-package-tools')
     legacy_tools=onboarding.locator('details').first
@@ -1535,16 +1542,19 @@ def run_browser(env, browser):
           and quick_issue.locator('[name=domain]').input_value()=='invalid domain')
     p.goto(licenses+'#license-create');license_wizard=p.locator('#license-create')
     capture_admin_wizard('License wizard step 1','Software-License-Wizard-Step-1')
-    license_wizard.locator('[name=catalog_sku]').fill('SOFTWARE-HTTP-ACCEPT')
-    license_wizard.get_by_role('button',name='Continue to edition').click()
+    license_form=guided_license_form(1)
+    license_form.locator('[name=catalog_sku]').fill('SOFTWARE-HTTP-ACCEPT')
+    license_form.get_by_role('button',name='Continue to edition').click()
     expect(license_wizard.get_by_role('heading',name='Step 2 of 6',exact=False)).to_be_visible()
     expect(license_wizard.get_by_text('Normalized catalog relationships group billing options',exact=False)).to_be_visible()
     capture_admin_wizard('License wizard step 2','Software-License-Wizard-Step-2')
-    license_wizard.locator('[name=edition_key]').select_option(index=1)
-    license_wizard.get_by_role('button',name='Continue to license type').click()
+    license_form=guided_license_form(2)
+    license_form.locator('[name=edition_key]').select_option(index=1)
+    license_form.get_by_role('button',name='Continue to license type').click()
     expect(license_wizard.get_by_role('heading',name='Step 3 of 6',exact=False)).to_be_visible()
-    license_wizard.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
-    license_wizard.locator('[name=license_type]').select_option('standard')
+    license_form=guided_license_form(3)
+    license_form.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
+    license_form.locator('[name=license_type]').select_option('standard')
     billing_help=license_wizard.locator('.admin-context-help > summary[aria-label="Help: Billing option"]')
     billing_help.focus();p.keyboard.press('Enter')
     expect(billing_help.locator('..')).to_have_attribute('open','')
@@ -1552,8 +1562,9 @@ def run_browser(env, browser):
     capture_admin_wizard('License wizard step 3 contextual help','Software-License-Wizard-Step-3-Help')
     p.keyboard.press('Enter')
     capture_admin_wizard('License wizard step 3','Software-License-Wizard-Step-3')
-    license_wizard.get_by_role('button',name='Continue to customer').click()
+    license_form.get_by_role('button',name='Continue to customer').click()
     expect(license_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
+    license_form=guided_license_form(4)
     inline_name='Wizard Inline Customer'
     inline_email='wizard-inline-customer@example.invalid'
     before_inline={
@@ -1581,8 +1592,8 @@ def run_browser(env, browser):
           len(created_customer)==1 and created_customer[0]['name']==inline_name
           and int(created_customer[0]['active'])==1 and created_customer[0]['password_hash']==''
           and created_customer[0]['invite_hash'] is None and created_customer[0]['invite_expires'] is None
-          and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
-          and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
+          and license_form.locator('[name=customer_id]').input_value()==str(created_customer_id)
+          and license_form.locator('[name=licensee_name]').input_value()==inline_name
           and db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
           and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client' AND detail=?",[f'Client {created_customer_id}'])==[{'n':1}]
           and _inline_customer_side_effect_counts()==side_effects_before)
@@ -1603,21 +1614,22 @@ def run_browser(env, browser):
     check('Duplicate inline customer fails atomically and retains current license selection',
           db('SELECT COUNT(*) AS n FROM ci_studio_clients')[0]['n']==before_inline['clients']+1
           and db("SELECT COUNT(*) AS n FROM ci_audit WHERE action='studio_client'")[0]['n']==before_inline['audit']+1
-          and license_wizard.locator('[name=customer_id]').input_value()==str(created_customer_id)
-          and license_wizard.locator('[name=licensee_name]').input_value()==inline_name
+          and license_form.locator('[name=customer_id]').input_value()==str(created_customer_id)
+          and license_form.locator('[name=licensee_name]').input_value()==inline_name
           and inline_create.locator('[name=new_customer_name]').input_value()=='Duplicate rejected customer'
           and inline_create.locator('[name=new_customer_email]').input_value()==inline_email
           and _inline_customer_side_effect_counts()==side_effects_before)
     capture_admin_wizard('License wizard step 4','Software-License-Wizard-Step-4')
-    license_wizard.get_by_role('button',name='Continue to restrictions').click()
+    license_form.get_by_role('button',name='Continue to restrictions').click()
     expect(license_wizard.get_by_role('heading',name='Step 5 of 6',exact=False)).to_be_visible()
-    license_wizard.locator('[name=domain]').fill('wizard-acceptance.example')
+    license_form=guided_license_form(5)
+    license_form.locator('[name=domain]').fill('wizard-acceptance.example')
     capture_admin_wizard('License wizard step 5','Software-License-Wizard-Step-5')
-    license_wizard.get_by_role('button',name='Continue to review').click()
+    license_form.get_by_role('button',name='Continue to review').click()
     expect(license_wizard.get_by_role('heading',name='Step 6 of 6',exact=False)).to_be_visible()
     expect(license_wizard.get_by_text('wizard-acceptance.example',exact=True)).to_be_visible()
     capture_admin_wizard('License wizard step 6','Software-License-Wizard-Step-6')
-    license_wizard.get_by_role('button',name='Continue to exact policy review').click()
+    guided_license_form(6).get_by_role('button',name='Continue to exact policy review').click()
     issue=license_wizard.locator('form').filter(has=license_wizard.locator('input[name=action][value="software_license_issue"]'))
     expect(issue.get_by_role('button',name='5. Issue reviewed license')).to_be_visible()
     issue.locator('[name=confirm]').check();issue.get_by_role('button',name='5. Issue reviewed license').click()
