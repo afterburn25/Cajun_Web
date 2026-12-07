@@ -108,14 +108,64 @@ jobs:
           expected_assets="$(jq '.files | length + 3' dist/CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.json)"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq "$expected_assets"
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
-      - name: Retain verified staging packages as a downloadable Actions artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: CajunWebPro-1.28.0-beta.2-private-staging-${{ github.sha }}
-          path: dist/*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+      - name: Prepare an authenticated encrypted Actions artifact
+        run: |
+          set -euo pipefail
+          command -v gpg >/dev/null
+          gpg --version
+          key="$RUNNER_TEMP/cwp-actions-artifact.passphrase"
+          archive="$RUNNER_TEMP/cwp-private-staging.tar"
+          verified="$RUNNER_TEMP/cwp-private-staging-verified.tar"
+          extracted="$RUNNER_TEMP/cwp-private-staging-verified"
+          artifact="$GITHUB_WORKSPACE/private-artifact"
+          umask 077
+          openssl rand -hex 32 > "$key"
+          chmod 600 "$key"
+          artifact_passphrase="$(cat "$key")"
+          echo "::add-mask::$artifact_passphrase"
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+            -cf "$archive" -C dist .
+          mkdir "$artifact"
+          ciphertext="$artifact/CajunWebPro-1.28.0-beta.2-private-staging-${GITHUB_SHA}.tar.gpg"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+            --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 \
+            --s2k-count 65011712 --compress-algo none --output "$ciphertext" "$archive"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+            --decrypt --output "$verified" "$ciphertext"
+          cmp "$archive" "$verified"
+          mkdir "$extracted"
+          tar -xf "$verified" -C "$extracted"
+          test "$(find "$extracted" -maxdepth 1 -type f | wc -l)" = \
+            "$(find dist -maxdepth 1 -type f | wc -l)"
+          for source in dist/*; do
+            cmp "$source" "$extracted/$(basename "$source")"
+          done
+          tampered="$RUNNER_TEMP/cwp-private-staging-tampered.tar.gpg"
+          cp "$ciphertext" "$tampered"
+          python3 - "$tampered" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          value = bytearray(path.read_bytes())
+          if not value:
+              raise SystemExit("Encrypted staging artifact is empty")
+          value[-1] ^= 1
+          path.write_bytes(value)
+          PY
+          if gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+              --decrypt --output /dev/null "$tampered" >/dev/null 2>&1; then
+            echo 'Tampered encrypted staging artifact was accepted.' >&2
+            exit 1
+          fi
+          cat > "$artifact/README.txt" <<'EOF'
+          This public-repository Actions artifact contains only an authenticated,
+          AES-256 encrypted bundle of the private Cajun Web Pro staging release.
+          The high-entropy one-time decryption key is stored only in the unpublished
+          collaborator-private draft release body. No plaintext package, manifest,
+          signature, checksum, documentation or key is present in this artifact.
+          EOF
+          (cd "$artifact" && sha256sum -- *.tar.gpg > ENCRYPTED-SHA256SUMS.txt)
+          test "$(find "$artifact" -maxdepth 1 -type f | wc -l)" -eq 3
       - name: Create an unpublished collaborator-private draft and upload without replacement
         id: draft
         env:
@@ -133,10 +183,23 @@ jobs:
             exit 1
           fi
           release_json="$RUNNER_TEMP/cwp-staging-draft.json"
+          artifact_passphrase="$(cat "$RUNNER_TEMP/cwp-actions-artifact.passphrase")"
+          draft_body="$(cat <<EOF
+          Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching, hard product deletion, product-level end-of-support automation and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.
+
+          ## Encrypted Actions artifact
+
+          The public-repository Actions artifact contains ciphertext only. Its one-time 256-bit decryption key is:
+
+          `$artifact_passphrase`
+
+          Download the artifact, verify `ENCRYPTED-SHA256SUMS.txt`, then decrypt with GnuPG using this key. The unencrypted, signed staging files attached to this draft remain the preferred owner download.
+          EOF
+          )"
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name='Cajun Web Pro 1.28.0-beta.2 — private staging' \
-            -f body='Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching, hard product deletion, product-level end-of-support automation and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.' \
+            -f body="$draft_body" \
             -F draft=true -F prerelease=true > "$release_json"
           test "$(jq -r .draft "$release_json")" = true
           test "$(jq -r .prerelease "$release_json")" = true
@@ -164,6 +227,12 @@ jobs:
             --jq '.[] | select(.tag_name == "${{ steps.draft.outputs.tag }}") | .id')"
           test -n "$release_id"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .draft)" = true
+          artifact_passphrase="$(cat "$RUNNER_TEMP/cwp-actions-artifact.passphrase")"
+          draft_body="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .body)"
+          case "$draft_body" in
+            *"$artifact_passphrase"*) ;;
+            *) echo 'Private draft does not retain the encrypted-artifact key.' >&2; exit 1 ;;
+          esac
           {
             echo '## Unpublished Cajun Web Pro staging draft created and verified'
             echo
@@ -173,3 +242,19 @@ jobs:
             echo "All $expected_assets assets were fetched back byte-for-byte and the detached staging signature was reverified."
             echo 'The draft is unpublished and repository-collaborator visible; no production, deployment, live-operation or public-release authorization is implied.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain ciphertext-only staging packages as a downloadable Actions artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CajunWebPro-1.28.0-beta.2-encrypted-private-staging-${{ github.sha }}
+          path: private-artifact/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Remove local encryption material
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/cwp-actions-artifact.passphrase" \
+            "$RUNNER_TEMP/cwp-private-staging.tar" \
+            "$RUNNER_TEMP/cwp-private-staging-verified.tar" \
+            "$RUNNER_TEMP/cwp-private-staging-tampered.tar.gpg"
+          rm -rf -- "$RUNNER_TEMP/cwp-private-staging-verified"
