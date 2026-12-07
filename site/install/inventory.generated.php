@@ -416,7 +416,7 @@ function setup_expected_files(): array { return [
     'app/settings/revisions.php'=>'d98b5e50b7d299df4dab2c3ae771bd38c581046cf0b41356b9ca2a16b2f1849f',
     'app/settings/store.php'=>'f2c9eeba756c02f3b31b5cee3f93866f6fd22cc6f3e1f3e3bc6a5aa0108af564',
     'app/staff/accounts.php'=>'be252f60e4524c20ac6e29aa8260de085ec94ee402835765605f576c28001632',
-    'app/support/sessions.php'=>'8a1a61b6a0719c421b2ba77ffbdc75906d409174c553f2709270e57f5c99ef18',
+    'app/support/sessions.php'=>'8f089e3c9b6712210c48a1f4c7636d1f28dff0b6d039a8ee88b3dc9e8fd5ffe3',
     'app/support/ticket_choices.php'=>'4e91ccd9764e814f3a4d9e6e8902632a148e6fd6a4e72e6869c1c4b216081167',
     'app/support/ticket_documents.php'=>'9af4cee990c6a3809cb5b4497978c74bcfed26dca5603e396cd6a2699f6f7e7f',
     'app/support/ticket_forms.php'=>'920ee5038cccf1bd486fbc6b29b5638d5c84b45bccefc8bd9915ad6de1e422a1',
