@@ -150,6 +150,11 @@ component_ok(is_string($js) && !str_contains($js, 'innerHTML') && !str_contains(
 component_ok(str_contains($js, "event.key==='Escape'") && str_contains($js, 'beforeunload') && str_contains($js, "event.pointerType==='touch'") && str_contains($js, 'textContent') === false, 'Enhancement JavaScript must support hover, touch, Escape, and unsaved-change warnings without rewriting text.');
 component_ok(str_contains($js, 'event.defaultPrevented') && str_contains($js, "'admin:form-committed'") && !str_contains($js, "form.addEventListener('formdata',clearChanged)") && str_contains($js, "querySelectorAll('[data-admin-error-summary]')"), 'Enhancements must retain dirty state for canceled FormData actions and wire every error summary.');
 component_ok(is_string($css) && str_contains($css, ':focus-visible') && str_contains($css, '@media(hover:hover)') && str_contains($css, '@media(hover:none),(pointer:coarse)') && str_contains($css, '@media(max-width:760px)') && str_contains($css, 'prefers-reduced-motion'), 'Component styles must cover keyboard, hover, coarse-pointer touch, mobile, and reduced motion.');
+component_ok(str_contains($css, '.admin-wizard-progress{min-width:0;max-width:100%')
+    && str_contains($css, '.admin-wizard-progress>ol{box-sizing:border-box;')
+    && str_contains($css, '.admin-wizard-progress>ol{contain:inline-size;display:flex;width:100%;overflow-x:auto;')
+    && str_contains($css, 'overscroll-behavior-inline:contain'),
+    'Five- and six-step wizard progress must stay inside a bounded local mobile scroller.');
 component_ok(contrast_ratio('#f4d37c', '#0a1a2b') >= 4.5 && contrast_ratio('#dce7f0', '#10263a') >= 4.5, 'Primary help colors must meet WCAG AA contrast.');
 
 $adminCss = file_get_contents($root . '/site/assets/css/admin.css');
