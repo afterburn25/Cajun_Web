@@ -1266,7 +1266,7 @@ def run_browser(env, browser):
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
     authoritative_after_fresh_save=db("SELECT state,revision,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE request_key=?",[alternate['request_key']])
-    check('Fresh authoritative Step 2 save advances only the resumed draft revision',
+    check('Fresh authoritative Step 1 save advances only the resumed draft revision',
           len(authoritative_after_fresh_save)==1
           and authoritative_after_fresh_save[0]['state']=='editing'
           and int(authoritative_after_fresh_save[0]['revision'])==int(alternate['revision'])+1
