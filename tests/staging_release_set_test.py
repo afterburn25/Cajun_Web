@@ -72,14 +72,27 @@ def run() -> list[dict]:
         'cmp "$source" "$received/$name"',
         'staging_release_set.py verify --dist "$received"',
         'rm -- "$RUNNER_TEMP/cwp-staging-private.pem"',
+        'openssl rand -hex 32 > "$key"',
+        'echo "::add-mask::$artifact_passphrase"',
+        '--symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512',
+        "Tampered encrypted staging artifact was accepted.",
+        'case "$draft_body" in',
+        '*"$artifact_passphrase"*) ;;',
     )
     assert all(control in workflow for control in required_workflow_controls)
     assert "expected_assets=21" not in workflow and "-eq 21" not in workflow
     artifact_block = workflow.partition(
-        "      - name: Retain verified staging packages as a downloadable Actions artifact")[2].partition(
-            "      - name: Create an unpublished collaborator-private draft")[0]
-    assert "path: dist" in artifact_block and "cwp-staging-private.pem" not in artifact_block
-    passed("Owner-only exact-main draft workflow retains derived-count, fetch-back and private-key boundaries")
+        "      - name: Retain ciphertext-only staging packages as a downloadable Actions artifact")[2].partition(
+            "      - name: Remove local encryption material")[0]
+    assert (
+        "path: private-artifact/*" in artifact_block
+        and "path: dist" not in artifact_block
+        and "cwp-staging-private.pem" not in artifact_block
+        and "cwp-actions-artifact.passphrase" not in artifact_block
+        and "path: dist/*" not in workflow
+        and "Retain verified staging packages as a downloadable Actions artifact" not in workflow
+    )
+    passed("Owner-only exact-main draft keeps plaintext private and exposes only authenticated ciphertext as an Actions artifact")
     with tempfile.TemporaryDirectory(prefix="cwp-staging-set-test-") as folder:
         temp = Path(folder)
         dist = temp / "dist"
