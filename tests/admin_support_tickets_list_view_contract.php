@@ -18,6 +18,7 @@ function st_render_worker(string $scenario,string $root):never {
                 st_fixture_item(str_repeat('a',32),'Login <problem>','Café & Co','open',4,2,1764921600),
                 st_fixture_item(str_repeat('b',32),'Billing question','Bayou Studio','resolved',null,0,1764835200),
                 st_fixture_item(str_repeat('c',32),'Domain handoff','Cypress Studio','pending',104,1,1764748800),
+                st_fixture_item(str_repeat('d',32),'Login <problem>','Café & Co','open',null,0,1764662400),
             ],'more'=>true,'page'=>$page],
             'bounded-assignee'=>['items'=>[st_fixture_item(str_repeat('c',32),'Domain handoff','Cypress Studio','pending',104,1,1764748800)],'more'=>false,'page'=>$page],
             default=>['items'=>[],'more'=>false,'page'=>$page],
@@ -48,13 +49,13 @@ st_ok('Queue render exits cleanly',$queue['status']===0&&$queue['error']==='');
 st_ok('Ticket workspace identifies the current destination',str_contains($html,'aria-label="Support ticket workspace"')&&preg_match('/aria-current="page"[^>]+view=tickets/',$html)===1);
 st_ok('Privacy help distinguishes public replies and private notes',str_contains($html,'Help: Support conversation privacy')&&str_contains($html,'Private staff notes remain hidden')&&str_contains($html,'does not send a message or change a ticket'));
 st_ok('Real filters preserve selected status client and staff',str_contains($html,'name="status"')&&str_contains($html,'value="open" selected')&&str_contains($html,'name="client" type="number" value="7"')&&str_contains($html,'value="4" selected'));
-st_ok('Bounded queue scope and real count are explicit',str_contains($html,'up to 10 conversations')&&str_contains($html,'Page 2 currently contains 3 conversations.'));
+st_ok('Bounded queue scope and real count are explicit',str_contains($html,'up to 10 conversations')&&str_contains($html,'Page 2 currently contains 4 conversations.'));
 st_ok('Stored subject client and staff values are escaped',str_contains($html,'Login &lt;problem&gt;')&&!str_contains($html,'Login <problem>')&&str_contains($html,'Café &amp; Co')&&str_contains($html,'Alex &lt;Support&gt;'));
 st_ok('Table retains real status unread and UTC update facts',str_contains($html,'<span class="status-badge">open</span>')&&str_contains($html,'>2</td>')&&str_contains($html,'2025-12-05 08:00:00 UTC'));
 st_ok('Unassigned state remains explicit',str_contains($html,'Billing question')&&str_contains($html,'Unassigned'));
 st_ok('Row outside the bounded chooser avoids guessing staff lifecycle',str_contains($html,'Domain handoff')&&str_contains($html,'Assigned staff not in current chooser')&&!str_contains($html,'Former or unavailable'));
 st_ok('Queue is an accessible responsive table region',str_contains($html,'class="admin-card table-wrap" role="region"')&&str_contains($html,'tabindex="0"')&&str_contains($html,'<th scope="col">Assigned staff</th>'));
-st_ok('Detail action preserves exact ticket destination and descriptive label',str_contains($html,'ticket='.str_repeat('a',32))&&str_contains($html,'aria-label="Review Login &lt;problem&gt; for Café &amp; Co"'));
+st_ok('Duplicate subjects retain distinct escaped ticket actions',str_contains($html,'ticket='.str_repeat('a',32))&&str_contains($html,'aria-label="Review ticket '.str_repeat('a',32).': Login &lt;problem&gt; for Café &amp; Co"')&&str_contains($html,'ticket='.str_repeat('d',32))&&str_contains($html,'aria-label="Review ticket '.str_repeat('d',32).': Login &lt;problem&gt; for Café &amp; Co"'));
 st_ok('Pagination preserves current filters and direction',str_contains($html,'rel="prev"')&&str_contains($html,'rel="next"')&&str_contains($html,'status=open&amp;client=7&amp;assignee=4'));
 st_ok('Read-only queue introduces no mutation form',!str_contains($html,'method="post"')&&!str_contains($html,'name="action"'));
 
