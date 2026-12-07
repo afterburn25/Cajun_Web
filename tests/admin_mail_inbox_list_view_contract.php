@@ -24,19 +24,20 @@ $result=['code'=>'ok','loaded_at'=>'2026-12-05 18:00:00','batch'=>[
  'folder'=>'INBOX <unsafe>','total'=>5,'uidvalidity'=>'1234','messages'=>[
   ['uid'=>'82','seen'=>false,'subject'=>'Unsafe <subject>','from'=>'Sender & Person <sender@example.invalid>','date'=>'Fri, 05 Dec 2026 17:59:00 +0000','headers_truncated'=>true],
   ['uid'=>'83','seen'=>true,'subject'=>'','from'=>'','date'=>'','headers_truncated'=>false],
+  ['uid'=>'84','seen'=>true,'subject'=>'Unsafe <subject>','from'=>'Second sender <second@example.invalid>','date'=>'Fri, 05 Dec 2026 18:00:00 +0000','headers_truncated'=>false],
  ],
 ]];
 $html=amil_render($result);
 amil_ok('Loaded list is an accessible responsive table region',str_contains($html,'class="admin-card table-wrap" role="region"')&&str_contains($html,'tabindex="0"')&&str_contains($html,'<caption id="loaded-headers-heading" class="sr-only">Loaded INBOX &lt;unsafe&gt; message headers</caption>')&&substr_count($html,'scope="col"')===5);
-amil_ok('Each actual header remains one semantic row with exact UID',substr_count($html,'data-inbox-uid=')===2&&str_contains($html,'data-inbox-uid="82"')&&str_contains($html,'data-inbox-uid="83"'));
+amil_ok('Each actual header remains one semantic row with exact UID',substr_count($html,'data-inbox-uid=')===3&&str_contains($html,'data-inbox-uid="82"')&&str_contains($html,'data-inbox-uid="83"')&&str_contains($html,'data-inbox-uid="84"'));
 amil_ok('Provider header values remain escaped',str_contains($html,'Unsafe &lt;subject&gt;')&&str_contains($html,'Sender &amp; Person &lt;sender@example.invalid&gt;')&&!str_contains($html,'Unsafe <subject>'));
 amil_ok('Server read state remains display-only',str_contains($html,'Unread on server')&&str_contains($html,'Read on server')&&!str_contains($html,'mail_message_flag'));
 amil_ok('Missing and truncated headers stay truthful',str_contains($html,'A long header has been shortened for this view.')&&str_contains($html,'(No subject)')&&substr_count($html,'Not provided')>=2);
-amil_ok('Open actions retain CSRF and immutable message identity',substr_count($html,'data-open-message')===2&&substr_count($html,'name="csrf"')===3&&str_contains($html,'name="action" value="mail_message_read"')&&str_contains($html,'name="uidvalidity" value="1234"')&&str_contains($html,'name="uid" value="82"'));
-amil_ok('Open labels identify their exact subjects',str_contains($html,'Open message<span class="sr-only">: Unsafe &lt;subject&gt;</span>')&&str_contains($html,'Open message<span class="sr-only">: (No subject)</span>'));
+amil_ok('Open actions retain CSRF and immutable message identity',substr_count($html,'data-open-message')===3&&substr_count($html,'name="csrf"')===4&&str_contains($html,'name="action" value="mail_message_read"')&&str_contains($html,'name="uidvalidity" value="1234"')&&str_contains($html,'name="uid" value="82"'));
+amil_ok('Open labels distinguish duplicate and missing subjects by exact UID',str_contains($html,'Open message<span class="sr-only">: Unsafe &lt;subject&gt; · UID 82</span>')&&str_contains($html,'Open message<span class="sr-only">: (No subject) · UID 83</span>')&&str_contains($html,'Open message<span class="sr-only">: Unsafe &lt;subject&gt; · UID 84</span>'));
 
 $blocked=amil_render($result,false);
-amil_ok('Unprepared message reading keeps rows but renders no open action',substr_count($blocked,'data-inbox-uid=')===2&&!str_contains($blocked,'data-open-message')&&str_contains($blocked,'An owner must prepare message reading before you can open this message.'));
+amil_ok('Unprepared message reading keeps rows but renders no open action',substr_count($blocked,'data-inbox-uid=')===3&&!str_contains($blocked,'data-open-message')&&str_contains($blocked,'An owner must prepare message reading before you can open this message.'));
 $empty=$result;$empty['batch']['messages']=[];$empty['batch']['total']=0;$emptyHtml=amil_render($empty);
 amil_ok('Server-empty result remains distinct and has no empty table',str_contains($emptyHtml,'data-inbox-empty')&&str_contains($emptyHtml,'server reported an empty folder')&&!str_contains($emptyHtml,'loaded-headers-heading'));
 $initial=amil_render(null);

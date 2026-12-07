@@ -12,6 +12,7 @@ function mav_render_worker(string $scenario,string $root):never {
     function badge(string $label):string{return '<span class="status-badge">'.esc($label).'</span>';}
     function admin_component_help(string $label,string $summary,array $details=[],string $href='',string $linkLabel=''):void{
         $detailLabels=['why'=>'Why it matters','when'=>'When to use it','effect'=>'What changes','consequence'=>'Important consequence','external'=>'External setup'];
+        if(array_diff(array_keys($details),array_keys($detailLabels)))throw new AssertionError('Unsupported contextual-help detail key.');
         echo '<details class="admin-context-help" role="note"><summary aria-label="Help: '.esc($label).'">?</summary><p>'.esc($summary).'</p><dl>';
         foreach($detailLabels as $key=>$heading){
             if(!isset($details[$key])||!is_string($details[$key])||trim($details[$key])==='')continue;
@@ -33,8 +34,8 @@ function mav_render_worker(string $scenario,string $root):never {
     function mail_accounts_assigned(int $page):array {
         if(str_contains($GLOBALS['mav_scenario'],'empty'))return [];
         $rows=[
-            ['id'=>'read','label'=>'Read <Only>','address'=>'read@example.invalid','can_read'=>1,'can_send'=>0,'expires_at'=>null,'credentials'=>'PRIVATE_ASSIGNMENT_SECRET'],
-            ['id'=>'send','label'=>'Send & Draft','address'=>'send@example.invalid','can_read'=>0,'can_send'=>1,'expires_at'=>1893456000],
+            ['id'=>'read','label'=>'Shared "Inbox" & <Team>','address'=>'read@example.invalid','can_read'=>1,'can_send'=>0,'expires_at'=>null,'credentials'=>'PRIVATE_ASSIGNMENT_SECRET'],
+            ['id'=>'send','label'=>'Shared "Inbox" & <Team>','address'=>'send@example.invalid','can_read'=>0,'can_send'=>1,'expires_at'=>1893456000],
             ['id'=>'both','label'=>'Team Inbox','address'=>'team@example.invalid','can_read'=>1,'can_send'=>1,'expires_at'=>1893542400],
         ];
         for($i=4;$i<=21;$i++)$rows[]=['id'=>'assigned-'.$i,'label'=>'Assigned '.$i,'address'=>'a'.$i.'@example.invalid','can_read'=>1,'can_send'=>0,'expires_at'=>null];
@@ -44,7 +45,7 @@ function mav_render_worker(string $scenario,string $root):never {
         if(str_contains($GLOBALS['mav_scenario'],'empty'))return [];
         $rows=[
             ['id'=>'enabled','label'=>'Owner <Inbox>','address'=>'owner@example.invalid','enabled'=>1,'revision'=>4,'credentials'=>'PRIVATE_ACCOUNT_SECRET'],
-            ['id'=>'disabled','label'=>'Archive','address'=>'archive@example.invalid','enabled'=>0,'revision'=>9,'credentials'=>'ANOTHER_PRIVATE_SECRET'],
+            ['id'=>'disabled','label'=>'Owner <Inbox>','address'=>'archive@example.invalid','enabled'=>0,'revision'=>9,'credentials'=>'ANOTHER_PRIVATE_SECRET'],
         ];
         for($i=3;$i<=21;$i++)$rows[]=['id'=>'account-'.$i,'label'=>'Account '.$i,'address'=>'account'.$i.'@example.invalid','enabled'=>1,'revision'=>$i,'credentials'=>'PRIVATE_'.$i];
         return $rows;
@@ -76,7 +77,7 @@ mav_ok('Manager help separates saving, connection checks and assignment',str_con
 mav_ok('Manager list truthfully reports the bounded loaded page',str_contains($html,'Page 1 · 20 accounts loaded')&&!str_contains($html,'Account 21'));
 mav_ok('Manager list uses an accessible responsive table',str_contains($html,'class="admin-card table-wrap" role="region"')&&str_contains($html,'aria-labelledby="saved-mail-title"')&&str_contains($html,'tabindex="0"'));
 mav_ok('Manager rows preserve escaped identity, status and revision',str_contains($html,'Owner &lt;Inbox&gt;')&&!str_contains($html,'Owner <Inbox>')&&str_contains($html,'>enabled<')&&str_contains($html,'>disabled<')&&str_contains($html,'<td>4</td>')&&str_contains($html,'<td>9</td>'));
-mav_ok('Manager actions retain exact account settings destinations',str_contains($html,'view=mail-account&amp;account_id=enabled')&&str_contains($html,'aria-label="Open settings for Owner &lt;Inbox&gt;"'));
+mav_ok('Duplicate manager labels have distinct escaped settings actions',str_contains($html,'view=mail-account&amp;account_id=enabled')&&str_contains($html,'aria-label="Open settings for Owner &lt;Inbox&gt; · owner@example.invalid"')&&str_contains($html,'view=mail-account&amp;account_id=disabled')&&str_contains($html,'aria-label="Open settings for Owner &lt;Inbox&gt; · archive@example.invalid"'));
 mav_ok('Manager list never renders stored credentials',!str_contains($html,'PRIVATE_ACCOUNT_SECRET')&&!str_contains($html,'ANOTHER_PRIVATE_SECRET')&&!str_contains($html,'PRIVATE_21'));
 mav_ok('Manager pagination retains the next bounded page',str_contains($html,'aria-label="Email account pages"')&&str_contains($html,'view=mail-accounts&amp;p=2')&&str_contains($html,'>Next<'));
 
@@ -84,8 +85,8 @@ $assigned=mav_render('assigned');$html=$assigned['html'];
 mav_ok('Assigned list renders cleanly',$assigned['status']===0&&$assigned['error']==='');
 mav_ok('Assigned help explains access, expiry and credential privacy',str_contains($html,'Help: Assigned email access')&&str_contains($html,'background server action')&&str_contains($html,'assignment can expire')&&str_contains($html,'passwords are never shown'));
 mav_ok('Assigned list reports only the displayed bounded rows',str_contains($html,'Page 1 · 20 available accounts loaded')&&!str_contains($html,'Assigned 21'));
-mav_ok('Read-only assignment exposes only its inbox action',str_contains($html,'aria-label="Open inbox for Read &lt;Only&gt;"')&&!str_contains($html,'aria-label="Create draft for Read &lt;Only&gt;"'));
-mav_ok('Send assignment exposes drafts, new draft and submission history',str_contains($html,'aria-label="Open drafts for Send &amp; Draft"')&&str_contains($html,'aria-label="Create draft for Send &amp; Draft"')&&str_contains($html,'aria-label="Open submission history for Send &amp; Draft"'));
+mav_ok('Read-only assignment exposes only its distinct inbox action',str_contains($html,'aria-label="Open inbox for Shared &quot;Inbox&quot; &amp; &lt;Team&gt; · read@example.invalid"')&&!str_contains($html,'aria-label="Create draft for Shared &quot;Inbox&quot; &amp; &lt;Team&gt; · read@example.invalid"'));
+mav_ok('Duplicate send assignment exposes distinct escaped draft and submission actions',str_contains($html,'aria-label="Open drafts for Shared &quot;Inbox&quot; &amp; &lt;Team&gt; · send@example.invalid"')&&str_contains($html,'aria-label="Create draft for Shared &quot;Inbox&quot; &amp; &lt;Team&gt; · send@example.invalid"')&&str_contains($html,'aria-label="Open submission history for Shared &quot;Inbox&quot; &amp; &lt;Team&gt; · send@example.invalid"'));
 mav_ok('Assigned access and UTC expiry are truthful',str_contains($html,'Assigned: Read</td>')&&str_contains($html,'Assigned: Send</td>')&&str_contains($html,'Assigned: Read and Send')&&str_contains($html,'2030-01-01 00:00:00 UTC'));
 mav_ok('Assigned list never renders credential material',!str_contains($html,'PRIVATE_ASSIGNMENT_SECRET'));
 mav_ok('Assigned workspace retains authorized draft, submission and notice destinations',str_contains($html,'view=mail-drafts')&&str_contains($html,'view=mail-submissions')&&str_contains($html,'view=mail-notices'));

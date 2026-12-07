@@ -33,7 +33,7 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 <td><?php if(mail_messages_ready()): $messageRoute=['account_id'=>$accountId,'revision'=>(string)$record['revision'],'uidvalidity'=>$batch['uidvalidity'],'uid'=>$message['uid'],'folder'=>$batch['folder']]; ?>
 <form method="post" action="<?=esc(admin_url('mail-message',$messageRoute))?>" data-open-message><?php admin_action('mail_message_read'); ?>
 <?php foreach($messageRoute as $key=>$value): ?><input type="hidden" name="<?=esc($key)?>" value="<?=esc($value)?>"><?php endforeach; ?>
-<button class="btn outline">Open message<span class="sr-only">: <?=esc($message['subject']!==''?$message['subject']:'(No subject)')?></span></button></form>
+<button class="btn outline">Open message<span class="sr-only">: <?=esc($message['subject']!==''?$message['subject']:'(No subject)')?> · UID <?=esc($message['uid'])?></span></button></form>
 <?php else: ?><p class="hint">An owner must prepare message reading before you can open this message.</p><?php endif; ?>
 </td></tr><?php endforeach; ?></tbody></table></div>
 <?php endif; ?>
