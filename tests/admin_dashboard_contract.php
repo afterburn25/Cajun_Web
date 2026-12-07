@@ -15,6 +15,8 @@ function dashboard_ok(bool $condition, string $message): void {
 function esc(mixed $value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function table(string $name): string { return 'ci_' . $name; }
 function one(string $sql): array {
+    global $fixtureAudit;
+    if (str_contains($sql, 'FROM ci_audit')) { return $fixtureAudit; }
     if (str_contains($sql, "ci_leads WHERE status='new'")) { return ['n' => 2]; }
     if (str_contains($sql, "ci_projects WHERE status='published' AND is_demo=0")) { return ['n' => 1]; }
     foreach (['projects' => 7, 'leads' => 5, 'services' => 3, 'testimonials' => 2] as $table => $count) {
@@ -42,10 +44,10 @@ function all(string $sql): array {
     }
     throw new RuntimeException('Unexpected dashboard list query: ' . $sql);
 }
-function setting(string $name): string {
+function setting(string $name, string $default = ''): string {
     global $fixtureSettings;
     if (!array_key_exists($name, $fixtureSettings)) {
-        throw new RuntimeException('Unexpected dashboard setting: ' . $name);
+        return $default;
     }
     return $fixtureSettings[$name];
 }
@@ -59,7 +61,8 @@ function format_date(string $date): string { return substr($date, 0, 10); }
 function badge(string $status): string { return '<span class="status-badge ' . esc($status) . '">' . esc($status) . '</span>'; }
 
 $user = ['name' => 'Owner Person'];
-$fixtureSettings = ['email_mode' => 'disabled', 'contact_email' => '', 'site_published' => '0'];
+$fixtureSettings = ['email_mode' => 'smtp', 'contact_email' => '', 'site_published' => '0'];
+$fixtureAudit = ['test_id' => 0, 'configure_id' => 9];
 $render = static function () use (&$user): string {
     ob_start();
     require dirname(__DIR__) . '/site/admin/views/dashboard.php';
@@ -79,7 +82,7 @@ try {
         && substr_count($html, 'Complete</span>') === 3
         && substr_count($html, 'Needs attention</span>') === 3,
         'Every checklist task must expose its actual complete or needs-attention state.');
-    dashboard_ok(str_contains($html, '<strong>Next:</strong> Choose and save an email delivery method, then send a test message.'),
+    dashboard_ok(str_contains($html, '<strong>Next:</strong> Send an email delivery test, then confirm that the message arrives in the administrator inbox.'),
         'The first incomplete actual task must provide one concrete next action.');
     dashboard_ok(str_contains($html, '<strong>7</strong>')
         && str_contains($html, '<strong>2</strong>')
@@ -90,12 +93,19 @@ try {
         && !str_contains($html, '<Dashboard Client>'),
         'Dashboard data must remain escaped in conversations and portfolio content.');
     dashboard_ok(str_contains($html, 'aria-label="Secure connection: Complete"')
-        && str_contains($html, 'aria-label="Email method configured: Needs attention"'),
+        && str_contains($html, 'aria-label="Email transport test accepted: Needs attention"'),
         'Checklist rows must announce their state without relying on symbols or color.');
     dashboard_ok(str_contains($html, '/admin/index.php?view=email')
         && str_contains($html, '/admin/index.php?view=health')
         && str_contains($html, '/admin/index.php?view=settings'),
         'Incomplete setup tasks must retain their existing corrective destinations.');
+    dashboard_ok(str_contains($html, 'An accepted email transport test is not proof of inbox delivery. Confirm receipt in the administrator inbox and spam folder.'),
+        'The dashboard must not claim that transport acceptance proves inbox delivery.');
+    $fixtureAudit = ['test_id' => 10, 'configure_id' => 9];
+    $acceptedHtml = $render();
+    dashboard_ok(str_contains($acceptedHtml, 'aria-valuenow="4"')
+        && str_contains($acceptedHtml, 'aria-label="Email transport test accepted: Complete"'),
+        'An accepted email.test event after the latest configuration must complete only the transport-test task.');
     $fixtureSettings = ['email_mode' => 'smtp', 'contact_email' => 'public@example.invalid', 'site_published' => '1'];
     $completeHtml = $render();
     dashboard_ok(str_contains($completeHtml, 'aria-valuenow="6"')
