@@ -269,6 +269,11 @@ try{
         &&str_contains($browser,'button[name=wizard_move][value="next"]')
         &&str_contains($browser,'input[name=action][value="software_license_review"]')
         &&str_contains($browser,"has=p.get_by_role('button',name='Continue to exact policy review',exact=True)")
+        &&substr_count($browser,'has=p.locator(\'input[name=action][value="software_license_customer_create"]\')')===2
+        &&str_contains($browser,'has=stale.locator(\'input[name=action][value="software_license_customer_create"]\')')
+        &&str_contains($browser,'has=p.locator(\'input[name=action][value="software_license_issue"]\')')
+        &&!str_contains($browser,'has=license_wizard.locator(')
+        &&!str_contains($browser,'has=stale_wizard.locator(')
         &&str_contains($browser,'license_form=guided_license_form(3)')
         &&str_contains($browser,"license_form.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')")
         &&!str_contains($browser,"license_wizard.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')")

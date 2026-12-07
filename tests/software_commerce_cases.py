@@ -1582,11 +1582,11 @@ def run_browser(env, browser):
     stale_wizard=stale.locator('#license-create')
     expect(stale_wizard.get_by_role('heading',name='Step 4 of 6',exact=False)).to_be_visible()
     stale_create=stale_wizard.locator('form').filter(
-        has=stale_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+        has=stale.locator('input[name=action][value="software_license_customer_create"]'))
     stale_create.locator('[name=new_customer_name]').fill('Rejected stale customer')
     stale_create.locator('[name=new_customer_email]').fill('rejected-stale@example.invalid')
     inline_create=license_wizard.locator('form').filter(
-        has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+        has=p.locator('input[name=action][value="software_license_customer_create"]'))
     inline_create.locator('[name=new_customer_name]').fill(inline_name)
     inline_create.locator('[name=new_customer_email]').fill(inline_email)
     inline_create.get_by_role('button',name='Create and select customer').click()
@@ -1612,7 +1612,7 @@ def run_browser(env, browser):
           and _inline_customer_side_effect_counts()==side_effects_before)
     stale.close()
     inline_create=license_wizard.locator('form').filter(
-        has=license_wizard.locator('input[name=action][value="software_license_customer_create"]'))
+        has=p.locator('input[name=action][value="software_license_customer_create"]'))
     inline_create.locator('[name=new_customer_name]').fill('Duplicate rejected customer')
     inline_create.locator('[name=new_customer_email]').fill(inline_email)
     inline_create.get_by_role('button',name='Create and select customer').click()
@@ -1636,7 +1636,7 @@ def run_browser(env, browser):
     expect(license_wizard.get_by_text('wizard-acceptance.example',exact=True)).to_be_visible()
     capture_admin_wizard('License wizard step 6','Software-License-Wizard-Step-6')
     guided_license_form(6).get_by_role('button',name='Continue to exact policy review').click()
-    issue=license_wizard.locator('form').filter(has=license_wizard.locator('input[name=action][value="software_license_issue"]'))
+    issue=license_wizard.locator('form').filter(has=p.locator('input[name=action][value="software_license_issue"]'))
     expect(issue.get_by_role('button',name='5. Issue reviewed license')).to_be_visible()
     issue.locator('[name=confirm]').check();issue.get_by_role('button',name='5. Issue reviewed license').click()
     confirmation=p.locator('#license-created')
