@@ -139,7 +139,7 @@ try{
         query('INSERT INTO '.table('catalog_products').' (id,sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$id,$sku,$title,'software','draft',$term,'USD',null,0,null,'','Synthetic dashboard product','[]','Synthetic terms',$id,1,$now,$now]);
         query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
-            [$id,'synthetic.dashboard','[]',12,2,1,7,$now]);
+            [$id,'synthetic.dashboard',$id===3?'[1]':'[]',12,2,1,7,$now]);
     }
     $legacySoftware=dashboard_render($owner);
     dashboard_ok('Retained software policies alone do not invent a complete generic catalog',
@@ -168,8 +168,10 @@ try{
         !dashboard_checklist_complete(dashboard_render($owner),'Software licensing catalog created'));
     query('INSERT INTO '.table('software_product_offers').' (edition_id,product_id,billing_term,enabled,trial_days,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
         [1,3,'year',1,0,3,$now,$now]);
-    dashboard_ok('A complete three-term edition with matching policy and shared release completes licensing readiness',
-        dashboard_checklist_complete(dashboard_render($owner),'Software licensing catalog created'));
+    $nativeDependency=one('SELECT dependencies FROM '.table('software_product_policies').' WHERE product_id=?',[3]);
+    dashboard_ok('A complete three-term edition with a native non-empty dependency policy and shared release completes licensing readiness',
+        ($nativeDependency['dependencies']??null)==='[1]'
+        &&dashboard_checklist_complete(dashboard_render($owner),'Software licensing catalog created'));
     for($groupId=2;$groupId<=31;$groupId++){
         query('INSERT INTO '.table('software_product_groups').' (id,group_key,name,description,image_ref,status,visibility,support_ends_at,retired_at,revision,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$groupId,'INCOMPLETE-'.$groupId,'Incomplete '.$groupId,'Synthetic incomplete graph','','draft','private',null,null,1,7,7,$now,$now]);

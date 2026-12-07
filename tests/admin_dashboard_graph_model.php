@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 define('CWP_BOOT',true);
 define('CWP_ROOT',__DIR__.'/dashboard-no-installer');
-$GLOBALS['dashboard_graph']=['groups'=>[],'policies'=>[],'group_loads'=>[],'policy_loads'=>0,'candidate_queries'=>0,'studio_ready'=>false,'invite_cutoffs'=>[]];
+$GLOBALS['dashboard_graph']=['groups'=>[],'policies'=>[],'group_loads'=>[],'policy_loads'=>0,'graph_row_loads'=>[],'candidate_queries'=>0,'studio_ready'=>false,'invite_cutoffs'=>[]];
 
 function staff_can(string $permission,array $user):bool{return true;}
 function studio_ready():bool{return $GLOBALS['dashboard_graph']['studio_ready'];}
@@ -16,10 +16,28 @@ function software_product_model_group_record(int $id):array{
     if(!is_array($group))throw new RuntimeException('Synthetic group is unavailable.');
     return $group;
 }
-function software_product_policy(int $id):array{
+function software_product_policy_read(int $id,array &$graphRows):array{
     $GLOBALS['dashboard_graph']['policy_loads']++;
     $policy=$GLOBALS['dashboard_graph']['policies'][$id]??null;
     if(!is_array($policy))throw new RuntimeException('Synthetic policy is unavailable.');
+    $visiting=[];$done=[];
+    $walk=function(int $productId)use(&$walk,&$graphRows,&$visiting,&$done):void{
+        if(isset($done[$productId]))return;
+        if(isset($visiting[$productId]))throw new RuntimeException('Synthetic policy graph is circular.');
+        if(!array_key_exists($productId,$graphRows)){
+            if(count($graphRows)>=500)throw new RuntimeException('Synthetic policy graph is too large.');
+            $dependencyPolicy=$GLOBALS['dashboard_graph']['policies'][$productId]??null;
+            $graphRows[$productId]=is_array($dependencyPolicy)?($dependencyPolicy['dependency_ids']??[]):null;
+            $GLOBALS['dashboard_graph']['graph_row_loads'][]=$productId;
+        }
+        $dependencies=$graphRows[$productId];
+        if($dependencies===null){$done[$productId]=true;return;}
+        if(!is_array($dependencies))throw new RuntimeException('Synthetic dependency policy is invalid.');
+        $visiting[$productId]=true;
+        foreach($dependencies as $dependency)$walk((int)$dependency);
+        unset($visiting[$productId]);$done[$productId]=true;
+    };
+    $walk($id);
     return $policy;
 }
 function table(string $name):string{return 'ci_'.$name;}
@@ -148,10 +166,70 @@ foreach([99,100] as $id)$GLOBALS['dashboard_graph']['groups'][$id]=[
 $GLOBALS['dashboard_graph']['group_loads']=[];$GLOBALS['dashboard_graph']['policy_loads']=0;
 $policyCapped=dashboard_graph_render();
 dashboard_graph_ok('The global policy-read cap stops before loading a third graph',!dashboard_graph_complete($policyCapped)
-    &&str_contains($policyCapped,'150 policy-read limit')
+    &&str_contains($policyCapped,'150 top-level policy-read')
     &&$GLOBALS['dashboard_graph']['group_loads']===[100,99]
     &&$GLOBALS['dashboard_graph']['policy_loads']===150);
 unset($GLOBALS['dashboard_graph']['groups'][99],$GLOBALS['dashboard_graph']['groups'][100]);
+
+$syntheticGroup=static function(int $groupId,array $productIds,bool $enabled):array{
+    return [
+        'id'=>$groupId,'status'=>'draft',
+        'editions'=>[[
+            'id'=>$groupId*10,'status'=>'active','rules'=>['max_installations'=>2,'update_months'=>12],
+            'offers'=>array_map(static fn(int $productId,string $term):array=>[
+                'product_id'=>$productId,'billing_term'=>$term,'enabled'=>$enabled,
+            ],$productIds,['once','month','year']),
+        ]],
+        'packages'=>[['asset_id'=>$groupId,'package_kind'=>'full']],
+        'releases'=>[['id'=>$groupId,'full_asset_id'=>$groupId,'status'=>'draft']],
+    ];
+};
+$sharedDependency=8000;
+$GLOBALS['dashboard_graph']['policies'][$sharedDependency]=['product_id'=>$sharedDependency,'revision'=>1,'max_installations'=>2,'update_months'=>12,'dependency_ids'=>[]];
+foreach([201=>[20101,20102,20103],200=>[20001,20002,20003]] as $groupId=>$productIds){
+    $GLOBALS['dashboard_graph']['groups'][$groupId]=$syntheticGroup($groupId,$productIds,$groupId===200);
+    foreach($productIds as $productId)$GLOBALS['dashboard_graph']['policies'][$productId]=[
+        'product_id'=>$productId,'revision'=>1,'max_installations'=>2,'update_months'=>12,'dependency_ids'=>[$sharedDependency],
+    ];
+}
+$GLOBALS['dashboard_graph']['group_loads']=[];$GLOBALS['dashboard_graph']['policy_loads']=0;$GLOBALS['dashboard_graph']['graph_row_loads']=[];
+$overlapping=dashboard_graph_render();
+dashboard_graph_ok('Overlapping candidate dependencies share one catalog-wide graph cache',dashboard_graph_complete($overlapping)
+    &&$GLOBALS['dashboard_graph']['group_loads']===[201,200]
+    &&$GLOBALS['dashboard_graph']['policy_loads']===6
+    &&count(array_filter($GLOBALS['dashboard_graph']['graph_row_loads'],static fn(int $id):bool=>$id===$sharedDependency))===1
+    &&count($GLOBALS['dashboard_graph']['graph_row_loads'])===7);
+foreach([20101,20102,20103,20001,20002,20003,$sharedDependency] as $id)unset($GLOBALS['dashboard_graph']['policies'][$id]);
+unset($GLOBALS['dashboard_graph']['groups'][200],$GLOBALS['dashboard_graph']['groups'][201]);
+
+$disjoint=[];
+foreach([301=>[30101,30102,30103,40000],300=>[30001,30002,30003,50000]] as $groupId=>$fixture){
+    [$once,$month,$year,$dependencyStart]=$fixture;$productIds=[$once,$month,$year];
+    $GLOBALS['dashboard_graph']['groups'][$groupId]=$syntheticGroup($groupId,$productIds,false);
+    foreach($productIds as $offset=>$productId)$GLOBALS['dashboard_graph']['policies'][$productId]=[
+        'product_id'=>$productId,'revision'=>1,'max_installations'=>2,'update_months'=>12,
+        'dependency_ids'=>$offset===0?[$dependencyStart]:[],
+    ];
+    $disjoint=array_merge($disjoint,$productIds);
+    for($offset=0;$offset<247;$offset++){
+        $dependencyId=$dependencyStart+$offset;$disjoint[]=$dependencyId;
+        $GLOBALS['dashboard_graph']['policies'][$dependencyId]=[
+            'product_id'=>$dependencyId,'revision'=>1,'max_installations'=>2,'update_months'=>12,
+            'dependency_ids'=>$offset<246?[$dependencyId+1]:[],
+        ];
+    }
+}
+$GLOBALS['dashboard_graph']['group_loads']=[];$GLOBALS['dashboard_graph']['policy_loads']=0;$GLOBALS['dashboard_graph']['graph_row_loads']=[];
+$dependencyCapped=dashboard_graph_render();
+dashboard_graph_ok('Disjoint candidate dependencies share and exhaust the 500-row catalog cutoff',!dashboard_graph_complete($dependencyCapped)
+    &&str_contains($dependencyCapped,'500 policy-graph-row limit')
+    &&$GLOBALS['dashboard_graph']['group_loads']===[301,300]
+    &&$GLOBALS['dashboard_graph']['policy_loads']===6
+    &&count($GLOBALS['dashboard_graph']['graph_row_loads'])===500
+    &&count(array_unique($GLOBALS['dashboard_graph']['graph_row_loads']))===500);
+foreach($disjoint as $id)unset($GLOBALS['dashboard_graph']['policies'][$id]);
+unset($GLOBALS['dashboard_graph']['groups'][300],$GLOBALS['dashboard_graph']['groups'][301]);
+
 $GLOBALS['dashboard_graph']['policies'][53]['max_installations']=1;
 dashboard_graph_ok('A policy mismatch removes readiness',!dashboard_graph_complete(dashboard_graph_render()));
 $GLOBALS['dashboard_graph']['policies'][53]['max_installations']=2;
@@ -164,4 +242,4 @@ dashboard_graph_ok('Retired editions do not block a complete active catalog',das
 $GLOBALS['dashboard_graph']['groups'][40]['releases'][0]['status']='retired';
 dashboard_graph_ok('A retired release cannot establish readiness',!dashboard_graph_complete(dashboard_graph_render()));
 
-echo json_encode(['passed'=>true,'count'=>11],JSON_PRETTY_PRINT).PHP_EOL;
+echo json_encode(['passed'=>true,'count'=>13],JSON_PRETTY_PRINT).PHP_EOL;

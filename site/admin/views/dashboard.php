@@ -3,8 +3,11 @@ declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
 if(!function_exists('admin_dashboard_software_graph_complete')){
-    /** @param array<string,mixed> $group */
-    function admin_dashboard_software_graph_complete(array $group,array &$work):bool{
+    /**
+     * @param array<string,mixed> $group
+     * @param array<int,array<string,mixed>|null> $policyGraphRows
+     */
+    function admin_dashboard_software_graph_complete(array $group,array &$work,array &$policyGraphRows):bool{
         if(!in_array($group['status']??null,['draft','active'],true)
             ||!is_array($group['editions']??null)||!is_array($group['packages']??null)
             ||!is_array($group['releases']??null))return false;
@@ -43,7 +46,12 @@ if(!function_exists('admin_dashboard_software_graph_complete')){
                 $terms[$term]=true;$anyEnabled=$anyEnabled||$offer['enabled'];
                 if($work['policies']>=150){$work['capped']=true;return false;}
                 $work['policies']++;
-                $policy=software_product_policy((int)$offer['product_id']);
+                try{$policy=software_product_policy_read((int)$offer['product_id'],$policyGraphRows);}
+                catch(Throwable){
+                    if(count($policyGraphRows)>=500)$work['capped']=true;
+                    return false;
+                }
+                if(count($policyGraphRows)>=500){$work['capped']=true;return false;}
                 if((int)($policy['revision']??0)<1
                     ||(int)($policy['max_installations']??0)!==(int)($rules['max_installations']??-1)
                     ||(int)($policy['update_months']??-1)!==(int)($rules['update_months']??-2))return false;
@@ -64,7 +72,7 @@ if(!function_exists('admin_dashboard_software_catalog_status')){
             require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
         }
         if(!software_commerce_ready()||!software_product_model_ready())return ['complete'=>false,'capped'=>false];
-        $work=['groups'=>0,'graph_items'=>0,'policies'=>0,'capped'=>false];
+        $work=['groups'=>0,'graph_items'=>0,'policies'=>0,'capped'=>false];$policyGraphRows=[];
         try{$groups=all("SELECT id FROM ".table('software_product_groups')." WHERE status IN ('draft','active') ORDER BY id DESC LIMIT 26");}
         catch(Throwable){return ['complete'=>false,'capped'=>false];}
         if(count($groups)>26)return ['complete'=>false,'capped'=>true];
@@ -75,7 +83,7 @@ if(!function_exists('admin_dashboard_software_catalog_status')){
             if($id<1||$id>=$next)return ['complete'=>false,'capped'=>false];
             $next=$id;$work['groups']++;
             try{
-                if(admin_dashboard_software_graph_complete(software_product_model_group_record($id),$work)){
+                if(admin_dashboard_software_graph_complete(software_product_model_group_record($id),$work,$policyGraphRows)){
                     return ['complete'=>true,'capped'=>false];
                 }
             }catch(Throwable){/* An incomplete or malformed graph cannot establish readiness. */}
@@ -165,7 +173,7 @@ if($isOwner){
     $setup[]=['Email transport test accepted',$emailAccepted,'email','A saved delivery method is not enough; this requires a retained accepted test. Confirm receipt in the inbox separately.'];
     $setup[]=['Sandbox payment connection tested',$sandboxAuthenticated,'payment-settings','Requires a current successful sandbox authentication check; it does not enable production charging.'];
     $softwareGuidance=$softwareCatalogState['capped']
-        ?'The bounded dashboard review reached its 25-group, 1,000 graph-item, or 150 policy-read limit. Readiness remains incomplete; review the full catalog here.'
+        ?'The bounded dashboard review reached its 25-group, 1,000 graph-item, 150 top-level policy-read, or 500 policy-graph-row limit. Readiness remains incomplete; review the full catalog here.'
         :'Requires one current generic product graph with licensing rules, one-time, monthly and annual offers, plus a shared full-package release.';
     $setup[]=['Software licensing catalog created',$softwareCatalog,'studio-licenses',$softwareGuidance];
     $setup[]=['Backup restoration drill verified',$backupVerified,'backups','Requires a retained successful integrity drill, not only backup settings.'];
