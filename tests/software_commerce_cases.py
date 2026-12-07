@@ -1184,7 +1184,7 @@ def run_browser(env, browser):
                   const documentScrollStart=document.documentElement.scrollLeft;
                   const bodyScrollStart=document.body.scrollLeft;
                   const regionScrollStart=region.scrollLeft;
-                  region.scrollLeft=Math.min(48,region.scrollWidth-region.clientWidth);
+                  region.scrollLeft=region.scrollWidth-region.clientWidth;
                   const documentScrollEnd=document.documentElement.scrollLeft;
                   const bodyScrollEnd=document.body.scrollLeft;
                   const regionScrollEnd=region.scrollLeft;
