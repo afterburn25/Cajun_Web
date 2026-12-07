@@ -40,8 +40,9 @@ require dirname(__DIR__).'/site/admin/views/catalog_variants.php';
 variant_ok(provider_catalog_variant_status_presentation('draft') === ['label' => 'Draft · needs review', 'class' => 'warning'], 'Draft status must explain that review remains.');
 variant_ok(provider_catalog_variant_status_presentation('retired') === ['label' => 'Retired', 'class' => ''], 'Retired status must remain explicit.');
 variant_ok(provider_catalog_variant_status_presentation('unexpected') === ['label' => 'Review required', 'class' => 'warning'], 'Unknown states must fail closed into review guidance.');
-variant_ok(provider_catalog_variant_next_step(['amount_cents' => null, 'status' => 'draft']) === 'Set the USD price, description, image and service terms.', 'Missing price must identify every remaining product detail.');
-variant_ok(str_contains(provider_catalog_variant_next_step(['amount_cents' => 12000, 'status' => 'retired']), 'no longer available'), 'Retired options must not imply storefront availability.');
+variant_ok(provider_catalog_variant_next_step(['amount_cents' => null, 'status' => 'draft']) === 'Set the USD price and review the product details.', 'A missing price must not imply that other product details are missing.');
+variant_ok(provider_catalog_variant_next_step(['amount_cents' => 12000, 'status' => 'draft']) === 'Review the product details before publishing its hosting offer.', 'A priced draft must still require product-detail review.');
+variant_ok(provider_catalog_variant_next_step(['amount_cents' => null, 'status' => 'retired']) === 'This option is no longer available for a new hosting offer.', 'Retired status must take precedence even when price is not configured.');
 
 $variantPreview = [
     'ready' => true,
@@ -61,11 +62,11 @@ variant_ok(str_contains($html, 'id="catalog-variant-guidance-17"') && str_contai
 variant_ok(str_contains($html, '<caption class="sr-only">Billing options for Shared &lt;script&gt;bad()&lt;/script&gt;</caption>'), 'The table must expose a plan-specific accessible caption.');
 variant_ok(str_contains($html, 'class="table-wrap" role="region" aria-label="Billing options for Shared &lt;script&gt;bad()&lt;/script&gt;" tabindex="0"'), 'The narrow table must remain a named keyboard-scrollable region.');
 variant_ok(substr_count($html, 'scope="col"') === 4, 'Every billing-option table header must declare column scope.');
-variant_ok(substr_count($html, 'data-label="Product"') === 2 && substr_count($html, 'data-label="Service period"') === 2 && substr_count($html, 'data-label="Price"') === 2 && substr_count($html, 'data-label="Status and next step"') === 2, 'Every row must retain responsive labels for all four columns.');
+variant_ok(substr_count($html, 'data-label="Product"') === 2 && substr_count($html, 'data-label="Service period"') === 2 && substr_count($html, 'data-label="Price"') === 2 && substr_count($html, 'data-label="Status and next step"') === 2, 'Every row must retain semantic cell-label hooks for all four columns.');
 variant_ok(str_contains($html, 'Draft · needs review') && str_contains($html, 'class="status-badge warning"') && str_contains($html, '>Retired</span>'), 'Statuses must use understandable labels and existing badge styling.');
 variant_ok(str_contains($html, 'Not configured') && str_contains($html, '$120.00 USD'), 'Existing exact price presentation must remain unchanged.');
 variant_ok(str_contains($html, 'creating an option does not publish it or contact the provider'), 'The view must distinguish local draft creation from publication and provider activity.');
-variant_ok(str_contains($html, 'Set the USD price, description, image and service terms.') && str_contains($html, 'This option is no longer available for a new hosting offer.'), 'Each row must state its actual next step.');
+variant_ok(str_contains($html, 'Set the USD price and review the product details.') && str_contains($html, 'This option is no longer available for a new hosting offer.'), 'Each row must state only the next step supported by its preview fields.');
 variant_ok(str_contains($html, 'href="/admin?view=catalog&amp;id=17"') && str_contains($html, 'href="/admin?view=catalog&amp;id=18"'), 'Existing product-review destinations must remain available.');
 variant_ok(str_contains($html, '<details class="catalog-variant-create"><summary>Add a billing option</summary>'), 'The existing creation disclosure must remain available and closed on a fresh request.');
 

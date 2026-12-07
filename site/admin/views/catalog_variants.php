@@ -12,9 +12,9 @@ function provider_catalog_variant_status_presentation(string $status): array {
 }
 
 function provider_catalog_variant_next_step(array $option): string {
-    if(($option['amount_cents']??null)===null)return 'Set the USD price, description, image and service terms.';
     if(($option['status']??'')==='retired')return 'This option is no longer available for a new hosting offer.';
-    return 'Review the description, image and service terms before publishing its hosting offer.';
+    if(($option['amount_cents']??null)===null)return 'Set the USD price and review the product details.';
+    return 'Review the product details before publishing its hosting offer.';
 }
 
 /** Errors retain original nonsecret identity and choices, never a freshly substituted review. */
