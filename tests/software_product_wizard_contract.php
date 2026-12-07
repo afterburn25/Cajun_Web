@@ -41,6 +41,9 @@ try{
         'Support entitlement','Staging domains','Development domains','Domain restriction','License duration'];
     spw_ok(!array_filter($helpTopics,static fn(string $topic):bool=>stripos($view,$topic)===false)&&substr_count($view,"'summary'=>")>=11,
         'Wizard uses shared contextual help for product, billing and every entitlement decision');
+    spw_ok(str_contains($view,"'label'=>'Support entitlement'")
+        &&str_contains($view,"'label'=>'License duration'"),
+        'Accessible help names stay concise while visible labels retain their units');
     $lowerView=strtolower($view);
     spw_ok(str_contains($lowerView,'deactivating a domain frees a concurrent installation slot')
         &&str_contains($lowerView,'customer issuance fails closed until a selected resolver mode is supported')

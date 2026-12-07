@@ -67,11 +67,22 @@ try:
     rejects('Builder rejects mismatched root VERSION',lambda:build.release_version(version_root,build.SITE))
     (version_root/'VERSION').unlink()
     rejects('Builder rejects missing root VERSION',lambda:build.release_version(version_root,build.SITE))
-    check('Builder accepts exact organized scaffold inventory',len(build.inventory())>100)
-    check('Installer inventory uses portable case-sensitive path order',list(build.inventory())==sorted(build.inventory()))
+    shipping=build.inventory()
+    check('Builder accepts exact organized scaffold inventory',len(shipping)>100)
+    check('Installer inventory uses portable case-sensitive path order',list(shipping)==sorted(shipping))
+    check('Reviewed vendor development source remains tracked but is excluded from customer packages',
+          len(build.CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS)==17 and
+          all((build.SITE/name).is_file() and name not in shipping for name in build.CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS))
     temporary('.github/workflows/customer-package.yml',b'name: forbidden\n','Builder rejects GitHub workflows from COMPLETE-UPLOAD and UPDATE')
     temporary('tests/customer-package.php',b'<?php exit;\n','Builder rejects test source from COMPLETE-UPLOAD and UPDATE')
     temporary('tools/customer-package.py',b'raise SystemExit\n','Builder rejects development tools from COMPLETE-UPLOAD and UPDATE')
+    temporary('includes/vendor/example/.github/workflows/customer-package.yml',b'name: forbidden\n','Builder rejects nested GitHub workflows from customer packages')
+    temporary('includes/vendor/example/Test/Helper.php',b'<?php exit;\n','Builder rejects nested singular Test source from customer packages')
+    temporary('includes/vendor/example/tests/Helper.php',b'<?php exit;\n','Builder rejects nested tests source from customer packages')
+    temporary('includes/vendor/example/tools/helper.py',b'raise SystemExit\n','Builder rejects nested tools source from customer packages')
+    excluded=next(iter(build.CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS));excluded_path=build.SITE/excluded;excluded_bytes=excluded_path.read_bytes();excluded_path.unlink()
+    try:rejects('Builder rejects a stale or missing reviewed source exclusion',build.inventory)
+    finally:excluded_path.write_bytes(excluded_bytes)
     temporary('storage/client.zip',b'customer bytes','Builder rejects runtime storage contents')
     temporary('upload/staging.php',b'<?php exit; ?>private','Builder rejects upload staging contents')
     temporary('storage/index.php',b'<?php echo "changed";','Builder rejects altered scaffold metadata')
@@ -93,6 +104,12 @@ try:
     finally:p.unlink()
     rejects('Archive builder rejects traversal members',lambda:build.archive(WORK,'unsafe.zip',{'../escape':b'x'},'fixture','fixture'))
     rejects('Archive builder rejects duplicate case aliases',lambda:build.archive(WORK,'duplicate.zip',{'A.php':b'a','a.php':b'b'},'fixture','fixture'))
+    hostile_name='hostile-customer.zip';hostile_manifest=build.archive(
+        WORK,hostile_name,{'includes/vendor/example/tests/Helper.php':b'<?php exit;\n'},'a'*40,'9.8.7')
+    rejects('Release inspection rejects nested development source in customer archives',
+            lambda:build.inspect_release_archive(WORK/hostile_name,hostile_manifest,'a'*40,'9.8.7',True))
+    check('Release inspection permits reviewed development source only in FULL-PROJECT archives',
+          build.inspect_release_archive(WORK/hostile_name,hostile_manifest,'a'*40,'9.8.7',False)[1]==['includes/vendor/example/tests/Helper.php'])
     source_repo=WORK/'recorded-source';source_repo.mkdir()
     subprocess.run(['git','init'],cwd=source_repo,check=True,capture_output=True)
     subprocess.run(['git','config','user.name','Build guard'],cwd=source_repo,check=True)
@@ -154,7 +171,10 @@ try:
           "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in workflow)
     check('RC artifact naming uses the release manifest version',
           'steps.package.outputs.version' in workflow and 'CajunWebPro-1.26' not in workflow)
-    check('Negative checks restore the original shipping copy',build.inventory()=={p.relative_to(ROOT/'site').as_posix():build.sha(p.read_bytes()) for p in (ROOT/'site').rglob('*') if p.is_file()})
+    check('Negative checks restore the original shipping copy',build.inventory()=={
+        p.relative_to(ROOT/'site').as_posix():build.sha(p.read_bytes())
+        for p in (ROOT/'site').rglob('*')
+        if p.is_file() and p.relative_to(ROOT/'site').as_posix() not in build.CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS})
     from build_git_blob_batch import run as batch_checks
     batch_checks(build,WORK,check)
 finally:

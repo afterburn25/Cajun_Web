@@ -22,10 +22,53 @@ PREDECESSOR_BUILD_SHA256 = "28fac11ae02bb9e5adae108122c956ed4f6e13c78d77206d2372
 EXPECTED_WORKFLOW_SHA256 = "fccca9d9551e9db836c29e7a947fdbdbeeaeb65ec2cc68498aee118d3466cbaf"
 AREA_PREDECESSOR = b"'projects','desk','billing-calendar'"
 AREA_SUCCESSOR = b"'projects','desk','revisions','billing-calendar'"
-PACKAGE_GUARD_DECLARATION = b"CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})\n"
-PACKAGE_GUARD_ASSERTION = (
+PACKAGE_GUARD_PREDECESSOR_DECLARATION = b"CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})\n"
+PACKAGE_GUARD_PREDECESSOR_ASSERTION = (
     b"        if PurePosixPath(n).parts[0] in CUSTOMER_PACKAGE_FORBIDDEN_AREAS:"
     b"raise RuntimeError('Development source in customer package: '+n)\n"
+)
+PACKAGE_GUARD_SUCCESSOR_DECLARATION = b"""CUSTOMER_PACKAGE_FORBIDDEN_SEGMENTS=frozenset({'.github','test','tests','tools'})
+CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS=frozenset({
+    'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAddressContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAttachmentCount.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHasHeader.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHeaderSame.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHtmlBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailSubjectContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailTextBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation-contracts/Test/TranslatorTest.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/AbstractProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/IncompleteDsnTestTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderTestCase.php',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/workflows/tests.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/workflows/tests.yml',
+})
+"""
+PACKAGE_GUARD_SUCCESSOR_HELPER = b"""def customer_package_development_path(name):
+    safe(name)
+    return any(part.casefold() in CUSTOMER_PACKAGE_FORBIDDEN_SEGMENTS for part in PurePosixPath(name).parts)
+"""
+PACKAGE_GUARD_REPLACEMENTS = (
+    (PACKAGE_GUARD_SUCCESSOR_DECLARATION, PACKAGE_GUARD_PREDECESSOR_DECLARATION),
+    (PACKAGE_GUARD_SUCCESSOR_HELPER, b""),
+    (b"    result={};excluded=set()\n", b"    result={}\n"),
+    (b"""        if n in CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:
+            excluded.add(n);continue
+        if customer_package_development_path(n):raise RuntimeError('Development source in customer package: '+n)
+""", PACKAGE_GUARD_PREDECESSOR_ASSERTION),
+    (b"    if excluded!=CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:raise RuntimeError('Reviewed customer-package source exclusions differ from tracked vendor source')\n", b""),
+    (b"def inspect_release_archive(path,manifest,expected_commit,expected_version,customer_package=False):\n",
+     b"def inspect_release_archive(path,manifest,expected_commit,expected_version):\n"),
+    (b"        if customer_package and customer_package_development_path(name):raise RuntimeError('Development source in customer archive: '+name)\n", b""),
+    (b"        raw,names=inspect_release_archive(dist/name,manifest,expected_commit,version,not name.endswith('-FULL-PROJECT.zip'))\n",
+     b"        raw,names=inspect_release_archive(dist/name,manifest,expected_commit,version)\n"),
+    (b"""    tracked_site={n[5:] for n in tracked if n.startswith('site/')}
+    if tracked_site!=set(inv)|CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:raise RuntimeError('Shipping inventory differs from source commit')
+""", b"    if {n[5:] for n in tracked if n.startswith('site/')}!=set(inv):raise RuntimeError('Shipping inventory differs from source commit')\n"),
 )
 REVISION_CONFLICT_PREDECESSOR = b"throw new RuntimeException('Another session changed this content. Reload and review the newer version before saving.');"
 REVISION_CONFLICT_SUCCESSOR = b"throw new AdminCorrectiveException('Another session changed this content. Reload and review the newer version before saving.');"
@@ -201,11 +244,15 @@ def source_checks() -> list[str]:
     require(build.count(AREA_SUCCESSOR) == 1,
             "Revision mirror area is not present exactly once")
     predecessor = build.replace(AREA_SUCCESSOR, AREA_PREDECESSOR, 1)
-    require(predecessor.count(PACKAGE_GUARD_DECLARATION) == 1
-            and predecessor.count(PACKAGE_GUARD_ASSERTION) == 1,
-            "Reviewed customer-package source guards are not present exactly once")
-    predecessor = predecessor.replace(PACKAGE_GUARD_DECLARATION, b"", 1)
-    predecessor = predecessor.replace(PACKAGE_GUARD_ASSERTION, b"", 1)
+    for successor, reviewed_predecessor in PACKAGE_GUARD_REPLACEMENTS:
+        require(predecessor.count(successor) == 1,
+                "Reviewed customer-package successor token is not present exactly once")
+        predecessor = predecessor.replace(successor, reviewed_predecessor, 1)
+    require(predecessor.count(PACKAGE_GUARD_PREDECESSOR_DECLARATION) == 1
+            and predecessor.count(PACKAGE_GUARD_PREDECESSOR_ASSERTION) == 1,
+            "Reviewed customer-package predecessor guards are not present exactly once")
+    predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_DECLARATION, b"", 1)
+    predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_ASSERTION, b"", 1)
     require(hashlib.sha256(predecessor).hexdigest() == PREDECESSOR_BUILD_SHA256,
             "Current build predecessor changed outside the reviewed revisions and package-hardening tokens")
     checks.append("Current build mirror automation changes only the reviewed revisions and customer-package guard tokens")

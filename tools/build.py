@@ -11,7 +11,26 @@ valid_release_version=_SEMVER.valid_release_version
 require_release_version=_SEMVER.require_release_version
 SCAFFOLDS={'storage/.htaccess','storage/index.php','upload/.htaccess','upload/index.php'}
 ROOT_FILES={'.htaccess','favicon.ico','index.php','install.php','robots.php','sitemap.php'}
-CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})
+CUSTOMER_PACKAGE_FORBIDDEN_SEGMENTS=frozenset({'.github','test','tests','tools'})
+CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS=frozenset({
+    'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAddressContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAttachmentCount.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHasHeader.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHeaderSame.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHtmlBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailSubjectContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailTextBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation-contracts/Test/TranslatorTest.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/AbstractProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/IncompleteDsnTestTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderTestCase.php',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/workflows/tests.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/workflows/tests.yml',
+})
 FULL_PROJECT_DIAGNOSTICS=frozenset({
     'ops/twentyi-catalog-schema/diagnostic.py',
     'ops/twentyi-catalog-schema/test_diagnostic.py',
@@ -100,18 +119,24 @@ def full_project_area(name):
     allowed={'.github','docs','tests','tools','brand','foundation','site','ops'}
     if '/' in name and name.split('/')[0] not in allowed and name not in FULL_PROJECT_DIAGNOSTICS:
         raise RuntimeError('Unapproved full-project area: '+name)
+def customer_package_development_path(name):
+    safe(name)
+    return any(part.casefold() in CUSTOMER_PACKAGE_FORBIDDEN_SEGMENTS for part in PurePosixPath(name).parts)
 def inventory():
-    result={}
+    result={};excluded=set()
     for p in sorted(SITE.rglob('*'),key=lambda path:path.relative_to(SITE).as_posix()):
         if p.is_symlink():raise RuntimeError('Symlink in shipping source')
         if not p.is_file():continue
         n=p.relative_to(SITE).as_posix();safe(n)
-        if PurePosixPath(n).parts[0] in CUSTOMER_PACKAGE_FORBIDDEN_AREAS:raise RuntimeError('Development source in customer package: '+n)
+        if n in CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:
+            excluded.add(n);continue
+        if customer_package_development_path(n):raise RuntimeError('Development source in customer package: '+n)
         if n.split('/')[0] in {'storage','upload'} and n not in SCAFFOLDS:raise RuntimeError('Runtime storage in package: '+n)
         if n in SCAFFOLDS and p.read_text(encoding="utf-8")!=('Require all denied\n' if p.name=='.htaccess' else '<?php http_response_code(404); exit;\n'):raise RuntimeError('Unexpected runtime scaffold metadata: '+n)
         if n.startswith('assets/') and not (n.startswith('assets/css/') and p.suffix=='.css' or n.startswith('assets/js/') and p.suffix=='.js'):raise RuntimeError('Mixed public assets: '+n)
         if p.name in {'config.php','.installed.php','proxy-config.php','payment-master.key','mail-master.key','provider-master.key','.installation-mutex.php'} or p.name.startswith('config-pending-'):raise RuntimeError('Private configuration in package: '+n)
         result[n]=sha(p.read_bytes())
+    if excluded!=CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:raise RuntimeError('Reviewed customer-package source exclusions differ from tracked vendor source')
     if {n for n in result if '/' not in n}!=ROOT_FILES:raise RuntimeError('Unexpected production root files')
     for directory in ['admin','portal','pages','includes','images','storage','upload','app','api','webhooks','media','install','database','config','assets/css','assets/js']:
         if not any(n.startswith(directory+'/') for n in result):raise RuntimeError('Missing functional directory: '+directory)
@@ -215,7 +240,7 @@ def manifest_json(path):
     try:return json.loads(path.read_bytes(),object_pairs_hook=unique)
     except (OSError,UnicodeError,json.JSONDecodeError) as error:raise RuntimeError('Invalid JSON manifest: '+str(path)) from error
 
-def inspect_release_archive(path,manifest,expected_commit,expected_version):
+def inspect_release_archive(path,manifest,expected_commit,expected_version,customer_package=False):
     required={'version','source_commit','artifact','sha256','directories','files'}
     if not isinstance(manifest,dict) or set(manifest)!=required:raise RuntimeError('Malformed package manifest: '+path.name)
     if manifest['version']!=expected_version:raise RuntimeError('Package version differs from release manifest: '+path.name)
@@ -227,6 +252,7 @@ def inspect_release_archive(path,manifest,expected_commit,expected_version):
     names=list(files)
     for name,value in files.items():
         safe(name)
+        if customer_package and customer_package_development_path(name):raise RuntimeError('Development source in customer archive: '+name)
         if not isinstance(value,str) or re.fullmatch(r'[0-9a-f]{64}',value) is None:raise RuntimeError('Invalid package member hash: '+name)
         if name.lower().endswith('.zip'):raise RuntimeError('Nested ZIP forbidden: '+name)
     if len(names)!=len(set(names)) or len(names)!=len({name.casefold() for name in names}):raise RuntimeError('Duplicate or case-colliding package member')
@@ -268,7 +294,7 @@ def validate_release_outputs(dist,expected_commit):
     packages={}
     for name in sorted(expected_artifacts):
         prefix=name.removesuffix('.zip');manifest=manifest_json(dist/(prefix+'.manifest.json'))
-        raw,names=inspect_release_archive(dist/name,manifest,expected_commit,version)
+        raw,names=inspect_release_archive(dist/name,manifest,expected_commit,version,not name.endswith('-FULL-PROJECT.zip'))
         directories='\n'.join(manifest['directories'])+'\n'
         if (dist/(prefix+'.directories.txt')).read_text(encoding='utf-8')!=directories:raise RuntimeError('Package directory list mismatch: '+name)
         aggregate_row=next(row for row in rows if row.get('artifact')==name)
@@ -350,7 +376,8 @@ def main():
         print('Refreshed and checked canonical installer; no release built from uncommitted files.');return
     if not args.commit:raise RuntimeError('A clean recorded --commit is required to build archives')
     commit,tracked=recorded_source(ROOT,args.commit)
-    if {n[5:] for n in tracked if n.startswith('site/')}!=set(inv):raise RuntimeError('Shipping inventory differs from source commit')
+    tracked_site={n[5:] for n in tracked if n.startswith('site/')}
+    if tracked_site!=set(inv)|CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:raise RuntimeError('Shipping inventory differs from source commit')
     full={}
     with source_blobs(commit,tracked) as read_source:
         for n in tracked:
