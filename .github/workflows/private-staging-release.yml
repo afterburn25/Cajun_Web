@@ -9,8 +9,10 @@ on:
       - tools/build.py
       - tools/release_semver.py
       - tools/staging_release_set.py
+      - tools/private_staging_draft_body.py
       - tools/legacy-release-files.json
       - tests/staging_release_set_test.py
+      - tests/private_staging_draft_body_test.py
       - tests/build_guards.py
       - docs/RELEASE_NOTES_1.28.0-BETA.2.md
       - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.2.md
@@ -48,6 +50,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(cat VERSION)" = '1.28.0-beta.2'
           python3 -B tests/staging_release_set_test.py
+          python3 -B tests/private_staging_draft_body_test.py
           python3 -B tests/release_128_history_guards.py
           python3 -B tests/build_guards.py
           git diff --exit-code
@@ -172,6 +175,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          umask 077
           tag="v1.28.0-beta.2-private-staging-${GITHUB_SHA:0:12}"
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             echo 'The commit-qualified staging tag ref already exists; refusing reuse.' >&2
@@ -183,19 +187,10 @@ jobs:
             exit 1
           fi
           release_json="$RUNNER_TEMP/cwp-staging-draft.json"
-          artifact_passphrase="$(cat "$RUNNER_TEMP/cwp-actions-artifact.passphrase")"
-          draft_body="$(cat <<EOF
-          Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching, hard product deletion, product-level end-of-support automation and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.
-
-          ## Encrypted Actions artifact
-
-          The public-repository Actions artifact contains ciphertext only. Its one-time 256-bit decryption key is:
-
-          `$artifact_passphrase`
-
-          Download the artifact, verify `ENCRYPTED-SHA256SUMS.txt`, then decrypt with GnuPG using this key. The unencrypted, signed staging files attached to this draft remain the preferred owner download.
-          EOF
-          )"
+          draft_body_file="$RUNNER_TEMP/cwp-staging-draft-body.md"
+          python3 tools/private_staging_draft_body.py \
+            --key-file "$RUNNER_TEMP/cwp-actions-artifact.passphrase" > "$draft_body_file"
+          draft_body="$(cat "$draft_body_file")"
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name='Cajun Web Pro 1.28.0-beta.2 — private staging' \
@@ -254,6 +249,9 @@ jobs:
         if: always()
         run: |
           rm -f -- "$RUNNER_TEMP/cwp-actions-artifact.passphrase" \
+            "$RUNNER_TEMP/cwp-staging-private.pem" \
+            "$RUNNER_TEMP/cwp-staging-draft.json" \
+            "$RUNNER_TEMP/cwp-staging-draft-body.md" \
             "$RUNNER_TEMP/cwp-private-staging.tar" \
             "$RUNNER_TEMP/cwp-private-staging-verified.tar" \
             "$RUNNER_TEMP/cwp-private-staging-tampered.tar.gpg"
