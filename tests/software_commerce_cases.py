@@ -1243,10 +1243,13 @@ def run_browser(env, browser):
     stale_recovery=stale_save.locator('#software-onboarding')
     expect(stale_save.get_by_role('alert')).to_have_count(1)
     expect(stale_recovery.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
-    expect(stale_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    expect(stale_recovery.get_by_role('heading',name='Product information')).to_be_visible()
     authoritative_step=stale_recovery.locator('form').filter(
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
+    expect(authoritative_step.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    expect(authoritative_step.locator('[name=software_description]')).to_have_value(
+        'Synthetic same-session resume and stale-form acceptance fixture.')
     original_after_stale=db("SELECT request_key,state,revision,SHA2(document,256) AS document_sha256,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE request_key=?",[saved_drafts[0]['request_key']])
     check('Stale wizard save preserves the exact original draft document and revision',
           original_after_stale==saved_drafts)
@@ -1256,9 +1259,9 @@ def run_browser(env, browser):
           and authoritative_after_stale[0]['state']=='editing'
           and authoritative_after_stale[0]['name']=='Browser alternate draft 1'
           and authoritative_after_stale[0]['description']=='Synthetic same-session resume and stale-form acceptance fixture.')
-    authoritative_step.locator('button[name=wizard_target][value="2"]').click()
+    authoritative_step.locator('button[name=wizard_target][value="1"]').click()
     expect(stale_save.get_by_role('alert')).to_have_count(0)
-    expect(stale_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    expect(stale_recovery.get_by_role('heading',name='Product information')).to_be_visible()
     authoritative_step=stale_recovery.locator('form').filter(
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
@@ -1275,7 +1278,7 @@ def run_browser(env, browser):
     expect(stale_discard.get_by_role('alert')).to_have_count(1)
     stale_discard_recovery=stale_discard.locator('#software-onboarding')
     expect(stale_discard_recovery.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
-    expect(stale_discard_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    expect(stale_discard_recovery.get_by_role('heading',name='Product information')).to_be_visible()
     expect(stale_discard_recovery.locator('form').filter(
         has=stale_discard.locator('[name=action][value="catalog_software_wizard_step"]')).first
         .locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
@@ -1289,6 +1292,12 @@ def run_browser(env, browser):
     current_form=current_details.locator('form').filter(
         has=p.locator(f'[name="draft_key"][value="{saved_drafts[0]["request_key"]}"]'))
     current_form.get_by_role('button',name='Resume Installed Guided Product',exact=False).click()
+    expect(wizard.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    expect(wizard.locator('form').filter(
+        has=p.locator('[name=action][value="catalog_software_wizard_step"]')).first
+        .locator('[name=wizard_draft_key]')).to_have_value(saved_drafts[0]['request_key'])
+    wizard.get_by_role('link',name='Previous').click()
+    expect(wizard.get_by_role('heading',name='Product information')).to_be_visible()
     expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
     stale_save.close();stale_discard.close()
     capture_admin_wizard('Product wizard step 1','Software-Product-Wizard-Step-1')

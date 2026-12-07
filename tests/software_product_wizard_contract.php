@@ -189,10 +189,14 @@ try{
         &&str_contains($browser,'authoritative_after_stale=db(')
         &&str_contains($browser,"original_after_stale==saved_drafts")
         &&str_contains($browser,"authoritative_after_stale[0]['name']=='Browser alternate draft 1'")
+        &&str_contains($browser,"stale_recovery.get_by_role('heading',name='Product information')")
+        &&str_contains($browser,"authoritative_step.locator('[name=software_name]')")
         &&str_contains($browser,"expect(stale_save.get_by_role('alert')).to_have_count(0)")
         &&str_contains($browser,"int(authoritative_after_fresh_save[0]['revision'])==int(alternate['revision'])+1")
         &&str_contains($browser,"authoritative_step.locator('[name=wizard_draft_key]')")
-        &&!str_contains($browser,"stale_recovery.locator('[name=software_name]')"),
+        &&str_contains($browser,"expect(wizard.get_by_role('heading',name='Pricing and billing')).to_be_visible()")
+        &&str_contains($browser,"wizard.get_by_role('link',name='Previous').click()")
+        &&str_contains($browser,"expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')"),
         'Installed browser acceptance requires one document alert and verifies authoritative resumed state at its current step');
     spw_ok(str_contains($controller,'$draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted(')
         &&str_contains($controller,'software_onboarding_wizard_discard($_POST)')
