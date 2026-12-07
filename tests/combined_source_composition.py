@@ -36,6 +36,31 @@ COMPONENTS = {
 RECEIPT = 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json'
 VERIFIER = 'tests/combined_source_composition.py'
 REGRESSION = 'tests/combined_source_composition_test.py'
+BETA2_BASE = '179b52be4fafa617d3717a1a4571e26c138cda6d'
+BETA2_BASE_TREE = 'c0b9aeab6233e5920ac907b2df0f2dd074e46288'
+BETA2_SOURCE_PARENT = 'f81fbbb8ba0468b06151db1819fdddfa560f0281'
+BETA2_SOURCE = '7695c2975b6d8fcc967058df9775541d5fd4fcd6'
+BETA2_SOURCE_TREE = 'd9c9691a9affb32cc48e0832ebc083002c3a3c55'
+BETA2_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
+BETA2_CUSTOMER_PACKAGE_EXCLUSIONS = frozenset((
+    'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAddressContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAttachmentCount.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHasHeader.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHeaderSame.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHtmlBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailSubjectContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailTextBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation-contracts/Test/TranslatorTest.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/AbstractProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/IncompleteDsnTestTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderTestCase.php',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/workflows/tests.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/workflows/tests.yml',
+))
 INVENTORY = 'site/install/inventory.generated.php'
 REVISION_HISTORY_BASE = '7a976b93cb09342ac834e45996ebd644c63f33f8'
 REVISION_HISTORY_BASE_TREE = 'bfd3bd356b7b3c5386ac9f6ff0128e9de8ea8a6e'
@@ -2971,7 +2996,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '7a98459c42ac0eab3e46a59ffb950404e88273c52d1f8738472f4beb2bb86e49'
+REGRESSION_SHA256 = 'dee7e9ef9f3c4b8c277ba36bd5186c253eee87886a591001c890a410c58102e1'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3074,6 +3099,12 @@ _BLOB_BATCHES = {}
 _ACTIVE_ROOT_KEYS = {}
 _PROJECTION_CACHE_LIMIT = 32768
 _LAST_PROJECTION_CACHE_MAX = 0
+_BETA2_PROJECTION_DEPTH = 0
+_BETA2_WORKTREE_OIDS = {}
+_BETA2_PROOF_HEAD = ''
+_BETA2_PROJECTION_ROOT_KEY = ''
+_BETA2_MODIFIED = frozenset()
+_BETA2_ADDITIONS = frozenset()
 _CONSULTATION_DATE_PROJECTION_DEPTH = 0
 _CONSULTATION_DATE_WORKTREE_OIDS = {}
 _CONSULTATION_DATE_PROOF_HEAD = ''
@@ -3499,6 +3530,145 @@ def consultation_date_projection_active(root):
     return True
 
 
+def beta2_source_paths(root):
+    """Return the finite exact beta.2 implementation range."""
+    rows = git(root, 'diff', '--name-status', '--no-renames',
+               BETA2_BASE, BETA2_SOURCE).decode().splitlines()
+    modified = set()
+    additions = set()
+    for row in rows:
+        status, path = row.split('\t', 1)
+        require(status in {'A', 'M'}
+                and path not in modified and path not in additions,
+                'Unexpected beta.2 source status: ' + row)
+        (additions if status == 'A' else modified).add(path)
+    require(len(modified) == 141 and len(additions) == 35
+            and not (modified | additions) & BETA2_PROOF_PATHS,
+            'Beta.2 source path inventory changed')
+    return frozenset(modified), frozenset(additions)
+
+
+def beta2_proof_head(root, checkout_head):
+    """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
+    parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    parents = parents.decode().strip().split()
+    if parents == [BETA2_SOURCE]:
+        return checkout_head
+    candidates = []
+    first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
+    first_parent = first_parent.decode().splitlines()
+    require(first_parent and first_parent[0] == checkout_head
+            and len(first_parent) == len(set(first_parent)),
+            'Beta.2 first-parent history is malformed')
+    for commit in first_parent:
+        merge_parents = git(root, 'show', '-s', '--format=%P', commit)
+        merge_parents = merge_parents.decode().strip().split()
+        if len(merge_parents) != 2 or merge_parents[0] != BETA2_BASE:
+            continue
+        proof_head = merge_parents[1]
+        proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
+        proof_parents = proof_parents.decode().strip().split()
+        if proof_parents != [BETA2_SOURCE]:
+            continue
+        require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
+                == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
+                'Beta.2 resulting-main merge is not proof-tree-identical')
+        candidates.append(proof_head)
+    require(len(candidates) == 1,
+            'Beta.2 exact proof is missing or ambiguous')
+    return candidates[0]
+
+
+def validate_beta2_source(root):
+    """Authenticate the exact beta.2 source and its proof-only successor."""
+    root = Path(root)
+    require(git(root, 'rev-parse', BETA2_BASE + '^{tree}').decode().strip()
+            == BETA2_BASE_TREE
+            and git(root, 'rev-parse', BETA2_SOURCE + '^{tree}').decode().strip()
+            == BETA2_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_SOURCE)
+            .decode().strip().split() == [BETA2_SOURCE_PARENT],
+            'Beta.2 base, source tree or source parent changed')
+    modified, additions = beta2_source_paths(root)
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    proof_head = beta2_proof_head(root, checkout_head)
+    require(git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SOURCE, proof_head).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)],
+            'Beta.2 proof changed implementation or unrelated source')
+    base_entries = entries(root, BETA2_BASE)
+    source_entries = entries(root, BETA2_SOURCE)
+    proof_entries = entries(root, proof_head)
+    live_index = raw_current_index_entries(root)
+    worktree_oids = {}
+    for path in sorted(modified | additions):
+        live = git(root, 'cat-file', 'blob', BETA2_SOURCE + ':' + path)
+        expected = source_entries[path]
+        require(actual_ordinary(root, path) == live
+                and live_index.get(path) == expected
+                and expected[0] in {'100644', '100755'},
+                'Current beta.2 implementation bytes, index or mode changed: ' + path)
+        if path in modified:
+            require(path in base_entries,
+                    'Beta.2 modified path lacks its exact base: ' + path)
+        else:
+            require(path not in base_entries,
+                    'Beta.2 addition unexpectedly exists in its base: ' + path)
+        worktree_oids[path] = expected[1]
+    for path in sorted(BETA2_PROOF_PATHS):
+        proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
+        expected = proof_entries[path]
+        require(actual_ordinary(root, path) == proof
+                and live_index.get(path) == expected
+                and expected[0] == '100644',
+                'Current beta.2 proof bytes, index or mode changed: ' + path)
+        worktree_oids[path] = expected[1]
+    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
+            'Current beta.2 installer inventory is not canonical')
+    return worktree_oids, proof_head, modified, additions
+
+
+def beta2_projection_active(root):
+    """Return root-bound authority for the exact beta.2 source range."""
+    if not _BETA2_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _BETA2_PROJECTION_ROOT_KEY
+            and _BETA2_PROOF_HEAD
+            and set(_BETA2_WORKTREE_OIDS)
+            == set(_BETA2_MODIFIED | _BETA2_ADDITIONS | BETA2_PROOF_PATHS),
+            'Beta.2 projection authority is not authenticated')
+    return True
+
+
+def beta2_projected_bytes(root, path, current):
+    """Project the authenticated beta.2 source to its qualified-main base."""
+    if not beta2_projection_active(root):
+        return current
+    if path in BETA2_PROOF_PATHS:
+        live_ref = _BETA2_PROOF_HEAD
+    elif path in _BETA2_MODIFIED or path in _BETA2_ADDITIONS:
+        live_ref = BETA2_SOURCE
+    else:
+        return current
+    live_entries = entries(root, live_ref)
+    live = git(root, 'cat-file', 'blob', live_ref + ':' + path)
+    raw = actual_ordinary(root, path)
+    require(_BETA2_WORKTREE_OIDS.get(path) == live_entries[path][1]
+            and raw == live,
+            'Current beta.2 source changed before projection: ' + path)
+    if path in _BETA2_ADDITIONS:
+        raise AssertionError('Beta.2 addition is absent from qualified main: ' + path)
+    base = git(root, 'cat-file', 'blob', BETA2_BASE + ':' + path)
+    if current == live:
+        return base
+    if current == base or current != raw:
+        return current
+    require(current == live, 'Beta.2 source changed before projection: ' + path)
+    return base
+
+
 def admin_nav_state_projection_active(root):
     """Return root-bound authority for the reviewed navigation-state correction."""
     if not _ADMIN_NAV_STATE_PROJECTION_DEPTH:
@@ -3513,10 +3683,11 @@ def admin_nav_state_projection_active(root):
 
 def admin_nav_state_projected_bytes(root, path, current):
     """Restore exact failed-head bytes after authenticating the narrow correction."""
+    current = beta2_projected_bytes(root, path, current)
     if (not admin_nav_state_projection_active(root)
             or path not in ADMIN_NAV_STATE_PATHS):
         return current
-    raw = actual_ordinary(root, path)
+    raw = beta2_projected_bytes(root, path, actual_ordinary(root, path))
     source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
     source = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE + ':' + path)
     require(_ADMIN_NAV_STATE_WORKTREE_OIDS.get(path) == source_entries[path][1]
@@ -3539,10 +3710,11 @@ def admin_nav_state_projected_bytes(root, path, current):
 
 def admin_nav_state_historical_proof_bytes(root, path, current):
     """Expose failed-head proof bytes only to inherited exact-source validators."""
+    current = beta2_projected_bytes(root, path, current)
     if (not admin_nav_state_projection_active(root)
             or path not in ADMIN_NAV_STATE_PROOF_PATHS):
         return current
-    raw = actual_ordinary(root, path)
+    raw = beta2_projected_bytes(root, path, actual_ordinary(root, path))
     base_entries = entries(root, ADMIN_NAV_STATE_BASE)
     proof = raw
     if _ADMIN_NAV_STATE_PROOF_HEAD != ADMIN_NAV_STATE_SOURCE:
@@ -3811,6 +3983,14 @@ def revision_history_bootstrap_projected_bytes(root, path, current):
 
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    if beta2_projection_active(root) and path in BETA2_PROOF_PATHS:
+        proof_entries = entries(root, _BETA2_PROOF_HEAD)
+        require(_BETA2_WORKTREE_OIDS.get(path) == proof_entries[path][1]
+                and current == git(root, 'cat-file', 'blob',
+                                   _BETA2_PROOF_HEAD + ':' + path),
+                'Current beta.2 self-bound proof changed before ordinary projection: '
+                + path)
+        return current
     current = staging_beta_ordinary_projected_bytes(root, path, current)
     current = consultation_date_projected_bytes(root, path, current)
     current = revision_history_projected_bytes(root, path, current)
@@ -3928,7 +4108,7 @@ def mail_schema_count_fix_projected_bytes(root, path, current):
         root, 'cat-file', 'blob', ACTIVITY_INVENTORY_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
     if current == source:
-        actual = actual_ordinary(root, path)
+        actual = beta2_projected_bytes(root, path, actual_ordinary(root, path))
         require(actual == source
                 or (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_MODIFIED
@@ -3936,7 +4116,9 @@ def mail_schema_count_fix_projected_bytes(root, path, current):
                         root, path, actual) == source),
                 'Current mail schema-count raw bytes changed before projection: ' + path)
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if (current == base
+            or current != beta2_projected_bytes(
+                root, path, actual_ordinary(root, path))):
         return current
     require(current == source,
             'Current mail schema-count source changed before predecessor projection: '
@@ -3952,7 +4134,7 @@ def project_mail_schema_count_fix_source(root, path, current):
     source = git(root, 'cat-file', 'blob', ACTIVITY_INVENTORY_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
     if current == source:
-        actual = actual_ordinary(root, path)
+        actual = beta2_projected_bytes(root, path, actual_ordinary(root, path))
         require(actual == source
                 or (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_MODIFIED
@@ -3961,7 +4143,9 @@ def project_mail_schema_count_fix_source(root, path, current):
                 'Current mail schema-count raw bytes changed before direct projection: '
                 + path)
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if (current == base
+            or current != beta2_projected_bytes(
+                root, path, actual_ordinary(root, path))):
         return current
     require(current == source,
             'Current mail schema-count source changed before direct projection: ' + path)
@@ -4045,11 +4229,37 @@ def raw_current_index_entries(root):
     return index_entries
 
 
+def beta2_projected_index_entries(root, index_entries):
+    """Project an authenticated beta.2 index snapshot to qualified main."""
+    if not beta2_projection_active(root):
+        return dict(index_entries)
+    projected = dict(index_entries)
+    base_entries = entries(root, BETA2_BASE)
+    source_entries = entries(root, BETA2_SOURCE)
+    proof_entries = entries(root, _BETA2_PROOF_HEAD)
+    for path in _BETA2_MODIFIED:
+        require(projected.get(path) == source_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == source_entries[path][1],
+                'Beta.2 modified index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in _BETA2_ADDITIONS:
+        require(projected.get(path) == source_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == source_entries[path][1],
+                'Beta.2 addition index changed: ' + path)
+        projected.pop(path, None)
+    for path in BETA2_PROOF_PATHS:
+        require(projected.get(path) == proof_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == proof_entries[path][1],
+                'Beta.2 proof index changed: ' + path)
+        projected[path] = base_entries[path]
+    return projected
+
+
 def admin_nav_state_projected_index_entries(root, index_entries):
     """Project authenticated implementation index entries to the failed head."""
     if not admin_nav_state_projection_active(root):
         return dict(index_entries)
-    projected = dict(index_entries)
+    projected = beta2_projected_index_entries(root, index_entries)
     base_entries = entries(root, ADMIN_NAV_STATE_BASE)
     source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
     for path in ADMIN_NAV_STATE_MODIFIED:
@@ -4575,6 +4785,18 @@ def validate_receipt(data, verifier):
 def validate_ux09_source(root):
     """Bind the complete UX-09 base-to-source range and its current bytes."""
     root = Path(root)
+    if not beta2_projection_active(root) and (root / '.git').exists():
+        ensure_history(root)
+        current_head = application_bootstrap_raw_head(root)
+        beta2_ancestry = subprocess.run(
+            ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+             BETA2_SOURCE, current_head], cwd=root, capture_output=True)
+        require(beta2_ancestry.returncode in {0, 1}
+                and not beta2_ancestry.stdout and not beta2_ancestry.stderr,
+                'Could not classify beta.2 checkout ancestry for UX-09')
+        if beta2_ancestry.returncode == 0:
+            with beta2_projection(root):
+                return validate_ux09_source(root)
     if not revision_history_projection_active(root) and (root / '.git').exists():
         ensure_history(root)
         current_head = git(root, 'rev-parse', 'HEAD').decode().strip()
@@ -5000,7 +5222,8 @@ def validate_application_bootstrap_source(root):
                 | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED),
             'Application bootstrap retained path map changed')
 
-    head_entries = entries(root, checkout_head)
+    head_entries = entries(
+        root, BETA2_BASE if beta2_projection_active(root) else checkout_head)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
     diagnostic_oids, diagnostic_proof_head = (
@@ -5137,6 +5360,18 @@ def application_bootstrap_authentication(root):
         return _APPLICATION_BOOTSTRAP_WORKTREE_OIDS, _APPLICATION_BOOTSTRAP_PROOF_HEAD
     if not (root / '.git').exists():
         return {}, ''
+    if not beta2_projection_active(root):
+        ensure_history(root)
+        current_head = application_bootstrap_raw_head(root)
+        beta2_ancestry = subprocess.run(
+            ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+             BETA2_SOURCE, current_head], cwd=root, capture_output=True)
+        require(beta2_ancestry.returncode in {0, 1}
+                and not beta2_ancestry.stdout and not beta2_ancestry.stderr,
+                'Could not classify beta.2 checkout ancestry for Application')
+        if beta2_ancestry.returncode == 0:
+            with beta2_projection(root):
+                return application_bootstrap_authentication(root)
     if not revision_history_projection_active(root):
         ensure_history(root)
         current_head = application_bootstrap_raw_head(root)
@@ -9698,9 +9933,25 @@ def project_project_progress_source(root, path, current):
 
 def project_release_127_source(root, path, current):
     """Restore exact pre-release bytes for direct historical consumers."""
-    actual = project_project_workflow_source(root, path, actual_ordinary(root, path))
+    root = Path(root)
+    if not beta2_projection_active(root) and beta2_descendant(root):
+        with beta2_projection(root):
+            return project_release_127_source(root, path, current)
+    if (beta2_projection_active(root)
+            and not revision_history_projection_active(root)
+            and path in REL127_MODIFIED
+            and path in REVISION_HISTORY_MODIFIED
+            and path in MAIL_SCHEMA_COUNT_FIX_PATHS):
+        with revision_history_projection(root):
+            return project_release_127_source(root, path, current)
+    actual = actual_ordinary(root, path)
+    if path in PROJECT_WORKFLOW_MODIFIED and path not in PROJECT_WORKFLOW_DOCS_MODIFIED:
+        actual = beta2_projected_bytes(root, path, actual)
+    actual = project_project_workflow_source(root, path, actual)
     actual = project_project_progress_source(root, path, actual)
     actual = release_127_proof_projected_bytes(root, path, actual)
+    if path in PROJECT_WORKFLOW_MODIFIED and path not in PROJECT_WORKFLOW_DOCS_MODIFIED:
+        current = beta2_projected_bytes(root, path, current)
     if not _PROJECT_WORKFLOW_PROJECTION_DEPTH:
         current = project_project_workflow_source(root, path, current)
     current = project_project_progress_source(root, path, current)
@@ -10802,6 +11053,15 @@ def validate_proof_cache_hardening_source(root):
             'Proof-cache hardening implementation or receipt changed')
 
 
+def current_regression_head(root, current):
+    """Recognize the live proof or its exact beta.2 projected predecessor."""
+    return ((current == ordinary(root, REGRESSION)
+             and digest(current) == REGRESSION_SHA256)
+            or (beta2_projection_active(root)
+                and current == git(root, 'cat-file', 'blob',
+                                   BETA2_BASE + ':' + REGRESSION)))
+
+
 def project_proof_cache_hardening_source(root, path, current):
     """Restore the pre-hardening regression bytes for its older proof source."""
     if path not in PROOF_CACHE_HARDENING_PROJECTED:
@@ -10809,8 +11069,7 @@ def project_proof_cache_hardening_source(root, path, current):
     source = git(root, 'cat-file', 'blob', PROOF_CACHE_HARDENING_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', PROOF_CACHE_HARDENING_BASE + ':' + path)
     if (path == REGRESSION
-            and ((current == ordinary(root, path)
-                  and digest(current) == REGRESSION_SHA256)
+            and (current_regression_head(root, current)
                  or current == git(root, 'cat-file', 'blob',
                                    DIAGNOSTIC_ARTIFACT_BATCH_BASE + ':' + path))):
         current = source
@@ -10877,8 +11136,7 @@ def project_diagnostic_artifact_batch_source(root, path, current):
     current = project_diagnostic_artifact_failure_evidence_source(
         root, path, current)
     if (path == REGRESSION
-            and ((current == ordinary(root, path)
-                  and digest(current) == REGRESSION_SHA256)
+            and (current_regression_head(root, current)
                  or current == git(root, 'cat-file', 'blob',
                                    DIAGNOSTIC_ARTIFACT_FAILURE_EVIDENCE_BASE
                                    + ':' + path))):
@@ -10979,8 +11237,7 @@ def project_diagnostic_blob_batch_source(root, path, current):
                DIAGNOSTIC_BLOB_BATCH_BASE + ':' + path)
     proof_base = git(root, 'cat-file', 'blob',
                      DIAGNOSTIC_BLOB_LIVE_BINDING_BASE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == proof_base:
         current = source
@@ -11051,8 +11308,7 @@ def project_diagnostic_blob_live_binding_source(root, path, current):
                  DIAGNOSTIC_BLOB_LIVE_BINDING_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob',
                DIAGNOSTIC_BLOB_LIVE_BINDING_BASE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == source:
         return base
@@ -11116,8 +11372,7 @@ def project_diagnostic_projection_cache_source(root, path, current):
                DIAGNOSTIC_PROJECTION_CACHE_BASE + ':' + path)
     live_binding_source = git(root, 'cat-file', 'blob',
                               DIAGNOSTIC_BLOB_LIVE_BINDING_SOURCE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == source:
         current = base
@@ -11188,8 +11443,7 @@ def project_diagnostic_projection_cache_race_source(root, path, current):
                DIAGNOSTIC_PROJECTION_CACHE_RACE_BASE + ':' + path)
     prior_source = git(root, 'cat-file', 'blob',
                        DIAGNOSTIC_PROJECTION_CACHE_SOURCE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == source:
         current = base
@@ -12155,8 +12409,9 @@ def validate_pr391_recovery_successor(root):
             == [RECEIPT],
             'PR #391 recovery proof changed application source')
     git(root, 'merge-base', '--is-ancestor', PR391_RECOVERY_HEAD, 'HEAD')
+    projected_head = BETA2_BASE if beta2_projection_active(root) else 'HEAD'
     require(set(git(root, 'diff', '--name-only', '--no-renames',
-                    PR391_RECOVERY_HEAD, 'HEAD').decode().splitlines())
+                    PR391_RECOVERY_HEAD, projected_head).decode().splitlines())
             == ({VERIFIER, RECEIPT, REGRESSION} | RUNNER_MIRROR_COMPAT_MODIFIED
                 | RUNNER_MIRROR_PHASE_MODIFIED | RUNNER_MIRROR_PHASE_ADDITIONS
                 | RUNNER_APPLICATION_COMPLETION_MODIFIED
@@ -13419,21 +13674,32 @@ def reconstruct_addition(data, path, current):
 
 def canonical_inventory(root):
     rows = []
-    for target in sorted((root / 'site').rglob('*'), key=lambda item: item.relative_to(root / 'site').as_posix()):
-        require(not target.is_symlink(), 'Symlink in current shipping tree')
-        if target.is_file():
-            path = target.relative_to(root / 'site').as_posix()
-            if (revision_history_projection_active(root)
-                    and 'site/' + path in REVISION_HISTORY_ADDITIONS):
-                continue
-            if (_PROJECT_WORKFLOW_PROJECTION_DEPTH
-                    and 'site/' + path in PROJECT_WORKFLOW_ADDITIONS):
-                continue
-            if (_PROJECT_PROGRESS_PROJECTION_DEPTH
-                    and 'site/' + path in PROJECT_PROGRESS_ADDITIONS):
-                continue
-            if path != 'install/inventory.generated.php':
-                rows.append("    '" + path + "'=>'" + digest(ordinary(root, 'site/' + path)) + "',\n")
+    if beta2_projection_active(root):
+        paths = sorted(path[5:] for path in entries(root, BETA2_BASE)
+                       if path.startswith('site/'))
+    else:
+        paths = []
+        for target in sorted(
+                (root / 'site').rglob('*'),
+                key=lambda item: item.relative_to(root / 'site').as_posix()):
+            require(not target.is_symlink(), 'Symlink in current shipping tree')
+            if target.is_file():
+                paths.append(target.relative_to(root / 'site').as_posix())
+    for path in paths:
+        if (not beta2_projection_active(root)
+                and path in BETA2_CUSTOMER_PACKAGE_EXCLUSIONS):
+            continue
+        if (revision_history_projection_active(root)
+                and 'site/' + path in REVISION_HISTORY_ADDITIONS):
+            continue
+        if (_PROJECT_WORKFLOW_PROJECTION_DEPTH
+                and 'site/' + path in PROJECT_WORKFLOW_ADDITIONS):
+            continue
+        if (_PROJECT_PROGRESS_PROJECTION_DEPTH
+                and 'site/' + path in PROJECT_PROGRESS_ADDITIONS):
+            continue
+        if path != 'install/inventory.generated.php':
+            rows.append("    '" + path + "'=>'" + digest(ordinary(root, 'site/' + path)) + "',\n")
     guard = "<?php\ndeclare(strict_types=1);\nif (!defined('CWP_SETUP') || !defined('CWP_BOOT')) { http_response_code(404); exit; }\n"
     return (guard + 'function setup_expected_files(): array { return [\n' + ''.join(rows) + ']; }\n').encode()
 
@@ -13487,6 +13753,8 @@ def actual_paths(root, source_paths):
                     paths.add(target.relative_to(root).as_posix())
     admitted = {path for path in paths - NARRATIVES
                 if path in tracked or not generated_bytecode(root, path, source_paths)}
+    if beta2_projection_active(root):
+        admitted -= _BETA2_ADDITIONS
     if _ADMIN_NAV_STATE_PROJECTION_DEPTH:
         admitted -= ADMIN_NAV_STATE_ADDITIONS
     if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
@@ -14562,7 +14830,7 @@ def _verify_current(root):
             and ordinary(root, INVENTORY) == canonical_inventory(root), 'Current combined inventory is not canonical')
     require_component_union_index_unchanged(root, preflight_index_entries)
     pin_head(root)
-    require(all(mode(root, path) == '100644' and ordinary(root, path) == value
+    require(all(mode(root, path) == '100644' and actual_ordinary(root, path) == value
                 for path, value in proof_files.items()),
             'Composition proof file changed during verification')
     return [
@@ -16443,7 +16711,8 @@ def validate_admin_nav_state_source(root):
             and not ADMIN_NAV_STATE_PATHS & ADMIN_NAV_STATE_PROOF_PATHS,
             'Administration navigation-state source path set changed')
 
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (BETA2_BASE if beta2_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     checkout_parents = checkout_parents.decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -16463,7 +16732,8 @@ def validate_admin_nav_state_source(root):
 
     base_entries = entries(root, ADMIN_NAV_STATE_BASE)
     source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
-    raw_index = raw_current_index_entries(root)
+    raw_index = beta2_projected_index_entries(
+        root, raw_current_index_entries(root))
     raw_modes = {path: row[0] for path, row in raw_index.items()}
     require(not ADMIN_NAV_STATE_ADDITIONS & set(base_entries)
             and ADMIN_NAV_STATE_ADDITIONS <= set(source_entries),
@@ -16471,7 +16741,8 @@ def validate_admin_nav_state_source(root):
     worktree_oids = {}
     for path in sorted(ADMIN_NAV_STATE_PATHS):
         source = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        require(beta2_projected_bytes(
+                    root, path, actual_ordinary(root, path)) == source
                 and digest(source) == ADMIN_NAV_STATE_SHA256[path]
                 and raw_index.get(path) == source_entries[path]
                 and mode(root, path, raw_modes)
@@ -16483,7 +16754,10 @@ def validate_admin_nav_state_source(root):
                     'Administration navigation-state modified path lacks base: '
                     + path)
         worktree_oids[path] = source_entries[path][1]
-    proof_oids = worktree_blob_oids(root, ADMIN_NAV_STATE_PROOF_PATHS)
+    proof_oids = (dict((path, entries(root, BETA2_BASE)[path][1])
+                       for path in ADMIN_NAV_STATE_PROOF_PATHS)
+                  if beta2_projection_active(root)
+                  else worktree_blob_oids(root, ADMIN_NAV_STATE_PROOF_PATHS))
     if proof_head != ADMIN_NAV_STATE_SOURCE:
         proof_entries = entries(root, proof_head)
         require(all(raw_index.get(path) == proof_entries[path]
@@ -16492,8 +16766,11 @@ def validate_admin_nav_state_source(root):
                     for path in ADMIN_NAV_STATE_PROOF_PATHS),
                 'Current administration navigation-state proof differs from commit')
     worktree_oids.update(proof_oids)
-    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
-            'Administration navigation-state inventory is not canonical')
+    require(beta2_projected_bytes(
+                root, INVENTORY, actual_ordinary(root, INVENTORY))
+            == git(root, 'cat-file', 'blob',
+                   ADMIN_NAV_STATE_SOURCE + ':' + INVENTORY),
+            'Administration navigation-state projected inventory changed')
 
     stylesheet = git(root, 'cat-file', 'blob',
                      ADMIN_NAV_STATE_SOURCE + ':site/assets/css/admin.css')
@@ -16660,8 +16937,9 @@ def validate_admin_foundation_source(root):
     worktree_oids.update(proof_oids)
     require(admin_nav_state_projected_bytes(
                 root, INVENTORY, actual_ordinary(root, INVENTORY))
-            == canonical_inventory(root),
-            'Administration-foundation installer inventory is not canonical')
+            == git(root, 'cat-file', 'blob',
+                   ADMIN_FOUNDATION_SOURCE + ':' + INVENTORY),
+            'Administration-foundation projected installer inventory changed')
     layout = git(root, 'cat-file', 'blob',
                  ADMIN_FOUNDATION_SOURCE + ':site/includes/layout/admin.php')
     script = git(root, 'cat-file', 'blob',
@@ -16771,7 +17049,8 @@ def validate_staging_beta_source(root):
     base_entries = entries(root, STAGING_BETA_BASE)
     source_entries = entries(root, STAGING_BETA_SOURCE)
     raw_index = admin_foundation_projected_index_entries(
-        root, raw_current_index_entries(root))
+        root, admin_nav_state_projected_index_entries(
+            root, raw_current_index_entries(root)))
     require(not STAGING_BETA_ADDITIONS & set(base_entries)
             and STAGING_BETA_ADDITIONS <= set(source_entries),
             'Staging-beta additions do not originate in the exact source range')
@@ -16802,6 +17081,22 @@ def validate_staging_beta_source(root):
                 'Current staging-beta proof differs from its exact commit')
     worktree_oids.update(proof_oids)
     return worktree_oids, proof_head
+
+
+def beta2_descendant(root):
+    """Classify only complete beta.2 ancestry before exact projection entry."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    head = application_bootstrap_raw_head(root)
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         BETA2_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify beta.2 checkout ancestry')
+    return ancestry.returncode == 0
 
 
 def consultation_date_descendant(root):
@@ -17264,6 +17559,46 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def beta2_projection(root):
+    """Project the exact beta.2 implementation to qualified resulting main."""
+    global _BETA2_PROJECTION_DEPTH, _BETA2_WORKTREE_OIDS
+    global _BETA2_PROOF_HEAD, _BETA2_PROJECTION_ROOT_KEY
+    global _BETA2_MODIFIED, _BETA2_ADDITIONS, _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_BETA2_PROJECTION_DEPTH == 0
+            and not _BETA2_WORKTREE_OIDS
+            and not _BETA2_PROOF_HEAD
+            and not _BETA2_PROJECTION_ROOT_KEY
+            and not _BETA2_MODIFIED and not _BETA2_ADDITIONS,
+            'Nested beta.2 projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_BETA2_WORKTREE_OIDS, _BETA2_PROOF_HEAD,
+         _BETA2_MODIFIED, _BETA2_ADDITIONS) = validate_beta2_source(root)
+        _BETA2_PROJECTION_ROOT_KEY = root_key(root)
+        _BETA2_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        _BETA2_PROJECTION_DEPTH = 0
+        current = validate_beta2_source(root)
+        require(root_key(root) == _BETA2_PROJECTION_ROOT_KEY
+                and current == (_BETA2_WORKTREE_OIDS, _BETA2_PROOF_HEAD,
+                                _BETA2_MODIFIED, _BETA2_ADDITIONS),
+                'Beta.2 source changed during historical projection')
+    finally:
+        _BETA2_PROJECTION_DEPTH = 0
+        _BETA2_WORKTREE_OIDS = {}
+        _BETA2_PROOF_HEAD = ''
+        _BETA2_PROJECTION_ROOT_KEY = ''
+        _BETA2_MODIFIED = frozenset()
+        _BETA2_ADDITIONS = frozenset()
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def admin_nav_state_projection(root):
     """Project only the exact navigation-state correction to its failed head."""
     global _ADMIN_NAV_STATE_PROJECTION_DEPTH
@@ -17272,6 +17607,13 @@ def admin_nav_state_projection(root):
     global _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY
     global _CURRENT_INDEX_MODES
     root = Path(root)
+    if (not admin_nav_state_projection_active(root)
+            and not beta2_projection_active(root)
+            and beta2_descendant(root)):
+        with beta2_projection(root):
+            with admin_nav_state_projection(root):
+                yield
+        return
     require(_ADMIN_NAV_STATE_PROJECTION_DEPTH == 0
             and not _ADMIN_NAV_STATE_WORKTREE_OIDS
             and not _ADMIN_NAV_STATE_PROOF_HEAD
@@ -17703,22 +18045,27 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with admin_nav_state_projection(root):
-                with admin_foundation_projection(root):
-                    with staging_beta_projection(root):
-                        with consultation_date_projection(root):
-                            with revision_history_projection(root):
-                                with cloud_init_diagnostic_projection(root):
-                                    with application_bootstrap_projection(root):
-                                        with resulting_main_diagnostic_project_progress_projection(root):
-                                            with mail_schema_count_fix_projection(root):
-                                                with project_workflow_projection(root):
-                                                    with notification_acceptance_projection(root):
-                                                        with cloud_init_terminal_projection(root):
-                                                            with project_progress_projection(root):
-                                                                with release_127_projection(root):
-                                                                    checks = _verify_current(root)
+            with beta2_projection(root):
+                with admin_nav_state_projection(root):
+                    with admin_foundation_projection(root):
+                        with staging_beta_projection(root):
+                            with consultation_date_projection(root):
+                                with revision_history_projection(root):
+                                    with cloud_init_diagnostic_projection(root):
+                                        with application_bootstrap_projection(root):
+                                            with resulting_main_diagnostic_project_progress_projection(root):
+                                                with mail_schema_count_fix_projection(root):
+                                                    with project_workflow_projection(root):
+                                                        with notification_acceptance_projection(root):
+                                                            with cloud_init_terminal_projection(root):
+                                                                with project_progress_projection(root):
+                                                                    with release_127_projection(root):
+                                                                        checks = _verify_current(root)
     return [
+        {'name': 'Exact beta.2 successor binds 141 modified paths and 35 additions',
+         'passed': True},
+        {'name': 'The beta.2 proof successor changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact administration navigation-state successor binds '
                  + str(len(ADMIN_NAV_STATE_MODIFIED)) + ' modified paths and '
                  + str(len(ADMIN_NAV_STATE_ADDITIONS)) + ' disjoint addition',
