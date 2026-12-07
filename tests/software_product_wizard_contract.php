@@ -125,11 +125,15 @@ try{
     spw_ok(str_contains($view,'workspace-grid software-onboarding-layout')
         &&str_contains($view,'table-wrap software-pricing-table')
         &&str_contains($view,'role="region" aria-label="Edition pricing and billing options" tabindex="0"')
-        &&str_contains(spw_source('site/assets/css/admin.css'),'.software-onboarding-layout>div{min-width:0}.software-pricing-table{max-width:100%;min-width:0;overscroll-behavior-x:contain}'),
+        &&str_contains(spw_source('site/assets/css/admin.css'),'.software-onboarding-layout,.software-onboarding-layout>div,.software-onboarding-layout>div>form{max-width:100%;min-width:0}.software-pricing-table{width:100%;max-width:100%;min-width:0;overflow-x:auto;contain:inline-size;overscroll-behavior-x:contain}'),
         'Pricing matrix remains contained at narrow viewports and its intentional horizontal scroll is keyboard reachable');
     spw_ok(str_contains($browser,"p.evaluate('innerWidth')==320 and p.evaluate('innerHeight')==800")
         &&str_contains($browser,"name='Edition pricing and billing options',exact=True")
         &&str_contains($browser,"pricing_region.count()==1")
+        &&str_contains($browser,"pricing_containment['activeName']=='price_1_year'")
+        &&str_contains($browser,"pricing_containment['documentScrollEnd']==0")
+        &&str_contains($browser,"pricing_containment['regionScrollEnd']>0")
+        &&str_contains($browser,"pricing_containment['offenders']==[]")
         &&str_contains($browser,"pricing_geometry['paneRight']<=pricing_geometry['gridRight']+1")
         &&str_contains($browser,"pricing_geometry['overflowX'] in ('auto','scroll')")
         &&str_contains($browser,"pricing_geometry['scroll']>pricing_geometry['client']")

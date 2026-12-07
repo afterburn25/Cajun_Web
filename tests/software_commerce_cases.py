@@ -1097,6 +1097,59 @@ def run_browser(env, browser):
             p.evaluate('async () => { if (document.fonts) await document.fonts.ready; }')
             check(label+' '+size.lower()+' uses the exact review viewport',
                   p.evaluate('innerWidth')==width and p.evaluate('innerHeight')==height)
+            if label=='Product wizard step 2' and size=='Mobile':
+                pricing_containment=p.evaluate('''() => {
+                  const region=document.querySelector('.software-pricing-table');
+                  const pane=region.closest('.software-onboarding-layout > div');
+                  const form=region.closest('form');
+                  const grid=region.closest('.software-onboarding-layout');
+                  const compact=node=>{const box=node.getBoundingClientRect();return {left:box.left,right:box.right,width:box.width};};
+                  const identify=node=>node.tagName.toLowerCase()
+                    +(node.id?'#'+node.id:'')
+                    +([...node.classList].slice(0,3).map(value=>'.'+value).join(''));
+                  const offenders=[...document.body.querySelectorAll('*')]
+                    .filter(node=>node!==region&&!region.contains(node))
+                    .map(node=>({node:identify(node),...compact(node)}))
+                    .filter(item=>item.width>0&&item.right>innerWidth+1)
+                    .slice(0,12);
+                  document.documentElement.scrollLeft=0;document.body.scrollLeft=0;region.scrollLeft=0;
+                  const documentScrollStart=document.documentElement.scrollLeft;
+                  const regionScrollStart=region.scrollLeft;
+                  region.scrollLeft=Math.min(48,region.scrollWidth-region.clientWidth);
+                  const documentScrollEnd=document.documentElement.scrollLeft;
+                  const regionScrollEnd=region.scrollLeft;
+                  region.scrollLeft=0;
+                  const style=getComputedStyle(region),active=document.activeElement;
+                  return {innerWidth,documentWidth:document.documentElement.scrollWidth,
+                    bodyWidth:document.body.scrollWidth,grid:compact(grid),pane:compact(pane),
+                    form:compact(form),region:compact(region),regionClient:region.clientWidth,
+                    regionScroll:region.scrollWidth,overflowX:style.overflowX,
+                    activeName:active&&active.getAttribute('name'),activeInside:region.contains(active),
+                    documentScrollStart,documentScrollEnd,regionScrollStart,regionScrollEnd,offenders};
+                }''')
+                check('Product wizard step 2 mobile populated focused containment '+json.dumps(
+                    pricing_containment,sort_keys=True,separators=(',',':')),
+                    pricing_containment['innerWidth']==320
+                    and pricing_containment['documentWidth']<=321
+                    and pricing_containment['bodyWidth']<=321
+                    and pricing_containment['grid']['left']>=-1
+                    and pricing_containment['grid']['right']<=321
+                    and pricing_containment['pane']['left']>=pricing_containment['grid']['left']-1
+                    and pricing_containment['pane']['right']<=pricing_containment['grid']['right']+1
+                    and pricing_containment['form']['left']>=pricing_containment['pane']['left']-1
+                    and pricing_containment['form']['right']<=pricing_containment['pane']['right']+1
+                    and pricing_containment['region']['left']>=pricing_containment['form']['left']-1
+                    and pricing_containment['region']['right']<=pricing_containment['form']['right']+1
+                    and pricing_containment['regionClient']>0
+                    and pricing_containment['regionScroll']>pricing_containment['regionClient']
+                    and pricing_containment['overflowX'] in ('auto','scroll')
+                    and pricing_containment['activeName']=='price_1_year'
+                    and pricing_containment['activeInside']
+                    and pricing_containment['documentScrollStart']==0
+                    and pricing_containment['documentScrollEnd']==0
+                    and pricing_containment['regionScrollStart']==0
+                    and pricing_containment['regionScrollEnd']>0
+                    and pricing_containment['offenders']==[])
             check(label+' '+size.lower()+' fits viewport',
                   p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
             if size=='Mobile':
