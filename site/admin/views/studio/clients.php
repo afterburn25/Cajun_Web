@@ -2,8 +2,9 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
-$requestedSearch=is_string($_GET['q']??null)?$_GET['q']:'';
-$clientSearch=strlen($requestedSearch)<=120&&!str_contains($requestedSearch,"\0")&&preg_match('//u',$requestedSearch)===1?trim($requestedSearch):'';
+$clientSearch=is_string($_GET['q']??null)?trim($_GET['q']):'';
+if($clientSearch!==''&&(str_contains($clientSearch,"\0")||preg_match('//u',$clientSearch)!==1))$clientSearch='';
+if($clientSearch!==''&&preg_match('/^.{0,120}/us',$clientSearch,$match)===1)$clientSearch=$match[0];
 $requestedStatus=is_string($_GET['status']??null)?$_GET['status']:'';
 $clientStatus=in_array($requestedStatus,['active','inactive'],true)?$requestedStatus:'';
 $focusClient=is_string($_GET['client']??null)&&ctype_digit($_GET['client'])?min(2147483647,(int)$_GET['client']):0;

@@ -214,9 +214,32 @@ client_workspace_ok(str_contains($filtered,'Archived Client')&&substr_count($fil
 client_workspace_ok(str_contains($filtered, '<span>Clients</span></div><strong>2</strong>')
     &&str_contains($filtered, '<span>Active</span></div><strong>1</strong>'), 'Filtering does not repaint all-account totals as filtered totals.');
 
-$invalid=render_client_workspace($clients,[],[],true,null,null,['q'=>str_repeat('x',121),'status'=>'owner','client'=>'-1']);
-client_workspace_ok(str_contains($invalid,'North &lt;script&gt;')&&str_contains($invalid,'Archived Client')
-    &&str_contains($invalid,'name="q" type="search" value=""'), 'Overlong search, unknown state, and non-digit focus inputs fail closed to the bounded default list.');
+$overlong=render_client_workspace($clients,[],[],true,null,null,['q'=>str_repeat('x',121),'status'=>'owner','client'=>'-1']);
+client_workspace_ok(str_contains($overlong,'No matching clients')
+    &&str_contains($overlong,'name="q" type="search" value="'.str_repeat('x',120).'"')
+    &&!str_contains($overlong,'data-client-card'), 'Overlong ASCII search is truncated to 120 characters while unknown state and non-digit focus values remain inert.');
+
+$twoByteNeedle=str_repeat('é',150);$twoByteValue=str_repeat('é',120);
+$twoByte=render_client_workspace([
+    ['id'=>62,'name'=>$twoByteValue.' customer','email'=>'two-byte@example.invalid','active'=>1,'auth_version'=>'client-v62'],
+],[],[],true,null,null,['q'=>$twoByteNeedle]);
+preg_match('/name="q" type="search" value="([^"]*)"/u',$twoByte,$twoByteMatch);
+client_workspace_ok(($twoByteMatch[1]??'')===$twoByteValue
+    &&preg_match('//u',$twoByteMatch[1]??'')===1
+    &&str_contains($twoByte,'id="client-62"'), 'Two-byte client search truncates at 120 complete UTF-8 characters and still selects the matching account.');
+
+$threeByteNeedle=str_repeat('€',150);$threeByteValue=str_repeat('€',120);
+$threeByte=render_client_workspace([
+    ['id'=>63,'name'=>$threeByteValue.' customer','email'=>'three-byte@example.invalid','active'=>1,'auth_version'=>'client-v63'],
+],[],[],true,null,null,['q'=>$threeByteNeedle]);
+preg_match('/name="q" type="search" value="([^"]*)"/u',$threeByte,$threeByteMatch);
+client_workspace_ok(($threeByteMatch[1]??'')===$threeByteValue
+    &&preg_match('//u',$threeByteMatch[1]??'')===1
+    &&str_contains($threeByte,'id="client-63"'), 'Three-byte client search truncates at 120 complete UTF-8 characters and still selects the matching account.');
+
+$invalidUtf8=render_client_workspace($clients,[],[],true,null,null,['q'=>"broken\xffsearch"]);
+client_workspace_ok(str_contains($invalidUtf8,'North &lt;script&gt;')&&str_contains($invalidUtf8,'Archived Client')
+    &&str_contains($invalidUtf8,'name="q" type="search" value=""'), 'Invalid UTF-8 search fails closed to the bounded default list.');
 
 $literalClients=[
     ['id'=>12,'name'=>'Literal 50%_= customer','email'=>'literal@example.invalid','active'=>1,'auth_version'=>'client-v12'],
@@ -298,7 +321,8 @@ client_workspace_ok(count($progressIds)===100
 $source = file_get_contents(CWP_CODE_ROOT.'/admin/views/studio/clients.php');
 client_workspace_ok(is_string($source) && str_contains($source, "ORDER BY id DESC LIMIT 100"), 'The client read model remains bounded to the latest 100 records.');
 client_workspace_ok(str_contains((string)$source,"is_string(\$_GET['q']??null)")
-    &&str_contains((string)$source,'strlen($requestedSearch)<=120')
+    &&str_contains((string)$source,"preg_match('/^.{0,120}/us',\$clientSearch,\$match)")
+    &&!str_contains((string)$source,'strlen($requestedSearch)')
     &&str_contains((string)$source,"in_array(\$requestedStatus,['active','inactive'],true)")
     &&str_contains((string)$source,"strtr(\$clientSearch,['='=>'==','%'=>'=%','_'=>'=_'])")
     &&str_contains((string)$source,"(name LIKE ? ESCAPE '=' OR email LIKE ? ESCAPE '=')")
