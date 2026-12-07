@@ -151,12 +151,13 @@ component_ok(str_contains($js, "event.key==='Escape'") && str_contains($js, 'bef
 component_ok(str_contains($js, 'event.defaultPrevented') && str_contains($js, "'admin:form-committed'") && !str_contains($js, "form.addEventListener('formdata',clearChanged)") && str_contains($js, "querySelectorAll('[data-admin-error-summary]')"), 'Enhancements must retain dirty state for canceled FormData actions and wire every error summary.');
 component_ok(is_string($css) && str_contains($css, ':focus-visible') && str_contains($css, '@media(hover:hover)') && str_contains($css, '@media(hover:none),(pointer:coarse)') && str_contains($css, '@media(max-width:760px)') && str_contains($css, 'prefers-reduced-motion'), 'Component styles must cover keyboard, hover, coarse-pointer touch, mobile, and reduced motion.');
 component_ok(str_contains($css, '.admin-wizard-progress{min-width:0;max-width:100%')
+    && str_contains($css, '.admin-field>input:not([type=checkbox]),.admin-field>select,.admin-field>textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%')
     && str_contains($css, '.admin-wizard-progress>ol{box-sizing:border-box;')
     && str_contains($css, '.admin-wizard-progress>ol{contain:inline-size;display:flex;width:100%;overflow-x:auto;')
     && str_contains($css, 'overscroll-behavior-inline:contain')
     && str_contains($css, '.admin-wizard-progress{overflow-x:hidden}')
     && str_contains($css, '@supports (overflow:clip){@media(max-width:760px){.admin-wizard-progress{overflow-x:clip;overflow-clip-margin:8px}}}'),
-    'Five- and six-step wizard progress must stay inside a bounded local mobile scroller.');
+    'Shared fields and five- or six-step wizard progress must stay inside their bounded mobile containers.');
 component_ok(contrast_ratio('#f4d37c', '#0a1a2b') >= 4.5 && contrast_ratio('#dce7f0', '#10263a') >= 4.5, 'Primary help colors must meet WCAG AA contrast.');
 
 $adminCss = file_get_contents($root . '/site/assets/css/admin.css');

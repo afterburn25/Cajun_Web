@@ -1180,6 +1180,15 @@ def run_browser(env, browser):
                   if(!region||!boundary)return {missing:true};
                   const boundaryStyle=getComputedStyle(boundary);
                   const regionStyle=getComputedStyle(region);
+                  const documentOffenders=[...document.body.querySelectorAll('*')].filter(node=>{
+                    if(region.contains(node))return false;
+                    const box=node.getBoundingClientRect();
+                    return box.left < -1 || box.right > innerWidth + 1;
+                  }).slice(0,12).map(node=>{const box=node.getBoundingClientRect(),style=getComputedStyle(node);return {
+                    tag:node.tagName.toLowerCase(),id:node.id,className:typeof node.className==='string'?node.className:'',
+                    name:node.getAttribute('name'),left:box.left,right:box.right,width:box.width,
+                    clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,minWidth:style.minWidth,maxWidth:style.maxWidth,
+                    overflowX:style.overflowX,whiteSpace:style.whiteSpace};});
                   document.documentElement.scrollLeft=0;document.body.scrollLeft=0;region.scrollLeft=0;
                   const documentScrollStart=document.documentElement.scrollLeft;
                   const bodyScrollStart=document.body.scrollLeft;
@@ -1197,7 +1206,7 @@ def run_browser(env, browser):
                     regionClient:region.clientWidth,regionScroll:region.scrollWidth,
                     regionOverflowX:regionStyle.overflowX,regionContain:regionStyle.contain,
                     documentScrollStart,documentScrollEnd,bodyScrollStart,bodyScrollEnd,
-                    regionScrollStart,regionScrollEnd,steps:region.children.length};
+                    regionScrollStart,regionScrollEnd,steps:region.children.length,documentOffenders};
                 }''')
                 check(label+' mobile progress containment '+json.dumps(
                     progress_containment,sort_keys=True,separators=(',',':')),
