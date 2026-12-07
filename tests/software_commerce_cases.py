@@ -1020,9 +1020,14 @@ def run_browser(env, browser):
         return details
     def guided_license_form(step):
         root=p.locator('#license-create')
-        form=root.locator('form').filter(
-            has=p.locator('input[name=action][value="software_license_wizard"]')).filter(
-            has=p.locator(f'input[name=wizard_step][value="{step}"]'))
+        if step<6:
+            form=root.locator('form').filter(
+                has=p.locator('input[name=action][value="software_license_wizard"]')).filter(
+                has=p.locator(f'input[name=wizard_step][value="{step}"]')).filter(
+                has=p.locator('button[name=wizard_move][value="next"]'))
+        else:
+            form=root.locator('form').filter(
+                has=p.locator('input[name=action][value="software_license_review"]'))
         expect(form).to_have_count(1)
         return form
     p.goto(catalog);expect(p.get_by_role('heading',name='Add software',exact=True)).to_be_visible()
