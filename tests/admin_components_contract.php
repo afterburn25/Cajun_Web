@@ -127,6 +127,7 @@ $php = file_get_contents($root . '/site/includes/layout/admin_components.php');
 $css = file_get_contents($root . '/site/assets/css/admin-components.css');
 $js = file_get_contents($root . '/site/assets/js/admin-components.js');
 $layout = file_get_contents($root . '/site/includes/layout/admin.php');
+$releaseCases = file_get_contents($root . '/tests/release_cases.py');
 $urls = file_get_contents($root . '/site/includes/urls.php');
 $directoryMap = file_get_contents($root . '/tools/directory-map.json');
 component_ok(is_string($php) && str_contains($php, "declare(strict_types=1)"), 'Component source must retain strict types.');
@@ -140,6 +141,11 @@ component_ok(str_contains($php, 'the Studio layout loads this helper')
 component_ok(str_contains($layout, 'function admin_help(string $label,string $text): void { admin_component_help($label,$text); }')
     && !str_contains($layout, '<details class="admin-help">'),
     'Production page help must use the shared contextual-help disclosure and behavior.');
+component_ok(is_string($releaseCases)
+    && str_contains($releaseCases, "p.locator('.admin-title .admin-context-help')")
+    && str_contains($releaseCases, 'summary[aria-label="Help: Your studio, at a glance. help"]')
+    && !str_contains($releaseCases, "p.locator('.admin-title .admin-help')"),
+    'Installed browser acceptance must exercise the shared contextual-help disclosure by its current selector and accessible name.');
 component_ok(is_string($js) && !str_contains($js, 'innerHTML') && !str_contains($js, 'localStorage') && !str_contains($js, 'sessionStorage'), 'Enhancement JavaScript must not inject HTML or persist private form/help state.');
 component_ok(str_contains($js, "event.key==='Escape'") && str_contains($js, 'beforeunload') && str_contains($js, "event.pointerType==='touch'") && str_contains($js, 'textContent') === false, 'Enhancement JavaScript must support hover, touch, Escape, and unsaved-change warnings without rewriting text.');
 component_ok(str_contains($js, 'event.defaultPrevented') && str_contains($js, "'admin:form-committed'") && !str_contains($js, "form.addEventListener('formdata',clearChanged)") && str_contains($js, "querySelectorAll('[data-admin-error-summary]')"), 'Enhancements must retain dirty state for canceled FormData actions and wire every error summary.');
