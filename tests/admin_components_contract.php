@@ -172,7 +172,8 @@ component_ok(str_contains($adminCss, '.admin-body .chip,.admin-body .status-badg
     && str_contains($adminCss, '.admin-body th{font-size:var(--admin-type-small)}')
     && str_contains($adminCss, '.admin-body td,.admin-body td strong{font-size:var(--admin-type-control)}')
     && str_contains($adminCss, '.admin-body label,.admin-body .check{font-size:var(--admin-type-control)}')
-    && str_contains($adminCss, '.admin-body input:not([type="checkbox"]):not([type="radio"]),.admin-body select,.admin-body textarea{box-sizing:border-box;min-width:0;max-width:100%}'),
+    && str_contains($adminCss, '.admin-body input:not([type="checkbox"]):not([type="radio"]),.admin-body select,.admin-body textarea{box-sizing:border-box;min-width:0;max-width:100%}')
+    && str_contains($adminCss, '.admin-body .btn{box-sizing:border-box;min-width:0;max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}'),
     'Tables, status indicators and form controls must share the administration readability and containment floor.');
 $legacyCatalogLabel = strrpos($adminCss, '#catalog-products td[data-label]::before{content:attr(data-label)');
 $catalogLabelFloor = strrpos($adminCss, '.admin-body #catalog-products td[data-label]::before{font-size:var(--admin-type-small)}');
