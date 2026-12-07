@@ -15,6 +15,9 @@ function software_onboarding_product_choices(int $boundProductId):array{
 function software_onboarding_posted(string $name,string $fallback=''):string{
     return is_string($_POST[$name]??null)?$_POST[$name]:$fallback;
 }
+function software_onboarding_wizard_error(string $error,mixed $action):bool{
+    return $error!==''&&is_string($action)&&str_starts_with($action,'catalog_software_wizard_');
+}
 function software_onboarding_recovered_edition_count(array $draft,bool $recoverPosted):int{
     $count=max(1,min(6,count($draft['editions'])));
     if(!$recoverPosted)return $count;
@@ -65,7 +68,7 @@ function software_onboarding_wizard_admin_view(string $error):void{
     $step=$postedStep>=1&&$postedStep<=5?$postedStep:($requested>=1&&$requested<=5?$requested:min(5,(int)$draft['completed_step']+1));
     if($step>(int)$draft['completed_step']+1)$step=(int)$draft['completed_step']+1;
     $step=max(1,min(5,$step));
-    $wizardError=$error!==''&&str_starts_with((string)($_POST['action']??''),'catalog_software_wizard_');
+    $wizardError=software_onboarding_wizard_error($error,$_POST['action']??null);
     // Only a POST whose one-use token and exact current draft identity were
     // authenticated may be recovered into a newly bound form. A stale tab
     // must render the authoritative current draft, never its rejected values.
@@ -174,14 +177,15 @@ function software_onboarding_legacy_admin_view(string $error):void{
         <h3>Save product</h3><button class="btn outline">Save draft product</button></form>
     <?php } ?></details><?php
 }
-function software_onboarding_admin_view(array $user,string $error):void{
+function software_onboarding_admin_view(array $user,string $error):bool{
     $canManage=staff_can('staff.manage',$user); ?><section class="workspace-card" id="software-onboarding-intro"><h2>Add software</h2><p>Use the guided creation flow for a new product. Existing-product package maintenance remains available in the advanced section below.</p><?php
-    if(support_current()||array_key_exists('support',$_GET)){echo '<p>Leave client support before managing private software packages.</p></section>';return;}
-    if(!$canManage){echo '<p>Owner access is required for private software packages and license settings.</p></section>';return;}
-    if(!software_commerce_ready()){echo '<p>Enable software commerce from Licenses &amp; software before using guided creation.</p></section>';return;}
-    if(!software_onboarding_ready()||!software_product_model_ready()){ ?><p>This adds private staging and normalized software organization tables. Existing products, packages, licenses, prices and publication settings remain unchanged.</p><form method="post"><?php admin_action('catalog_software_prepare');admin_input('owner_password','Owner password','','password','required autocomplete="current-password"');admin_check('confirm','I have a current database and private-file backup.',false); ?><button class="btn gold">Enable guided software creation</button></form></section><?php return;}
+    if(support_current()||array_key_exists('support',$_GET)){echo '<p>Leave client support before managing private software packages.</p></section>';return false;}
+    if(!$canManage){echo '<p>Owner access is required for private software packages and license settings.</p></section>';return false;}
+    if(!software_commerce_ready()){echo '<p>Enable software commerce from Licenses &amp; software before using guided creation.</p></section>';return false;}
+    if(!software_onboarding_ready()||!software_product_model_ready()){ ?><p>This adds private staging and normalized software organization tables. Existing products, packages, licenses, prices and publication settings remain unchanged.</p><form method="post"><?php admin_action('catalog_software_prepare');admin_input('owner_password','Owner password','','password','required autocomplete="current-password"');admin_check('confirm','I have a current database and private-file backup.',false); ?><button class="btn gold">Enable guided software creation</button></form></section><?php return false;}
     $done=is_string($_GET['onboarding_done']??null)?$_GET['onboarding_done']:'';$variants=is_string($_GET['onboarding_variants']??null)?(int)$_GET['onboarding_variants']:0;
     if($done!==''&&preg_match('/^[1-9][0-9]{0,9}$/D',$done)){ ?><div class="notice success"><strong>Draft software product saved.</strong> <?=max(1,$variants)?> offering(s) and their owner-private package bindings were saved without publishing or charging.</div><p class="button-row"><a class="btn outline" href="<?=esc(admin_url('studio-licenses'))?>#license-create">Issue a license</a><a class="btn outline" href="<?=esc(admin_url('catalog',['software_product'=>$done]))?>#software-existing-package-tools">Add another version</a><a class="btn outline" href="<?=esc(admin_url('catalog',['id'=>$done]))?>#product-editor">Review price and publication</a></p><?php }
     ?></section><?php software_onboarding_wizard_admin_view($error); ?>
     <section class="admin-form-section" id="software-existing-package-tools" tabindex="-1" data-admin-deep-link-target><header><h2>Existing software packages</h2><p>Open these advanced compatibility tools only when maintaining a product that already exists.</p></header><?php software_onboarding_legacy_admin_view($error); ?></section><?php
+    return software_onboarding_wizard_error($error,$_POST['action']??null);
 }

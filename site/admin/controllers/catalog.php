@@ -108,14 +108,15 @@ function catalog_admin_action(string $action,array $user): never {
 function catalog_admin_render(string $view,array $user,string $error): never {
     if($view==='catalog-invoice'&&!staff_can('clients.manage',$user)){http_response_code(403);admin_head('Access unavailable','catalog',$user);echo '<p>Both catalog and client-workspace permissions are required to issue invoices.</p>';admin_foot();exit;}
     admin_head($view==='catalog-invoice'?'Review service invoice':'Catalog & licensing','catalog',$user);
-    if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     if(!catalog_ready()){
+        if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
         if(!staff_ready()||!studio_ready())echo '<p>Enable administrator accounts and the client workspace first.</p>';
         elseif(staff_can('staff.manage',$user)){?><section class="workspace-card"><h2>Enable the service catalog</h2><p>Add approved service prices and issue invoices using your existing clients and projects. This creates three catalog tables; existing invoices and estimator settings stay in place.</p><form method="post"><?php admin_action('catalog_migrate');admin_input('owner_password','Your current owner password','','password','required autocomplete="current-password"');admin_check('confirm','I have a current database and file backup.',false);?><button class="btn gold">Enable service catalog</button></form></section><?php }
         else echo '<p>Ask an owner to enable the service catalog.</p>';
         admin_foot();exit;
     }
     if($view==='catalog-invoice'){
+        if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
         $jobId=(int)($_POST['job_id']??$_GET['job_id']??0);try{$job=studio_job($jobId);}catch(InvalidArgumentException){http_response_code(404);echo '<p>Project not found.</p>';admin_foot();exit;}
         echo '<p>Project: <strong>'.esc($job['title']).'</strong>. This issues one manual invoice for the selected service period. No card charge, recurring enrollment or automatic renewal occurs. Tax and discounts are not calculated in this version; confirm that the configured price is appropriate before issuing.</p>';
         $products=[];foreach(catalog_public() as $p)$products[$p['id'].':'.$p['revision']]=$p['sku'].' · '.$p['title'].' · $'.gmoney((int)$p['amount_cents']).' + $'.gmoney((int)$p['setup_cents']).' setup · '.catalog_terms()[$p['term']];
@@ -133,7 +134,8 @@ function catalog_admin_render(string $view,array $user,string $error): never {
     <a class="catalog-primary-action" href="<?=esc(admin_url('studio-licenses'))?>#license-create"><strong>Issue customer license</strong><span>Choose registered software and a customer without repeating product setup.</span></a>
     <?php endif; ?>
     </div><p class="button-row"><a class="btn outline" href="<?=esc(admin_url('hosting-offers'))?>">Hosting offers &amp; publication</a><a class="btn outline" href="<?=esc(page_url('packages'))?>">View published services</a></p></section><?php
-    if(function_exists('software_onboarding_admin_view'))software_onboarding_admin_view($user,$error);
+    $softwareWizardErrorRendered=function_exists('software_onboarding_admin_view')&&software_onboarding_admin_view($user,$error);
+    if($error&&!$softwareWizardErrorRendered)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     $browseError='';
     try{$productBrowse=catalog_admin_browse($_GET);}catch(InvalidArgumentException $e){$productBrowse=catalog_admin_browse([]);$browseError=$e->getMessage();}
     $localProducts=all('SELECT * FROM '.table('catalog_products').$productBrowse['where'].' ORDER BY id DESC LIMIT 51 OFFSET '.$productBrowse['offset'],$productBrowse['params']);

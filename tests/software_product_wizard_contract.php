@@ -56,6 +56,15 @@ try{
         &&str_contains($view,"admin_component_textarea('software-wizard-step4','release_notes'")
         &&str_contains($view,"admin_component_notice('error','Could not save this step'"),
         'Every editable wizard step opts into shared fields, error notice and unsaved-change protection');
+    spw_ok(str_contains($view,'function software_onboarding_wizard_error(string $error,mixed $action):bool')
+        &&str_contains($view,"return \$error!==''&&is_string(\$action)&&str_starts_with(\$action,'catalog_software_wizard_');")
+        &&str_contains($view,'function software_onboarding_admin_view(array $user,string $error):bool')
+        &&substr_count($view,'return false;')>=4
+        &&str_contains($view,"return software_onboarding_wizard_error(\$error,\$_POST['action']??null);")
+        &&str_contains($controller,"\$softwareWizardErrorRendered=function_exists('software_onboarding_admin_view')&&software_onboarding_admin_view(\$user,\$error);")
+        &&substr_count($controller,"if(\$error)echo '<div class=\"notice error\" role=\"alert\">'.esc(\$error).'</div>';" )===2
+        &&str_contains($controller,"if(\$error&&!\$softwareWizardErrorRendered)echo '<div class=\"notice error\" role=\"alert\">'.esc(\$error).'</div>';"),
+        'Only a wizard component that actually renders owns the single safe catalog error alert');
     spw_ok(str_contains($view,"'software_description','Description',\$description,['rows'=>4,'maxlength'=>1000]")
         &&str_contains($view,"'release_notes','Release notes',\$recoverPosted?software_onboarding_posted('release_notes',\$draft['release']['release_notes']):\$draft['release']['release_notes'],['rows'=>5,'maxlength'=>4000]")
         &&str_contains($view,"'installation_instructions','Installation instructions',\$recoverPosted?software_onboarding_posted('installation_instructions',\$draft['release']['installation_instructions']):\$draft['release']['installation_instructions'],['rows'=>6,'maxlength'=>8000]"),
@@ -173,6 +182,11 @@ try{
         &&!str_contains($view,"\$name=\$wizardError?software_onboarding_posted('software_name'")
         &&!str_contains($view,"\$version=\$wizardError?software_onboarding_posted('version'"),
         'Only an authenticated current-draft POST can recover values into a newly bound wizard form');
+    spw_ok(substr_count($browser,"to_have_count(1)")>=3
+        &&str_contains($browser,"duplicate_alerts=p.get_by_role('alert')")
+        &&str_contains($browser,"stale_recovery.get_by_role('alert')")
+        &&str_contains($browser,"stale_discard.locator('#software-onboarding').get_by_role('alert')"),
+        'Installed browser acceptance requires one document alert owned by the wizard for validation and stale tabs');
     spw_ok(str_contains($controller,'$draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted(')
         &&str_contains($controller,'software_onboarding_wizard_discard($_POST)')
         &&str_contains($controller,"software_onboarding_wizard_resume(posted('draft_key',64),\$_POST)"),
@@ -283,7 +297,13 @@ try{
         &&str_contains($view,'Accepted creation saves draft catalog offerings and owner-private package records.')
         &&str_contains($view,'It does not publish, charge, enroll a subscription, issue a license, or message a customer.'),
         'Wizard describes current private normalized persistence without claiming publication or live operations');
-    define('CWP_BOOT',true);define('CWP_CODE_ROOT',$root.'/site');require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
+    define('CWP_BOOT',true);define('CWP_CODE_ROOT',$root.'/site');require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';require_once CWP_CODE_ROOT.'/admin/views/software_onboarding.php';
+    spw_ok(!software_onboarding_wizard_error('','catalog_software_wizard_step')
+        &&!software_onboarding_wizard_error('Correct this field.',['catalog_software_wizard_step'])
+        &&!software_onboarding_wizard_error('Correct this field.','catalog_software_upload')
+        &&software_onboarding_wizard_error('Correct this field.','catalog_software_wizard_step')
+        &&software_onboarding_wizard_error('Correct this field.','catalog_software_wizard_discard'),
+        'Wizard error ownership accepts only a nonempty safe error and scalar guided action');
     $_SESSION=[];$seedIdentity=software_onboarding_wizard_binding_identity(software_onboarding_wizard_seed());
     spw_ok($seedIdentity['draft_key']===''&&$seedIdentity['revision']===0
         &&preg_match('/^[a-f0-9]{64}$/D',$seedIdentity['document_hash'])===1,

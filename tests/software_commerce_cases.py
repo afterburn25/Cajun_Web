@@ -1195,6 +1195,8 @@ def run_browser(env, browser):
     wizard.locator('[name=edition_name_1]').fill('Lite')
     wizard.locator('[name=edition_description_1]').fill('Professional edition')
     wizard.locator('button[name=wizard_target][value="1"]').click()
+    duplicate_alerts=p.get_by_role('alert')
+    expect(duplicate_alerts).to_have_count(1)
     expect(wizard.get_by_role('alert')).to_contain_text('Each edition needs a different name.')
     check('Installed product validation recovers the posted software name',
           wizard.locator('[name=software_name]').input_value()=='Installed Guided Product')
@@ -1238,8 +1240,9 @@ def run_browser(env, browser):
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     stale_step.locator('[name=software_description]').fill('A stale tab must not overwrite the resumed draft.')
     stale_step.locator('button[name=wizard_target][value="1"]').click()
-    expect(stale_save.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
     stale_recovery=stale_save.locator('#software-onboarding')
+    expect(stale_save.get_by_role('alert')).to_have_count(1)
+    expect(stale_recovery.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
     expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
     check('Stale wizard response renders authoritative resumed-draft values',
           stale_recovery.locator('[name=software_description]').input_value()
@@ -1249,7 +1252,8 @@ def run_browser(env, browser):
     stale_discard_form=stale_discard.locator('form').filter(
         has=stale_discard.locator('[name=action][value="catalog_software_wizard_discard"]'))
     stale_discard_form.locator('[name=confirm]').check();stale_discard_form.get_by_role('button',name='Discard draft').click()
-    expect(stale_discard.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    expect(stale_discard.get_by_role('alert')).to_have_count(1)
+    expect(stale_discard.locator('#software-onboarding').get_by_role('alert')).to_contain_text('This software wizard form is stale.')
     retained_two_tabs=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE request_key IN (?,?) ORDER BY request_key",
                          [saved_drafts[0]['request_key'],alternate['request_key']])
     check('Installed two-tab wizard refuses stale save and discard after exact resume',
