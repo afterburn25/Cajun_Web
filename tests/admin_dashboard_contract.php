@@ -29,7 +29,11 @@ $ok(str_contains($view,"stage IN ('discovery','design','development','review','c
     &&str_contains($view,"status='issued'")
     &&str_contains($view,"v.decision='pending'")
     &&str_contains($view,'newer.version_no>v.version_no')
-    &&str_contains($view,'invite_expires<?'),
+    &&str_contains($view,'$invitationCutoff=time();')
+    &&substr_count($view,'[$invitationCutoff]')===2
+    &&str_contains($view,'invite_expires>=?')
+    &&str_contains($view,'invite_expires<?')
+    &&!str_contains($view,'[time()]'),
     'Dashboard tasks derive from retained project, invoice, latest-review and invitation state');
 $ok(str_contains($view,"status='published' AND is_demo=0")
     &&str_contains($view,"t.action='email.test'")
@@ -41,13 +45,16 @@ $ok(str_contains($view,"status='published' AND is_demo=0")
     &&str_contains($view,"r.result_code='connected'"),
     'Setup completion requires concrete content, transport, payment, backup and provider evidence');
 $ok(str_contains($view,'function admin_dashboard_software_graph_complete')
+    &&str_contains($view,'function admin_dashboard_software_catalog_status')
     &&str_contains($view,'software_commerce_ready()')
     &&str_contains($view,'software_product_model_ready()')
     &&str_contains($view,'software_product_model_group_record($id)')
-    &&str_contains($view,"AND id<? ORDER BY id DESC LIMIT 25")
-    &&str_contains($view,'if(count($groups)>25)return false')
-    &&str_contains($view,'if($id<1||$id>=$before||$id>=$next)return false')
-    &&str_contains($view,'while(count($groups)===25)')
+    &&str_contains($view,"ORDER BY id DESC LIMIT 26")
+    &&str_contains($view,'$more=count($groups)>25;$groups=array_slice($groups,0,25)')
+    &&str_contains($view,"\$work=['groups'=>0,'graph_items'=>0,'policies'=>0,'capped'=>false]")
+    &&str_contains($view,"if(\$graphItems>1000-\$work['graph_items'])")
+    &&str_contains($view,"if(\$work['policies']>=150)")
+    &&str_contains($view,"if(\$work['capped'])break")
     &&str_contains($view,"['once','month','year']")
     &&str_contains($view,"isset(\$terms['once'],\$terms['month'],\$terms['year'])")
     &&str_contains($view,"if((\$edition['status']??null)==='retired')continue")
@@ -57,8 +64,9 @@ $ok(str_contains($view,'function admin_dashboard_software_graph_complete')
     &&str_contains($view,"\$release['full_asset_id']")
     &&str_contains($view,'software_product_policy((int)$offer[\'product_id\'])')
     &&str_contains($view,'Software licensing catalog created')
-    &&str_contains($view,'one-time, monthly and annual offers'),
-    'Software checklist requires a complete normalized generic product graph');
+    &&str_contains($view,'one-time, monthly and annual offers')
+    &&str_contains($view,'Readiness remains incomplete; review the full catalog here.'),
+    'Software checklist requires a globally bounded complete normalized generic product graph and truthful cap guidance');
 $ok(str_contains($view,'information_schema.tables')
     &&str_contains($view,"preg_match('/^[a-z_]+$/D',\$name)")
     &&str_contains($view,'SELECT p.id FROM \'.table(\'provider_profiles\')." p JOIN "')

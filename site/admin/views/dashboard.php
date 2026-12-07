@@ -4,10 +4,17 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
 if(!function_exists('admin_dashboard_software_graph_complete')){
     /** @param array<string,mixed> $group */
-    function admin_dashboard_software_graph_complete(array $group):bool{
+    function admin_dashboard_software_graph_complete(array $group,array &$work):bool{
         if(!in_array($group['status']??null,['draft','active'],true)
             ||!is_array($group['editions']??null)||!is_array($group['packages']??null)
             ||!is_array($group['releases']??null))return false;
+        $graphItems=count($group['editions'])+count($group['packages'])+count($group['releases']);
+        foreach($group['editions'] as $edition){
+            if(!is_array($edition)||!is_array($edition['offers']??null))return false;
+            $graphItems+=count($edition['offers']);
+        }
+        if($graphItems>1000-$work['graph_items']){$work['capped']=true;return false;}
+        $work['graph_items']+=$graphItems;
         $fullPackages=[];
         foreach($group['packages'] as $package){
             if(is_array($package)&&($package['package_kind']??null)==='full'&&(int)($package['asset_id']??0)>0){
@@ -34,6 +41,8 @@ if(!function_exists('admin_dashboard_software_graph_complete')){
                 $term=(string)$offer['billing_term'];
                 if(isset($terms[$term]))return false;
                 $terms[$term]=true;$anyEnabled=$anyEnabled||$offer['enabled'];
+                if($work['policies']>=150){$work['capped']=true;return false;}
+                $work['policies']++;
                 $policy=software_product_policy((int)$offer['product_id']);
                 if((int)($policy['revision']??0)<1
                     ||(int)($policy['max_installations']??0)!==(int)($rules['max_installations']??-1)
@@ -45,33 +54,38 @@ if(!function_exists('admin_dashboard_software_graph_complete')){
     }
 }
 
-if(!function_exists('admin_dashboard_software_catalog_complete')){
-    function admin_dashboard_software_catalog_complete():bool{
+if(!function_exists('admin_dashboard_software_catalog_status')){
+    /** @return array{complete:bool,capped:bool} */
+    function admin_dashboard_software_catalog_status():array{
         if(!function_exists('software_commerce_ready')){
             require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
         }
         if(!function_exists('software_product_model_ready')){
             require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
         }
-        if(!software_commerce_ready()||!software_product_model_ready())return false;
-        $before=PHP_INT_MAX;
-        do{
+        if(!software_commerce_ready()||!software_product_model_ready())return ['complete'=>false,'capped'=>false];
+        $work=['groups'=>0,'graph_items'=>0,'policies'=>0,'capped'=>false];
+        try{$groups=all("SELECT id FROM ".table('software_product_groups')." WHERE status IN ('draft','active') ORDER BY id DESC LIMIT 26");}
+        catch(Throwable){return ['complete'=>false,'capped'=>false];}
+        if(count($groups)>26)return ['complete'=>false,'capped'=>true];
+        $more=count($groups)>25;$groups=array_slice($groups,0,25);$next=PHP_INT_MAX;
+        foreach($groups as $candidate){
+            if($work['capped'])break;
+            $id=(int)($candidate['id']??0);
+            if($id<1||$id>=$next)return ['complete'=>false,'capped'=>false];
+            $next=$id;$work['groups']++;
             try{
-                $groups=all("SELECT id FROM ".table('software_product_groups')." WHERE status IN ('draft','active') AND id<? ORDER BY id DESC LIMIT 25",[$before]);
-            }catch(Throwable){return false;}
-            if(count($groups)>25)return false;
-            $next=$before;
-            foreach($groups as $candidate){
-                $id=(int)($candidate['id']??0);
-                if($id<1||$id>=$before||$id>=$next)return false;
-                $next=$id;
-                try{if(admin_dashboard_software_graph_complete(software_product_model_group_record($id)))return true;}
-                catch(Throwable){/* An incomplete or malformed graph cannot establish readiness. */}
-            }
-            if(!$groups)return false;
-            $before=$next;
-        }while(count($groups)===25);
-        return false;
+                if(admin_dashboard_software_graph_complete(software_product_model_group_record($id),$work)){
+                    return ['complete'=>true,'capped'=>false];
+                }
+            }catch(Throwable){/* An incomplete or malformed graph cannot establish readiness. */}
+        }
+        return ['complete'=>false,'capped'=>$more||$work['capped']];
+    }
+}
+if(!function_exists('admin_dashboard_software_catalog_complete')){
+    function admin_dashboard_software_catalog_complete():bool{
+        return admin_dashboard_software_catalog_status()['complete'];
     }
 }
 
@@ -89,12 +103,13 @@ $realProjects=(int)one("SELECT COUNT(*) AS n FROM ".table('projects')." WHERE st
 
 $activeClients=$activeProjects=$outstandingInvoices=$pendingReviews=$pendingInvites=$expiredInvites=0;
 if($canReadStudio){
+    $invitationCutoff=time();
     $activeClients=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1')['n'];
     $activeProjects=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_jobs')." WHERE stage IN ('discovery','design','development','review','care')")['n'];
     $outstandingInvoices=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_invoices')." WHERE status='issued'")['n'];
     $pendingReviews=(int)one("SELECT COUNT(*) AS n FROM ".table('studio_versions')." v WHERE v.decision='pending' AND NOT EXISTS (SELECT 1 FROM ".table('studio_versions')." newer WHERE newer.job_id=v.job_id AND newer.kind=v.kind AND newer.version_no>v.version_no)")['n'];
-    $pendingInvites=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1 AND invite_hash IS NOT NULL AND invite_expires>=?',[time()])['n'];
-    $expiredInvites=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1 AND invite_hash IS NOT NULL AND invite_expires<?',[time()])['n'];
+    $pendingInvites=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1 AND invite_hash IS NOT NULL AND invite_expires>=?',[$invitationCutoff])['n'];
+    $expiredInvites=(int)one('SELECT COUNT(*) AS n FROM '.table('studio_clients').' WHERE active=1 AND invite_hash IS NOT NULL AND invite_expires<?',[$invitationCutoff])['n'];
 }
 
 $metrics=[
@@ -129,9 +144,12 @@ $backupVerified=$isOwner&&$probe(static function()use($tableExists):bool{
     return function_exists('backups_ready')&&backups_ready()&&$tableExists('backup_drills')
         &&one("SELECT id FROM ".table('backup_drills')." WHERE result='verified' ORDER BY finished_at DESC LIMIT 1")!==null;
 });
-$softwareCatalog=$isOwner&&$probe(static function():bool{
-    return admin_dashboard_software_catalog_complete();
-});
+$softwareCatalogState=['complete'=>false,'capped'=>false];
+if($isOwner){
+    try{$softwareCatalogState=admin_dashboard_software_catalog_status();}
+    catch(Throwable){/* Unavailable optional evidence remains incomplete. */}
+}
+$softwareCatalog=$softwareCatalogState['complete'];
 $providerConnected=$isOwner&&$probe(static function()use($tableExists):bool{
     if(!function_exists('provider_settings_ready')||!provider_settings_ready()
         ||!$tableExists('provider_checks')||!$tableExists('provider_check_results'))return false;
@@ -146,7 +164,10 @@ $setup=[
 if($isOwner){
     $setup[]=['Email transport test accepted',$emailAccepted,'email','A saved delivery method is not enough; this requires a retained accepted test. Confirm receipt in the inbox separately.'];
     $setup[]=['Sandbox payment connection tested',$sandboxAuthenticated,'payment-settings','Requires a current successful sandbox authentication check; it does not enable production charging.'];
-    $setup[]=['Software licensing catalog created',$softwareCatalog,'studio-licenses','Requires one current generic product graph with licensing rules, one-time, monthly and annual offers, plus a shared full-package release.'];
+    $softwareGuidance=$softwareCatalogState['capped']
+        ?'The bounded dashboard review reached its 25-group, 1,000 graph-item, or 150 policy-read limit. Readiness remains incomplete; review the full catalog here.'
+        :'Requires one current generic product graph with licensing rules, one-time, monthly and annual offers, plus a shared full-package release.';
+    $setup[]=['Software licensing catalog created',$softwareCatalog,'studio-licenses',$softwareGuidance];
     $setup[]=['Backup restoration drill verified',$backupVerified,'backups','Requires a retained successful integrity drill, not only backup settings.'];
     $setup[]=['Provider connection currently verified',$providerConnected,'provider-settings','Requires a successful check for the current enabled profile revision.'];
 }

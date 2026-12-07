@@ -174,8 +174,11 @@ try{
         query('INSERT INTO '.table('software_product_groups').' (id,group_key,name,description,image_ref,status,visibility,support_ends_at,retired_at,revision,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$groupId,'INCOMPLETE-'.$groupId,'Incomplete '.$groupId,'Synthetic incomplete graph','','draft','private',null,null,1,7,7,$now,$now]);
     }
-    dashboard_ok('A complete older product remains discoverable beyond twenty-five newer incomplete groups',
-        dashboard_checklist_complete(dashboard_render($owner),'Software licensing catalog created'));
+    $boundedSoftware=dashboard_render($owner);
+    dashboard_ok('More than twenty-five newer incomplete groups stop the dashboard review with truthful incomplete guidance',
+        !dashboard_checklist_complete($boundedSoftware,'Software licensing catalog created')
+        &&str_contains($boundedSoftware,'bounded dashboard review reached its 25-group'));
+    query('DELETE FROM '.table('software_product_groups').' WHERE id>=2');
     query('UPDATE '.table('software_product_policies').' SET max_installations=1 WHERE product_id=3');
     dashboard_ok('A policy that disagrees with edition rules removes licensing readiness',
         !dashboard_checklist_complete(dashboard_render($owner),'Software licensing catalog created'));
