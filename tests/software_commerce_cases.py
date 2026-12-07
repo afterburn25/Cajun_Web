@@ -1243,17 +1243,31 @@ def run_browser(env, browser):
     stale_recovery=stale_save.locator('#software-onboarding')
     expect(stale_save.get_by_role('alert')).to_have_count(1)
     expect(stale_recovery.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
-    expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+    expect(stale_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    authoritative_step=stale_recovery.locator('form').filter(
+        has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
+    expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
+    authoritative_after_stale=db("SELECT state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE request_key=?",[alternate['request_key']])
     check('Stale wizard response renders authoritative resumed-draft values',
-          stale_recovery.locator('[name=software_description]').input_value()
-          !='A stale tab must not overwrite the resumed draft.')
-    stale_recovery.locator('button[name=wizard_target][value="1"]').click()
-    expect(stale_recovery.locator('[name=software_name]')).to_have_value('Browser alternate draft 1')
+          len(authoritative_after_stale)==1
+          and authoritative_after_stale[0]['state']=='editing'
+          and authoritative_after_stale[0]['name']=='Browser alternate draft 1'
+          and authoritative_after_stale[0]['description']=='Synthetic same-session resume and stale-form acceptance fixture.')
+    authoritative_step.locator('button[name=wizard_target][value="2"]').click()
+    expect(stale_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    authoritative_step=stale_recovery.locator('form').filter(
+        has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
+    expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
     stale_discard_form=stale_discard.locator('form').filter(
         has=stale_discard.locator('[name=action][value="catalog_software_wizard_discard"]'))
     stale_discard_form.locator('[name=confirm]').check();stale_discard_form.get_by_role('button',name='Discard draft').click()
     expect(stale_discard.get_by_role('alert')).to_have_count(1)
-    expect(stale_discard.locator('#software-onboarding').get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    stale_discard_recovery=stale_discard.locator('#software-onboarding')
+    expect(stale_discard_recovery.get_by_role('alert')).to_contain_text('This software wizard form is stale.')
+    expect(stale_discard_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
+    expect(stale_discard_recovery.locator('form').filter(
+        has=stale_discard.locator('[name=action][value="catalog_software_wizard_step"]')).first
+        .locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
     retained_two_tabs=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE request_key IN (?,?) ORDER BY request_key",
                          [saved_drafts[0]['request_key'],alternate['request_key']])
     check('Installed two-tab wizard refuses stale save and discard after exact resume',

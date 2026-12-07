@@ -185,8 +185,12 @@ try{
     spw_ok(substr_count($browser,"to_have_count(1)")>=3
         &&str_contains($browser,"duplicate_alerts=p.get_by_role('alert')")
         &&str_contains($browser,"stale_recovery.get_by_role('alert')")
-        &&str_contains($browser,"stale_discard.locator('#software-onboarding').get_by_role('alert')"),
-        'Installed browser acceptance requires one document alert owned by the wizard for validation and stale tabs');
+        &&str_contains($browser,"stale_discard_recovery.get_by_role('alert')")
+        &&str_contains($browser,'authoritative_after_stale=db(')
+        &&str_contains($browser,"authoritative_after_stale[0]['name']=='Browser alternate draft 1'")
+        &&str_contains($browser,"authoritative_step.locator('[name=wizard_draft_key]')")
+        &&!str_contains($browser,"stale_recovery.locator('[name=software_name]')"),
+        'Installed browser acceptance requires one document alert and verifies authoritative resumed state at its current step');
     spw_ok(str_contains($controller,'$draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted(')
         &&str_contains($controller,'software_onboarding_wizard_discard($_POST)')
         &&str_contains($controller,"software_onboarding_wizard_resume(posted('draft_key',64),\$_POST)"),
