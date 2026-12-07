@@ -70,6 +70,7 @@ try{
     aasv_ok('Unsaved-change protection is explicitly enabled for the form',str_contains($html,'data-appointment-settings data-admin-unsaved-warning'));
     aasv_ok('Normal settings GET has no rejected-save status or dirty marker',!str_contains($html,'availability-recovery-status')&&!str_contains($html,'data-admin-recovered-state'));
     aasv_ok('Save boundary truthfully describes session and concurrency checks',str_contains($html,'current authenticated owner session is rechecked')&&str_contains($html,'stale settings version')&&str_contains($service,'staff_owner($password)')&&str_contains($service,"(int)\$current['revision']!==\$revision"));
+    aasv_ok('Buffer guidance matches retained-appointment conflict rejection',str_contains($html,'A larger buffer is rejected if it would conflict with appointments that are already scheduled.')&&str_contains($service,'That buffer conflicts with existing appointments.'));
     aasv_ok('No obsolete repeated-password control is rendered',!str_contains($html,'name="current_password"')&&!str_contains($source,"admin_input('current_password'"));
     aasv_ok('Messaging and calendar boundaries remain explicit',str_contains($html,'no invitation, confirmation or cancellation message is sent')&&str_contains($html,'does not send messages or connect a calendar'));
     aasv_ok('Existing appointments and retained history are not presented as deleted',str_contains($html,'Existing inquiries and appointments are retained')&&str_contains($html,'does not delete or cancel appointments')&&str_contains($html,'Saving creates a retained availability-history entry'));
@@ -86,7 +87,7 @@ try{
     $storedSettings['enabled']='1';
 
     $_POST=[
-        'action'=>'appointments_configure','revision'=>'7','timezone'=>'Europe/London','slot_minutes'=>'60','buffer_minutes'=>'30','notice_minutes'=>'240','enabled'=>'1',
+        'action'=>'appointments_configure','revision'=>'6','timezone'=>'Europe/London','slot_minutes'=>'60','buffer_minutes'=>'30','notice_minutes'=>'240','enabled'=>'1',
         'hours'=>[0=>['enabled'=>'1','start'=>'08:15','end'=>'16:45'],2=>['enabled'=>'1','start'=>'09:30','end'=>'17:30']],
         'current_password'=>'must-never-render','unrelated_secret'=>'also-never-render',
     ];
@@ -94,11 +95,21 @@ try{
     ob_start();require CWP_CODE_ROOT.'/admin/views/appointment_settings.php';$recovery=(string)ob_get_clean();
     aasv_ok('Failed save recovers submitted top-level values',str_contains($recovery,'value="Europe/London" selected')&&str_contains($recovery,'value="60" selected')&&str_contains($recovery,'name="buffer_minutes" type="number" value="30"')&&str_contains($recovery,'name="notice_minutes" type="number" value="240"'));
     aasv_ok('Failed save recovers only submitted weekday choices',preg_match('/name="hours\[0\]\[enabled\]"[^>]*checked/',$recovery)===1&&str_contains($recovery,'value="08:15"')&&preg_match('/name="hours\[1\]\[enabled\]"[^>]*checked/',$recovery)!==1&&!str_contains($recovery,'value="09:00"'));
-    aasv_ok('Failed save keeps enabled choice and revision',preg_match('/name="enabled"[^>]*checked/',$recovery)===1&&str_contains($recovery,'name="revision" value="7"'));
+    aasv_ok('Failed save keeps enabled choice and stale revision until explicit reload',preg_match('/name="enabled"[^>]*checked/',$recovery)===1&&str_contains($recovery,'name="revision" value="6"')&&str_contains($recovery,'If availability changed, reload before resubmitting.'));
     aasv_ok('Failed save identifies retained values to assistive technology',substr_count($recovery,'id="availability-recovery-status"')===1&&str_contains($recovery,'role="status"')&&str_contains($recovery,'aria-describedby="availability-recovery-status"')&&str_contains($recovery,'submitted availability was not saved'));
-    aasv_ok('Rejected save opts into the accepted shared initial-dirty contract',substr_count($recovery,'data-admin-recovered-state')===1&&str_contains($recovery,'data-admin-unsaved-warning data-admin-recovered-state'));
+    aasv_ok('Rejected save requests shared initial-dirty handling',substr_count($recovery,'data-admin-recovered-state')===1&&str_contains($recovery,'data-admin-unsaved-warning data-admin-recovered-state'));
     aasv_ok('Secrets and unrelated submitted fields never render',!str_contains($recovery,'must-never-render')&&!str_contains($recovery,'also-never-render'));
     aasv_ok('History page two retains bounded bidirectional navigation',str_contains($recovery,'Page 2')&&str_contains($recovery,'history_page=1')&&str_contains($recovery,'Newer history')&&str_contains($recovery,'history_page=3')&&str_contains($recovery,'Older history'));
+
+    $_POST=[
+        'action'=>'appointments_configure','revision'=>'7','timezone'=>'Rejected & zone','slot_minutes'=>'75',
+        'buffer_minutes'=>str_repeat('8',13),'notice_minutes'=>str_repeat('9',13),'enabled'=>'1',
+        'hours'=>[0=>['enabled'=>'1','start'=>'123456','end'=>'abcdef']],
+    ];
+    $_GET=[];
+    ob_start();require CWP_CODE_ROOT.'/admin/views/appointment_settings.php';$invalidRecovery=(string)ob_get_clean();
+    aasv_ok('Rejected finite select values remain visible without becoming accepted service values',str_contains($invalidRecovery,'value="Rejected &amp; zone" selected')&&str_contains($invalidRecovery,'Submitted value: Rejected &amp; zone — choose a valid studio time zone')&&str_contains($invalidRecovery,'value="75" selected')&&str_contains($invalidRecovery,'Submitted value: 75 — choose an offered consultation length'));
+    aasv_ok('Recovery refuses values beyond the service byte limits',!str_contains($invalidRecovery,str_repeat('8',13))&&!str_contains($invalidRecovery,str_repeat('9',13))&&!str_contains($invalidRecovery,'value="123456"')&&!str_contains($invalidRecovery,'value="abcdef"')&&str_contains($invalidRecovery,'name="buffer_minutes" type="number" value="20"')&&str_contains($invalidRecovery,'name="notice_minutes" type="number" value="180"'));
 }catch(Throwable $error){if(ob_get_level())ob_end_clean();$checks[]=['name'=>'Unexpected failure: '.$error->getMessage(),'passed'=>false];}
 
 $passed=!array_filter($checks,static fn(array $check):bool=>!$check['passed']);

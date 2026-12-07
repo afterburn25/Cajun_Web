@@ -5,7 +5,12 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 $settings=appointments_settings();
 $submitted=($_POST['action']??'')==='appointments_configure';
 $values=$submitted?$_POST:array_map(static fn($value)=>(string)$value,$settings);
-$revision=$submitted?appointments_value($values,'revision',(string)$settings['revision']):(string)$settings['revision'];
+$recoveredValue=static function(array $source,string $key,string $default,int $maxBytes):string{
+    $value=$source[$key]??null;
+    if(!is_string($value)||strlen($value)>$maxBytes||!preg_match('//u',$value)||preg_match('/[\x00-\x1F\x7F]/',$value))return $default;
+    return $value;
+};
+$revision=$submitted?$recoveredValue($values,'revision',(string)$settings['revision'],12):(string)$settings['revision'];
 $days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 $hours=[];
 foreach(json_decode($settings['rules'],true,16,JSON_THROW_ON_ERROR) as $rule){
@@ -22,6 +27,11 @@ if($submitted)$hours=is_array($_POST['hours']??null)?$_POST['hours']:[];
 $storedRules=json_decode($settings['rules'],true,16,JSON_THROW_ON_ERROR);
 $storedDayCount=count(array_filter($storedRules,static fn($rule):bool=>is_array($rule)&&isset($rule['day'],$rule['start'],$rule['end'])));
 $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::listIdentifiers());
+$timezoneValue=$recoveredValue($values,'timezone',(string)$settings['timezone'],80);
+if($submitted&&!array_key_exists($timezoneValue,$timezoneChoices))$timezoneChoices=[$timezoneValue=>'Submitted value: '.$timezoneValue.' — choose a valid studio time zone']+$timezoneChoices;
+$slotChoices=[15=>'15 minutes',30=>'30 minutes',45=>'45 minutes',60=>'60 minutes',90=>'90 minutes',120=>'120 minutes'];
+$slotValue=$recoveredValue($values,'slot_minutes',(string)$settings['slot_minutes'],12);
+if($submitted&&!array_key_exists($slotValue,$slotChoices))$slotChoices=[$slotValue=>'Submitted value: '.$slotValue.' — choose an offered consultation length']+$slotChoices;
 ?>
 <div class="admin-toolbar">
     <div>
@@ -37,7 +47,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
     'Saving availability changes the future times shown on the public request form. Existing inquiries and appointments are retained, and no invitation, confirmation or cancellation message is sent.'
 ); ?>
 <?php if($submitted): ?>
-<p class="notice warning" id="availability-recovery-status" role="status">Your submitted availability was not saved. Review the reported problem and the retained values below before trying again.</p>
+<p class="notice warning" id="availability-recovery-status" role="status">Your submitted availability was not saved. Review the reported problem and the retained safe values below. If availability changed, reload before resubmitting.</p>
 <?php endif; ?>
 
 <section class="metric-grid" aria-label="Current consultation availability summary">
@@ -68,7 +78,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                 'timezone',
                 'Studio time zone',
                 $timezoneChoices,
-                appointments_value($values,'timezone','UTC'),
+                $timezoneValue,
                 ['required'=>true],
                 'Public request times and availability history use this time zone.',
                 '',
@@ -78,8 +88,8 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                 'appointment-settings',
                 'slot_minutes',
                 'Consultation length',
-                [15=>'15 minutes',30=>'30 minutes',45=>'45 minutes',60=>'60 minutes',90=>'90 minutes',120=>'120 minutes'],
-                appointments_value($values,'slot_minutes','30'),
+                $slotChoices,
+                $slotValue,
                 ['required'=>true],
                 'Every newly offered time uses this length.',
                 '',
@@ -89,18 +99,18 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                 'appointment-settings',
                 'buffer_minutes',
                 'Minutes between appointments',
-                appointments_value($values,'buffer_minutes','15'),
+                $recoveredValue($values,'buffer_minutes',(string)$settings['buffer_minutes'],12),
                 'number',
                 ['required'=>true,'min'=>'0','max'=>'120','step'=>'1','inputmode'=>'numeric'],
                 'Use 0 for back-to-back appointments or up to 120 minutes for preparation and follow-up.',
                 '',
-                ['summary'=>'Adds protected time after each appointment before another request may begin.','details'=>['consequence'=>'A larger buffer cannot conflict with appointments that are already scheduled.']]
+                ['summary'=>'Adds protected time after each appointment before another request may begin.','details'=>['consequence'=>'A larger buffer is rejected if it would conflict with appointments that are already scheduled.']]
             ); ?>
             <?php admin_component_input(
                 'appointment-settings',
                 'notice_minutes',
                 'Minimum notice for new requests',
-                appointments_value($values,'notice_minutes','120'),
+                $recoveredValue($values,'notice_minutes',(string)$settings['notice_minutes'],12),
                 'number',
                 ['required'=>true,'min'=>'0','max'=>'10080','step'=>'1','inputmode'=>'numeric'],
                 'Enter minutes from 0 to 10,080 (seven days).',
@@ -126,7 +136,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                         'appointment-settings',
                         'hours['.$day.'][enabled]',
                         'Offer times on '.$label,
-                        appointments_value($hour,'enabled')==='1',
+                        $recoveredValue($hour,'enabled','0',12)==='1',
                         '1',
                         'Leave this off to keep '.$label.' unavailable.'
                     ); ?>
@@ -135,7 +145,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                             'appointment-settings',
                             'hours['.$day.'][start]',
                             'Start time',
-                            appointments_value($hour,'start'),
+                            $recoveredValue($hour,'start','',5),
                             'text',
                             ['maxlength'=>'5','placeholder'=>'09:00'],
                             '24-hour time in the studio time zone.'
@@ -144,7 +154,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
                             'appointment-settings',
                             'hours['.$day.'][end]',
                             'End time',
-                            appointments_value($hour,'end'),
+                            $recoveredValue($hour,'end','',5),
                             'text',
                             ['maxlength'=>'5','placeholder'=>'17:00'],
                             'Use 24:00 only to finish at the end of this day.'
@@ -167,7 +177,7 @@ $timezoneChoices=array_combine(DateTimeZone::listIdentifiers(),DateTimeZone::lis
             'appointment-settings',
             'enabled',
             'Enable public appointment requests',
-            appointments_value($values,'enabled')==='1',
+            $recoveredValue($values,'enabled','0',12)==='1',
             '1',
             'When enabled, available times appear on the public consultation request form.',
             ['summary'=>'Makes calculated consultation times available for new public requests.','details'=>['consequence'=>'Requests remain pending until staff review them; enabling this does not send messages or connect a calendar.']]
