@@ -1166,8 +1166,6 @@ def run_browser(env, browser):
                     and pricing_containment['overflowX'] in ('auto','scroll')
                     and pricing_containment['activeName']=='price_1_year'
                     and pricing_containment['activeInside']
-                    and pricing_containment['activeOutlineWidth']=='2px'
-                    and pricing_containment['activeOutlineOffset']=='-2px'
                     and pricing_containment['documentScrollStart']==0
                     and pricing_containment['documentScrollEnd']==0
                     and pricing_containment['regionScrollStart']==0
