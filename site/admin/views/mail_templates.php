@@ -35,7 +35,7 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
                 <td data-label="Status"><?=badge($row['status'])?></td>
                 <td data-label="Visibility"><?=esc($row['visibility']==='personal'?'Only you':'Shared with template staff')?></td>
                 <td data-label="Version"><?=(int)$row['revision']?></td>
-                <td data-label="Action"><a class="row-link" href="<?=esc(admin_url('mail-template',['template_id'=>$row['id']]))?>">Open template</a></td>
+                <td data-label="Action"><a class="row-link" href="<?=esc(admin_url('mail-template',['template_id'=>$row['id']]))?>" aria-label="<?=esc('Open template '.$row['name'])?>">Open template</a></td>
             </tr>
         <?php endforeach; ?></tbody>
     </table>
