@@ -119,9 +119,11 @@ def run_http(env):
     check('Upgrade preserves all original settings',all(after[r['name']]==r['value'] for r in rows_before['settings']))
     user=db('SELECT * FROM upgrade_users')[0]; old=rows_before['users'][0]
     check('Upgrade preserves original credentials and identity',all(user[k]==old[k] for k in old if k!='last_login'))
-    before_repeat={table:db('SELECT * FROM upgrade_'+table) for table in ['settings','users','leads','projects']}
+    before_repeat={table:db('SELECT * FROM upgrade_'+table) for table in ['settings','users','leads','projects','audit']}
     replay=database_apply(up,review_url,review,form_for,True)
-    check('Reviewed database apply cannot be replayed and preserves data','Reload and review' in replay.text and all(db('SELECT * FROM upgrade_'+table)==rows for table,rows in before_repeat.items()) and db("SELECT value FROM upgrade_settings WHERE name='studio_schema_version'")[0]['value']=='2')
+    check('Reviewed database apply replay returns an exact safe correction',replay.status_code==200 and 'Reload and review the exact database update plan before applying it.' in replay.text and 'Contact support with reference:' not in replay.text and 'Database updates completed:' not in replay.text and soup(replay).select_one('[name=action][value="studio_database_apply"]') is None)
+    check('Reviewed database apply replay preserves every retained row',all(db('SELECT * FROM upgrade_'+table)==rows for table,rows in before_repeat.items()))
+    check('Reviewed database apply replay leaves the completed marker current',db("SELECT value FROM upgrade_settings WHERE name='studio_schema_version'")[0]['value']=='2')
     check('Upgraded site never reruns fresh setup',removed_setup_unavailable(globals(),upgrade,up))
     # Private invitation is copied from the real admin response; no customer mail.
     clients=BASE+'/existing/admin/index.php?view=studio-clients'

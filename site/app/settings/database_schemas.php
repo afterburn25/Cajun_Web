@@ -366,7 +366,7 @@ function database_schema_current_owner(): array {
 function database_schema_bound_review(array $requested,string $reviewHash): array {
     if(!array_is_list($requested)||count($requested)<1||array_filter($requested,fn($marker)=>!is_string($marker)||$marker==='')||count(array_unique($requested))!==count($requested))throw new RuntimeException('Reload and review the exact database update plan before applying it.');
     $stored=$_SESSION['database_schema_review']??null;
-    if(!is_array($stored)||($stored['requested']??null)!==$requested||!is_string($stored['review_hash']??null)||!hash_equals($stored['review_hash'],$reviewHash))throw new RuntimeException('Reload and review the exact database update plan before applying it.');
+    if(!is_array($stored)||($stored['requested']??null)!==$requested||!is_string($stored['review_hash']??null)||!hash_equals($stored['review_hash'],$reviewHash))throw new AdminCorrectiveException('Reload and review the exact database update plan before applying it.');
     return ['requested'=>$requested,'review_hash'=>$stored['review_hash']];
 }
 

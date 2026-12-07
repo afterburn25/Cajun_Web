@@ -30,6 +30,11 @@ $invalid=aeb_run(new InvalidArgumentException('Correct this field.'));
 aeb_ok($invalid['message']==='Correct this field.'&&$invalid['reported']===[],'Invalid input retains an exact non-secret correction');
 $corrective=aeb_run(new AdminCorrectiveException('Leave support mode first.'));
 aeb_ok($corrective['message']==='Leave support mode first.'&&$corrective['reported']===[],'Explicit corrective exception retains exact guidance');
+$databaseSchemas=file_get_contents(CWP_CODE_ROOT.'/app/settings/database_schemas.php');
+$databaseCorrection="throw new AdminCorrectiveException('Reload and review the exact database update plan before applying it.');";
+$databaseInvariant="throw new RuntimeException('Reload and review the exact database update plan before applying it.');";
+aeb_ok(is_string($databaseSchemas)&&substr_count($databaseSchemas,$databaseCorrection)===1&&substr_count($databaseSchemas,$databaseInvariant)===1,
+    'Consumed database review is corrective while malformed review structure stays concealed');
 
 foreach([
     new RuntimeException('RUNTIME_SECRET'),new LogicException('LOGIC_SECRET'),new TypeError('TYPE_SECRET'),new Error('ERROR_SECRET'),
