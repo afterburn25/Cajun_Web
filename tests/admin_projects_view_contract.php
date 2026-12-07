@@ -46,6 +46,7 @@ try{
     apv_ok('Filter form retains the projects view and bounded search status and type controls',str_contains($initial,'class="filter-form" method="get"')&&str_contains($initial,'name="view" value="projects"')&&str_contains($initial,'name="q" maxlength="100"')&&str_contains($initial,'name="status"')&&str_contains($initial,'name="type"'));
     apv_ok('Accessible table retains every returned project and scoped column heading',str_contains($initial,'<caption class="sr-only">Website portfolio projects</caption>')&&substr_count($initial,'scope="col"')===7&&substr_count($initial,'data-project-id=')===3);
     apv_ok('Project and edit links retain exact numeric identities',substr_count($initial,'view=project&amp;id=1')===2&&substr_count($initial,'view=project&amp;id=2')===2&&substr_count($initial,'view=project&amp;id=3')===2);
+    apv_ok('Repeated project actions expose escaped stable record identities',str_contains($initial,'aria-label="Open project Client &lt;Launch&gt;, record #1"')&&str_contains($initial,'aria-label="Edit project Client &lt;Launch&gt;, record #1"')&&str_contains($initial,'aria-label="Edit project Concept Study, record #2"')&&str_contains($initial,'aria-label="Edit project Quiet Site, record #3"'));
     apv_ok('Dynamic title and category content is escaped',str_contains($initial,'Client &lt;Launch&gt;')&&str_contains($initial,'Commerce &amp; Retail')&&!str_contains($initial,'Client <Launch>'));
     apv_ok('Uploaded media takes precedence over a retained seed cover',str_contains($initial,'src="/media/index.php?id=upload%2Fa%20b"')&&!str_contains($initial,'src="/assets/project-construction.webp"'));
     apv_ok('Allowed seed cover remains visible without uploaded media',str_contains($initial,'src="/assets/project-wellness.webp"'));
@@ -53,6 +54,13 @@ try{
     apv_ok('Missing category receives a truthful unset state',str_contains($initial,'<span class="hint">Not set</span>'));
     apv_ok('Status type featured placement and exact order remain visible',str_contains($initial,'status-badge published')&&str_contains($initial,'status-badge draft')&&str_contains($initial,'Client work · Featured')&&str_contains($initial,'>Concept</td>')&&str_contains($initial,'>3</td>'));
     apv_ok('Retained UTC update timestamps are explicitly qualified',str_contains($initial,'<th scope="col">Updated (UTC)</th>')&&str_contains($initial,'datetime="2026-12-01T10:00:00Z"')&&str_contains($initial,'>2026-12-01 10:00:00</time>'));
+
+    $duplicates=[
+        apv_row(41,'Shared <Project>','First category','First retained project','draft',0,0,41),
+        apv_row(42,'Shared <Project>','Second category','Second retained project','draft',0,0,42),
+    ];
+    $duplicateHtml=apv_render(apv_summary($duplicates),apv_result($duplicates,2));
+    apv_ok('Duplicate HTML-sensitive project titles retain distinct safe open and edit names',str_contains($duplicateHtml,'aria-label="Open project Shared &lt;Project&gt;, record #41"')&&str_contains($duplicateHtml,'aria-label="Open project Shared &lt;Project&gt;, record #42"')&&str_contains($duplicateHtml,'aria-label="Edit project Shared &lt;Project&gt;, record #41"')&&str_contains($duplicateHtml,'aria-label="Edit project Shared &lt;Project&gt;, record #42"')&&!str_contains($duplicateHtml,'aria-label="Edit project Shared <Project>'));
 
     $sql=array_column($queryLog,'sql');
     apv_ok('Runtime summary uses one aggregate query rather than loading records',str_starts_with($sql[0],'SELECT COUNT(*) AS total,')&&str_contains($sql[0],'SUM(CASE WHEN')&&!str_contains($sql[0],'SELECT *'));
