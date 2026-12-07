@@ -1211,7 +1211,7 @@ def run_browser(env, browser):
     wizard.locator('[name=edition_name_1]').fill('Pro')
     wizard.locator('button[name=wizard_target][value="1"]').click()
     expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
-    saved_drafts=db("SELECT request_key,state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name FROM ci_software_product_drafts WHERE actor_id=1 AND state='editing' ORDER BY updated_at DESC LIMIT 1")
+    saved_drafts=db("SELECT request_key,state,revision,SHA2(document,256) AS document_sha256,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE actor_id=1 AND state='editing' ORDER BY updated_at DESC LIMIT 1")
     p.goto(licenses);p.goto(catalog)
     p.locator('a.catalog-primary-action').filter(has_text='Add software').click()
     wizard=p.locator('#software-onboarding');expect(wizard).to_be_focused()
@@ -1247,6 +1247,9 @@ def run_browser(env, browser):
     authoritative_step=stale_recovery.locator('form').filter(
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
+    original_after_stale=db("SELECT request_key,state,revision,SHA2(document,256) AS document_sha256,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE request_key=?",[saved_drafts[0]['request_key']])
+    check('Stale wizard save preserves the exact original draft document and revision',
+          original_after_stale==saved_drafts)
     authoritative_after_stale=db("SELECT state,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE request_key=?",[alternate['request_key']])
     check('Stale wizard response renders authoritative resumed-draft values',
           len(authoritative_after_stale)==1
@@ -1254,10 +1257,18 @@ def run_browser(env, browser):
           and authoritative_after_stale[0]['name']=='Browser alternate draft 1'
           and authoritative_after_stale[0]['description']=='Synthetic same-session resume and stale-form acceptance fixture.')
     authoritative_step.locator('button[name=wizard_target][value="2"]').click()
+    expect(stale_save.get_by_role('alert')).to_have_count(0)
     expect(stale_recovery.get_by_role('heading',name='Pricing and billing')).to_be_visible()
     authoritative_step=stale_recovery.locator('form').filter(
         has=stale_save.locator('[name=action][value="catalog_software_wizard_step"]')).first
     expect(authoritative_step.locator('[name=wizard_draft_key]')).to_have_value(alternate['request_key'])
+    authoritative_after_fresh_save=db("SELECT state,revision,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE request_key=?",[alternate['request_key']])
+    check('Fresh authoritative Step 2 save advances only the resumed draft revision',
+          len(authoritative_after_fresh_save)==1
+          and authoritative_after_fresh_save[0]['state']=='editing'
+          and int(authoritative_after_fresh_save[0]['revision'])==int(alternate['revision'])+1
+          and authoritative_after_fresh_save[0]['name']=='Browser alternate draft 1'
+          and authoritative_after_fresh_save[0]['description']=='Synthetic same-session resume and stale-form acceptance fixture.')
     stale_discard_form=stale_discard.locator('form').filter(
         has=stale_discard.locator('[name=action][value="catalog_software_wizard_discard"]'))
     stale_discard_form.locator('[name=confirm]').check();stale_discard_form.get_by_role('button',name='Discard draft').click()
