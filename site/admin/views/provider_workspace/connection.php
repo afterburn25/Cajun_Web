@@ -10,11 +10,14 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 <form method="post" data-provider-editor>
 <?php admin_action('provider_settings_save'); ?>
 <input type="hidden" name="profile_id" value="<?=esc($profileId)?>"><input type="hidden" name="revision" value="<?=$revision?>">
+<fieldset aria-describedby="provider-connection-settings-help"><legend>Connection settings to save</legend>
+<p class="hint" id="provider-connection-settings-help">Name this connection, optionally replace its General API key, and choose whether explicit checks are available. A saved key value is never displayed.</p>
 <?php admin_input('label','Connection name',$values['label'],'text','required maxlength="120"');
 admin_input('general_key',($record&&$record['has_credentials'])?'Replacement General API key (blank keeps saved key)':'General API key','','password',(($record&&$record['has_credentials'])?'':'required ').'maxlength="4096" autocomplete="new-password"'); ?>
 <p class="hint">Enter the raw General API key from 20i. It is never shown again or refilled after an error. Reenter a changed key before resubmitting.</p>
-<?php admin_check('enabled','Allow explicit checks of this saved connection',$values['enabled']);
-admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?>
+<?php admin_check('enabled','Allow explicit checks of this saved connection',$values['enabled']); ?>
+</fieldset>
+<?php admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?>
 <button class="btn gold">Save 20i settings</button>
 </form></section>
 <?php if($record): ?>
