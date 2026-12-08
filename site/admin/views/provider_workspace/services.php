@@ -82,9 +82,22 @@ if($observedDomains||$domainLinks): ?><h3>Observed domains</h3>
 <?php $events=provider_inventory_link_events($profileId);if($events): ?><h3>Link history</h3><?php foreach(array_slice($events,0,20) as $event): ?><p><?=esc($event['recorded_at'])?> UTC · <?=esc(match($event['event']){'link'=>'Linked','relink'=>'Re-approved',default=>'Unlinked'})?> package #<?=(int)$event['package_id']?><?=$event['client_name']?' · '.esc($event['client_name']):''?> · <?=esc($event['actor_name']??'Former owner')?></p><?php endforeach; ?><?php endif; ?>
 <?php $domainEvents=provider_inventory_domain_link_events($profileId);if($domainEvents): ?><h3>Domain link history</h3><?php foreach(array_slice($domainEvents,0,20) as $event): ?><p><?=esc($event['recorded_at'])?> UTC · <?=esc(match($event['event']){'link'=>'Linked','relink'=>'Re-approved',default=>'Unlinked'})?> <?=esc($event['domain'])?><?=$event['client_name']?' · '.esc($event['client_name']):''?> · <?=esc($event['actor_name']??'Former owner')?></p><?php endforeach; ?><?php endif; ?>
 <?php endif; ?>
-<?php $refreshPage=max(1,min((int)($_GET['refresh_page']??1),100000));$history=provider_inventory_history($profileId,$refreshPage);if($history): ?><h3>Refresh history</h3>
-<?php foreach(array_slice($history,0,20) as $row): ?><p><?=esc($row['started_at'])?> UTC · <?=badge($row['state'])?><?=$row['reason']!==''?' · '.esc(str_replace('_',' ',$row['reason'])):''?><?php if(in_array($row['state'],['complete','partial'],true)): ?> · <?=(int)$row['package_count']?> packages<?=$row['skipped']>0?', '.(int)$row['skipped'].' skipped':''?><?php endif; ?> · saved version <?=(int)$row['profile_revision']?> · <?=esc($row['actor_name']??'Former owner')?></p><?php endforeach; ?>
-<nav aria-label="Refresh history pages"><?php if($refreshPage>1): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'services','refresh_page'=>$refreshPage-1]))?>">Newer refreshes</a><?php endif; ?><?php if(count($history)>20): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'services','refresh_page'=>$refreshPage+1]))?>">Older refreshes</a><?php endif; ?></nav>
+<?php $refreshPage=max(1,min((int)($_GET['refresh_page']??1),100000));$history=provider_inventory_history($profileId,$refreshPage);if($history): ?>
+<section id="provider-refresh-history" data-provider-refresh-history aria-labelledby="provider-refresh-history-title">
+<div class="card-header"><div><h3 id="provider-refresh-history-title">Refresh history</h3><p class="hint">Saved package-inventory refresh evidence, newest first. Results describe the recorded read, not current provider health.</p></div><span class="chip"><?=min(20,count($history))?> shown</span></div>
+<div class="table-wrap"><table>
+<caption class="sr-only">Saved package inventory refresh history</caption>
+<thead><tr><th scope="col">Started</th><th scope="col">Outcome</th><th scope="col">Saved result</th><th scope="col">Settings</th><th scope="col">Owner</th></tr></thead><tbody>
+<?php foreach(array_slice($history,0,20) as $row): ?><tr data-provider-refresh-history-row>
+<td data-label="Started"><time datetime="<?=esc(str_replace(' ','T',$row['started_at']).'Z')?>"><?=esc($row['started_at'])?> UTC</time></td>
+<td data-label="Outcome"><?=badge($row['state'])?></td>
+<td data-label="Saved result"><?php if(in_array($row['state'],['complete','partial'],true)): ?><?=(int)$row['package_count']?> package<?=((int)$row['package_count']===1?'':'s')?><?=$row['skipped']>0?' · '.(int)$row['skipped'].' skipped':''?><?php elseif($row['reason']!==''): ?><?=esc(str_replace('_',' ',$row['reason']))?><?php else: ?>No package inventory saved<?php endif; ?></td>
+<td data-label="Settings">Version <?=(int)$row['profile_revision']?></td>
+<td data-label="Owner"><?=esc($row['actor_name']??'Former owner')?></td>
+</tr><?php endforeach; ?>
+</tbody></table></div>
+<nav class="button-row" aria-label="Refresh history pages"><?php if($refreshPage>1): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'services','refresh_page'=>$refreshPage-1]))?>#provider-refresh-history">Newer refreshes</a><?php endif; ?><?php if(count($history)>20): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'services','refresh_page'=>$refreshPage+1]))?>#provider-refresh-history">Older refreshes</a><?php endif; ?></nav>
+</section>
 <?php endif; ?>
 <?php endif; ?></section>
 <?php require CWP_CODE_ROOT.'/admin/views/provider_schedule.php'; ?>
