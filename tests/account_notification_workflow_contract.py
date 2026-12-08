@@ -37,7 +37,7 @@ APPLICATION_BOOTSTRAP_WORKFLOW_SHA256 = 'b3b734fd7725a9942f4956bf4d45ab8e5e86c60
 UPLOAD_ARTIFACT_PIN = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
 DOWNLOAD_ARTIFACT_PIN = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
 APT_PREPARATION_SCRIPT = '.github/scripts/prepare_ubuntu_apt.py'
-APT_PREPARATION_SHA256 = '955cc7617a274c2922d12ee37aaeff845f4299b12d676bf43ba4a021147bf9df'
+APT_PREPARATION_SHA256 = '0850d31373ff41274c7ffc1b228868932eb8db3f43d8c4d74267665d05725301'
 LEGACY_SHA256 = '978f1d4d2f6e9ef26436d0b21b5c3136440544fe179c1a890370a144d621cde8'
 PROTECTED_SHA256 = 'c3a2cf408833a8dcf5ec661a8e5e89b8201bb49019885cb97ddfeb56dc0da185'
 WORKFLOW_SHA256 = '13044f327b3b5f3673ebe227b95db6befb5d151fdb5671012a8947db59d83cb2'
@@ -276,6 +276,8 @@ def cloud_init_terminal_state_cases():
     allowed = scope['cloud_init_state_allowed']
     strict = scope['strict_cloud_init_status']
     azure_warning = scope['AZURE_IMDS_TRANSIENT_WARNING']
+    extended_warnings = scope['AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS']
+    extended_sequence = scope['AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE']
     done = {'status': 'done', 'extended_status': 'done', 'stage': None,
             'errors': [], 'recoverable_errors': {}}
     disabled = {'status': 'disabled', 'extended_status': 'disabled', 'stage': None,
@@ -286,6 +288,11 @@ def cloud_init_terminal_state_cases():
                 'errors': [], 'recoverable_errors': {'WARNING': [azure_warning]},
                 'boot_status_code': 'enabled-by-generator', 'datasource': 'azure',
                 'detail': 'DataSourceAzure [seed=/dev/sr0]'}
+    extended_degraded = {
+        **degraded,
+        'recoverable_errors': {'WARNING': extended_sequence},
+        'detail': 'DataSourceAzure [seed=/var/lib/waagent]',
+    }
     cases = (
         ('Structured cloud-init guard accepts ordinary terminal completion',
          allowed(0, done) == {}),
@@ -299,6 +306,35 @@ def cloud_init_terminal_state_cases():
          allowed(0, {**disabled_without_stage, 'stage': 'init'}) is None),
         ('Structured cloud-init guard accepts warning-only terminal degradation',
          allowed(2, degraded) == {'WARNING': 1}),
+        ('Structured cloud-init guard accepts the exact repeated Azure 410 terminal profile',
+         allowed(2, extended_degraded) == {'WARNING': 8}),
+        ('Structured cloud-init guard rejects a missing Azure 410 stage warning',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': extended_sequence[:-1]}}) is None),
+        ('Structured cloud-init guard rejects an extra Azure 410 stage warning',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': extended_sequence + [extended_warnings[0]]}})
+         is None),
+        ('Structured cloud-init guard rejects reordered Azure 410 stage warnings',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': list(reversed(extended_sequence))}})
+         is None),
+        ('Structured cloud-init guard rejects a changed Azure 410 response',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': [
+                         extended_warnings[0].replace('410 Client Error: Gone',
+                                                      '404 Client Error: Not Found'),
+                         *extended_sequence[1:],
+                     ]}}) is None),
+        ('Structured cloud-init guard rejects a changed Azure 410 endpoint',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': [
+                         extended_warnings[0].replace('2021-08-01', '2019-06-01'),
+                         *extended_sequence[1:],
+                     ]}}) is None),
+        ('Structured cloud-init guard rejects a changed cached Azure seed',
+         allowed(2, {**extended_degraded,
+                     'detail': 'DataSourceAzure [seed=/var/lib/waagent2]'}) is None),
         ('Structured cloud-init guard requires the terminal stage field for degradation',
          allowed(2, {name: value for name, value in degraded.items() if name != 'stage'})
          is None),
@@ -373,6 +409,17 @@ def cloud_init_terminal_state_cases():
             and azure_warning not in json.dumps(summary, sort_keys=True),
             'Structured cloud-init diagnostics did not retain a bounded secret-free summary')
     checks.append({'name': 'Structured cloud-init diagnostics retain hashes and exact-match counts without raw warnings',
+                   'passed': True})
+    extended_summary = summarize(extended_degraded)
+    require(extended_summary['recoverable_severities'][0]['messages']['count'] == 8
+            and all(row['reviewed_azure_imds_warning'] is True
+                    for row in extended_summary['recoverable_severities'][0]
+                    ['messages']['items'])
+            and extended_summary['detail_matches'] is True
+            and all(warning not in json.dumps(extended_summary, sort_keys=True)
+                    for warning in extended_warnings),
+            'Structured cloud-init diagnostics did not bind the repeated Azure 410 profile')
+    checks.append({'name': 'Structured cloud-init diagnostics bind the exact repeated Azure 410 profile without raw warnings',
                    'passed': True})
     unknown = {**stage_free, 'recoverable_errors': {'WARNING': ['unknown warning']}}
     unknown_summary = summarize(unknown)

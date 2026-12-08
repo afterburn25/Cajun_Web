@@ -14,6 +14,16 @@ PHP_PPA_RELEASE_LABELS = ('PPA for PHP', 'PPA for PHP (deprecated)')
 AZURE_IMDS_TRANSIENT_WARNING = (
     "Polling IMDS failed attempt 1 with exception: UrlError('404 Client Error: Not Found for url: "
     "http://169.254.169.254/metadata/reprovisiondata?api-version=2019-06-01')")
+AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS = (
+    "Polling IMDS failed attempt 1 with exception: UrlError('410 Client Error: Gone for url: "
+    "http://169.254.169.254/metadata/instance?api-version=2021-08-01&extended=true')",
+    "Polling IMDS failed attempt 2 with exception: UrlError('410 Client Error: Gone for url: "
+    "http://169.254.169.254/metadata/instance?api-version=2021-08-01&extended=true')",
+)
+AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE = list(
+    AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS) * 4
+AZURE_IMDS_REVIEWED_WARNINGS = frozenset(
+    (AZURE_IMDS_TRANSIENT_WARNING,) + AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS)
 
 
 def release_identity_allowed(records, php_version):
@@ -100,7 +110,7 @@ def cloud_init_diagnostic_summary(state):
             row = text_fingerprint(item)
             if isinstance(item, str):
                 row['reviewed_azure_imds_warning'] = (
-                    item == AZURE_IMDS_TRANSIENT_WARNING)
+                    item in AZURE_IMDS_REVIEWED_WARNINGS)
             items.append(row)
         return {
             'type': 'array', 'count': len(value), 'items': items,
@@ -161,7 +171,10 @@ def cloud_init_diagnostic_summary(state):
         'datasource': text_fingerprint(state.get('datasource')),
         'datasource_matches': state.get('datasource') == 'azure',
         'detail': text_fingerprint(state.get('detail')),
-        'detail_matches': state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]',
+        'detail_matches': state.get('detail') in {
+            'DataSourceAzure [seed=/dev/sr0]',
+            'DataSourceAzure [seed=/var/lib/waagent]',
+        },
     }
     encoded = json.dumps(summary, sort_keys=True, separators=(',', ':')).encode('ascii')
     if len(encoded) > 16384:
@@ -205,13 +218,21 @@ def cloud_init_state_allowed(returncode, state):
     ordinary = (returncode == 0 and not errors and not recoverable
                 and (((status, extended) == ('done', 'done') and 'stage' in state)
                      or (status, extended) == ('disabled', 'disabled')))
-    degraded = (returncode == 2 and not errors
-                and 'stage' in state
-                and recoverable == {'WARNING': [AZURE_IMDS_TRANSIENT_WARNING]}
-                and (status, extended) == ('done', 'degraded done')
-                and state.get('boot_status_code') == 'enabled-by-generator'
-                and state.get('datasource') == 'azure'
-                and state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]')
+    degraded_common = (returncode == 2 and not errors
+                       and 'stage' in state
+                       and (status, extended) == ('done', 'degraded done')
+                       and state.get('boot_status_code') == 'enabled-by-generator'
+                       and state.get('datasource') == 'azure')
+    degraded_reprovision = (
+        degraded_common
+        and recoverable == {'WARNING': [AZURE_IMDS_TRANSIENT_WARNING]}
+        and state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]')
+    degraded_extended = (
+        degraded_common
+        and recoverable == {
+            'WARNING': AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE}
+        and state.get('detail') == 'DataSourceAzure [seed=/var/lib/waagent]')
+    degraded = degraded_reprovision or degraded_extended
     return severity_counts if ordinary or degraded else None
 
 def prepare_ubuntu():
