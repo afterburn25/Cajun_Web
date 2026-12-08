@@ -39,16 +39,16 @@ def run(root=ROOT):
     # lookup; ensure_history preserves HEAD, refs, index and source bytes.
     proof.ensure_history(root)
     beta2_modified, beta2_additions = proof.beta2_source_paths(ROOT)
-    assert (len(beta2_modified) == 143 and len(beta2_additions) == 35
+    assert (len(beta2_modified) == 144 and len(beta2_additions) == 35
             and not (beta2_modified | beta2_additions)
             & proof.BETA2_PROOF_PATHS)
     passed('Beta.2 source range is finite, exact and disjoint from its proof')
     assert (proof.BETA2_SOURCE_PARENT
-            == '0000000000000000000000000000000000000000'
+            == '84005fcca41340c0f0db58ff9a2feab5f33fdf78'
             and proof.BETA2_SOURCE
-            == '39619842177af363630c695f417964184563aeca'
+            == 'afdc0e77bac007b89f50b85fe277fad9a9f4d2fd'
             and proof.BETA2_SOURCE_TREE
-            == 'f4163616c6aa5037f8073a800504d32c2624dddf'
+            == 'ff0428a7eac381db0b63e93adf0d61192fe68031'
             and proof.git(root, 'show', '-s', '--format=%P',
                           proof.BETA2_SOURCE).decode().strip().split()
             == [proof.BETA2_SOURCE_PARENT]
@@ -86,10 +86,13 @@ def run(root=ROOT):
             == 'cd1e45c81e7c16de2a0991533410c0acd8214b58'
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'site/app/settings/database_schemas.php').decode().strip()
-            == 'a1385b39425f66578a4a33399ec41fae692239b5'
+            == '44cc96d6d3601174c93e66cfb3023c3abefd5d45'
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'tests/database_schema_action_policy.php').decode().strip()
-            == '758c72fc7c042d5f0351ca29d867fedd74bc369b'
+            == 'fbae4e7b0321e5436d02fd800b8a8a4f6d98b03e'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tools/acceptance-contract.json').decode().strip()
+            == '1ad3b4af17f189759234806a9fe700dbe9c18c23'
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'tests/database_update_cases.py').decode().strip()
             == '992f77bf89120564cf3a5253848cc8d458949144'
@@ -644,7 +647,7 @@ def run(root=ROOT):
     finally:
         proof.current_component_source_matches = original_component_match
         proof.require_component_union_index_unchanged = original_union_index_check
-    beta2_report_name = 'Exact beta.2 successor binds 143 modified paths and 35 additions'
+    beta2_report_name = 'Exact beta.2 successor binds 144 modified paths and 35 additions'
     assert ([row['name'] for row in current_report].count(beta2_report_name) == 1
             and current_report[0] == {'name': beta2_report_name, 'passed': True})
     passed('Current acceptance reports the exact beta.2 source path counts')

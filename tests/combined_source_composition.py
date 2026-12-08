@@ -38,9 +38,9 @@ VERIFIER = 'tests/combined_source_composition.py'
 REGRESSION = 'tests/combined_source_composition_test.py'
 BETA2_BASE = '179b52be4fafa617d3717a1a4571e26c138cda6d'
 BETA2_BASE_TREE = 'c0b9aeab6233e5920ac907b2df0f2dd074e46288'
-BETA2_SOURCE_PARENT = '0000000000000000000000000000000000000000'
-BETA2_SOURCE = '39619842177af363630c695f417964184563aeca'
-BETA2_SOURCE_TREE = 'f4163616c6aa5037f8073a800504d32c2624dddf'
+BETA2_SOURCE_PARENT = '84005fcca41340c0f0db58ff9a2feab5f33fdf78'
+BETA2_SOURCE = 'afdc0e77bac007b89f50b85fe277fad9a9f4d2fd'
+BETA2_SOURCE_TREE = 'ff0428a7eac381db0b63e93adf0d61192fe68031'
 BETA2_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
 BETA2_CUSTOMER_PACKAGE_EXCLUSIONS = frozenset((
     'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
@@ -2996,7 +2996,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '2fcdb002eb7578188d95e8d3024e917097ffd8b7ee1c5e6be47d4cb9a9c65673'
+REGRESSION_SHA256 = 'd608c76deb2423d2b271fe99fe764301a8ce0f35160d074bc724d04f46ff63e0'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3536,13 +3536,20 @@ def beta2_source_paths(root):
                BETA2_BASE, BETA2_SOURCE).decode().splitlines()
     modified = set()
     additions = set()
+    proof_reset = set()
     for row in rows:
         status, path = row.split('\t', 1)
+        if path in BETA2_PROOF_PATHS:
+            require(status == 'M' and path not in proof_reset,
+                    'Unexpected beta.2 proof-reset status: ' + row)
+            proof_reset.add(path)
+            continue
         require(status in {'A', 'M'}
                 and path not in modified and path not in additions,
                 'Unexpected beta.2 source status: ' + row)
         (additions if status == 'A' else modified).add(path)
-    require(len(modified) == 143 and len(additions) == 35
+    require(len(modified) == 144 and len(additions) == 35
+            and proof_reset == BETA2_PROOF_PATHS
             and not (modified | additions) & BETA2_PROOF_PATHS,
             'Beta.2 source path inventory changed')
     return frozenset(modified), frozenset(additions)
@@ -18062,7 +18069,7 @@ def verify_current(root):
                                                                     with release_127_projection(root):
                                                                         checks = _verify_current(root)
     return [
-        {'name': 'Exact beta.2 successor binds 143 modified paths and 35 additions',
+        {'name': 'Exact beta.2 successor binds 144 modified paths and 35 additions',
          'passed': True},
         {'name': 'The beta.2 proof successor changes only the exact three proof files',
          'passed': True},
