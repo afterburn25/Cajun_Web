@@ -21,8 +21,10 @@ try{
     da_ok('Current legacy administrator can prepare the initial staff migration',database_schema_current_owner()['id']===7&&$GLOBALS['db_policy']['owner_calls']===0);
     $GLOBALS['db_policy']['staff']=true;da_ok('Prepared staff storage revalidates current owner without another password',database_schema_current_owner()['id']===7&&$GLOBALS['db_policy']['owner_calls']===1);
     $GLOBALS['db_policy']['role']='administrator';da_ok('Delegated staff management cannot substitute for active owner authority',da_refuses('database_schema_current_owner'));$GLOBALS['db_policy']['role']='owner';
-    $GLOBALS['db_policy']['support']=true;da_ok('Active client review is refused',da_refuses('database_schema_current_owner'));$GLOBALS['db_policy']['support']=false;
-    $GLOBALS['db_policy']['binding']='bound';da_ok('Bound resumable client review is refused',da_refuses('database_schema_current_owner'));$GLOBALS['db_policy']['binding']='';
+    $GLOBALS['db_policy']['support']=true;$activeReview=da_exception('database_schema_current_owner');
+    da_ok('Active client review receives only the fixed safe correction',$activeReview instanceof AdminCorrectiveException&&$activeReview->getMessage()==='End client review before updating the database.');$GLOBALS['db_policy']['support']=false;
+    $GLOBALS['db_policy']['binding']='bound';$boundReview=da_exception('database_schema_current_owner');
+    da_ok('Bound resumable client review receives only the fixed safe correction',$boundReview instanceof AdminCorrectiveException&&$boundReview->getMessage()==='End client review before updating the database.');$GLOBALS['db_policy']['binding']='';
     $GLOBALS['db_policy']['valid']=false;da_ok('Revoked administrator session is refused',da_refuses('database_schema_current_owner'));
     $hash=str_repeat('a',64);$_SESSION['database_schema_review']=['requested'=>['license_schema_version','payments_schema_version'],'review_hash'=>$hash];
     da_ok('Exact stored review binds selected order and hash',database_schema_bound_review(['license_schema_version','payments_schema_version'],$hash)['requested']===['license_schema_version','payments_schema_version']);
