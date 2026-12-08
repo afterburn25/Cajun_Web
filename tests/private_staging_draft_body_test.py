@@ -19,18 +19,30 @@ SPEC.loader.exec_module(renderer)
 
 def run() -> None:
     key = "0123456789abcdef" * 4
+    artifact_id = "123456789"
+    artifact_digest = "fedcba9876543210" * 4
+    artifact_url = f"https://github.com/afterburn25/Cajun_Web/actions/runs/42/artifacts/{artifact_id}"
     with tempfile.TemporaryDirectory(prefix="cwp-private-draft-body-") as folder:
         root = Path(folder)
         key_file = (root / "artifact.key").resolve()
         key_file.write_text(key + "\n", encoding="ascii")
         os.chmod(key_file, 0o600)
-        body = renderer.render(key_file)
+        body = renderer.render(key_file, artifact_id, artifact_digest, artifact_url)
         assert body.count(key) == 1
         assert f"`{key}`" in body
+        assert f"`{artifact_id}`" in body
+        assert f"`{artifact_digest}`" in body
+        assert artifact_url in body
         assert "`ENCRYPTED-SHA256SUMS.txt`" in body
         assert "ciphertext only" in body and "preferred owner download" in body
         completed = subprocess.run(
-            ["python3" if os.name != "nt" else "python", str(TOOL), "--key-file", str(key_file)],
+            [
+                "python3" if os.name != "nt" else "python", str(TOOL),
+                "--key-file", str(key_file),
+                "--artifact-id", artifact_id,
+                "--artifact-digest", artifact_digest,
+                "--artifact-url", artifact_url,
+            ],
             check=True, capture_output=True, text=True,
         )
         assert completed.stdout == body and completed.stderr == ""
@@ -39,7 +51,7 @@ def run() -> None:
         invalid.write_text("not-a-key\n", encoding="ascii")
         os.chmod(invalid, 0o600)
         try:
-            renderer.render(invalid)
+            renderer.render(invalid, artifact_id, artifact_digest, artifact_url)
         except RuntimeError:
             pass
         else:
@@ -47,7 +59,7 @@ def run() -> None:
 
         relative_refused = False
         try:
-            renderer.render(Path("artifact.key"))
+            renderer.render(Path("artifact.key"), artifact_id, artifact_digest, artifact_url)
         except RuntimeError:
             relative_refused = True
         assert relative_refused
@@ -60,17 +72,36 @@ def run() -> None:
                 pass
             else:
                 try:
-                    renderer.render(link)
+                    renderer.render(link, artifact_id, artifact_digest, artifact_url)
                 except RuntimeError:
                     pass
                 else:
                     raise AssertionError("Symlinked artifact key was accepted")
+
+        for values in (
+            ("0", artifact_digest, artifact_url),
+            (artifact_id, "sha256:" + artifact_digest, artifact_url),
+            (artifact_id, artifact_digest, "http://github.com/actions/artifacts/123456789"),
+            (artifact_id, artifact_digest, artifact_url + "?key=secret"),
+            (artifact_id, artifact_digest, artifact_url.rsplit("/", 1)[0] + "/987654321"),
+        ):
+            try:
+                renderer.render(key_file, *values)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("Invalid artifact evidence was accepted")
 
     workflow = (ROOT / ".github/workflows/private-staging-release.yml").read_text(encoding="utf-8")
     assert "tools/private_staging_draft_body.py" in workflow
     assert "tests/private_staging_draft_body_test.py" in workflow
     assert "draft_body=\"$(cat \"$draft_body_file\")\"" in workflow
     assert "draft_body=\"$(cat <<" not in workflow
+    assert '--artifact-id "$CWP_ARTIFACT_ID"' in workflow
+    assert '--artifact-digest "$CWP_ARTIFACT_DIGEST"' in workflow
+    assert '--artifact-url "$CWP_ARTIFACT_URL"' in workflow
+    assert 'expected_draft_body="$(cat "$RUNNER_TEMP/cwp-staging-draft-body.md")"' in workflow
+    assert '[[ "$draft_body" != "$expected_draft_body" ]]' in workflow
     draft_step = workflow.partition(
         "      - name: Create an unpublished collaborator-private draft and upload without replacement"
     )[2].partition("      - name: Fetch back and verify every private draft byte")[0]
