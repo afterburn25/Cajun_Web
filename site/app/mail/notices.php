@@ -17,8 +17,8 @@ function mail_notices_access(array $actor): bool {
 function mail_notices_actor(bool $ready=true): array {
     $actor=mail_accounts_actor();$permissions=json_decode($actor['permissions'],true);
     // Global eligibility only. The projection and item actions still require exact assignments.
-    if($actor['role']!=='owner'&&(!is_array($permissions)||!in_array('mail.read',$permissions,true)))throw new RuntimeException('Email notices are unavailable to this administrator.');
-    if($ready&&(!mail_notices_ready()||!mail_inbox_ready()||!mail_messages_ready()))throw new RuntimeException('An owner must prepare email notices in Email accounts first.');
+    if($actor['role']!=='owner'&&(!is_array($permissions)||!in_array('mail.read',$permissions,true)))throw new AdminCorrectiveException('Email notices are unavailable to this administrator.');
+    if($ready&&(!mail_notices_ready()||!mail_inbox_ready()||!mail_messages_ready()))throw new AdminCorrectiveException('An owner must prepare email notices in Email accounts first.');
     return $actor;
 }
 function mail_notices_handle(string $handle): void {
@@ -101,7 +101,7 @@ function mail_notices_passive_summary(): array {
     $last=array_intersect_key($_SESSION,array_flip(['last_activity','client_last']));
     try {
         [$sql,$args]=mail_notices_accounts_sql(mail_notices_actor());
-        if(!one('SELECT a.id'.$sql.' LIMIT 1',$args))throw new RuntimeException('No current email notice access.');
+        if(!one('SELECT a.id'.$sql.' LIMIT 1',$args))throw new AdminCorrectiveException('No current email notice access.');
         $count=mail_notices_count();return ['count'=>$count,'capped'=>$count>=100,'url'=>admin_url('mail-notices')];
     }finally{foreach(['last_activity','client_last'] as $key){if(array_key_exists($key,$last))$_SESSION[$key]=$last[$key];else unset($_SESSION[$key]);}}
 }
@@ -117,7 +117,7 @@ function mail_notices_accounts(int $page=1): array {
 function mail_notices_resolve(string $handle,array $tuple): array {
     mail_notices_handle($handle);$actor=mail_notices_actor();[$sql,$args]=mail_notices_projection($actor);
     $row=one('SELECT i.handle,i.account_id,i.account_revision,i.folder,i.uidvalidity,i.uid'.$sql.' WHERE i.handle=?',[...$args,$handle]);
-    if(!$row||!mail_notices_same($row,$tuple)||!mail_accounts_can('mail.read',$row['account_id']))throw new RuntimeException('This email notice is unavailable. Refresh your recent email notices.');
+    if(!$row||!mail_notices_same($row,$tuple)||!mail_accounts_can('mail.read',$row['account_id']))throw new AdminCorrectiveException('This email notice is unavailable. Refresh your recent email notices.');
     return $row;
 }
 function mail_notices_dismiss(string $handle,array $tuple): void {

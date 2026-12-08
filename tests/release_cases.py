@@ -119,9 +119,11 @@ def run_http(env):
     check('Upgrade preserves all original settings',all(after[r['name']]==r['value'] for r in rows_before['settings']))
     user=db('SELECT * FROM upgrade_users')[0]; old=rows_before['users'][0]
     check('Upgrade preserves original credentials and identity',all(user[k]==old[k] for k in old if k!='last_login'))
-    before_repeat={table:db('SELECT * FROM upgrade_'+table) for table in ['settings','users','leads','projects']}
+    before_repeat={table:db('SELECT * FROM upgrade_'+table) for table in ['settings','users','leads','projects','audit']}
     replay=database_apply(up,review_url,review,form_for,True)
-    check('Reviewed database apply cannot be replayed and preserves data','Reload and review' in replay.text and all(db('SELECT * FROM upgrade_'+table)==rows for table,rows in before_repeat.items()) and db("SELECT value FROM upgrade_settings WHERE name='studio_schema_version'")[0]['value']=='2')
+    check('Reviewed database apply replay returns an exact safe correction',replay.status_code==200 and 'Reload and review the exact database update plan before applying it.' in replay.text and 'Contact support with reference:' not in replay.text and 'Database updates completed:' not in replay.text and soup(replay).select_one('[name=action][value="studio_database_apply"]') is None)
+    check('Reviewed database apply replay preserves every retained row',all(db('SELECT * FROM upgrade_'+table)==rows for table,rows in before_repeat.items()))
+    check('Reviewed database apply replay leaves the completed marker current',db("SELECT value FROM upgrade_settings WHERE name='studio_schema_version'")[0]['value']=='2')
     check('Upgraded site never reruns fresh setup',removed_setup_unavailable(globals(),upgrade,up))
     # Private invitation is copied from the real admin response; no customer mail.
     clients=BASE+'/existing/admin/index.php?view=studio-clients'
@@ -337,9 +339,11 @@ def run_browser(env,browser,fixture):
     admin_nav=p.locator('nav[aria-label="Administration"]')
     check('Administration disclosure state survives a page reload',
           (admin_nav.locator('details[data-nav-group="clients"]').get_attribute('open') is not None)==repeated_clients_state)
-    help_control=p.locator('.admin-title .admin-help')
-    expect(help_control.locator('summary')).to_be_visible()
-    help_control.locator('summary').click()
+    help_control=p.locator('.admin-title .admin-context-help')
+    check('Administration title exposes exactly one shared contextual help disclosure',help_control.count()==1)
+    help_summary=help_control.locator('summary[aria-label="Help: Your studio, at a glance. help"]')
+    expect(help_summary).to_be_visible()
+    help_summary.click()
     expect(help_control.get_by_role('note')).to_be_visible()
     check('Administration contextual help is rendered as an operable native disclosure',True)
     p.set_viewport_size({'width':1024,'height':768})

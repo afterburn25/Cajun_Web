@@ -6,7 +6,14 @@ require_once CWP_CODE_ROOT.'/app/licenses/service.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_license_policy.php';
 require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
+require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 require_once CWP_CODE_ROOT.'/app/staff/accounts.php';
+
+function software_entitlement_edition_rules(mixed $rules):?array{
+    if($rules===null)return null;
+    if(!is_array($rules))throw new RuntimeException('Software entitlement edition-rule snapshot is invalid.');
+    return software_product_model_rules($rules);
+}
 
 /**
  * Build the non-mutating owner review shown before an ordinary customer
@@ -39,6 +46,11 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
         throw new InvalidArgumentException('Monthly and annual owner-issued licenses must be temporary with a future paid-through expiration. They do not create automatic billing.');
     }
     $policy=software_product_policy_current_snapshot(software_product_policy((int)$product['id']));
+    $editionRules=software_product_model_entitlement_rules_for_product((int)$product['id'],false);
+    if($editionRules!==null&&($editionRules['max_installations']!==$policy['max_installations']
+        ||$editionRules['update_months']!==$policy['update_months'])){
+        throw new RuntimeException('This edition’s installation or update rules differ from its current entitlement policy. Reconcile them before manual issuance.');
+    }
     if(!software_dependencies_satisfied($clientId,$policy['dependency_skus'])){
         $missing=[];
         foreach($policy['dependency_skus'] as $dependencySku){
@@ -48,6 +60,7 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
         throw new RuntimeException('This customer is missing required software: '.$detail.'. Issue those customer licenses first, then review this license again.');
     }
     $release=one('SELECT id,version,title,released_at FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[$sku]);
+    if(!$release)$release=software_product_model_release_asset($sku,null,true);
     return [
         'customer'=>['id'=>(int)$customer['id'],'name'=>(string)$customer['name']],
         'product'=>['id'=>(int)$product['id'],'sku'=>(string)$product['sku'],'title'=>(string)$product['title'],
@@ -57,6 +70,7 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
         'policy'=>['revision'=>$policy['revision'],'module_key'=>$policy['module_key'],
             'dependency_skus'=>$policy['dependency_skus'],'update_months'=>$policy['update_months'],
             'max_installations'=>$policy['max_installations']],
+        'edition_rules'=>$editionRules,
         'release'=>$release?['id'=>(int)$release['id'],'version'=>(string)$release['version'],
             'title'=>(string)$release['title'],'released_at'=>(string)$release['released_at']]:null,
     ];
@@ -99,7 +113,12 @@ function software_paid_order_binding(int $clientId,string $sku,int $invoice,int 
         $purchasePolicy=software_product_policy_purchase_snapshot($storedPolicy);
     }
     catch(RuntimeException|TypeError){throw new RuntimeException('Paid software order policy snapshot is invalid. Owner review is required.');}
-    return ['billing_term'=>$term,'product'=>$product,'purchase_policy'=>$purchasePolicy];
+    $editionRules=software_entitlement_edition_rules($snapshot['software_edition_rules']??null);
+    if($editionRules!==null&&($editionRules['max_installations']!==$purchasePolicy['max_installations']
+        ||$editionRules['update_months']!==$purchasePolicy['update_months'])){
+        throw new RuntimeException('Paid software edition rules differ from the immutable order policy. Owner review is required.');
+    }
+    return ['billing_term'=>$term,'product'=>$product,'purchase_policy'=>$purchasePolicy,'edition_rules'=>$editionRules];
 }
 
 function software_paid_order_policy(array $binding,?array $supplied):array{
@@ -114,7 +133,7 @@ function software_paid_order_policy(array $binding,?array $supplied):array{
 function software_grant_create(int $clientId, string $sku, string $kind, string $name,
     ?string $domain, ?string $expires, int $issuer=0, ?int $invoice=null, ?int $unit=null,
     string $purpose='', bool $recurring=false, ?array $purchasePolicy=null,
-    #[\SensitiveParameter] ?string $masterPassword=null):array {
+    #[\SensitiveParameter] ?string $masterPassword=null,?array $editionRules=null):array {
     if (!software_commerce_ready()) throw new RuntimeException('Software licensing is not prepared.');
     if (!db()->inTransaction()) throw new LogicException('Issue grants in the enclosing locked transaction.');
     $issuedAt=new DateTimeImmutable('now',new DateTimeZone('UTC'));
@@ -156,6 +175,24 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
         : ($purchasePolicy===null
             ? software_product_policy_current_snapshot(software_product_policy_for_sku($sku))
             : software_product_policy_current_snapshot($purchasePolicy));
+    $ruleSource=$paidBinding!==null?$paidBinding['edition_rules']:
+        ($editionRules??software_product_model_entitlement_rules_for_product((int)$product['id'],false));
+    $editionRules=$kind===SoftwareLicensePolicy::MASTER?null:software_entitlement_edition_rules($ruleSource);
+    if($editionRules!==null&&($editionRules['max_installations']!==$effectivePolicy['max_installations']
+        ||$editionRules['update_months']!==$effectivePolicy['update_months'])){
+        throw new RuntimeException('Software edition rules differ from the exact entitlement policy. Owner review is required.');
+    }
+    if($editionRules!==null){
+        if($editionRules['domain_mode']!=='required'){
+            throw new RuntimeException('This edition requires a domain-free activation resolver before customer issuance.');
+        }
+        $duration=(int)$editionRules['license_duration_days'];
+        if($duration>0){
+            if($kind===SoftwareLicensePolicy::STANDARD)throw new RuntimeException('This edition has a finite license duration and cannot issue a perpetual license.');
+            $limit=$issuedAt->modify('+'.$duration.' days');$actual=SoftwareLicensePolicy::expiry($metadata['expires_at']);
+            if($actual===null||$actual>$limit)throw new InvalidArgumentException('This edition limits the license to '.$duration.' days from issuance.');
+        }
+    }
     if($kind===SoftwareLicensePolicy::MASTER){
         // Internal master keys are owner-controlled QA/release keys. They remain
         // product-specific but are not constrained by customer update windows
@@ -172,9 +209,11 @@ function software_grant_create(int $clientId, string $sku, string $kind, string 
     $license=one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$key]);
     if (!$license) throw new RuntimeException('License creation failed.');
     $id=(int)$license['id'];
-    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,max_activations,policy_revision,edition_rules,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [$id,$kind,$metadata['licensee'],$metadata['expires_at'],$policy['updates_until'],$policy['max_installations'],
-         $policy['policy_revision'],$issuer,$purpose,$invoice,$unit,$issuedAt->format('Y-m-d H:i:s')]);
+         $editionRules['max_activations']??null,$policy['policy_revision'],
+         $editionRules===null?null:json_encode($editionRules,JSON_THROW_ON_ERROR),
+         $issuer,$purpose,$invoice,$unit,$issuedAt->format('Y-m-d H:i:s')]);
     if ($metadata['domain']!==null) {
         query('INSERT INTO '.table('license_domains').' (license_id,domain,is_active,registered_at) VALUES (?,?,1,?)',
             [$id,$metadata['domain'],gmdate('Y-m-d H:i:s')]);
@@ -198,6 +237,7 @@ function software_grant_upgrade_existing(int $clientId,string $sku,string $domai
     $domain=license_canonical_domain($domain);
     $paidBinding=software_paid_order_binding($clientId,$sku,$invoice,$unit,$recurring,$domain);
     $purchasePolicy=software_paid_order_policy($paidBinding,$purchasePolicy);
+    $editionRules=software_entitlement_edition_rules($paidBinding['edition_rules']??null);
     $candidates=all(
         'SELECT l.id,l.license_key,e.license_type,e.expires_at,e.issued_by,e.created_at '.
         'FROM '.table('website_licenses').' l '.
@@ -217,10 +257,17 @@ function software_grant_upgrade_existing(int $clientId,string $sku,string $domai
     if($active>(int)$policy['max_installations']){
         throw new RuntimeException('Existing trial or temporary license exceeds the purchased installation limit. Owner review is required.');
     }
+    if($editionRules!==null){
+        $historical=(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=?',[$licenseId])->fetchColumn();
+        if($historical>(int)$editionRules['max_activations']){
+            throw new RuntimeException('Existing trial or temporary license exceeds the purchased lifetime activation limit. Owner review is required.');
+        }
+    }
     $changed=query(
-        'UPDATE '.table('software_entitlements').' SET license_type=?,expires_at=?,updates_until=?,max_installations=?,policy_revision=?,invoice_id=?,unit_number=? '.
+        'UPDATE '.table('software_entitlements').' SET license_type=?,expires_at=?,updates_until=?,max_installations=?,max_activations=?,policy_revision=?,edition_rules=?,invoice_id=?,unit_number=? '.
         'WHERE license_id=? AND invoice_id IS NULL AND license_type IN (?,?)',
-        [$targetKind,$targetExpires,$policy['updates_until'],$policy['max_installations'],$policy['policy_revision'],
+        [$targetKind,$targetExpires,$policy['updates_until'],$policy['max_installations'],$editionRules['max_activations']??null,
+         $policy['policy_revision'],$editionRules===null?null:json_encode($editionRules,JSON_THROW_ON_ERROR),
          $invoice,$unit,$licenseId,SoftwareLicensePolicy::TRIAL,SoftwareLicensePolicy::TEMPORARY]
     )->rowCount();
     if($changed!==1)throw new RuntimeException('Software upgrade candidate changed during fulfillment.');
@@ -529,6 +576,19 @@ function software_grant_verdict(array $license,string $domain):bool {
         }
         return true; // genuine pre-commerce v3 licenses are not migrated implicitly
     }
+    $editionRules=null;
+    if($row['edition_rules']!==null){
+        try{$decoded=json_decode((string)$row['edition_rules'],true,24,JSON_THROW_ON_ERROR);}
+        catch(JsonException){throw new RuntimeException('Software entitlement edition-rule snapshot is invalid.');}
+        $editionRules=software_entitlement_edition_rules($decoded);
+        if($editionRules===null||$editionRules['domain_mode']!=='required'
+            ||(int)$row['max_installations']!==$editionRules['max_installations']
+            ||$row['max_activations']===null||(int)$row['max_activations']!==$editionRules['max_activations']){
+            throw new RuntimeException('Software entitlement edition-rule snapshot is inconsistent.');
+        }
+    }elseif($row['max_activations']!==null){
+        throw new RuntimeException('Software entitlement activation policy is incomplete.');
+    }
     $kind=SoftwareLicensePolicy::type((string)($row['license_type']??''));
     $isMaster=(int)($license['is_master']??0)===1;
     if(($kind===SoftwareLicensePolicy::MASTER)!==$isMaster){
@@ -587,11 +647,12 @@ function software_grant_version_verdict(array $license,string $version):?bool {
         $sku=(string)($stored['product_id']??'');
     }
     if((int)($license['is_master']??0)===1){
-        return one('SELECT id FROM '.table('software_assets').' WHERE sku=? AND version=? LIMIT 1',[$sku,$version])
-            ? true : null;
+        $known=one('SELECT id FROM '.table('software_assets').' WHERE sku=? AND version=? LIMIT 1',[$sku,$version]);
+        return ($known||software_product_model_release_asset($sku,$version,false))?true:null;
     }
     $asset=one('SELECT released_at FROM '.table('software_assets').' WHERE sku=? AND version=? AND is_published=1 AND released_at IS NOT NULL',
         [$sku,$version]);
+    if(!$asset)$asset=software_product_model_release_asset($sku,$version,true);
     if(!$asset)return null;
     return $entitlement['updates_until']===null||(string)$asset['released_at']<=(string)$entitlement['updates_until'];
 }

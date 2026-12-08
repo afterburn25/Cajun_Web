@@ -48,7 +48,7 @@ function reviews_capture(int $leadId,string $url,int $actor=0): int {
 function reviews_adopt(int $leadId,mixed $url): void {
     staff_locked(fn()=>staff_transaction(function() use ($leadId,$url): void {
         $actor=reviews_actor();reviews_lead($leadId,true);
-        if (reviews_row($leadId,true)) throw new RuntimeException('This inquiry already has a review. Reload its current version.');
+        if (reviews_row($leadId,true)) throw new AdminCorrectiveException('This inquiry already has a review. Reload its current version.');
         reviews_capture($leadId,reviews_address($url)->url(),(int)$actor['id']);
     }));
 }
@@ -63,7 +63,7 @@ function reviews_locked(int $leadId,int $revision,callable $work): void {
     staff_locked(fn()=>staff_transaction(function() use ($leadId,$revision,$work): void {
         $actor=reviews_actor();$lead=reviews_lead($leadId,true);$row=reviews_row($leadId,true);
         if (!$row) throw new InvalidArgumentException('Start this review first.');
-        if ($revision<1 || (int)$row['revision']!==$revision) throw new RuntimeException('This review changed. Reload before saving; your submitted values remain below.');
+        if ($revision<1 || (int)$row['revision']!==$revision) throw new AdminCorrectiveException('This review changed. Reload before saving; your submitted values remain below.');
         $work($actor,$lead,$row);
     }));
 }

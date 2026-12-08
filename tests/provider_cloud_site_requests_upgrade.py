@@ -4,6 +4,7 @@ Uses the existing release125 launcher, form and retention helpers without
 running or editing their main. Archive validation is local to this new producer. New feature history is created only after the actual target update.
 """
 from pathlib import Path, PurePosixPath
+import ast
 import base64
 import hashlib
 import zipfile
@@ -30,11 +31,32 @@ FEATURE_PATHS = ('app/providers/cloud_site_requests.php',
                  'app/providers/cloud_sites.php')
 HISTORY_TABLES = ('provider_cloud_site_request_events',)
 ACTIONS = ('apply', 'apply', 'recover', 'apply', 'apply', 'recover', 'apply')
+CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS_SHA256 = '23a07c147207e5efa286f1cdcbdef95265c1a22cad1b125abd515f86b4fce8a4'
 
 
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def customer_package_source_exclusions(repo):
+    """Read, but never execute, the exact reviewed customer-package exclusion policy."""
+    source = (repo / 'tools' / 'build.py').read_text(encoding='utf-8')
+    assignments = [node.value for node in ast.parse(source).body
+                   if isinstance(node, ast.Assign)
+                   and any(isinstance(target, ast.Name) and target.id == 'CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS'
+                           for target in node.targets)]
+    assert len(assignments) == 1, 'One explicit customer-package source exclusion policy required'
+    value = assignments[0]
+    assert (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+            and value.func.id == 'frozenset' and len(value.args) == 1 and not value.keywords)
+    exclusions = frozenset(ast.literal_eval(value.args[0]))
+    canonical = ('\n'.join(sorted(exclusions)) + '\n').encode()
+    assert len(exclusions) == 17 and hashlib.sha256(canonical).hexdigest() == CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS_SHA256, \
+        'Customer-package source exclusions require explicit review'
+    assert all(isinstance(name, str) and name and not name.startswith('/') and '\\' not in name
+               and all(part not in ('', '.', '..') for part in name.split('/')) for name in exclusions)
+    return exclusions
 
 
 def archive_map(path, expected_sha=None):
@@ -83,8 +105,12 @@ def target_inputs(repo):
     assert files == descriptor['files']
     stage = 'cwp-update-' + version + '/'
     tracked = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', source, '--', 'site/'], cwd=repo, text=True).splitlines()
+    exclusions = customer_package_source_exclusions(repo)
+    excluded = {n[5:] for n in tracked if n.startswith('site/') and n[5:] in exclusions}
+    assert excluded == exclusions, 'Reviewed customer-package source exclusions differ from tracked vendor source'
     payload = {n[5:]: digest(repo / n) for n in tracked if n != 'site/install.php'
-               and not n.startswith(('site/install/', 'site/storage/', 'site/upload/'))}
+               and not n.startswith(('site/install/', 'site/storage/', 'site/upload/'))
+               and n[5:] not in exclusions}
     assert {n[len(stage + 'site/'):]: sha for n, sha in files.items() if n.startswith(stage + 'site/')} == payload
     with zipfile.ZipFile(archive) as package:
         assert package.read(stage + 'legacy-release-files.json') == (repo / 'tools/legacy-release-files.json').read_bytes()

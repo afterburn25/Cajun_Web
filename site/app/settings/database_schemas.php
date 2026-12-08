@@ -87,7 +87,8 @@ function database_schema_versions(): array {
         'service_orders_schema_version'=>'1',
         'service_plans_checkout_schema_version'=>'1',
         'service_plans_schema_version'=>'1',
-        'software_commerce_version'=>'3',
+        'software_commerce_version'=>'4',
+        'software_product_model_version'=>'2',
         'software_onboarding_version'=>'1',
         'staff_schema_version'=>'1',
         'studio_schema_version'=>'2',
@@ -108,7 +109,8 @@ function database_schema_upgrade_sources(): array {
         'payments_schema_version'=>['1'],
         'provider_inventory_schema_version'=>['1','2','3','4'],
         'provider_operations_schema_version'=>['1','2','3'],
-        'software_commerce_version'=>['1','2'],
+        'software_commerce_version'=>['1','2','3'],
+        'software_product_model_version'=>['1'],
     ];
 }
 
@@ -225,6 +227,7 @@ function database_schema_migrations(): array {
         'provider_inventory_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version','provider_settings_schema_version'],'file'=>'database/migrations/provider_inventory_migrate.php','function'=>'provider_inventory_migrate','arguments'=>'password'],
         'provider_operations_schema_version'=>['depends'=>['staff_schema_version','provider_settings_schema_version','provider_inventory_schema_version'],'file'=>'database/migrations/provider_operations_migrate.php','function'=>'provider_operations_migrate','arguments'=>'password'],
         'software_commerce_version'=>['depends'=>['staff_schema_version','studio_schema_version','license_schema_version','catalog_schema_version'],'file'=>'database/migrations/software_commerce_migrate.php','function'=>'software_commerce_prepare','arguments'=>'password'],
+        'software_product_model_version'=>['depends'=>['staff_schema_version','catalog_schema_version','software_commerce_version'],'file'=>'database/migrations/software_product_model_migrate.php','function'=>'software_product_model_prepare','arguments'=>'password'],
         'software_onboarding_version'=>['depends'=>['staff_schema_version','catalog_schema_version','software_commerce_version'],'file'=>'database/migrations/software_onboarding_migrate.php','function'=>'software_onboarding_prepare','arguments'=>'none'],
         'license_financing_schema_version'=>['depends'=>['staff_schema_version','license_schema_version','recurring_billing_schema_version'],'file'=>'database/migrations/license_financing_migrate.php','function'=>'license_financing_prepare','arguments'=>'password'],
         'license_finance_gateway_schema_version'=>['depends'=>['staff_schema_version','license_finance_offers_schema_version','payments_schema_version','invoice_ledger_schema_version'],'effects'=>['license_finance_recovery_schema_version'],'file'=>'database/migrations/license_finance_gateway_migrate.php','function'=>'license_finance_gateway_prepare','arguments'=>'password'],
@@ -354,7 +357,7 @@ function database_schema_execute_reviewed(array $requested,string $reviewHash,ca
 }
 
 function database_schema_current_owner(): array {
-    if((function_exists('support_current')&&support_current())||(function_exists('support_binding')&&support_binding()!==''))throw new RuntimeException('End client review before updating the database.');
+    if((function_exists('support_current')&&support_current())||(function_exists('support_binding')&&support_binding()!==''))throw new AdminCorrectiveException('End client review before updating the database.');
     $actor=require_admin();if(!admin_session_matches($actor))throw new RuntimeException('Your administrator session changed. Sign in again.');
     if(staff_ready()){$actor=staff_owner('');if(($actor['role']??'')!=='owner')throw new RuntimeException('Only the active owner can update the database.');}
     return $actor;
@@ -363,7 +366,7 @@ function database_schema_current_owner(): array {
 function database_schema_bound_review(array $requested,string $reviewHash): array {
     if(!array_is_list($requested)||count($requested)<1||array_filter($requested,fn($marker)=>!is_string($marker)||$marker==='')||count(array_unique($requested))!==count($requested))throw new RuntimeException('Reload and review the exact database update plan before applying it.');
     $stored=$_SESSION['database_schema_review']??null;
-    if(!is_array($stored)||($stored['requested']??null)!==$requested||!is_string($stored['review_hash']??null)||!hash_equals($stored['review_hash'],$reviewHash))throw new RuntimeException('Reload and review the exact database update plan before applying it.');
+    if(!is_array($stored)||($stored['requested']??null)!==$requested||!is_string($stored['review_hash']??null)||!hash_equals($stored['review_hash'],$reviewHash))throw new AdminCorrectiveException('Reload and review the exact database update plan before applying it.');
     return ['requested'=>$requested,'review_hash'=>$stored['review_hash']];
 }
 

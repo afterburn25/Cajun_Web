@@ -312,10 +312,10 @@ jobs:
           # require the PHP maintainer's signed Ubuntu Noble package repository.
           if [ "$CWP_PHP_VERSION" != "8.3" ]; then
             cwp_apt_get -o Acquire::Retries=1 -o APT::Update::Error-Mode=any update -qq
-            cwp_apt_get -o Acquire::Retries=1 install -y software-properties-common
-            sudo add-apt-repository --yes --no-update ppa:ondrej/php
-            # setup-php f3e473d116dcccaddc5834248c87452386958240 documents this
-            # fixed mirror. Preserve Launchpad's original scoped publisher key.
+            cwp_apt_get -o Acquire::Retries=1 install -y gnupg
+            # setup-php f3e473d116dcccaddc5834248c87452386958240 publishes the
+            # reviewed mirror/key pair. Install the pinned key and source locally;
+            # do not depend on Launchpad's API to synthesize the source stanza.
             sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-php-ppa
           fi
           sudo test ! -e /etc/apt/apt.conf.d/zz-cwp-source-isolation

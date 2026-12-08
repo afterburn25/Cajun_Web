@@ -34,10 +34,11 @@ APPLICATION_BOOTSTRAP_MODIFIED = (
     'tools/acceptance_artifacts.py',
 )
 APPLICATION_BOOTSTRAP_WORKFLOW_SHA256 = 'b3b734fd7725a9942f4956bf4d45ab8e5e86c60c3d0b9c768d592a08149b2082'
+APPLICATION_PPA_WORKFLOW_SHA256 = '15d323a74913188287c28abae8bad5f54b18585cc1780bb73f061f1a46d683f4'
 UPLOAD_ARTIFACT_PIN = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
 DOWNLOAD_ARTIFACT_PIN = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
 APT_PREPARATION_SCRIPT = '.github/scripts/prepare_ubuntu_apt.py'
-APT_PREPARATION_SHA256 = '955cc7617a274c2922d12ee37aaeff845f4299b12d676bf43ba4a021147bf9df'
+APT_PREPARATION_SHA256 = '8ac8d23b194aac605c21c0aed5c8bfe41e9d6aec7e22403b578d739f94e15210'
 LEGACY_SHA256 = '978f1d4d2f6e9ef26436d0b21b5c3136440544fe179c1a890370a144d621cde8'
 PROTECTED_SHA256 = 'c3a2cf408833a8dcf5ec661a8e5e89b8201bb49019885cb97ddfeb56dc0da185'
 WORKFLOW_SHA256 = '13044f327b3b5f3673ebe227b95db6befb5d151fdb5671012a8947db59d83cb2'
@@ -200,6 +201,20 @@ PROTECTED_PPA_PREDECESSOR = r'''            sudo python3 - <<'CWP_PHP_MIRROR'
           CWP_PHP_MIRROR
 '''
 PROTECTED_PPA_SUCCESSOR = '            sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-php-ppa\n'
+PROTECTED_PPA_SETUP_PREDECESSOR = (
+    '            cwp_apt_get -o Acquire::Retries=1 install -y software-properties-common\n'
+    '            sudo add-apt-repository --yes --no-update ppa:ondrej/php\n'
+    '            # setup-php f3e473d116dcccaddc5834248c87452386958240 documents this\n'
+    "            # fixed mirror. Preserve Launchpad's original scoped publisher key.\n"
+    + PROTECTED_PPA_SUCCESSOR
+)
+PROTECTED_PPA_SETUP_SUCCESSOR = (
+    '            cwp_apt_get -o Acquire::Retries=1 install -y gnupg\n'
+    '            # setup-php f3e473d116dcccaddc5834248c87452386958240 publishes the\n'
+    '            # reviewed mirror/key pair. Install the pinned key and source locally;\n'
+    "            # do not depend on Launchpad's API to synthesize the source stanza.\n"
+    + PROTECTED_PPA_SUCCESSOR
+)
 PROTECTED_APT_RELEASES = '          python3 -I .github/scripts/prepare_ubuntu_apt.py verify-releases\n'
 PROTECTED_APT_CALL_SUCCESSOR = 'cwp_apt_get -o Acquire::Retries=1'
 PROTECTED_APT_CALL_PREDECESSOR = 'sudo apt-get -o Acquire::Retries=5'
@@ -276,6 +291,8 @@ def cloud_init_terminal_state_cases():
     allowed = scope['cloud_init_state_allowed']
     strict = scope['strict_cloud_init_status']
     azure_warning = scope['AZURE_IMDS_TRANSIENT_WARNING']
+    extended_warnings = scope['AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS']
+    extended_sequence = scope['AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE']
     done = {'status': 'done', 'extended_status': 'done', 'stage': None,
             'errors': [], 'recoverable_errors': {}}
     disabled = {'status': 'disabled', 'extended_status': 'disabled', 'stage': None,
@@ -286,6 +303,11 @@ def cloud_init_terminal_state_cases():
                 'errors': [], 'recoverable_errors': {'WARNING': [azure_warning]},
                 'boot_status_code': 'enabled-by-generator', 'datasource': 'azure',
                 'detail': 'DataSourceAzure [seed=/dev/sr0]'}
+    extended_degraded = {
+        **degraded,
+        'recoverable_errors': {'WARNING': extended_sequence},
+        'detail': 'DataSourceAzure [seed=/var/lib/waagent]',
+    }
     cases = (
         ('Structured cloud-init guard accepts ordinary terminal completion',
          allowed(0, done) == {}),
@@ -299,6 +321,35 @@ def cloud_init_terminal_state_cases():
          allowed(0, {**disabled_without_stage, 'stage': 'init'}) is None),
         ('Structured cloud-init guard accepts warning-only terminal degradation',
          allowed(2, degraded) == {'WARNING': 1}),
+        ('Structured cloud-init guard accepts the exact repeated Azure 410 terminal profile',
+         allowed(2, extended_degraded) == {'WARNING': 8}),
+        ('Structured cloud-init guard rejects a missing Azure 410 stage warning',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': extended_sequence[:-1]}}) is None),
+        ('Structured cloud-init guard rejects an extra Azure 410 stage warning',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': extended_sequence + [extended_warnings[0]]}})
+         is None),
+        ('Structured cloud-init guard rejects reordered Azure 410 stage warnings',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': list(reversed(extended_sequence))}})
+         is None),
+        ('Structured cloud-init guard rejects a changed Azure 410 response',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': [
+                         extended_warnings[0].replace('410 Client Error: Gone',
+                                                      '404 Client Error: Not Found'),
+                         *extended_sequence[1:],
+                     ]}}) is None),
+        ('Structured cloud-init guard rejects a changed Azure 410 endpoint',
+         allowed(2, {**extended_degraded,
+                     'recoverable_errors': {'WARNING': [
+                         extended_warnings[0].replace('2021-08-01', '2019-06-01'),
+                         *extended_sequence[1:],
+                     ]}}) is None),
+        ('Structured cloud-init guard rejects a changed cached Azure seed',
+         allowed(2, {**extended_degraded,
+                     'detail': 'DataSourceAzure [seed=/var/lib/waagent2]'}) is None),
         ('Structured cloud-init guard requires the terminal stage field for degradation',
          allowed(2, {name: value for name, value in degraded.items() if name != 'stage'})
          is None),
@@ -373,6 +424,17 @@ def cloud_init_terminal_state_cases():
             and azure_warning not in json.dumps(summary, sort_keys=True),
             'Structured cloud-init diagnostics did not retain a bounded secret-free summary')
     checks.append({'name': 'Structured cloud-init diagnostics retain hashes and exact-match counts without raw warnings',
+                   'passed': True})
+    extended_summary = summarize(extended_degraded)
+    require(extended_summary['recoverable_severities'][0]['messages']['count'] == 8
+            and all(row['reviewed_azure_imds_warning'] is True
+                    for row in extended_summary['recoverable_severities'][0]
+                    ['messages']['items'])
+            and extended_summary['detail_matches'] is True
+            and all(warning not in json.dumps(extended_summary, sort_keys=True)
+                    for warning in extended_warnings),
+            'Structured cloud-init diagnostics did not bind the repeated Azure 410 profile')
+    checks.append({'name': 'Structured cloud-init diagnostics bind the exact repeated Azure 410 profile without raw warnings',
                    'passed': True})
     unknown = {**stage_free, 'recoverable_errors': {'WARNING': ['unknown warning']}}
     unknown_summary = summarize(unknown)
@@ -699,6 +761,59 @@ def executable_ubuntu_source_guard_fixtures():
     return checks
 
 
+def pinned_php_ppa_cases():
+    """Bind the locally retained publisher key and direct signed source contract."""
+    import base64
+    module = runpy.run_path(str(ROOT / APT_PREPARATION_SCRIPT))
+    key = base64.b64decode(module['PHP_PPA_KEY_BASE64'], validate=True)
+    checks = []
+
+    def check(name, passed):
+        require(passed, name)
+        checks.append({'name': name, 'passed': True})
+
+    check('Pinned PHP PPA key has the reviewed exact binary digest and size',
+          len(key) == 1154
+          and hashlib.sha256(key).hexdigest() == module['PHP_PPA_KEY_SHA256']
+          and module['PHP_PPA_KEY_SHA256']
+          == '46865863bccffcf614bf1c8603492c6a5465dcc8d774f0020e7518378ba53466')
+    require(key[0] & 0xc0 == 0xc0 and key[0] & 0x3f == 6,
+            'Pinned PHP PPA key must begin with one public-key packet')
+    first_length = key[1]
+    if first_length < 192:
+        packet_length, body_start = first_length, 2
+    elif first_length <= 223:
+        packet_length = ((first_length - 192) << 8) + key[2] + 192
+        body_start = 3
+    elif first_length == 255:
+        packet_length = int.from_bytes(key[2:6], 'big')
+        body_start = 6
+    else:
+        raise AssertionError('Partial OpenPGP lengths are refused for the pinned primary key')
+    packet = key[body_start:body_start + packet_length]
+    require(len(packet) == packet_length and packet[:1] == b'\x04'
+            and packet_length <= 65535,
+            'Pinned PHP PPA primary key must be one complete version-4 packet')
+    derived_fingerprint = hashlib.sha1(
+        b'\x99' + packet_length.to_bytes(2, 'big') + packet).hexdigest().upper()
+    check('Pinned PHP PPA bytes derive the reviewed publisher fingerprint',
+          derived_fingerprint == module['PHP_PPA_KEY_FINGERPRINT']
+          == 'B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6')
+    check('Pinned PHP PPA uses only the reviewed setup-php mirror',
+          module['PHP_PPA_MIRROR'] == 'https://ppa.setup-php.com/ondrej/php/ubuntu/')
+    source = (ROOT / APT_PREPARATION_SCRIPT).read_text(encoding='utf-8')
+    check('Pinned PHP PPA preparation has no Launchpad API command or repository URL',
+          'add-apt-repository' not in source
+          and 'ppa.launchpadcontent.net' not in source
+          and 'api.launchpad.net' not in source)
+    check('Pinned PHP PPA exposes separate protected and system source commands',
+          "'prepare-php-ppa': prepare_php_ppa" in source
+          and "'prepare-php-ppa-system': prepare_php_ppa_system" in source
+          and "_write_pinned_php_ppa('/etc/apt/cwp-sources.list.d', '/etc/apt/cwp-keyrings', 0o755)" in source
+          and "_write_pinned_php_ppa('/etc/apt/sources.list.d', '/etc/apt/keyrings', 0o755)" in source)
+    return checks
+
+
 def jobs(text):
     require(text.count('\njobs:\n') == 1, 'One ordinary jobs mapping is required')
     body = text.split('\njobs:\n', 1)[1]
@@ -808,9 +923,15 @@ def project_application_bootstrap_successor(protected):
         APPLICATION_BOOTSTRAP_BASE, APPLICATION_BOOTSTRAP_SOURCE).splitlines()
     require(changes == ['M\t' + path for path in sorted(APPLICATION_BOOTSTRAP_MODIFIED)],
             'Application bootstrap changed another path or status set')
+    require(digest(protected) == APPLICATION_PPA_WORKFLOW_SHA256
+            and protected.count(PROTECTED_PPA_SETUP_SUCCESSOR) == PROTECTED_APT_ISOLATION_COUNT
+            and PROTECTED_PPA_SETUP_PREDECESSOR not in protected
+            and 'sudo add-apt-repository' not in protected,
+            'Application pinned-PPA successor differs from reviewed current bytes')
+    projected = protected.replace(PROTECTED_PPA_SETUP_SUCCESSOR, PROTECTED_PPA_SETUP_PREDECESSOR)
     source = git_text('show', APPLICATION_BOOTSTRAP_SOURCE + ':' + PROTECTED)
-    require(protected == source
-            and digest(protected) == APPLICATION_BOOTSTRAP_WORKFLOW_SHA256,
+    require(projected == source
+            and digest(projected) == APPLICATION_BOOTSTRAP_WORKFLOW_SHA256,
             'Application bootstrap workflow differs from its exact source commit')
     return git_text('show', APPLICATION_BOOTSTRAP_BASE + ':' + PROTECTED)
 
@@ -1106,6 +1227,7 @@ def self_test(root=ROOT):
     checks = validate(workflow, legacy, protected, apt_script)
     checks.extend(signed_release_identity_cases())
     checks.extend(cloud_init_terminal_state_cases())
+    checks.extend(pinned_php_ppa_cases())
     checks.extend(executable_ubuntu_source_guard_fixtures())
     changes = (
         ('lost SQL command', '          php tests/account_security_native.php >', '          true # tests/account_security_native.php >'),

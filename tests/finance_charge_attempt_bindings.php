@@ -2,7 +2,10 @@
 /** Actual checkout/reconcile orchestration with isolated provider and persistence doubles. */
 declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(2);
-$sourcePath=$argv[1]??dirname(__DIR__).'/site/app/billing/finance_charge.php';
+define('CWP_BOOT',true);
+define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
+$sourcePath=$argv[1]??CWP_CODE_ROOT.'/app/billing/finance_charge.php';
 $source=file_get_contents($sourcePath);$bodies=[];
 foreach(['license_finance_charge_run','license_finance_charge_reconcile'] as $name){
     if(!preg_match('/^function '.preg_quote($name,'/').'\(.*?(?=^function |\z)/ms',$source,$m))throw new RuntimeException('Missing '.$name);

@@ -15,7 +15,7 @@ require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/clients/workspace.php';
 
 if(in_array($operation,['commerce-marker-off','commerce-marker-on'],true)){
-    save_setting('software_commerce_version',$operation==='commerce-marker-on'?'3':'');
+    save_setting('software_commerce_version',$operation==='commerce-marker-on'?'4':'');
     echo json_encode(['software_commerce_version'=>(string)setting('software_commerce_version')],JSON_THROW_ON_ERROR);
     exit;
 }
@@ -46,6 +46,20 @@ if(in_array($operation,['sandbox-on','sandbox-off'],true)){
 if($operation==='mail-off'){
     save_setting('email_mode','disabled');
     echo json_encode(['email_mode'=>'disabled'],JSON_THROW_ON_ERROR);
+    exit;
+}
+if($operation==='wizard-draft'){
+    require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
+    if(!software_product_model_ready())throw new RuntimeException('Synthetic wizard draft requires prepared product organization.');
+    start_session();$actor=one('SELECT auth_version FROM '.table('users').' WHERE id=1');
+    if(!$actor)throw new RuntimeException('Synthetic owner is unavailable.');
+    $_SESSION=['uid'=>1,'auth_version'=>$actor['auth_version'],'login_at'=>time(),'last_activity'=>time()];
+    $draft=software_onboarding_wizard_seed();$draft['completed_step']=1;
+    $draft['name']='Browser alternate draft '.max(1,$invoice);
+    $draft['description']='Synthetic same-session resume and stale-form acceptance fixture.';
+    $saved=software_product_draft_save('',0,$draft);
+    echo json_encode(['request_key'=>$saved['request_key'],'revision'=>$saved['revision'],
+        'name'=>$saved['document']['name']],JSON_THROW_ON_ERROR);
     exit;
 }
 if($operation==='legacy-software-product'){

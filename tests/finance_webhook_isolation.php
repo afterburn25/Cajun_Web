@@ -3,6 +3,7 @@
 declare(strict_types=1);
 define('CWP_BOOT', true);
 define('CWP_CODE_ROOT', dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
 $fixture = ['prepared'=>false, 'charge'=>null, 'origin'=>null, 'reads'=>[]];
 function setting(string $name, mixed $default=null): mixed {
     global $fixture;

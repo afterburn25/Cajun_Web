@@ -179,6 +179,20 @@ function license_domain_limit(int $licenseId): int {
     return $limit;
 }
 
+/** Null preserves unlimited historical activations for pre-normalized licenses. */
+function license_lifetime_activation_limit(int $licenseId):?int{
+    $column=one(
+        'SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?',
+        [config()['db']['prefix'].'software_entitlements','max_activations']
+    );
+    if(!$column)return null;
+    $row=one('SELECT max_activations FROM '.table('software_entitlements').' WHERE license_id=?',[$licenseId]);
+    if(!$row||$row['max_activations']===null)return null;
+    $limit=(int)$row['max_activations'];
+    if($limit<1||$limit>100)throw new RuntimeException('Software lifetime-activation policy is invalid.');
+    return $limit;
+}
+
 /**
  * Register a domain for a license.
  */
@@ -198,6 +212,13 @@ function license_register_domain(int $licenseId, string $domain, int $actor = 0)
 function license_register_domain_tx(int $licenseId, string $domain, int $actor = 0): void {
     $now = gmdate('Y-m-d H:i:s');
     $existing = one('SELECT * FROM ' . table('license_domains') . ' WHERE license_id = ? AND domain = ?', [$licenseId, $domain]);
+    if(!$existing){
+        $lifetime=license_lifetime_activation_limit($licenseId);
+        $used=(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=?',[$licenseId])->fetchColumn();
+        if($lifetime!==null&&$used>=$lifetime){
+            throw new InvalidArgumentException('This license has used its '.$lifetime.' lifetime activation'.($lifetime===1?'':'s').'.');
+        }
+    }
     if (!$existing || !(int) $existing['is_active']) {
         $active = (int) query(
             'SELECT COUNT(*) FROM ' . table('license_domains') . ' WHERE license_id = ? AND is_active = 1',
