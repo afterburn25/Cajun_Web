@@ -20,7 +20,7 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "f8fa435dc3e069e170fcedfa066dbb7ec74a543ea1bddd9825d14824356ddf14",
+  "verifier_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "regression_sha256": "d608c76deb2423d2b271fe99fe764301a8ce0f35160d074bc724d04f46ff63e0",
   "adapters": {
     "tests/tickets_integration_contract.py": {

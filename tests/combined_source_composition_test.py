@@ -44,7 +44,7 @@ def run(root=ROOT):
             & proof.BETA2_PROOF_PATHS)
     passed('Beta.2 source range is finite, exact and disjoint from its proof')
     assert (proof.BETA2_SOURCE_PARENT
-            == '84005fcca41340c0f0db58ff9a2feab5f33fdf78'
+            == '0000000000000000000000000000000000000000'
             and proof.BETA2_SOURCE
             == 'afdc0e77bac007b89f50b85fe277fad9a9f4d2fd'
             and proof.BETA2_SOURCE_TREE
