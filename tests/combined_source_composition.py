@@ -41,6 +41,8 @@ BETA2_BASE_TREE = 'c0b9aeab6233e5920ac907b2df0f2dd074e46288'
 BETA2_SOURCE_PARENT = 'f8eb387710a80f0251c5ac88e10d973266dd4db0'
 BETA2_SOURCE = 'd940a8ee4c9314c23654b26c3938f6db3619275a'
 BETA2_SOURCE_TREE = 'ea340eb1fc42c7d8b1286ba3ed725bf698b10333'
+BETA2_FAILED_PROOF = 'c4ff5076c58e83ed34e0242dd428a123fc9c86eb'
+BETA2_FAILED_PROOF_TREE = '06335be9c493a3f75d1dcba243c9d2618ef155ff'
 BETA2_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
 BETA2_CUSTOMER_PACKAGE_EXCLUSIONS = frozenset((
     'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
@@ -2996,7 +2998,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '65ff8a3529330cf3c14434e48eb3e67a9ffe45a98b52f1c13e8c4cf6398fe912'
+REGRESSION_SHA256 = '521340bcd1474614f5a0cf4ca866abe4f058d9458cd9313ec6e7380933b981b7'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3559,7 +3561,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_SOURCE]:
+    if parents == [BETA2_FAILED_PROOF]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3575,7 +3577,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_SOURCE]:
+        if proof_parents != [BETA2_FAILED_PROOF]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -3593,14 +3595,24 @@ def validate_beta2_source(root):
             == BETA2_BASE_TREE
             and git(root, 'rev-parse', BETA2_SOURCE + '^{tree}').decode().strip()
             == BETA2_SOURCE_TREE
+            and git(root, 'rev-parse', BETA2_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_FAILED_PROOF_TREE
             and git(root, 'show', '-s', '--format=%P', BETA2_SOURCE)
-            .decode().strip().split() == [BETA2_SOURCE_PARENT],
-            'Beta.2 base, source tree or source parent changed')
+            .decode().strip().split() == [BETA2_SOURCE_PARENT]
+            and git(root, 'show', '-s', '--format=%P', BETA2_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SOURCE, BETA2_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)],
+            'Beta.2 base, source or failed proof topology changed')
     modified, additions = beta2_source_paths(root)
     checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
     proof_head = beta2_proof_head(root, checkout_head)
     require(git(root, 'show', '-s', '--format=%P', proof_head)
-            .decode().strip().split() == [BETA2_SOURCE]
+            .decode().strip().split() == [BETA2_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_FAILED_PROOF, proof_head).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)],
@@ -4034,6 +4046,10 @@ def application_bootstrap_projected_bytes(root, path, current):
             and path not in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
             and path != contract):
         return current
+    if not beta2_projection_active(root) and beta2_descendant(root):
+        with beta2_projection(root):
+            return application_bootstrap_projected_bytes(root, path, current)
+    current = beta2_projected_bytes(root, path, current)
     if (path in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
             and not _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH):
         return current

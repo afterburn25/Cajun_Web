@@ -56,6 +56,27 @@ def run(root=ROOT):
                           proof.BETA2_SOURCE_PARENT,
                           proof.BETA2_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_FAILED_PROOF
+            == 'c4ff5076c58e83ed34e0242dd428a123fc9c86eb'
+            and proof.BETA2_FAILED_PROOF_TREE
+            == '06335be9c493a3f75d1dcba243c9d2618ef155ff'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_SOURCE]
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_FAILED_PROOF_TREE
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_SOURCE,
+                          proof.BETA2_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.git(
+                root, 'diff', '--name-status', '--no-renames',
+                proof.BETA2_SOURCE,
+                proof.beta2_proof_head(
+                    root, proof.git(root, 'rev-parse', 'HEAD').decode().strip()),
+            ).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md')
             .decode().strip()
@@ -157,6 +178,16 @@ def run(root=ROOT):
         proof.application_bootstrap_authentication(root))
     assert application_oids and application_proof
     passed('Direct Application authentication projects an exact beta.2 descendant before inherited historical checks')
+    application_contract = 'tools/acceptance-contract.json'
+    assert (proof.actual_ordinary(root, application_contract)
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.BETA2_SOURCE + ':' + application_contract)
+            and proof.ordinary(root, application_contract)
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.APPLICATION_BOOTSTRAP_BASE + ':'
+                         + application_contract)
+            and not proof.beta2_projection_active(root))
+    passed('Direct Application projection restores an overlapping beta.2 path and exits cleanly')
     ux09_direct = proof.validate_ux09_source(root)
     assert ux09_direct['source_commit'] == proof.UX09_SOURCE
     passed('Direct UX-09 authentication projects an exact beta.2 descendant before inherited historical checks')
