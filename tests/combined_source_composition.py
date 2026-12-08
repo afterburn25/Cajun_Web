@@ -38,9 +38,9 @@ VERIFIER = 'tests/combined_source_composition.py'
 REGRESSION = 'tests/combined_source_composition_test.py'
 BETA2_BASE = '179b52be4fafa617d3717a1a4571e26c138cda6d'
 BETA2_BASE_TREE = 'c0b9aeab6233e5920ac907b2df0f2dd074e46288'
-BETA2_SOURCE_PARENT = '0000000000000000000000000000000000000000'
-BETA2_SOURCE = 'afdc0e77bac007b89f50b85fe277fad9a9f4d2fd'
-BETA2_SOURCE_TREE = 'ff0428a7eac381db0b63e93adf0d61192fe68031'
+BETA2_SOURCE_PARENT = 'f8eb387710a80f0251c5ac88e10d973266dd4db0'
+BETA2_SOURCE = 'd940a8ee4c9314c23654b26c3938f6db3619275a'
+BETA2_SOURCE_TREE = 'ea340eb1fc42c7d8b1286ba3ed725bf698b10333'
 BETA2_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
 BETA2_CUSTOMER_PACKAGE_EXCLUSIONS = frozenset((
     'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
@@ -2996,7 +2996,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = 'd608c76deb2423d2b271fe99fe764301a8ce0f35160d074bc724d04f46ff63e0'
+REGRESSION_SHA256 = '65ff8a3529330cf3c14434e48eb3e67a9ffe45a98b52f1c13e8c4cf6398fe912'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 

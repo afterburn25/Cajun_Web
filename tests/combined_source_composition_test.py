@@ -44,11 +44,11 @@ def run(root=ROOT):
             & proof.BETA2_PROOF_PATHS)
     passed('Beta.2 source range is finite, exact and disjoint from its proof')
     assert (proof.BETA2_SOURCE_PARENT
-            == '0000000000000000000000000000000000000000'
+            == 'f8eb387710a80f0251c5ac88e10d973266dd4db0'
             and proof.BETA2_SOURCE
-            == 'afdc0e77bac007b89f50b85fe277fad9a9f4d2fd'
+            == 'd940a8ee4c9314c23654b26c3938f6db3619275a'
             and proof.BETA2_SOURCE_TREE
-            == 'ff0428a7eac381db0b63e93adf0d61192fe68031'
+            == 'ea340eb1fc42c7d8b1286ba3ed725bf698b10333'
             and proof.git(root, 'show', '-s', '--format=%P',
                           proof.BETA2_SOURCE).decode().strip().split()
             == [proof.BETA2_SOURCE_PARENT]
@@ -116,7 +116,7 @@ def run(root=ROOT):
             == 'd240a071c4ad13485824909c0aa9363bf720885e'
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'site/install/inventory.generated.php').decode().strip()
-            == 'c1bc446158dac9c0e48f339c21f462c58b813dfa'
+            == '028f4dfa5670c7daddc864e81132c72795c42904'
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'tests/build_guards.py').decode().strip()
             == '9881b78675c3684a2226d174eaa3baedb6132dde'
