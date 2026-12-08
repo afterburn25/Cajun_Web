@@ -76,14 +76,14 @@ def run() -> list[dict]:
         'echo "::add-mask::$artifact_passphrase"',
         '--symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512',
         "Tampered encrypted staging artifact was accepted.",
-        'case "$draft_body" in',
-        '*"$artifact_passphrase"*) ;;',
+        'expected_draft_body="$(cat "$RUNNER_TEMP/cwp-staging-draft-body.md")"',
+        '[[ "$draft_body" != "$expected_draft_body" ]]',
     )
     assert all(control in workflow for control in required_workflow_controls)
     assert "expected_assets=21" not in workflow and "-eq 21" not in workflow
     artifact_block = workflow.partition(
         "      - name: Retain ciphertext-only staging packages as a downloadable Actions artifact")[2].partition(
-            "      - name: Remove local encryption material")[0]
+            "      - name: Fetch back and verify the exact encrypted Actions artifact")[0]
     assert (
         "path: private-artifact/*" in artifact_block
         and "path: dist" not in artifact_block
