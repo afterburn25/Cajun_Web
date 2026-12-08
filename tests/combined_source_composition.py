@@ -47,8 +47,21 @@ BETA2_PREVIOUS_PROOF = '3464db84cb41151e2ddfe081c9dacb5715251e30'
 BETA2_PREVIOUS_PROOF_TREE = '54b234ecbecf9f5441a65844c12a19f815e60d14'
 BETA2_REPAIR_SOURCE = '5f0fa16313adf0a7699fa2fc694b8d4427e1030b'
 BETA2_REPAIR_SOURCE_TREE = 'ffa1af7a2edfef43d5095fba8e3683df1233f3e4'
+BETA2_RUNNER_PROOF = '75ec9d8275d69eaffb676b3256d3b2c7d3e991b0'
+BETA2_RUNNER_PROOF_TREE = 'df9f0ceab1df651be8e145a149bed3764a171b62'
+BETA2_RECEIPT_REPAIR_SOURCE = 'bcd52ff1fc5cf49b1d5b813779cbfd89c9d91029'
+BETA2_RECEIPT_REPAIR_SOURCE_TREE = '30c06a4b5d90871b649db3d2de2458e7de2ea82b'
 BETA2_REPAIR_PATHS = frozenset((
     '.github/scripts/prepare_ubuntu_apt.py',
+    'tests/account_notification_workflow_contract.py',
+    'tools/acceptance-contract.json',
+))
+BETA2_RECEIPT_REPAIR_PATHS = frozenset((
+    '.github/scripts/prepare_ubuntu_apt.py',
+    '.github/workflows/application-tests.yml',
+    '.github/workflows/consolidation-after-backups.yml',
+    '.github/workflows/diagnostic-tests.yml',
+    '.github/workflows/software-release-125-upgrade.yml',
     'tests/account_notification_workflow_contract.py',
     'tools/acceptance-contract.json',
 ))
@@ -3007,7 +3020,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = 'e1699dbbad969f7b257c9ea28e5292b9ae6f0a865855cdbf0bf7429c8370a039'
+REGRESSION_SHA256 = 'c3223f1973534ef426ebe26bd1f06e4be5e1d8a4224dac58bd83da875274b8ac'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3516,6 +3529,7 @@ def cloud_init_diagnostic_projected_bytes(root, path, current):
                  CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob',
                CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path)
+    current = beta2_projected_bytes(root, path, current)
     projected_actual = beta2_projected_bytes(
         root, path, actual_ordinary(root, path))
     if current == source:
@@ -3572,7 +3586,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_REPAIR_SOURCE]:
+    if parents == [BETA2_RECEIPT_REPAIR_SOURCE]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3588,7 +3602,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_REPAIR_SOURCE]:
+        if proof_parents != [BETA2_RECEIPT_REPAIR_SOURCE]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -3600,7 +3614,7 @@ def beta2_proof_head(root, checkout_head):
 
 
 def validate_beta2_source(root):
-    """Authenticate beta.2, both failures, the narrow repair, and its proof."""
+    """Authenticate beta.2, retained failures, repairs, and its exact proof."""
     root = Path(root)
     require(git(root, 'rev-parse', BETA2_BASE + '^{tree}').decode().strip()
             == BETA2_BASE_TREE
@@ -3612,6 +3626,10 @@ def validate_beta2_source(root):
             .decode().strip() == BETA2_PREVIOUS_PROOF_TREE
             and git(root, 'rev-parse', BETA2_REPAIR_SOURCE + '^{tree}')
             .decode().strip() == BETA2_REPAIR_SOURCE_TREE
+            and git(root, 'rev-parse', BETA2_RUNNER_PROOF + '^{tree}')
+            .decode().strip() == BETA2_RUNNER_PROOF_TREE
+            and git(root, 'rev-parse', BETA2_RECEIPT_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_RECEIPT_REPAIR_SOURCE_TREE
             and git(root, 'show', '-s', '--format=%P', BETA2_SOURCE)
             .decode().strip().split() == [BETA2_SOURCE_PARENT]
             and git(root, 'show', '-s', '--format=%P', BETA2_FAILED_PROOF)
@@ -3631,38 +3649,59 @@ def validate_beta2_source(root):
             .decode().strip().split() == [BETA2_PREVIOUS_PROOF]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_PREVIOUS_PROOF, BETA2_REPAIR_SOURCE).decode().splitlines()
-            == ['M\t' + path for path in sorted(BETA2_REPAIR_PATHS)],
+            == ['M\t' + path for path in sorted(BETA2_REPAIR_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', BETA2_RUNNER_PROOF)
+            .decode().strip().split() == [BETA2_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_REPAIR_SOURCE, BETA2_RUNNER_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', BETA2_RECEIPT_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_RUNNER_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RUNNER_PROOF,
+                    BETA2_RECEIPT_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_RECEIPT_REPAIR_PATHS)],
             'Beta.2 base, source, preserved failures or repair topology changed')
     modified, additions = beta2_source_paths(root)
     checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
     proof_head = beta2_proof_head(root, checkout_head)
     require(git(root, 'show', '-s', '--format=%P', proof_head)
-            .decode().strip().split() == [BETA2_REPAIR_SOURCE]
+            .decode().strip().split() == [BETA2_RECEIPT_REPAIR_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_REPAIR_SOURCE, proof_head).decode().splitlines()
+                    BETA2_RECEIPT_REPAIR_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(
-                BETA2_REPAIR_PATHS | BETA2_PROOF_PATHS)],
+                BETA2_REPAIR_PATHS | BETA2_RECEIPT_REPAIR_PATHS
+                | BETA2_PROOF_PATHS)],
             'Beta.2 proof changed implementation or unrelated source')
     base_entries = entries(root, BETA2_BASE)
     source_entries = entries(root, BETA2_SOURCE)
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
+    receipt_repair_entries = entries(root, BETA2_RECEIPT_REPAIR_SOURCE)
     proof_entries = entries(root, proof_head)
     live_index = raw_current_index_entries(root)
     worktree_oids = {}
-    for path in sorted(modified | additions | BETA2_REPAIR_PATHS):
-        live_ref = (BETA2_REPAIR_SOURCE if path in BETA2_REPAIR_PATHS
-                    else BETA2_SOURCE)
-        expected_entries = repair_entries if path in BETA2_REPAIR_PATHS else source_entries
+    for path in sorted(modified | additions | BETA2_REPAIR_PATHS
+                       | BETA2_RECEIPT_REPAIR_PATHS):
+        if path in BETA2_RECEIPT_REPAIR_PATHS:
+            live_ref = BETA2_RECEIPT_REPAIR_SOURCE
+            expected_entries = receipt_repair_entries
+        elif path in BETA2_REPAIR_PATHS:
+            live_ref = BETA2_REPAIR_SOURCE
+            expected_entries = repair_entries
+        else:
+            live_ref = BETA2_SOURCE
+            expected_entries = source_entries
         live = git(root, 'cat-file', 'blob', live_ref + ':' + path)
         expected = expected_entries[path]
         require(actual_ordinary(root, path) == live
                 and live_index.get(path) == expected
                 and expected[0] in {'100644', '100755'},
                 'Current beta.2 implementation bytes, index or mode changed: ' + path)
-        if path in modified or path in BETA2_REPAIR_PATHS:
+        if (path in modified or path in BETA2_REPAIR_PATHS
+                or path in BETA2_RECEIPT_REPAIR_PATHS):
             require(path in base_entries,
                     'Beta.2 modified path lacks its exact base: ' + path)
         else:
@@ -3674,7 +3713,10 @@ def validate_beta2_source(root):
     repair_contract = git(root, 'cat-file', 'blob', BETA2_REPAIR_SOURCE
                           + ':tests/account_notification_workflow_contract.py')
     acceptance_contract = json.loads(git(
-        root, 'cat-file', 'blob', BETA2_REPAIR_SOURCE
+        root, 'cat-file', 'blob', BETA2_RECEIPT_REPAIR_SOURCE
+        + ':tools/acceptance-contract.json').decode())
+    base_acceptance_contract = json.loads(git(
+        root, 'cat-file', 'blob', BETA2_BASE
         + ':tools/acceptance-contract.json').decode())
     require(repair_script.count(b'410 Client Error: Gone') == 2
             and repair_script.count(b'api-version=2021-08-01&extended=true') == 2
@@ -3687,9 +3729,16 @@ def validate_beta2_source(root):
             and repair_contract.count(b'rejects a changed Azure 410 endpoint') == 1
             and repair_contract.count(b'rejects a changed cached Azure seed') == 1
             and acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            == base_acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            and acceptance_contract['database_schema_native_command_extension']
             ['source_sha256']['site/app/settings/database_schemas.php']
-            == '265bf95b21a5fdb9c91986f12eb884949fb6f820489cfb843aac539be8fefee0',
-            'Beta.2 repair no longer binds the exact Azure terminal profile or historical schema identity')
+            == '265bf95b21a5fdb9c91986f12eb884949fb6f820489cfb843aac539be8fefee0'
+            and acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']['tests/database_schema_action_policy.php']
+            == 'af06296416c48856b3272ae12bf136812cfced28143a9665de8afa3cb67556bd',
+            'Beta.2 repairs no longer bind the exact Azure profile or complete historical database receipt')
     for path in sorted(BETA2_PROOF_PATHS):
         proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
         expected = proof_entries[path]
@@ -3711,7 +3760,8 @@ def beta2_projection_active(root):
             and _BETA2_PROOF_HEAD
             and set(_BETA2_WORKTREE_OIDS)
             == set(_BETA2_MODIFIED | _BETA2_ADDITIONS
-                   | BETA2_REPAIR_PATHS | BETA2_PROOF_PATHS),
+                   | BETA2_REPAIR_PATHS | BETA2_RECEIPT_REPAIR_PATHS
+                   | BETA2_PROOF_PATHS),
             'Beta.2 projection authority is not authenticated')
     return True
 
@@ -3722,6 +3772,8 @@ def beta2_projected_bytes(root, path, current):
         return current
     if path in BETA2_PROOF_PATHS:
         live_ref = _BETA2_PROOF_HEAD
+    elif path in BETA2_RECEIPT_REPAIR_PATHS:
+        live_ref = BETA2_RECEIPT_REPAIR_SOURCE
     elif path in BETA2_REPAIR_PATHS:
         live_ref = BETA2_REPAIR_SOURCE
     elif path in _BETA2_MODIFIED or path in _BETA2_ADDITIONS:
@@ -4317,13 +4369,21 @@ def beta2_projected_index_entries(root, index_entries):
     base_entries = entries(root, BETA2_BASE)
     source_entries = entries(root, BETA2_SOURCE)
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
+    receipt_repair_entries = entries(root, BETA2_RECEIPT_REPAIR_SOURCE)
     proof_entries = entries(root, _BETA2_PROOF_HEAD)
-    for path in BETA2_REPAIR_PATHS:
+    for path in BETA2_RECEIPT_REPAIR_PATHS:
+        require(projected.get(path) == receipt_repair_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path)
+                == receipt_repair_entries[path][1],
+                'Beta.2 receipt-repair index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in BETA2_REPAIR_PATHS - BETA2_RECEIPT_REPAIR_PATHS:
         require(projected.get(path) == repair_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path) == repair_entries[path][1],
                 'Beta.2 repair index changed: ' + path)
         projected[path] = base_entries[path]
-    for path in _BETA2_MODIFIED - BETA2_REPAIR_PATHS:
+    for path in (_BETA2_MODIFIED - BETA2_REPAIR_PATHS
+                 - BETA2_RECEIPT_REPAIR_PATHS):
         require(projected.get(path) == source_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path) == source_entries[path][1],
                 'Beta.2 modified index changed: ' + path)

@@ -48,8 +48,19 @@ def run(root=ROOT):
                 'tests/account_notification_workflow_contract.py',
                 'tools/acceptance-contract.json',
             ))
-            and not proof.BETA2_REPAIR_PATHS & proof.BETA2_PROOF_PATHS)
-    passed('Beta.2 source range and repair are finite, exact and disjoint from its proof')
+            and proof.BETA2_RECEIPT_REPAIR_PATHS
+            == frozenset((
+                '.github/scripts/prepare_ubuntu_apt.py',
+                '.github/workflows/application-tests.yml',
+                '.github/workflows/consolidation-after-backups.yml',
+                '.github/workflows/diagnostic-tests.yml',
+                '.github/workflows/software-release-125-upgrade.yml',
+                'tests/account_notification_workflow_contract.py',
+                'tools/acceptance-contract.json',
+            ))
+            and proof.BETA2_REPAIR_PATHS <= proof.BETA2_RECEIPT_REPAIR_PATHS
+            and not proof.BETA2_RECEIPT_REPAIR_PATHS & proof.BETA2_PROOF_PATHS)
+    passed('Beta.2 source range and repairs are finite, exact and disjoint from its proof')
     assert (proof.BETA2_SOURCE_PARENT
             == 'f8eb387710a80f0251c5ac88e10d973266dd4db0'
             and proof.BETA2_SOURCE
@@ -99,6 +110,29 @@ def run(root=ROOT):
                           proof.BETA2_PREVIOUS_PROOF,
                           proof.BETA2_REPAIR_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_REPAIR_PATHS)]
+            and proof.BETA2_RUNNER_PROOF
+            == '75ec9d8275d69eaffb676b3256d3b2c7d3e991b0'
+            and proof.BETA2_RUNNER_PROOF_TREE
+            == 'df9f0ceab1df651be8e145a149bed3764a171b62'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_RUNNER_PROOF).decode().strip().split()
+            == [proof.BETA2_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_REPAIR_SOURCE,
+                          proof.BETA2_RUNNER_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_RECEIPT_REPAIR_SOURCE
+            == 'bcd52ff1fc5cf49b1d5b813779cbfd89c9d91029'
+            and proof.BETA2_RECEIPT_REPAIR_SOURCE_TREE
+            == '30c06a4b5d90871b649db3d2de2458e7de2ea82b'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_RECEIPT_REPAIR_SOURCE).decode().strip().split()
+            == [proof.BETA2_RUNNER_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_RUNNER_PROOF,
+                          proof.BETA2_RECEIPT_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(
+                proof.BETA2_RECEIPT_REPAIR_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -106,7 +140,8 @@ def run(root=ROOT):
                     root, proof.git(root, 'rev-parse', 'HEAD').decode().strip()),
             ).decode().splitlines()
             == ['M\t' + path for path in sorted(
-                proof.BETA2_REPAIR_PATHS | proof.BETA2_PROOF_PATHS)]
+                proof.BETA2_REPAIR_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS
+                | proof.BETA2_PROOF_PATHS)]
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md')
             .decode().strip()
@@ -190,8 +225,24 @@ def run(root=ROOT):
     repair_test = proof.git(
         root, 'cat-file', 'blob', proof.BETA2_REPAIR_SOURCE
         + ':tests/account_notification_workflow_contract.py')
+    receipt_repair_script = proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_RECEIPT_REPAIR_SOURCE
+        + ':.github/scripts/prepare_ubuntu_apt.py')
+    receipt_repair_workflows = {
+        path: proof.git(root, 'cat-file', 'blob',
+                        proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+        for path in (
+            '.github/workflows/application-tests.yml',
+            '.github/workflows/consolidation-after-backups.yml',
+            '.github/workflows/diagnostic-tests.yml',
+            '.github/workflows/software-release-125-upgrade.yml',
+        )
+    }
     repair_contract = json.loads(proof.git(
-        root, 'cat-file', 'blob', proof.BETA2_REPAIR_SOURCE
+        root, 'cat-file', 'blob', proof.BETA2_RECEIPT_REPAIR_SOURCE
+        + ':tools/acceptance-contract.json'))
+    base_contract = json.loads(proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_BASE
         + ':tools/acceptance-contract.json'))
     assert (repair_script.count(b'410 Client Error: Gone') == 2
             and repair_script.count(
@@ -202,20 +253,55 @@ def run(root=ROOT):
             and repair_test.count(b'rejects an extra Azure 410 stage warning') == 1
             and repair_test.count(b'rejects reordered Azure 410 stage warnings') == 1
             and repair_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            == base_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            and repair_contract['database_schema_native_command_extension']
             ['source_sha256']['site/app/settings/database_schemas.php']
-            == '265bf95b21a5fdb9c91986f12eb884949fb6f820489cfb843aac539be8fefee0')
-    passed('Beta.2 repair admits only the exact Azure 410 terminal profile and restores the historical schema receipt')
+            == '265bf95b21a5fdb9c91986f12eb884949fb6f820489cfb843aac539be8fefee0'
+            and repair_contract['database_schema_native_command_extension']
+            ['source_sha256']['tests/database_schema_action_policy.php']
+            == 'af06296416c48856b3272ae12bf136812cfced28143a9665de8afa3cb67556bd')
+    passed('Beta.2 repairs admit only the exact Azure profile and restore the complete historical database receipt')
+    assert (receipt_repair_script.count(
+                b"PHP_PPA_KEY_FINGERPRINT = 'B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6'") == 1
+            and receipt_repair_script.count(
+                b"PHP_PPA_KEY_SHA256 = '46865863bccffcf614bf1c8603492c6a5465dcc8d774f0020e7518378ba53466'") == 1
+            and receipt_repair_script.count(
+                b"PHP_PPA_MIRROR = 'https://ppa.setup-php.com/ondrej/php/ubuntu/'") == 1
+            and b'add-apt-repository' not in receipt_repair_script
+            and b'ppa.launchpadcontent.net' not in receipt_repair_script
+            and all(b'add-apt-repository' not in source
+                    and b'software-properties-common' not in source
+                    for source in receipt_repair_workflows.values())
+            and receipt_repair_workflows['.github/workflows/application-tests.yml'].count(
+                b'prepare-php-ppa') == 4
+            and receipt_repair_workflows[
+                '.github/workflows/consolidation-after-backups.yml'].count(
+                    b'prepare-php-ppa') == 1
+            and receipt_repair_workflows['.github/workflows/diagnostic-tests.yml'].count(
+                b'prepare-php-ppa-system') == 2
+            and receipt_repair_workflows[
+                '.github/workflows/software-release-125-upgrade.yml'].count(
+                    b'prepare-php-ppa-system') == 1)
+    passed('Beta.2 infrastructure repair pins the reviewed signed PPA key and removes every Launchpad API source synthesis')
 
     beta2_raw_index = proof.raw_current_index_entries(root)
     beta2_repair_entries = proof.entries(root, proof.BETA2_REPAIR_SOURCE)
+    beta2_receipt_repair_entries = proof.entries(
+        root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    assert all(beta2_raw_index[path] == beta2_repair_entries[path]
-               for path in proof.BETA2_REPAIR_PATHS)
+    assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
+                for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
+            and all(beta2_raw_index[path] == beta2_repair_entries[path]
+                    for path in (proof.BETA2_REPAIR_PATHS
+                                 - proof.BETA2_RECEIPT_REPAIR_PATHS)))
     with proof.beta2_projection(root):
         beta2_projected_index = proof.beta2_projected_index_entries(
             root, beta2_raw_index)
         assert all(beta2_projected_index[path] == beta2_base_entries[path]
-                   for path in proof.BETA2_REPAIR_PATHS)
+                   for path in (proof.BETA2_REPAIR_PATHS
+                                 | proof.BETA2_RECEIPT_REPAIR_PATHS))
         beta2_changed_repair_index = dict(beta2_raw_index)
         beta2_changed_repair_index['tools/acceptance-contract.json'] = (
             proof.entries(root, proof.BETA2_SOURCE)
@@ -259,7 +345,8 @@ def run(root=ROOT):
     application_contract = 'tools/acceptance-contract.json'
     assert (proof.actual_ordinary(root, application_contract)
             == proof.git(root, 'cat-file', 'blob',
-                         proof.BETA2_REPAIR_SOURCE + ':' + application_contract)
+                         proof.BETA2_RECEIPT_REPAIR_SOURCE + ':'
+                         + application_contract)
             and proof.ordinary(root, application_contract)
             == proof.git(root, 'cat-file', 'blob',
                          proof.APPLICATION_BOOTSTRAP_BASE + ':'
@@ -2764,6 +2851,19 @@ def run(root=ROOT):
                 assert (proof.cloud_init_diagnostic_projected_bytes(
                             fixture, path, proof.actual_ordinary(fixture, path))
                         == base)
+                unrelated = b'unrelated authenticated caller bytes\n'
+                assert (proof.cloud_init_diagnostic_projected_bytes(
+                            fixture, path, unrelated) == unrelated)
+                beta2_oid = proof._BETA2_WORKTREE_OIDS[path]
+                try:
+                    proof._BETA2_WORKTREE_OIDS[path] = '0' * 40
+                    refuses(
+                        'Cloud-init diagnostic projection rejects substituted beta.2 authority '
+                        + path,
+                        lambda path=path: proof.cloud_init_diagnostic_projected_bytes(
+                            fixture, path, proof.actual_ordinary(fixture, path)))
+                finally:
+                    proof._BETA2_WORKTREE_OIDS[path] = beta2_oid
                 expected = (proof.git(
                     fixture, 'cat-file', 'blob',
                     proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + path)
