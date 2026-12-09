@@ -133,6 +133,20 @@ def run(root=ROOT):
                           proof.BETA2_RECEIPT_REPAIR_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(
                 proof.BETA2_RECEIPT_REPAIR_PATHS)]
+            and proof.BETA2_FIXTURE_FAILED_PROOF
+            == 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
+            and proof.BETA2_FIXTURE_FAILED_PROOF_TREE
+            == '656a79ba91dd3a6a685ae137b53f237d646dcf5a'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_FIXTURE_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_FIXTURE_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_FIXTURE_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_RECEIPT_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_RECEIPT_REPAIR_SOURCE,
+                          proof.BETA2_FIXTURE_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -1615,12 +1629,23 @@ def run(root=ROOT):
                         'tools/acceptance-contract.json'}):
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
+            # Physical fixtures must retain current authenticated repair bytes,
+            # not the historical bytes returned by ordinary() during projection.
             live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
+                                      | proof.BETA2_RECEIPT_REPAIR_PATHS
                                       | {'tests/account_notification_workflow_contract.py'})
             target.write_bytes(proof.actual_ordinary(root, path)
                                if path in live_application_paths
                                else proof.ordinary(root, path))
             target.chmod(0o644)
+        fixture_index = proof.raw_current_index_entries(fixture)
+        repair_index = proof.entries(root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        for path in sorted(proof.BETA2_RECEIPT_REPAIR_PATHS):
+            assert (proof.actual_ordinary(fixture, path)
+                    == proof.git(root, 'cat-file', 'blob',
+                                 proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+                    and fixture_index[path] == repair_index[path])
+        passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
         proof.verify_current(fixture)
         passed('Disposable actual-filesystem fixture begins with the same validated composition')
 
@@ -5034,12 +5059,23 @@ def shallow_acceptance(root=ROOT):
                         'tools/acceptance-contract.json'}):
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
+            # Physical fixtures must retain current authenticated repair bytes,
+            # not the historical bytes returned by ordinary() during projection.
             live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
+                                      | proof.BETA2_RECEIPT_REPAIR_PATHS
                                       | {'tests/account_notification_workflow_contract.py'})
             target.write_bytes(proof.actual_ordinary(root, path)
                                if path in live_application_paths
                                else proof.ordinary(root, path))
             target.chmod(0o644)
+        fixture_index = proof.raw_current_index_entries(fixture)
+        repair_index = proof.entries(root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        check('Shallow fixture retains all seven exact beta.2 repair bytes and index entries',
+              all(proof.actual_ordinary(fixture, path)
+                  == proof.git(root, 'cat-file', 'blob',
+                               proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+                  and fixture_index[path] == repair_index[path]
+                  for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
         before = proof.history_state(fixture)
         check('Fixture is an actual depth-one Git clone before the unchanged helper runs',
               proof.git(fixture, 'rev-parse', '--is-shallow-repository').strip() == b'true')
@@ -5055,11 +5091,13 @@ def shallow_acceptance(root=ROOT):
             with proof.immutable_blob_batch(root):
                 with proof.beta2_projection(root):
                     current_workflow = proof.ordinary(root, workflow_path)
-        check('Protected workflow raw bytes retain the authenticated Application-bootstrap source',
+        check('Protected workflow raw bytes retain the exact beta.2 receipt-repair source',
               raw_workflow
               == proof.git(root, 'cat-file', 'blob',
-                           proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + workflow_path)
-              and proof.digest(raw_workflow)
+                           proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + workflow_path))
+        check('Historical Application-bootstrap workflow identity remains exact',
+              proof.digest(proof.git(root, 'cat-file', 'blob',
+                                     proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + workflow_path))
               == proof.APPLICATION_BOOTSTRAP_SOURCE_SHA256[workflow_path])
         check('Protected workflow projection restores the qualified Application base',
               current_workflow
