@@ -147,6 +147,18 @@ def run(root=ROOT):
                           proof.BETA2_RECEIPT_REPAIR_SOURCE,
                           proof.BETA2_FIXTURE_FAILED_PROOF).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_CLEANUP_FAILED_PROOF == '3248eb50230790d9cb00da2060ae72d03ee31e9a'
+            and proof.BETA2_CLEANUP_FAILED_PROOF_TREE == '5024e01f8be901ea619d09fda98fe05b3f998f55'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_CLEANUP_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_CLEANUP_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_CLEANUP_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_FIXTURE_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_FIXTURE_FAILED_PROOF,
+                          proof.BETA2_CLEANUP_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -3411,6 +3423,9 @@ def run(root=ROOT):
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
         original_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
+        workflow = '.github/workflows/diagnostic-tests.yml'
+        original_workflow = proof.actual_ordinary(fixture, workflow)
+        original_workflow_entry = proof.raw_current_index_entries(fixture)[workflow]
         original_authority = current_application_authentication()
         reviewed_proof_head = proof.application_bootstrap_retention_proof_head(
             fixture, original_head)
@@ -3433,7 +3448,6 @@ def run(root=ROOT):
         try:
             assert proof.application_bootstrap_authentication(fixture) == original_authority
             passed('Application bootstrap authority admits a later descendant of the exact accepted merge')
-            workflow = '.github/workflows/diagnostic-tests.yml'
             target = fixture / workflow
             target.write_bytes(target.read_bytes() + b'\n# protected HEAD mutation\n')
             subprocess.run(['git', 'add', '--', workflow], cwd=fixture, check=True)
@@ -3443,12 +3457,31 @@ def run(root=ROOT):
                  '-m', 'Protected retained path mutation'], cwd=fixture, check=True)
             subprocess.run(['git', 'checkout', accepted_merge, '--', workflow],
                            cwd=fixture, check=True)
+            assert (proof.actual_ordinary(fixture, workflow)
+                    == proof.git(fixture, 'cat-file', 'blob', accepted_merge + ':' + workflow)
+                    and proof.raw_current_index_entries(fixture)[workflow]
+                    == proof.entries(fixture, accepted_merge)[workflow]
+                    and proof.entries(fixture, proof.git(fixture, 'rev-parse', 'HEAD').decode().strip())[workflow]
+                    != proof.entries(fixture, accepted_merge)[workflow])
             refuses('Application bootstrap authority checks HEAD tree even when index and worktree are restored',
                     lambda: proof.application_bootstrap_authentication(fixture))
         finally:
+            # This is the disposable fixture only. The negative test deliberately
+            # stages the accepted workflow over the synthetic mutated HEAD.
+            # Clear only that path before returning to the original beta.2 HEAD.
+            subprocess.run(['git', 'restore', '--source=HEAD', '--staged',
+                            '--worktree', '--', workflow], cwd=fixture, check=True)
+            subprocess.run(['git', 'diff', '--exit-code', '--', workflow],
+                           cwd=fixture, check=True)
+            subprocess.run(['git', 'diff', '--cached', '--exit-code', '--', workflow],
+                           cwd=fixture, check=True)
             subprocess.run(['git', 'checkout', '--quiet', '--detach', original_head],
                            cwd=fixture, check=True)
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+        assert (proof.git(fixture, 'rev-parse', 'HEAD').decode().strip() == original_head
+                and proof.actual_ordinary(fixture, workflow) == original_workflow
+                and proof.raw_current_index_entries(fixture)[workflow] == original_workflow_entry)
+        passed('Synthetic HEAD mutation cleanup restores exact original beta.2 checkout and index')
 
         for cache_index in range(proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE_LIMIT + 2):
             proof.cache_application_bootstrap_authority(
@@ -3491,10 +3524,16 @@ def run(root=ROOT):
         retained_predecessor = proof.git(
             fixture, 'cat-file', 'blob',
             proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + retention_path)
-        assert proof.ordinary(fixture, retention_path) == retained_source
+        current_retention = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + retention_path)
+        assert (proof.actual_ordinary(fixture, retention_path) == current_retention
+                and proof.ordinary(fixture, retention_path) == retained_source)
         with (proof.revision_history_projection(fixture),
               proof.application_bootstrap_projection(fixture)):
-            assert (proof.actual_ordinary(fixture, retention_path) == retained_source
+            assert (proof.actual_ordinary(fixture, retention_path) == current_retention
+                    and proof.beta2_projected_bytes(fixture, retention_path, current_retention)
+                    == retained_source
                     and proof.ordinary(fixture, retention_path) == retained_predecessor
                     and proof.digest(proof.diagnostic_delta(fixture, retention_path))
                     == proof.DIAGNOSTIC_ADDITION_SHA256[retention_path]['delta'])

@@ -53,6 +53,8 @@ BETA2_RECEIPT_REPAIR_SOURCE = 'bcd52ff1fc5cf49b1d5b813779cbfd89c9d91029'
 BETA2_RECEIPT_REPAIR_SOURCE_TREE = '30c06a4b5d90871b649db3d2de2458e7de2ea82b'
 BETA2_FIXTURE_FAILED_PROOF = 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
 BETA2_FIXTURE_FAILED_PROOF_TREE = '656a79ba91dd3a6a685ae137b53f237d646dcf5a'
+BETA2_CLEANUP_FAILED_PROOF = '3248eb50230790d9cb00da2060ae72d03ee31e9a'
+BETA2_CLEANUP_FAILED_PROOF_TREE = '5024e01f8be901ea619d09fda98fe05b3f998f55'
 BETA2_REPAIR_PATHS = frozenset((
     '.github/scripts/prepare_ubuntu_apt.py',
     'tests/account_notification_workflow_contract.py',
@@ -3022,7 +3024,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '28bb242dc680da5676931ef6cfad4119006ad4e267a5014038d58433d4ae3b0e'
+REGRESSION_SHA256 = '50043bf1608988990eb8291c165b8b8c6a60edb82f2612f42f234bef40a08fb3'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3588,7 +3590,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_FIXTURE_FAILED_PROOF]:
+    if parents == [BETA2_CLEANUP_FAILED_PROOF]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3604,7 +3606,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_FIXTURE_FAILED_PROOF]:
+        if proof_parents != [BETA2_CLEANUP_FAILED_PROOF]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -3674,10 +3676,17 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_RECEIPT_REPAIR_SOURCE, BETA2_FIXTURE_FAILED_PROOF)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_CLEANUP_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_CLEANUP_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLEANUP_FAILED_PROOF)
             .decode().strip().split() == [BETA2_FIXTURE_FAILED_PROOF]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_FIXTURE_FAILED_PROOF, proof_head).decode().splitlines()
+                    BETA2_FIXTURE_FAILED_PROOF, BETA2_CLEANUP_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_CLEANUP_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLEANUP_FAILED_PROOF, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
