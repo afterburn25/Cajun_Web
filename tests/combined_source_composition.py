@@ -61,6 +61,8 @@ BETA2_CATALOG_REPAIR_SOURCE = '3f274534d69c156a39021765655f40cba3888e45'
 BETA2_CATALOG_REPAIR_SOURCE_TREE = '0381b3815db70b67abc949ca79bba13ffe3da671'
 BETA2_BILLING_REPAIR_SOURCE = '577337dcca7c438ebb8710e184c7c480cf933f00'
 BETA2_BILLING_REPAIR_SOURCE_TREE = 'b6dee4ab28b0175098c7e4b7c7b32773979f84db'
+BETA2_BROWSER_RECEIPT_FAILED_PROOF = 'dc060d6b5ee1717d2c97f7a542f1d68d09575dd7'
+BETA2_BROWSER_RECEIPT_FAILED_PROOF_TREE = '340b7442a7a7ad411f45260fcd7e718ff87c5597'
 BETA2_CATALOG_REPAIR_PATHS = frozenset((
     'site/app/billing/catalog.php',
     'site/install/inventory.generated.php',
@@ -3042,7 +3044,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = 'c41f7bd8dd036eda477d3a516e02de93c087cef3f02fa9bc44bcca09c7a5927e'
+REGRESSION_SHA256 = '0b740c9c181255b5ae813985ae1cda829c4295fcdca995603cd3b476fedb2893'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3608,7 +3610,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_BILLING_REPAIR_SOURCE]:
+    if parents == [BETA2_BROWSER_RECEIPT_FAILED_PROOF]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3624,7 +3626,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_BILLING_REPAIR_SOURCE]:
+        if proof_parents != [BETA2_BROWSER_RECEIPT_FAILED_PROOF]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -3722,10 +3724,17 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_CATALOG_REPAIR_SOURCE, BETA2_BILLING_REPAIR_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PAYMENT_REPAIR_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_BROWSER_RECEIPT_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_BROWSER_RECEIPT_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BROWSER_RECEIPT_FAILED_PROOF)
             .decode().strip().split() == [BETA2_BILLING_REPAIR_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_BILLING_REPAIR_SOURCE, proof_head).decode().splitlines()
+                    BETA2_BILLING_REPAIR_SOURCE, BETA2_BROWSER_RECEIPT_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_BROWSER_RECEIPT_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BROWSER_RECEIPT_FAILED_PROOF, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
@@ -18474,6 +18483,17 @@ def account_call(root, module, method, *, path=None, value=None, side=None):
         arguments['path'] = path
     if value is not None:
         require(path is not None and isinstance(value, bytes), 'Malformed comparison bytes')
+        if (module == 'account_notification_fixture_provenance' and method == 'core_input'
+                and path == 'tests/catalog_cases.py'):
+            # Only the authenticated beta.2 catalog fixture may enter this
+            # historical comparison; installed tests execute the live file.
+            with beta2_projection(root):
+                require(value == actual_ordinary(root, path),
+                        'Unreviewed current core catalog comparison input: ' + path)
+                value = beta2_projected_bytes(root, path, value)
+                require(value == git(root, 'cat-file', 'blob',
+                                     COMPONENTS['account']['commit'] + ':' + path),
+                        'Core catalog comparison does not retain the exact account component: ' + path)
         if (module == 'account_notification_fixture_provenance' and method == 'core_input'
                 and path == 'tests/payments_cases.py'):
             # The current payment fixture has one reviewed integration repair,

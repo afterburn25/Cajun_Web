@@ -210,6 +210,18 @@ def run(root=ROOT):
                           proof.BETA2_CATALOG_REPAIR_SOURCE,
                           proof.BETA2_BILLING_REPAIR_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_PAYMENT_REPAIR_PATHS)]
+            and proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF == 'dc060d6b5ee1717d2c97f7a542f1d68d09575dd7'
+            and proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF_TREE == '340b7442a7a7ad411f45260fcd7e718ff87c5597'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_BILLING_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_BILLING_REPAIR_SOURCE,
+                          proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -5124,6 +5136,25 @@ def run(root=ROOT):
         assert historical_reports == proof.git(root, 'cat-file', 'blob', proof.REPAIR_BASE + ':tools/acceptance-reports.json')
         assert historical_reports != proof.ordinary(fixture, 'tools/acceptance-reports.json')
         passed('Historical report comparison is exact while runtime retains the new required evidence')
+        catalog_path = 'tests/catalog_cases.py'
+        current_catalog = proof.actual_ordinary(fixture, catalog_path)
+        historical_catalog = proof.account_call(
+            fixture, 'account_notification_fixture_provenance', 'core_input',
+            path=catalog_path, value=current_catalog)
+        assert historical_catalog == proof.git(
+            root, 'cat-file', 'blob', proof.BETA2_BASE + ':' + catalog_path)
+        assert historical_catalog == proof.git(
+            root, 'cat-file', 'blob', proof.COMPONENTS['account']['commit'] + ':' + catalog_path)
+        assert (historical_catalog != current_catalog
+                and b'Rejected HTTP changed replay preserves exact invoices and snapshots' in current_catalog
+                and proof.actual_ordinary(fixture, catalog_path) == current_catalog)
+        passed('Core catalog comparison retains exact historical bytes and live strengthened invoice checks')
+        refuses('Core catalog comparison refuses unrelated current catalog input', lambda: proof.account_call(
+            fixture, 'account_notification_fixture_provenance', 'core_input',
+            path=catalog_path, value=current_catalog + b'\n# unreviewed catalog comparison\n'))
+        refuses('Core catalog comparison refuses supplied historical catalog input', lambda: proof.account_call(
+            fixture, 'account_notification_fixture_provenance', 'core_input',
+            path=catalog_path, value=historical_catalog))
         payment_path = 'tests/payments_cases.py'
         current_payment = proof.ordinary(fixture, payment_path)
         historical_payment = proof.account_call(
