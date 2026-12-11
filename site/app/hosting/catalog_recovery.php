@@ -33,7 +33,7 @@ function hosting_catalog_recover_files(string $directory,int $ownerId,string $ow
         if ($ready && hosting_catalog_integer(query('SELECT COUNT(*) FROM '.table('hosting_catalog_publications'))->fetchColumn(),999999999)!==0) {
             // Every currently recognized old inventory lacks hosting-history image retention.
             // There is deliberately no version cutoff, module probe or future-target exemption.
-            throw new RuntimeException('Published hosting offers need the current website files to preserve their history and images. Automatic file recovery is blocked. Restore a matching backup of website files, database and private storage with your hosting provider if recovery is needed.');
+            throw new AdminCorrectiveException('Published hosting offers need the current website files to preserve their history and images. Automatic file recovery is blocked. Restore a matching backup of website files, database and private storage with your hosting provider if recovery is needed.');
         }
         // Keep the staff mutex across all file and policy changes: no new publication can
         // commit between the history check and restoration of the original .htaccess.

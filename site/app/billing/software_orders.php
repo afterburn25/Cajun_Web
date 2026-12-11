@@ -14,7 +14,15 @@ function software_order_offer(array $product):bool {
     if(!(($product['family']??'')==='software'||$legacySku)
         ||!in_array($product['term']??'', ['once','month','year'],true)
         ||(int)($product['id']??0)<1)return false;
-    try{return software_product_policy((int)$product['id'])['revision']>0;}
+    try{
+        $productId=(int)$product['id'];
+        $rules=software_product_model_entitlement_rules_for_product($productId,false);
+        if($rules!==null){
+            if(software_product_model_entitlement_rules_for_product($productId,true)===null)return false;
+            if(($product['term']??'')!=='once'&&(int)$rules['license_duration_days']>0)return false;
+        }
+        return software_product_policy($productId)['revision']>0;
+    }
     catch(Throwable){return false;}
 }
 function software_order_policy_snapshot(array $order):array {
@@ -25,6 +33,14 @@ function software_order_policy_snapshot(array $order):array {
         :software_product_policy_defaults();
     if(!is_array($policy))throw new RuntimeException('Software order policy snapshot is invalid.');
     return software_product_policy_purchase_snapshot($policy);
+}
+function software_order_edition_rules_snapshot(array $order):?array{
+    $quote=json_decode((string)($order['snapshot']??''),true,24,JSON_THROW_ON_ERROR);
+    if(!is_array($quote))throw new RuntimeException('Software order snapshot is invalid.');
+    $rules=$quote['software_edition_rules']??null;
+    if($rules===null)return null;
+    if(!is_array($rules))throw new RuntimeException('Software order edition-rule snapshot is invalid.');
+    return software_product_model_rules($rules);
 }
 
 function software_order_place(array $client,int $productId,int $revision,int $quantity,
@@ -52,6 +68,7 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
         $quote=catalog_quote($productId,$revision,$quantity,true);
         if(!software_order_offer($quote))throw new InvalidArgumentException('Choose a published software product.');
         $policy=software_product_policy_current_snapshot(software_product_policy($productId));
+        $editionRules=software_product_model_entitlement_rules_for_product($productId,true);
         if($policyRevision!==null&&(int)$policy['revision']!==$policyRevision){
             throw new RuntimeException('This software licensing policy changed. Reload and review the current entitlement terms.');
         }
@@ -62,6 +79,7 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
         if($quote['term']!=='once'&&!$subscribe)throw new InvalidArgumentException('Confirm the subscription period and recurring price.');
         if($quote['term']!=='once'&&(int)$quote['setup_cents']!==0)throw new InvalidArgumentException('Recurring software offers must have no one-time setup fee.');
         $quote['software_policy']=$policy;
+        $quote['software_edition_rules']=$editionRules;
         $job=one('SELECT id FROM '.table('studio_jobs').' WHERE client_id=? AND title=? ORDER BY id LIMIT 1',
             [$clientId,'Software purchases']);
         $now=gmdate('Y-m-d H:i:s');

@@ -1,4 +1,4 @@
-"""Portable guards for the published-v1.26.1/v1.27.0 upgrade gate."""
+"""Portable guards for published and exact-source-reproduced upgrade baselines."""
 from pathlib import Path
 import argparse
 import ast
@@ -14,6 +14,7 @@ from release_127_archive import candidate_snapshot, extract_snapshot, retained_s
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_TARGETS = {
+    'software_commerce_version': '4', 'software_product_model_version': '2',
     'software_onboarding_version': '1', 'client_identity_schema_version': '1',
     'hosting_storefront_version': '1', 'gateway_receipts_schema_version': '1',
     'notification_feed_version': '1', 'hosting_payments_schema_version': '1',
@@ -46,11 +47,16 @@ def main(output):
     structure = (ROOT / 'site/app/updates/structure.php').read_text(encoding='utf-8')
     loopback = (ROOT / 'tests/release_127_loopback_session.py').read_text(encoding='utf-8')
     release128 = (ROOT / 'tests/release_128_history_guards.py').read_text(encoding='utf-8')
+    release128beta1 = (ROOT / 'tests/release_128_beta1_history_guards.py').read_text(encoding='utf-8')
+    reproduce128beta1 = (ROOT / 'tools/reproduce_release_128_beta1_baseline.py').read_text(encoding='utf-8')
     history = json.loads((ROOT / 'tools/legacy-release-files.json').read_text(encoding='utf-8'))
     requirements = (ROOT / 'tools/requirements-release127.txt').read_text(encoding='utf-8')
     archive = (ROOT / 'tests/release_127_archive.py').read_text(encoding='utf-8')
     builder = (ROOT / 'tools/build.py').read_text(encoding='utf-8')
     defaults = (ROOT / 'site/config/defaults.php').read_text(encoding='utf-8')
+    database_schemas = (ROOT / 'site/app/settings/database_schemas.php').read_text(encoding='utf-8')
+    commerce_migration = (ROOT / 'site/database/migrations/software_commerce_migrate.php').read_text(encoding='utf-8')
+    commerce_native = (ROOT / 'tests/software_commerce_native.php').read_text(encoding='utf-8')
     disabled = ('curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,'
                 'stream_socket_server,stream_socket_sendto,socket_create,socket_create_pair,'
                 'socket_import_stream,socket_connect,socket_send,socket_sendto,socket_sendmsg,'
@@ -119,6 +125,14 @@ def main(output):
         'qa/release127-populated/1270-subfolder-database-apply.json',
         'qa/release127-populated/1270-subfolder-after.json',
         'qa/release127-populated/1270-subfolder-server.log',
+        'qa/release127-populated/128b1-root-before.json',
+        'qa/release127-populated/128b1-root-database-apply.json',
+        'qa/release127-populated/128b1-root-after.json',
+        'qa/release127-populated/128b1-root-server.log',
+        'qa/release127-populated/128b1-subfolder-before.json',
+        'qa/release127-populated/128b1-subfolder-database-apply.json',
+        'qa/release127-populated/128b1-subfolder-after.json',
+        'qa/release127-populated/128b1-subfolder-server.log',
     }
     assigned_names = {
         node.id for node in ast.walk(acceptance_tree)
@@ -138,7 +152,8 @@ def main(output):
         node for node in acceptance_tree.body
         if (isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name)
-                    and target.id in {'MIGRATIONS', 'BASELINE_MARKERS', 'BASELINE_127_MARKERS'}
+                    and target.id in {'MIGRATIONS', 'BASELINE_MARKERS', 'BASELINE_127_MARKERS',
+                                      'BASELINE_128_BETA1_MARKERS'}
                     for target in node.targets))
     ]
     marker_namespace = {}
@@ -147,18 +162,21 @@ def main(output):
     release_migrations = marker_namespace.get('MIGRATIONS')
     baseline_markers = marker_namespace.get('BASELINE_MARKERS')
     baseline_127_markers = marker_namespace.get('BASELINE_127_MARKERS')
+    baseline_128_beta1_markers = marker_namespace.get('BASELINE_128_BETA1_MARKERS')
     release_state_section = probe.partition("if($mode==='release-state'){")[2].partition(
         'echo json_encode($state,JSON_THROW_ON_ERROR);exit;')[0]
     release_state_match = re.search(r'\$markers=\[([^\]]+)\];', release_state_section)
     release_state_markers = ([] if release_state_match is None else
                              re.findall(r"'([a-z][a-z0-9_]*)'", release_state_match.group(1)))
-    check('Gate binds exact published source hash and 1.28.0-beta.1 candidate',
+    check('Gate binds exact baseline source hashes and 1.28.0-beta.2 candidate',
           "BASELINE_SOURCE = 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'" in acceptance
           and "'source': '7d9c8aa7d934117a494b19a32c58c071c190d56f'" in acceptance
           and "'sha256': '928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f'" in acceptance
-          and "CANDIDATE_VERSION = '1.28.0-beta.1'" in acceptance
+          and "'source': '493eeb7c6b23ee0310d03f14e34f39bea657e41d'" in acceptance
+          and "'sha256': 'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a'" in acceptance
+          and "CANDIDATE_VERSION = '1.28.0-beta.2'" in acceptance
           and 'VERSION != CANDIDATE_VERSION' in acceptance
-          and "CANDIDATE_VERSION = '1.28.0-beta.1'" in apache)
+          and "CANDIDATE_VERSION = '1.28.0-beta.2'" in apache)
     check('Exact published 1.27.0 inputs are fetched and byte-validated before acceptance',
           'tools/fetch_release_128_baseline.py test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip' in workflow
           and 'tests/release_128_history_guards.py' in workflow
@@ -166,6 +184,29 @@ def main(output):
           and '--manifest test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.manifest.json' in workflow
           and '--report qa/release128-history-guards-results.json' in workflow
           and "if archive is None or manifest is None or not archive.is_file() or not manifest.is_file()" in release128)
+    check('Exact private beta.1 bytes are reproduced offline and byte-validated before acceptance',
+          "baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']" in workflow
+          and workflow.count('tools/reproduce_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip') == 2
+          and 'tools/fetch_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip' not in workflow
+          and 'GH_TOKEN' not in workflow and 'GITHUB_TOKEN' not in workflow
+          and 'github.token' not in workflow
+          and workflow.count('tests/release_128_beta1_history_guards.py') == 2
+          and workflow.count('tests/release_128_beta1_reproduction_guards.py') == 2
+          and workflow.count('qa/release128-beta1-reproduction-guards-results.json') == 4
+          and '--archive test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip' in workflow
+          and '--manifest test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.manifest.json' in workflow
+          and '--report qa/release128-beta1-history-guards-results.json' in workflow
+          and 'release.ARCHIVE_SHA256 ==' in release128beta1
+          and 'release.MANIFEST_SHA256 ==' in release128beta1
+          and "SOURCE_TREE = '556c409764b8ff8f2ff60af997e94e05446c1b8a'" in reproduce128beta1
+          and "'0ebe5aad92153000dbc22ca910b2301844a059fb'" in reproduce128beta1
+          and "'6099eff51f180ef5b2db8b17457622c24f085f8c'" in reproduce128beta1
+          and "'worktree', 'add', '--detach'" in reproduce128beta1
+          and "'worktree', 'remove', '--force'" in reproduce128beta1
+          and 'release.validate_manifest_bytes(manifest_data)' in reproduce128beta1
+          and 'release.validate_archive_bytes(archive_data, files)' in reproduce128beta1
+          and not any(token in reproduce128beta1 for token in (
+              'urllib.', 'requests.', 'http://', 'https://', 'GH_TOKEN', 'GITHUB_TOKEN')))
     check('Fetcher pins archive bytes hash source and both asset identities',
           all(value in fetch for value in ['17_429_306', '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3',
                                             '711656635', '711656643', '3072']))
@@ -173,7 +214,7 @@ def main(output):
           "RELEASE_BASE_URL = 'https://github.com/afterburn25/Cajun_Web/releases/download/v1.26.1/'" in fetch
           and "'api.github.com'" not in fetch)
     check('Updater history retains the exact published 1.26.1 inventory before 1.27.0',
-          list(history)[-3:] == ['1.26.0', '1.26.1', '1.27.0']
+          list(history)[-4:-1] == ['1.26.0', '1.26.1', '1.27.0']
           and history['1.26.1']['source_commit'] == 'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391'
           and history['1.26.1']['archive_sha256'] == '7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'
           and history['1.26.1']['manifest_sha256'] == 'a903b2850ab4ff25ed94ceddd1794370341865183ee515a72bd816cd5324d0ee'
@@ -199,10 +240,49 @@ def main(output):
           and baseline_127_markers['mail_inbox_schema_version'] == '2'
           and baseline_127_markers['mail_messages_schema_version'] == '2'
           and all(baseline_127_markers[name] == '' for name in {
+              'software_commerce_version', 'software_product_model_version',
               'software_onboarding_version', 'hosting_storefront_version',
               'gateway_receipts_schema_version', 'notification_feed_version',
               'hosting_payments_schema_version', 'mail_replies_schema_version',
           }))
+    check('Private beta.1 fixture marker state is exact and pending migrations are derived',
+          isinstance(baseline_128_beta1_markers, dict)
+          and set(baseline_128_beta1_markers) == MARKERS
+          and baseline_128_beta1_markers['software_commerce_version'] == '3'
+          and baseline_128_beta1_markers['software_product_model_version'] == ''
+          and baseline_128_beta1_markers['software_onboarding_version'] == '1'
+          and all(value == baseline_127_markers[name]
+                  for name, value in baseline_128_beta1_markers.items()
+                  if name not in {'software_commerce_version', 'software_product_model_version',
+                                  'software_onboarding_version'})
+          and "'migrations': {marker: version for marker, version in MIGRATIONS.items()" in acceptance
+          and 'if BASELINE_128_BETA1_MARKERS[marker] != version' in acceptance)
+    check('Beta.1 source creates and rechecks populated licensing and package retention before migration',
+          all(term in probe for term in [
+              "CWP_VERSION==='1.28.0-beta.1'", 'software_commerce_prepare($GLOBALS[\'password\'])',
+              'software_onboarding_prepare()', "'SOFTWARE-BETA1-RETAINED'",
+              "'software_product_policies'", "'software_entitlements'",
+              "'software_subscriptions'", "'software_assets'",
+              "'beta1-software-state'", "'network_calls'=>0",
+          ])
+          and acceptance.count("probe(installed, 'beta1-software-state')") >= 4
+          and 'beta1_software_fixture_valid' in acceptance
+          and 'survive product-model preparation exactly' in acceptance)
+    check('Beta.1 commerce v3 has a reviewed v4 successor before product-model preparation',
+          "'software_commerce_version'=>'4'" in database_schemas
+          and "'software_commerce_version'=>['1','2','3']" in database_schemas
+          and "setting('software_commerce_version')!=='4'" in commerce_migration
+          and "in_array($v,['1','2','3'],true)" in commerce_migration
+          and commerce_migration.count("save_setting('software_commerce_version','4')") == 2
+          and "save_setting('software_commerce_version','3')" in commerce_native
+          and 'Private beta.1 v3 storage upgrades to v4 with exact paid-through entitlement retention' in commerce_native
+          and "'software_commerce_version': ('3', '4')" in acceptance
+          and "'software_entitlements': {'max_activations', 'edition_rules'}" in acceptance)
+    check('Beta.1 v3 refuses missing mandatory policy history before any upgrade mutation',
+          "$v3Tables = array_merge($v2Tables,['software_product_policies']);" in commerce_migration
+          and "$requiredTables = $v==='1' ? $v1Tables : ($v==='2' ? $v2Tables : $v3Tables);" in commerce_migration
+          and 'Private beta.1 v3 refuses a missing mandatory product-policy history table' in commerce_native
+          and 'Rejected v3 upgrade preserves marker, pending state, audit history and schema without empty policy recreation' in commerce_native)
     check('Formatted-draft migration proves the real legacy column addition and retained row',
           all(term in probe for term in ['Published 1.26.1 retained draft',
                                          "column_name=?',[$c['db']['prefix'].'mail_drafts','body_html']",
@@ -214,10 +294,13 @@ def main(output):
           same_retained(before_retention, after_retention,
                         allow_setting_changes={marker: ('1', '2')})
           and not same_retained(before_retention, after_retention))
-    check('Release retention calls allow only each baseline exact published marker upgrades',
+    check('Release retention calls allow only each baseline exact marker upgrades',
           setting_change_allowlists == [{
               'mail_inbox_schema_version': ('1', '2'),
               'mail_messages_schema_version': ('1', '2'),
+              'payments_schema_version': ('1', '2'),
+          }, {
+              'software_commerce_version': ('3', '4'),
               'payments_schema_version': ('1', '2'),
           }, {
               'payments_schema_version': ('1', '2'),
@@ -410,9 +493,9 @@ def main(output):
           and "setting($marker)!=='1'" not in probe)
     check('Gate records no-live-operation boundaries',
           all(term in acceptance for term in ['live provider', 'live gateway', 'customer messages', 'production deployment', 'release publication']))
-    check('Hosted matrix covers both PHP/database families and both published baselines',
+    check('Hosted matrix covers both PHP/database families and all exact baselines',
           'php: [\'8.2\', \'8.4\']' in workflow and 'database: [mariadb, mysql]' in workflow
-          and workflow.count("baseline: ['1.26.1', '1.27.0']") == 2
+          and workflow.count("baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']") == 2
           and 'CWP_UPGRADE_BASELINE: ${{ matrix.baseline }}' in workflow)
     check('Development queue groups by PR or ref and preserves main runs',
           'group: release-1261-upgrade-${{ github.event.pull_request.number || github.ref }}' in workflow
@@ -527,7 +610,7 @@ def main(output):
               'qa/release127-apache/failure.txt', 'qa/release127-apache/root-rewrite.json',
               'qa/release127-apache/subfolder-no-rewrite.json',
               'qa/release127-apache/*-apache.log', 'qa/release127-apache/*-launcher.log',
-              'dist/CajunWebPro-1.28.0-beta.1-UPDATE.manifest.json', 'dist/SHA256SUMS.txt'])
+              'dist/CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json', 'dist/SHA256SUMS.txt'])
           and '\n            qa/release127-apache/\n' not in workflow)
     check('Loopback probe accepts only the isolated release127 prefix', "preg_match('/^ug127[rs]_$/D'" in probe)
     Path(output).write_text(json.dumps({'passed': True, 'scope': 'Portable release-127 gate and retained-archive contract; no DB, HTTP, provider, payment or deployment', 'checks': checks}, indent=2) + '\n', encoding='utf-8')

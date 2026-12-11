@@ -34,6 +34,443 @@ def run(root=ROOT):
         else:
             raise AssertionError('Accepted unreviewed composition: ' + name)
 
+    # Hosted Application checkout is intentionally depth-limited. Authenticate
+    # and hydrate only the immutable current HEAD ancestry before any historical
+    # lookup; ensure_history preserves HEAD, refs, index and source bytes.
+    proof.ensure_history(root)
+    beta2_modified, beta2_additions = proof.beta2_source_paths(ROOT)
+    assert (len(beta2_modified) == 144 and len(beta2_additions) == 35
+            and not (beta2_modified | beta2_additions)
+            & proof.BETA2_PROOF_PATHS
+            and proof.BETA2_REPAIR_PATHS
+            == frozenset((
+                '.github/scripts/prepare_ubuntu_apt.py',
+                'tests/account_notification_workflow_contract.py',
+                'tools/acceptance-contract.json',
+            ))
+            and proof.BETA2_RECEIPT_REPAIR_PATHS
+            == frozenset((
+                '.github/scripts/prepare_ubuntu_apt.py',
+                '.github/workflows/application-tests.yml',
+                '.github/workflows/consolidation-after-backups.yml',
+                '.github/workflows/diagnostic-tests.yml',
+                '.github/workflows/software-release-125-upgrade.yml',
+                'tests/account_notification_workflow_contract.py',
+                'tools/acceptance-contract.json',
+            ))
+            and proof.BETA2_REPAIR_PATHS <= proof.BETA2_RECEIPT_REPAIR_PATHS
+            and not proof.BETA2_RECEIPT_REPAIR_PATHS & proof.BETA2_PROOF_PATHS
+            and proof.BETA2_CATALOG_REPAIR_PATHS == frozenset((
+                'site/app/billing/catalog.php',
+                'site/install/inventory.generated.php',
+                'tests/catalog_cases.py',
+                'tests/catalog_native.php',
+            ))
+            and proof.BETA2_PAYMENT_REPAIR_PATHS == frozenset((
+                'site/app/billing/payments.php',
+                'site/install/inventory.generated.php',
+                'tests/payments_native.php',
+            ))
+            and proof.BETA2_BILLING_REPAIR_PATHS == (proof.BETA2_CATALOG_REPAIR_PATHS
+                                                    | proof.BETA2_PAYMENT_REPAIR_PATHS)
+            and not proof.BETA2_BILLING_REPAIR_PATHS & (beta2_additions
+                    | proof.BETA2_PROOF_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS))
+    passed('Beta.2 source range and repairs are finite, exact and disjoint from its proof')
+    assert (proof.BETA2_SOURCE_PARENT
+            == 'f8eb387710a80f0251c5ac88e10d973266dd4db0'
+            and proof.BETA2_SOURCE
+            == 'd940a8ee4c9314c23654b26c3938f6db3619275a'
+            and proof.BETA2_SOURCE_TREE
+            == 'ea340eb1fc42c7d8b1286ba3ed725bf698b10333'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_SOURCE).decode().strip().split()
+            == [proof.BETA2_SOURCE_PARENT]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_SOURCE_PARENT,
+                          proof.BETA2_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_FAILED_PROOF
+            == 'c4ff5076c58e83ed34e0242dd428a123fc9c86eb'
+            and proof.BETA2_FAILED_PROOF_TREE
+            == '06335be9c493a3f75d1dcba243c9d2618ef155ff'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_SOURCE]
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_FAILED_PROOF_TREE
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_SOURCE,
+                          proof.BETA2_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_PREVIOUS_PROOF
+            == '3464db84cb41151e2ddfe081c9dacb5715251e30'
+            and proof.BETA2_PREVIOUS_PROOF_TREE
+            == '54b234ecbecf9f5441a65844c12a19f815e60d14'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_PREVIOUS_PROOF).decode().strip().split()
+            == [proof.BETA2_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_FAILED_PROOF,
+                          proof.BETA2_PREVIOUS_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_REPAIR_SOURCE
+            == '5f0fa16313adf0a7699fa2fc694b8d4427e1030b'
+            and proof.BETA2_REPAIR_SOURCE_TREE
+            == 'ffa1af7a2edfef43d5095fba8e3683df1233f3e4'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_REPAIR_SOURCE).decode().strip().split()
+            == [proof.BETA2_PREVIOUS_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_PREVIOUS_PROOF,
+                          proof.BETA2_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_REPAIR_PATHS)]
+            and proof.BETA2_RUNNER_PROOF
+            == '75ec9d8275d69eaffb676b3256d3b2c7d3e991b0'
+            and proof.BETA2_RUNNER_PROOF_TREE
+            == 'df9f0ceab1df651be8e145a149bed3764a171b62'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_RUNNER_PROOF).decode().strip().split()
+            == [proof.BETA2_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_REPAIR_SOURCE,
+                          proof.BETA2_RUNNER_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_RECEIPT_REPAIR_SOURCE
+            == 'bcd52ff1fc5cf49b1d5b813779cbfd89c9d91029'
+            and proof.BETA2_RECEIPT_REPAIR_SOURCE_TREE
+            == '30c06a4b5d90871b649db3d2de2458e7de2ea82b'
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_RECEIPT_REPAIR_SOURCE).decode().strip().split()
+            == [proof.BETA2_RUNNER_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_RUNNER_PROOF,
+                          proof.BETA2_RECEIPT_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(
+                proof.BETA2_RECEIPT_REPAIR_PATHS)]
+            and proof.BETA2_FIXTURE_FAILED_PROOF
+            == 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
+            and proof.BETA2_FIXTURE_FAILED_PROOF_TREE
+            == '656a79ba91dd3a6a685ae137b53f237d646dcf5a'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_FIXTURE_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_FIXTURE_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_FIXTURE_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_RECEIPT_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_RECEIPT_REPAIR_SOURCE,
+                          proof.BETA2_FIXTURE_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_CLEANUP_FAILED_PROOF == '3248eb50230790d9cb00da2060ae72d03ee31e9a'
+            and proof.BETA2_CLEANUP_FAILED_PROOF_TREE == '5024e01f8be901ea619d09fda98fe05b3f998f55'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_CLEANUP_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_CLEANUP_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_CLEANUP_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_FIXTURE_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_FIXTURE_FAILED_PROOF,
+                          proof.BETA2_CLEANUP_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_HTTP_FAILED_PROOF == '910ed48a60aae2298614ccab88da827743360a03'
+            and proof.BETA2_HTTP_FAILED_PROOF_TREE == 'b94aed41cfe3dd415b92f3a774c5a297857c8244'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_HTTP_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_HTTP_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_HTTP_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_CLEANUP_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_CLEANUP_FAILED_PROOF,
+                          proof.BETA2_HTTP_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_CATALOG_REPAIR_SOURCE == '3f274534d69c156a39021765655f40cba3888e45'
+            and proof.BETA2_CATALOG_REPAIR_SOURCE_TREE == '0381b3815db70b67abc949ca79bba13ffe3da671'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_CATALOG_REPAIR_SOURCE + '^{tree}').decode().strip()
+            == proof.BETA2_CATALOG_REPAIR_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_CATALOG_REPAIR_SOURCE).decode().strip().split()
+            == [proof.BETA2_HTTP_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_HTTP_FAILED_PROOF,
+                          proof.BETA2_CATALOG_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_CATALOG_REPAIR_PATHS)]
+            and proof.BETA2_BILLING_REPAIR_SOURCE == '577337dcca7c438ebb8710e184c7c480cf933f00'
+            and proof.BETA2_BILLING_REPAIR_SOURCE_TREE == 'b6dee4ab28b0175098c7e4b7c7b32773979f84db'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_BILLING_REPAIR_SOURCE + '^{tree}').decode().strip()
+            == proof.BETA2_BILLING_REPAIR_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_BILLING_REPAIR_SOURCE).decode().strip().split()
+            == [proof.BETA2_CATALOG_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_CATALOG_REPAIR_SOURCE,
+                          proof.BETA2_BILLING_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PAYMENT_REPAIR_PATHS)]
+            and proof.git(
+                root, 'diff', '--name-status', '--no-renames',
+                proof.BETA2_SOURCE,
+                proof.beta2_proof_head(
+                    root, proof.git(root, 'rev-parse', 'HEAD').decode().strip()),
+            ).decode().splitlines()
+            == ['M\t' + path for path in sorted(
+                proof.BETA2_REPAIR_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS
+                | proof.BETA2_BILLING_REPAIR_PATHS | proof.BETA2_PROOF_PATHS)]
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md')
+            .decode().strip()
+            == 'a632c5661426c4f1a7fe980d5f4d3369d55cdbe4'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/staging_release_set_test.py').decode().strip()
+            == 'e175c7de1d5560e654d7e461bd17699d57184981'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/software_commerce_cases.py').decode().strip()
+            == '0ef46383f19b8f2bbf8289559006abfbd7a25b40'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/admin/controllers/catalog.php').decode().strip()
+            == 'bbfab286c80b070837afe9a7a01bc39e44da882b'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/admin/views/software_onboarding.php').decode().strip()
+            == 'a1045126c1117d0c2ca774aae88a25e5ca52789a'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/software_onboarding_native.php').decode().strip()
+            == '73c95deb39b1ae22bd122cb338a29a2b2ced7092'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/software_product_wizard_contract.php').decode().strip()
+            == '6bfe0b3711a9a27c23be4a95e96f808c4561a042'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/app/billing/attempts.php').decode().strip()
+            == '3b27962a7748cc6690ba74ba409db9d6e6041771'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/admin_action_error_boundary.php').decode().strip()
+            == 'cd1e45c81e7c16de2a0991533410c0acd8214b58'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/app/settings/database_schemas.php').decode().strip()
+            == '44cc96d6d3601174c93e66cfb3023c3abefd5d45'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/database_schema_action_policy.php').decode().strip()
+            == 'fbae4e7b0321e5436d02fd800b8a8a4f6d98b03e'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tools/acceptance-contract.json').decode().strip()
+            == '1ad3b4af17f189759234806a9fe700dbe9c18c23'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/database_update_cases.py').decode().strip()
+            == '992f77bf89120564cf3a5253848cc8d458949144'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/release_cases.py').decode().strip()
+            == '34a0d9ac91540c42a3a070be2896270243546c60'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/admin_components_contract.php').decode().strip()
+            == 'f74db1463c52264fa5decb8629d971cc0ebd89c1'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/assets/css/admin-components.css').decode().strip()
+            == '58fe1b1675509c27cb07a53607ecbd4828fa237e'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/revisions/workflow_contract.py').decode().strip()
+            == '54237aa4c86049485ae179598485693bb2938f8b'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/assets/css/admin.css').decode().strip()
+            == 'c56231b340939c3cd818b09e224b1c4a2387235b'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/app/support/sessions.php').decode().strip()
+            == 'd240a071c4ad13485824909c0aa9363bf720885e'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'site/install/inventory.generated.php').decode().strip()
+            == '028f4dfa5670c7daddc864e81132c72795c42904'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/build_guards.py').decode().strip()
+            == '9881b78675c3684a2226d174eaa3baedb6132dde'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tools/build.py').decode().strip()
+            == '5d38e4a23241527740c1b31a9dabbf95508665d8'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/provider_cloud_site_requests_upgrade.py')
+            .decode().strip()
+            == '2628de4be2cf73024971c45924716d24d147fb16'
+            and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
+                          + 'tests/provider_cloud_site_requests_upgrade_test.py')
+            .decode().strip()
+            == 'a409bc844413c001a8de03e8dd55dbfc2c5582e4')
+    passed('Beta.2 source reset retains the reviewed guide, wizard recovery, accessible Linux mobile progress clipping and hosted geometry evidence, safe customer-package exclusions, database-review corrections, and canonical inventory')
+
+    repair_script = proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_REPAIR_SOURCE
+        + ':.github/scripts/prepare_ubuntu_apt.py')
+    repair_test = proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_REPAIR_SOURCE
+        + ':tests/account_notification_workflow_contract.py')
+    receipt_repair_script = proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_RECEIPT_REPAIR_SOURCE
+        + ':.github/scripts/prepare_ubuntu_apt.py')
+    receipt_repair_workflows = {
+        path: proof.git(root, 'cat-file', 'blob',
+                        proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+        for path in (
+            '.github/workflows/application-tests.yml',
+            '.github/workflows/consolidation-after-backups.yml',
+            '.github/workflows/diagnostic-tests.yml',
+            '.github/workflows/software-release-125-upgrade.yml',
+        )
+    }
+    repair_contract = json.loads(proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_RECEIPT_REPAIR_SOURCE
+        + ':tools/acceptance-contract.json'))
+    base_contract = json.loads(proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_BASE
+        + ':tools/acceptance-contract.json'))
+    assert (repair_script.count(b'410 Client Error: Gone') == 2
+            and repair_script.count(
+                b'api-version=2021-08-01&extended=true') == 2
+            and repair_script.count(
+                b'DataSourceAzure [seed=/var/lib/waagent]') == 2
+            and repair_test.count(b'rejects a missing Azure 410 stage warning') == 1
+            and repair_test.count(b'rejects an extra Azure 410 stage warning') == 1
+            and repair_test.count(b'rejects reordered Azure 410 stage warnings') == 1
+            and repair_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            == base_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            and repair_contract['database_schema_native_command_extension']
+            ['source_sha256']['site/app/settings/database_schemas.php']
+            == '265bf95b21a5fdb9c91986f12eb884949fb6f820489cfb843aac539be8fefee0'
+            and repair_contract['database_schema_native_command_extension']
+            ['source_sha256']['tests/database_schema_action_policy.php']
+            == 'af06296416c48856b3272ae12bf136812cfced28143a9665de8afa3cb67556bd')
+    passed('Beta.2 repairs admit only the exact Azure profile and restore the complete historical database receipt')
+    assert (receipt_repair_script.count(
+                b"PHP_PPA_KEY_FINGERPRINT = 'B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6'") == 1
+            and receipt_repair_script.count(
+                b"PHP_PPA_KEY_SHA256 = '46865863bccffcf614bf1c8603492c6a5465dcc8d774f0020e7518378ba53466'") == 1
+            and receipt_repair_script.count(
+                b"PHP_PPA_MIRROR = 'https://ppa.setup-php.com/ondrej/php/ubuntu/'") == 1
+            and b'add-apt-repository' not in receipt_repair_script
+            and b'ppa.launchpadcontent.net' not in receipt_repair_script
+            and all(b'add-apt-repository' not in source
+                    and b'software-properties-common' not in source
+                    for source in receipt_repair_workflows.values())
+            and receipt_repair_workflows['.github/workflows/application-tests.yml'].count(
+                b'prepare-php-ppa') == 4
+            and receipt_repair_workflows[
+                '.github/workflows/consolidation-after-backups.yml'].count(
+                    b'prepare-php-ppa') == 1
+            and receipt_repair_workflows['.github/workflows/diagnostic-tests.yml'].count(
+                b'prepare-php-ppa-system') == 2
+            and receipt_repair_workflows[
+                '.github/workflows/software-release-125-upgrade.yml'].count(
+                    b'prepare-php-ppa-system') == 1)
+    passed('Beta.2 infrastructure repair pins the reviewed signed PPA key and removes every Launchpad API source synthesis')
+
+    beta2_raw_index = proof.raw_current_index_entries(root)
+    beta2_repair_entries = proof.entries(root, proof.BETA2_REPAIR_SOURCE)
+    beta2_receipt_repair_entries = proof.entries(
+        root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+    beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_BILLING_REPAIR_SOURCE)
+    assert all(beta2_raw_index[path] == beta2_billing_entries[path]
+               and proof.actual_ordinary(root, path) == proof.git(
+                   root, 'cat-file', 'blob', proof.BETA2_BILLING_REPAIR_SOURCE + ':' + path)
+               for path in proof.BETA2_BILLING_REPAIR_PATHS)
+    assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
+                for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
+            and all(beta2_raw_index[path] == beta2_repair_entries[path]
+                    for path in (proof.BETA2_REPAIR_PATHS
+                                 - proof.BETA2_RECEIPT_REPAIR_PATHS)))
+    with proof.beta2_projection(root):
+        beta2_projected_index = proof.beta2_projected_index_entries(
+            root, beta2_raw_index)
+        assert all(beta2_projected_index[path] == beta2_base_entries[path]
+                   for path in (proof.BETA2_REPAIR_PATHS
+                                 | proof.BETA2_RECEIPT_REPAIR_PATHS))
+        for path in sorted(proof.BETA2_BILLING_REPAIR_PATHS):
+            assert beta2_projected_index[path] == beta2_base_entries[path]
+            assert proof.beta2_projected_bytes(root, path, proof.actual_ordinary(root, path)) == proof.git(
+                root, 'cat-file', 'blob', proof.BETA2_BASE + ':' + path)
+            changed_billing_index = dict(beta2_raw_index)
+            changed_billing_index[path] = (beta2_billing_entries[path][0], '0' * 40)
+            refuses('Beta.2 billing projection rejects changed index: ' + path,
+                    lambda: proof.beta2_projected_index_entries(root, changed_billing_index))
+        beta2_changed_repair_index = dict(beta2_raw_index)
+        beta2_changed_repair_index['tools/acceptance-contract.json'] = (
+            proof.entries(root, proof.BETA2_SOURCE)
+            ['tools/acceptance-contract.json'])
+        refuses('Beta.2 repair projection rejects its overlapping historical contract index',
+                lambda: proof.beta2_projected_index_entries(
+                    root, beta2_changed_repair_index))
+        assert (proof.CLOUD_INIT_DIAGNOSTIC_PATHS
+                & proof.BETA2_REPAIR_PATHS
+                == {
+                    '.github/scripts/prepare_ubuntu_apt.py',
+                    'tests/account_notification_workflow_contract.py',
+                })
+    passed('Beta.2 billing repair retains current exact bytes and projects all six historical index entries')
+    passed('Beta.2 repair index projects every exact repair path to qualified main')
+    passed('Beta.2 repair projects both cloud-init diagnostic overlaps before historical validation')
+
+    build_tree = ast.parse(proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_SOURCE + ':tools/build.py'))
+    build_exclusions = None
+    for statement in build_tree.body:
+        if (isinstance(statement, ast.Assign)
+                and any(isinstance(target, ast.Name)
+                        and target.id == 'CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS'
+                        for target in statement.targets)):
+            assert (isinstance(statement.value, ast.Call)
+                    and isinstance(statement.value.func, ast.Name)
+                    and statement.value.func.id == 'frozenset'
+                    and len(statement.value.args) == 1)
+            build_exclusions = frozenset(ast.literal_eval(statement.value.args[0]))
+    assert (build_exclusions == proof.BETA2_CUSTOMER_PACKAGE_EXCLUSIONS
+            and len(build_exclusions) == 17
+            and all(any(part.casefold() in {'.github', 'test', 'tests', 'tools'}
+                        for part in Path(path).parts)
+                    for path in build_exclusions))
+    passed('Composition inventory projection binds the exact reviewed customer-package exclusions from the authenticated builder')
+
+    application_oids, application_proof = (
+        proof.application_bootstrap_authentication(root))
+    assert application_oids and application_proof
+    passed('Direct Application authentication projects an exact beta.2 descendant before inherited historical checks')
+    application_contract = 'tools/acceptance-contract.json'
+    assert (proof.actual_ordinary(root, application_contract)
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.BETA2_RECEIPT_REPAIR_SOURCE + ':'
+                         + application_contract)
+            and proof.ordinary(root, application_contract)
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.APPLICATION_BOOTSTRAP_BASE + ':'
+                         + application_contract)
+            and not proof.beta2_projection_active(root))
+    passed('Direct Application projection restores an overlapping beta.2 path and exits cleanly')
+    ux09_direct = proof.validate_ux09_source(root)
+    assert ux09_direct['source_commit'] == proof.UX09_SOURCE
+    passed('Direct UX-09 authentication projects an exact beta.2 descendant before inherited historical checks')
+
+    project_schema = 'site/app/settings/database_schemas.php'
+    project_schema_current = proof.actual_ordinary(root, project_schema)
+    assert (project_schema_current
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.BETA2_SOURCE + ':' + project_schema)
+            and project_schema_current
+            != proof.git(root, 'cat-file', 'blob',
+                         proof.BETA2_BASE + ':' + project_schema))
+    project_schema_pre_release = proof.project_release_127_source(
+        root, project_schema, project_schema_current)
+    assert (project_schema_pre_release
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.REL127_BASE + ':' + project_schema)
+            and not proof.beta2_projection_active(root))
+    passed('Direct release projection authenticates the beta.2 project-workflow descendant and exits cleanly')
+    project_schema_pre_mail = proof.project_mail_reply_forward_source(
+        root, project_schema, project_schema_current)
+    assert (project_schema_pre_mail
+            == proof.git(root, 'cat-file', 'blob',
+                         proof.MAIL_REPLY_FORWARD_BASE + ':' + project_schema)
+            and not proof.beta2_projection_active(root))
+    passed('Direct Reply/Forward projection restores exact database-schema predecessor bytes and exits cleanly')
+
     assert proof.validate_admin_nav_state_checkout_history(
         proof.ADMIN_NAV_STATE_SOURCE, [proof.ADMIN_NAV_STATE_REVISION_PROOF],
         proof.ADMIN_NAV_STATE_SOURCE_TREE, proof.ADMIN_NAV_STATE_SOURCE,
@@ -493,16 +930,20 @@ def run(root=ROOT):
     proof.current_component_source_matches = observed_component_match
     proof.require_component_union_index_unchanged = observed_union_index_check
     try:
-        proof.verify_current(root)
+        current_report = proof.verify_current(root)
     finally:
         proof.current_component_source_matches = original_component_match
         proof.require_component_union_index_unchanged = original_union_index_check
+    beta2_report_name = 'Exact beta.2 successor binds 144 modified paths and 35 additions'
+    assert ([row['name'] for row in current_report].count(beta2_report_name) == 1
+            and current_report[0] == {'name': beta2_report_name, 'passed': True})
+    passed('Current acceptance reports the exact beta.2 source path counts')
     assert (union_events.count('component') > 0
             and union_events.count('index') == 3
             and union_events[0] == 'index'
             and union_events[-2:] == ['index', 'index'])
     passed('Actual current combined checkout brackets component traversal with the authenticated index')
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         assert (proof.notification_acceptance_checkout_head(root)
                 == proof.COMPONENT_FAST_PATH_BASE)
     passed('Authenticated component proof projects notification history to exact verified main')
@@ -556,7 +997,7 @@ def run(root=ROOT):
                           proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF + '^{tree}')
             .decode().strip() == proof.COMPONENT_FAST_PATH_FINAL_REVIEW_REJECTED_PROOF_TREE)
     def validate_component_fast_path_current():
-        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_component_fast_path_source(root)
 
@@ -771,11 +1212,11 @@ def run(root=ROOT):
             and proof.git(root, 'rev-parse', proof.NOTIFICATION_ACCEPTANCE_SOURCE + '^{tree}')
             .decode().strip() == proof.NOTIFICATION_ACCEPTANCE_SOURCE_TREE)
     def validate_notification_acceptance_current():
-        with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+        with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
             with proof.project_workflow_projection(root):
                 return proof.validate_notification_acceptance_source(root)
 
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
                 for path in proof.NOTIFICATION_ACCEPTANCE_MODIFIED:
@@ -850,9 +1291,17 @@ def run(root=ROOT):
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_BASE_TREE
             and proof.git(root, 'rev-parse', proof.CLOUD_INIT_TERMINAL_SOURCE + '^{tree}')
             .decode().strip() == proof.CLOUD_INIT_TERMINAL_SOURCE_TREE)
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.notification_acceptance_projection(root):
+                repair_path = '.github/scripts/prepare_ubuntu_apt.py'
+                repair_oid = proof._BETA2_WORKTREE_OIDS[repair_path]
+                try:
+                    proof._BETA2_WORKTREE_OIDS[repair_path] = '0' * 40
+                    refuses('Cloud-init terminal projection rejects substituted beta.2 repair authority',
+                            lambda: proof.validate_cloud_init_terminal_source(root))
+                finally:
+                    proof._BETA2_WORKTREE_OIDS[repair_path] = repair_oid
                 with proof.cloud_init_terminal_projection(root):
                     for path in proof.CLOUD_INIT_TERMINAL_MODIFIED:
                         assert (proof.ordinary(root, path)
@@ -880,7 +1329,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * len(original))
             def validate_cloud_init_current():
-                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.notification_acceptance_projection(root):
                             return proof.validate_cloud_init_terminal_source(root)
@@ -987,7 +1436,7 @@ def run(root=ROOT):
                 synthetic_proof, [proof.ACTIVITY_INVENTORY_SOURCE],
                 synthetic_tree))
     passed('Current-source history admits only a proof directly after the reviewed inventory correction and its exact tree-identical merge')
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         for path in proof.MAIL_SCHEMA_COUNT_FIX_PATHS:
             predecessor = proof.git(
                 root, 'cat-file', 'blob', proof.MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
@@ -1040,7 +1489,7 @@ def run(root=ROOT):
                 'c' * 40, [proof.PROJECT_WORKFLOW_BASE, synthetic_proof], 'd' * 40,
                 synthetic_proof, [proof.PROJECT_WORKFLOW_DOCS], synthetic_tree))
     passed('Project-workflow history admits only direct proof and exact tree-identical merge')
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             for path in proof.PROJECT_WORKFLOW_MODIFIED - proof.PROJECT_WORKFLOW_DOCS_MODIFIED:
                 assert (proof.ordinary(root, path)
@@ -1069,7 +1518,7 @@ def run(root=ROOT):
             assert (proof.project_workflow_component_checkout_head(root)
                     == proof.PROJECT_WORKFLOW_BASE)
     passed('Project-workflow projection restores exact verified-main runtime and retains bound status documents')
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 for path in proof.PROJECT_PROGRESS_MODIFIED:
@@ -1087,7 +1536,7 @@ def run(root=ROOT):
             == proof.REL127_BASE_TREE
             and proof.git(root, 'rev-parse', proof.REL127_SOURCE + '^{tree}').decode().strip()
             == proof.REL127_SOURCE_TREE)
-    with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+    with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
         with proof.project_workflow_projection(root):
             with proof.project_progress_projection(root):
                 with proof.release_127_projection(root):
@@ -1101,9 +1550,10 @@ def run(root=ROOT):
                                              proof.REL127_SOURCE + ':' + path))
                     tracked = set(proof.git(root, 'ls-files', '-z').decode().split('\0')) - {''}
                     assert proof.REL127_ADDITIONS.isdisjoint(proof.actual_paths(root, tracked))
-                    assert (proof.ordinary(root, proof.REGRESSION)
-                            == proof.actual_ordinary(root, proof.REGRESSION)
-                            and proof.digest(proof.ordinary(root, proof.REGRESSION))
+                    for path in proof.BETA2_PROOF_PATHS:
+                        assert (proof.ordinary(root, path)
+                                == proof.actual_ordinary(root, path))
+                    assert (proof.digest(proof.ordinary(root, proof.REGRESSION))
                             == proof.REGRESSION_SHA256)
     passed('REL-01 projection binds every exact modified path, removes only its additions, and leaves self-bound proof bytes current')
 
@@ -1116,7 +1566,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_release_current():
-                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         with proof.project_progress_projection(root):
                             return proof.validate_release_127_source(root)
@@ -1142,7 +1592,7 @@ def run(root=ROOT):
         try:
             setattr(proof, attribute, '0' * 40)
             def validate_progress_current():
-                with proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
+                with proof.beta2_projection(root), proof.revision_history_projection(root), proof.cloud_init_diagnostic_projection(root), proof.mail_schema_count_fix_projection(root):
                     with proof.project_workflow_projection(root):
                         return proof.validate_project_progress_source(root)
 
@@ -1246,7 +1696,7 @@ def run(root=ROOT):
         # Copy only their finite reviewed bytes into the disposable checkout.
         for path in (proof.ADAPTERS | proof.REPAIRS | proof.ADDITIONS | proof.TICKET_ADDITIONS
                      | proof.DIAGNOSTIC_ADDITIONS | proof.DATABASE_WORKFLOW_ADDITIONS
-                     | proof.CLOUD_INTAKE_ADDITIONS | proof.UX09_MODIFIED | proof.UX09_ADDITIONS
+                     | proof.CLOUD_INTAKE_ADDITIONS | proof.BETA2_BILLING_REPAIR_PATHS | proof.UX09_MODIFIED | proof.UX09_ADDITIONS
                      | proof.UX09_CI_MODIFIED
                      | proof.ONBOARDING_MODIFIED | proof.ONBOARDING_ADDITIONS
                      | proof.NOTIFICATION_ACCEPTANCE_MODIFIED
@@ -1256,12 +1706,30 @@ def run(root=ROOT):
                         'tools/acceptance-contract.json'}):
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
+            # Physical fixtures must retain current authenticated repair bytes,
+            # not the historical bytes returned by ordinary() during projection.
             live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
+                                      | proof.BETA2_RECEIPT_REPAIR_PATHS
+                                      | proof.BETA2_BILLING_REPAIR_PATHS
                                       | {'tests/account_notification_workflow_contract.py'})
             target.write_bytes(proof.actual_ordinary(root, path)
                                if path in live_application_paths
                                else proof.ordinary(root, path))
             target.chmod(0o644)
+        fixture_index = proof.raw_current_index_entries(fixture)
+        repair_index = proof.entries(root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        for path in sorted(proof.BETA2_RECEIPT_REPAIR_PATHS):
+            assert (proof.actual_ordinary(fixture, path)
+                    == proof.git(root, 'cat-file', 'blob',
+                                 proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+                    and fixture_index[path] == repair_index[path])
+        passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
+        billing_index = proof.entries(root, proof.BETA2_BILLING_REPAIR_SOURCE)
+        for path in sorted(proof.BETA2_BILLING_REPAIR_PATHS):
+            assert (proof.actual_ordinary(fixture, path) == proof.git(
+                        root, 'cat-file', 'blob', proof.BETA2_BILLING_REPAIR_SOURCE + ':' + path)
+                    and fixture_index[path] == billing_index[path])
+        passed('Disposable fixture retains six current exact billing repair paths')
         proof.verify_current(fixture)
         passed('Disposable actual-filesystem fixture begins with the same validated composition')
 
@@ -2492,6 +2960,19 @@ def run(root=ROOT):
                 assert (proof.cloud_init_diagnostic_projected_bytes(
                             fixture, path, proof.actual_ordinary(fixture, path))
                         == base)
+                unrelated = b'unrelated authenticated caller bytes\n'
+                assert (proof.cloud_init_diagnostic_projected_bytes(
+                            fixture, path, unrelated) == unrelated)
+                beta2_oid = proof._BETA2_WORKTREE_OIDS[path]
+                try:
+                    proof._BETA2_WORKTREE_OIDS[path] = '0' * 40
+                    refuses(
+                        'Cloud-init diagnostic projection rejects substituted beta.2 authority '
+                        + path,
+                        lambda path=path: proof.cloud_init_diagnostic_projected_bytes(
+                            fixture, path, proof.actual_ordinary(fixture, path)))
+                finally:
+                    proof._BETA2_WORKTREE_OIDS[path] = beta2_oid
                 expected = (proof.git(
                     fixture, 'cat-file', 'blob',
                     proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + path)
@@ -3014,6 +3495,9 @@ def run(root=ROOT):
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
 
         original_head = proof.git(fixture, 'rev-parse', 'HEAD').decode().strip()
+        workflow = '.github/workflows/diagnostic-tests.yml'
+        original_workflow = proof.actual_ordinary(fixture, workflow)
+        original_workflow_entry = proof.raw_current_index_entries(fixture)[workflow]
         original_authority = current_application_authentication()
         reviewed_proof_head = proof.application_bootstrap_retention_proof_head(
             fixture, original_head)
@@ -3036,7 +3520,6 @@ def run(root=ROOT):
         try:
             assert proof.application_bootstrap_authentication(fixture) == original_authority
             passed('Application bootstrap authority admits a later descendant of the exact accepted merge')
-            workflow = '.github/workflows/diagnostic-tests.yml'
             target = fixture / workflow
             target.write_bytes(target.read_bytes() + b'\n# protected HEAD mutation\n')
             subprocess.run(['git', 'add', '--', workflow], cwd=fixture, check=True)
@@ -3046,12 +3529,31 @@ def run(root=ROOT):
                  '-m', 'Protected retained path mutation'], cwd=fixture, check=True)
             subprocess.run(['git', 'checkout', accepted_merge, '--', workflow],
                            cwd=fixture, check=True)
+            assert (proof.actual_ordinary(fixture, workflow)
+                    == proof.git(fixture, 'cat-file', 'blob', accepted_merge + ':' + workflow)
+                    and proof.raw_current_index_entries(fixture)[workflow]
+                    == proof.entries(fixture, accepted_merge)[workflow]
+                    and proof.entries(fixture, proof.git(fixture, 'rev-parse', 'HEAD').decode().strip())[workflow]
+                    != proof.entries(fixture, accepted_merge)[workflow])
             refuses('Application bootstrap authority checks HEAD tree even when index and worktree are restored',
                     lambda: proof.application_bootstrap_authentication(fixture))
         finally:
+            # This is the disposable fixture only. The negative test deliberately
+            # stages the accepted workflow over the synthetic mutated HEAD.
+            # Clear only that path before returning to the original beta.2 HEAD.
+            subprocess.run(['git', 'restore', '--source=HEAD', '--staged',
+                            '--worktree', '--', workflow], cwd=fixture, check=True)
+            subprocess.run(['git', 'diff', '--exit-code', '--', workflow],
+                           cwd=fixture, check=True)
+            subprocess.run(['git', 'diff', '--cached', '--exit-code', '--', workflow],
+                           cwd=fixture, check=True)
             subprocess.run(['git', 'checkout', '--quiet', '--detach', original_head],
                            cwd=fixture, check=True)
             proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE.clear()
+        assert (proof.git(fixture, 'rev-parse', 'HEAD').decode().strip() == original_head
+                and proof.actual_ordinary(fixture, workflow) == original_workflow
+                and proof.raw_current_index_entries(fixture)[workflow] == original_workflow_entry)
+        passed('Synthetic HEAD mutation cleanup restores exact original beta.2 checkout and index')
 
         for cache_index in range(proof._APPLICATION_BOOTSTRAP_AUTHORITY_CACHE_LIMIT + 2):
             proof.cache_application_bootstrap_authority(
@@ -3094,10 +3596,16 @@ def run(root=ROOT):
         retained_predecessor = proof.git(
             fixture, 'cat-file', 'blob',
             proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR + ':' + retention_path)
-        assert proof.ordinary(fixture, retention_path) == retained_source
+        current_retention = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + retention_path)
+        assert (proof.actual_ordinary(fixture, retention_path) == current_retention
+                and proof.ordinary(fixture, retention_path) == retained_source)
         with (proof.revision_history_projection(fixture),
               proof.application_bootstrap_projection(fixture)):
-            assert (proof.actual_ordinary(fixture, retention_path) == retained_source
+            assert (proof.actual_ordinary(fixture, retention_path) == current_retention
+                    and proof.beta2_projected_bytes(fixture, retention_path, current_retention)
+                    == retained_source
                     and proof.ordinary(fixture, retention_path) == retained_predecessor
                     and proof.digest(proof.diagnostic_delta(fixture, retention_path))
                     == proof.DIAGNOSTIC_ADDITION_SHA256[retention_path]['delta'])
@@ -3220,7 +3728,7 @@ def run(root=ROOT):
             proof.validate_application_reply_folder_route = original_validator
         passed('Canonical receipt content is bound before historical validation')
 
-        def replace_receipt_once(target, before, after):
+        def replace_exactly_once(target, before, after):
             value = target.read_bytes()
             assert value.count(before) == 1
             target.write_bytes(value.replace(before, after, 1))
@@ -3242,7 +3750,7 @@ def run(root=ROOT):
                 refuses('Refuses composition receipt ' + label,
                         lambda before=before, after=after: modified(
                             proof.RECEIPT,
-                            lambda target: replace_receipt_once(
+                            lambda target: replace_exactly_once(
                                 target, before, after)))
                 assert not reached_historical_validation
         finally:
@@ -3334,10 +3842,10 @@ def run(root=ROOT):
                                          b'.admin-profile{flex-shrink:1}', 1))))
         refuses('Navigation-state binding refuses a stale revision inventory expectation',
                 lambda: modified('tests/revisions/workflow_contract.py',
-                                 lambda target: target.write_bytes(
-                                     target.read_bytes().replace(
-                                         b'679bb0bf1051d1f5e004dde2f027a3b3ee3af2dc7192db9b31951af0ef190ff3',
-                                         b'194f1e2a71a2d5b322ad154ecaa3adf2c0e03f6d7b017faffe8d83f343ad0c69', 1))))
+                                 lambda target: replace_exactly_once(
+                                     target,
+                                     b'2897adfc2b61069d4e05be3da414c3dad14c47ed9e6638b58a9cebde81c44b6e',
+                                     b'194f1e2a71a2d5b322ad154ecaa3adf2c0e03f6d7b017faffe8d83f343ad0c69')))
         refuses('Navigation-state binding refuses the ambiguous mail-result status locator',
                 lambda: modified(
                     'tests/mail_submissions_cases.py',
@@ -3398,7 +3906,51 @@ def run(root=ROOT):
         finally:
             proof.ADMIN_NAV_STATE_REVISION_PROOF_TREE = original_nav_revision_proof_tree
 
+        nav_beta2_proof = '81cface107b142c05cc87f8579df834e403c2c9d'
+        assert (proof.beta2_descendant(fixture)
+                and proof.git(fixture, 'show', '-s', '--format=%P',
+                              proof.BETA2_BASE).decode().strip().split()
+                == [proof.ADMIN_FOUNDATION_BASE, nav_beta2_proof]
+                and not proof.beta2_projection_active(fixture)
+                and not proof.admin_nav_state_projection_active(fixture))
+        with proof.revision_history_projection(fixture):
+            assert (proof.beta2_projection_active(fixture)
+                    and proof.admin_nav_state_projection_active(fixture)
+                    and proof.revision_history_projection_active(fixture)
+                    and proof._ADMIN_NAV_STATE_PROOF_HEAD == nav_beta2_proof
+                    and all(proof._ADMIN_NAV_STATE_WORKTREE_OIDS[path]
+                            == proof.entries(fixture, nav_beta2_proof)[path][1]
+                            for path in proof.ADMIN_NAV_STATE_PROOF_PATHS))
+        assert (not proof.beta2_projection_active(fixture)
+                and not proof.admin_nav_state_projection_active(fixture)
+                and not proof.revision_history_projection_active(fixture)
+                and not proof._BETA2_WORKTREE_OIDS
+                and not proof._BETA2_PROOF_HEAD
+                and not proof._ADMIN_NAV_STATE_WORKTREE_OIDS
+                and not proof._ADMIN_NAV_STATE_PROOF_HEAD)
+        passed('Direct revision projection authenticates and cleanly exits the exact beta.2 navigation proof')
+
+        def changed_direct_navigation_projection():
+            target = fixture / 'site/assets/js/admin.js'
+            original = target.read_bytes()
+            try:
+                target.write_bytes(original + b'\n// unreviewed direct navigation mutation\n')
+                with proof.admin_nav_state_projection(fixture):
+                    pass
+            finally:
+                target.write_bytes(original)
+
+        refuses('Direct navigation projection refuses a beta.2 descendant mutation',
+                changed_direct_navigation_projection)
+        assert (not proof.beta2_projection_active(fixture)
+                and not proof.admin_nav_state_projection_active(fixture)
+                and not proof._BETA2_WORKTREE_OIDS
+                and not proof._ADMIN_NAV_STATE_WORKTREE_OIDS)
+
         with proof.admin_nav_state_projection(fixture):
+            assert (proof.beta2_projection_active(fixture)
+                    and proof.admin_nav_state_projection_active(fixture)
+                    and proof._ADMIN_NAV_STATE_PROOF_HEAD == nav_beta2_proof)
             refuses('Navigation-state projection refuses nesting',
                     lambda: proof.admin_nav_state_projection(fixture).__enter__())
             nav_index = proof.raw_current_index_entries(fixture)
@@ -3423,6 +3975,10 @@ def run(root=ROOT):
             tracked = set(proof.git(fixture, 'ls-files', '-z').decode().split('\0')) - {''}
             assert proof.ADMIN_NAV_STATE_ADDITIONS.isdisjoint(
                 proof.actual_paths(fixture, tracked))
+        assert (not proof.beta2_projection_active(fixture)
+                and not proof.admin_nav_state_projection_active(fixture)
+                and not proof._BETA2_WORKTREE_OIDS
+                and not proof._ADMIN_NAV_STATE_WORKTREE_OIDS)
         passed('Navigation-state projection restores exact failed-head bytes and removes only its addition')
 
         refuses('Administration-foundation binding refuses changed navigation script bytes',
@@ -3900,37 +4456,94 @@ def run(root=ROOT):
 
             refuses('Project-progress direct projection refuses unreviewed live source bytes',
                     tampered_project_progress_projection)
-        with proof.revision_history_projection(fixture):
-            release_overlap_paths = (
-                'site/app/settings/database_schemas.php',
-                proof.INVENTORY,
-                'tests/database_schema_registry_policy.php',
-                'tests/database_schema_view_policy.php',
-            )
-            for path in release_overlap_paths:
-                release_source = proof.git(
-                    fixture, 'cat-file', 'blob', proof.REL127_SOURCE + ':' + path)
-                release_base = proof.git(
-                    fixture, 'cat-file', 'blob', proof.REL127_BASE + ':' + path)
-                assert (proof.project_release_127_source(
-                            fixture, path, release_source) == release_base
-                        and proof.project_release_127_source(
-                            fixture, path, release_base) == release_base)
-                passed('REL-01 direct projection restores exact resulting-main bytes: ' + path)
+        release_overlap_paths = (
+            'site/app/settings/database_schemas.php',
+            proof.INVENTORY,
+            'tests/database_schema_registry_policy.php',
+            'tests/database_schema_view_policy.php',
+        )
+        assert (proof.REVISION_HISTORY_MODIFIED
+                & proof.MAIL_SCHEMA_COUNT_FIX_PATHS
+                == {proof.INVENTORY}
+                and proof.REL127_MODIFIED
+                & proof.REVISION_HISTORY_MODIFIED
+                & proof.MAIL_SCHEMA_COUNT_FIX_PATHS
+                == {proof.INVENTORY})
+        passed('REL-01 inherited revision and mail-schema overlap is exactly the canonical installer inventory')
+        for path in release_overlap_paths:
+            release_source = proof.git(
+                fixture, 'cat-file', 'blob', proof.REL127_SOURCE + ':' + path)
+            release_base = proof.git(
+                fixture, 'cat-file', 'blob', proof.REL127_BASE + ':' + path)
+            assert (proof.project_release_127_source(
+                        fixture, path, release_source) == release_base
+                    and proof.project_release_127_source(
+                        fixture, path, release_base) == release_base
+                    and not proof.beta2_projection_active(fixture)
+                    and not proof.revision_history_projection_active(fixture))
+            passed('REL-01 direct prerequisite projection stack restores exact resulting-main bytes and exits cleanly: ' + path)
 
-            def tampered_release_projection():
-                path = 'site/app/settings/database_schemas.php'
-                target = fixture / path
-                original = target.read_bytes()
-                try:
-                    tampered = original + b'\n# unreviewed direct projection source\n'
-                    target.write_bytes(tampered)
-                    proof.project_release_127_source(fixture, path, tampered)
-                finally:
-                    target.write_bytes(original)
+        inventory_source = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.REL127_SOURCE + ':' + proof.INVENTORY)
+        inventory_base = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.REL127_BASE + ':' + proof.INVENTORY)
+        with proof.beta2_projection(fixture):
+            assert (proof.beta2_projection_active(fixture)
+                    and not proof.revision_history_projection_active(fixture)
+                    and proof.project_release_127_source(
+                        fixture, proof.INVENTORY, inventory_source)
+                    == inventory_base
+                    and proof.beta2_projection_active(fixture)
+                    and not proof.revision_history_projection_active(fixture))
+        assert (not proof.beta2_projection_active(fixture)
+                and not proof.revision_history_projection_active(fixture))
+        passed('Already-active beta.2 projection enters and cleans the exact inherited inventory revision layer')
 
-            refuses('REL-01 direct projection refuses unreviewed live source bytes',
-                    tampered_release_projection)
+        def tampered_inventory_projection():
+            target = fixture / proof.INVENTORY
+            original = target.read_bytes()
+            try:
+                target.write_bytes(
+                    original + b'\n# unreviewed direct inventory projection source\n')
+                proof.project_release_127_source(
+                    fixture, proof.INVENTORY, inventory_source)
+            finally:
+                target.write_bytes(original)
+
+        refuses('REL-01 direct inventory projection refuses unreviewed live source bytes',
+                tampered_inventory_projection)
+        assert (not proof.beta2_projection_active(fixture)
+                and not proof.revision_history_projection_active(fixture))
+        passed('Rejected direct inventory projection leaves prerequisite state clean')
+
+        schema_path = 'site/app/settings/database_schemas.php'
+        schema_current = proof.actual_ordinary(fixture, schema_path)
+        schema_mail_base = proof.git(
+            fixture, 'cat-file', 'blob',
+            proof.MAIL_REPLY_FORWARD_BASE + ':' + schema_path)
+        assert (proof.project_mail_reply_forward_source(
+                    fixture, schema_path, schema_current) == schema_mail_base
+                and not proof.beta2_projection_active(fixture)
+                and not proof.revision_history_projection_active(fixture))
+        passed('Reply/Forward direct prerequisite projection stack restores exact database-schema predecessor bytes and exits cleanly')
+
+        def tampered_release_projection():
+            target = fixture / schema_path
+            original = target.read_bytes()
+            try:
+                tampered = original + b'\n# unreviewed direct projection source\n'
+                target.write_bytes(tampered)
+                proof.project_release_127_source(fixture, schema_path, tampered)
+            finally:
+                target.write_bytes(original)
+
+        refuses('REL-01 direct projection refuses unreviewed live source bytes before projection',
+                tampered_release_projection)
+        assert (not proof.beta2_projection_active(fixture)
+                and not proof.revision_history_projection_active(fixture))
+        passed('Rejected direct REL-01 projection leaves authenticated revision state clean')
         with (proof.revision_history_projection(fixture),
               proof.application_bootstrap_projection(fixture)):
             proof.validate_ux09_source(fixture)
@@ -4552,33 +5165,57 @@ def shallow_acceptance(root=ROOT):
         subprocess.run(['git', 'clone', '--quiet', '--depth', '1', '--no-tags', root.as_uri(), str(fixture)], check=True)
         for path in (proof.ADAPTERS | proof.REPAIRS | proof.ADDITIONS | proof.TICKET_ADDITIONS
                      | proof.DIAGNOSTIC_ADDITIONS | proof.DATABASE_WORKFLOW_ADDITIONS
-                     | proof.CLOUD_INTAKE_ADDITIONS
+                     | proof.CLOUD_INTAKE_ADDITIONS | proof.BETA2_BILLING_REPAIR_PATHS
                      | {proof.VERIFIER, proof.RECEIPT, proof.REGRESSION, proof.INVENTORY,
                         'tools/acceptance-contract.json'}):
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
+            # Physical fixtures must retain current authenticated repair bytes,
+            # not the historical bytes returned by ordinary() during projection.
             live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
+                                      | proof.BETA2_RECEIPT_REPAIR_PATHS
+                                      | proof.BETA2_BILLING_REPAIR_PATHS
                                       | {'tests/account_notification_workflow_contract.py'})
             target.write_bytes(proof.actual_ordinary(root, path)
                                if path in live_application_paths
                                else proof.ordinary(root, path))
             target.chmod(0o644)
+        fixture_index = proof.raw_current_index_entries(fixture)
+        repair_index = proof.entries(root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        check('Shallow fixture retains all seven exact beta.2 repair bytes and index entries',
+              all(proof.actual_ordinary(fixture, path)
+                  == proof.git(root, 'cat-file', 'blob',
+                               proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+                  and fixture_index[path] == repair_index[path]
+                  for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
+        billing_index = proof.entries(root, proof.BETA2_BILLING_REPAIR_SOURCE)
+        check('Shallow fixture retains six current exact billing repair paths',
+              all(proof.actual_ordinary(fixture, path) == proof.git(
+                      root, 'cat-file', 'blob', proof.BETA2_BILLING_REPAIR_SOURCE + ':' + path)
+                  and fixture_index[path] == billing_index[path]
+                  for path in proof.BETA2_BILLING_REPAIR_PATHS))
         before = proof.history_state(fixture)
         check('Fixture is an actual depth-one Git clone before the unchanged helper runs',
               proof.git(fixture, 'rev-parse', '--is-shallow-repository').strip() == b'true')
         missing = subprocess.run(['git', 'cat-file', '-e', proof.BASE + '^{tree}'], cwd=fixture, capture_output=True)
         check('Required historical component ancestry is genuinely absent before hydration', missing.returncode != 0)
         workflow_path = '.github/workflows/application-tests.yml'
-        with proof.verification_projection_cache(fixture):
-            with proof.immutable_blob_batch(fixture):
-                raw_workflow = proof.actual_ordinary(fixture, workflow_path)
-                current_workflow = proof.ordinary(fixture, workflow_path)
-                receipt = json.loads(proof.ordinary(fixture, proof.RECEIPT))
-        check('Protected workflow raw bytes retain the authenticated Application-bootstrap source',
+        raw_workflow = proof.actual_ordinary(fixture, workflow_path)
+        fixture_receipt = proof.actual_ordinary(fixture, proof.RECEIPT)
+        receipt, proof_files = proof.current_proof_receipt(root)
+        proof.require(fixture_receipt == proof_files[proof.RECEIPT],
+                      'Shallow clone receipt differs from the authenticated current proof')
+        with proof.verification_projection_cache(root):
+            with proof.immutable_blob_batch(root):
+                with proof.beta2_projection(root):
+                    current_workflow = proof.ordinary(root, workflow_path)
+        check('Protected workflow raw bytes retain the exact beta.2 receipt-repair source',
               raw_workflow
               == proof.git(root, 'cat-file', 'blob',
-                           proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + workflow_path)
-              and proof.digest(raw_workflow)
+                           proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + workflow_path))
+        check('Historical Application-bootstrap workflow identity remains exact',
+              proof.digest(proof.git(root, 'cat-file', 'blob',
+                                     proof.APPLICATION_BOOTSTRAP_SOURCE + ':' + workflow_path))
               == proof.APPLICATION_BOOTSTRAP_SOURCE_SHA256[workflow_path])
         check('Protected workflow projection restores the qualified Application base',
               current_workflow
@@ -4586,11 +5223,12 @@ def shallow_acceptance(root=ROOT):
                            proof.APPLICATION_BOOTSTRAP_BASE + ':' + workflow_path))
         with proof.verification_projection_cache(root):
             with proof.immutable_blob_batch(root):
-                ux09 = proof.validate_ux09_source(root)
-                repair_current = proof.project_component_union_source(
-                    root, ux09, workflow_path, current_workflow)
-                predecessor_workflow = proof.reconstruct_repair(
-                    receipt, workflow_path, repair_current, root=root)
+                with proof.beta2_projection(root):
+                    ux09 = proof.validate_ux09_source(root)
+                    repair_current = proof.project_component_union_source(
+                        root, ux09, workflow_path, current_workflow)
+                    predecessor_workflow = proof.reconstruct_repair(
+                        receipt, workflow_path, repair_current, root=root)
         check('Protected workflow component projection restores the exact repair-current identity',
               proof.digest(repair_current)
               == receipt['integration_repairs'][workflow_path]['current_sha256']

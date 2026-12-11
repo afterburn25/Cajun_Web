@@ -1,12 +1,12 @@
-## Private staging target — 2026-12-02
+## Private staging target — 2026-12-05
 
-Current private staging target: **1.28.0-beta.1**. It adds generic current/future
-software product terms for one-time, monthly and annual licensing while preserving
-the immutable published 1.27.0 release below. The beta is not production-ready or
-publicly published. Plan switching remains a documented unfinished Gate 1 item.
-See [beta notes](docs/RELEASE_NOTES_1.28.0-BETA.1.md),
-[installation/upgrade instructions](docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md),
-and the [staging matrix](docs/TEST_REPORT_1.28.0-BETA.1.md).
+Current private staging target: **1.28.0-beta.2**. It retains generic one-time,
+monthly and annual software licensing and adds the first administration redesign
+milestone: organized navigation, shared accessible components and help, generic
+software creation, and guided customer-license creation. The beta is not
+production-ready or publicly published. See [beta notes](docs/RELEASE_NOTES_1.28.0-BETA.2.md),
+[installation/upgrade instructions](docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.2.md),
+and the [staging matrix](docs/TEST_REPORT_1.28.0-BETA.2.md).
 
 ## Published stable release — 2026-11-28
 

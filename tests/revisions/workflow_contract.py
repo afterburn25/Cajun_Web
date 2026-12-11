@@ -17,10 +17,62 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/revisions.yml"
 BUILD = ROOT / "tools/build.py"
 INVENTORY = ROOT / "site/install/inventory.generated.php"
+ERRORS = ROOT / "site/includes/errors.php"
 PREDECESSOR_BUILD_SHA256 = "28fac11ae02bb9e5adae108122c956ed4f6e13c78d77206d23724aacb2cc8f78"
-EXPECTED_WORKFLOW_SHA256 = "ceff40ad4081bec1c94026e45c6e7f9881ed9464b1353faa7236551b52b010d6"
+EXPECTED_WORKFLOW_SHA256 = "fccca9d9551e9db836c29e7a947fdbdbeeaeb65ec2cc68498aee118d3466cbaf"
 AREA_PREDECESSOR = b"'projects','desk','billing-calendar'"
 AREA_SUCCESSOR = b"'projects','desk','revisions','billing-calendar'"
+PACKAGE_GUARD_PREDECESSOR_DECLARATION = b"CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})\n"
+PACKAGE_GUARD_PREDECESSOR_ASSERTION = (
+    b"        if PurePosixPath(n).parts[0] in CUSTOMER_PACKAGE_FORBIDDEN_AREAS:"
+    b"raise RuntimeError('Development source in customer package: '+n)\n"
+)
+PACKAGE_GUARD_SUCCESSOR_DECLARATION = b"""CUSTOMER_PACKAGE_FORBIDDEN_SEGMENTS=frozenset({'.github','test','tests','tools'})
+CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS=frozenset({
+    'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAddressContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAttachmentCount.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHasHeader.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHeaderSame.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHtmlBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailSubjectContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailTextBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation-contracts/Test/TranslatorTest.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/AbstractProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/IncompleteDsnTestTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderTestCase.php',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/workflows/tests.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/workflows/tests.yml',
+})
+"""
+PACKAGE_GUARD_SUCCESSOR_HELPER = b"""def customer_package_development_path(name):
+    safe(name)
+    return any(part.casefold() in CUSTOMER_PACKAGE_FORBIDDEN_SEGMENTS for part in PurePosixPath(name).parts)
+"""
+PACKAGE_GUARD_REPLACEMENTS = (
+    (PACKAGE_GUARD_SUCCESSOR_DECLARATION, PACKAGE_GUARD_PREDECESSOR_DECLARATION),
+    (PACKAGE_GUARD_SUCCESSOR_HELPER, b""),
+    (b"    result={};excluded=set()\n", b"    result={}\n"),
+    (b"""        if n in CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:
+            excluded.add(n);continue
+        if customer_package_development_path(n):raise RuntimeError('Development source in customer package: '+n)
+""", PACKAGE_GUARD_PREDECESSOR_ASSERTION),
+    (b"    if excluded!=CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:raise RuntimeError('Reviewed customer-package source exclusions differ from tracked vendor source')\n", b""),
+    (b"def inspect_release_archive(path,manifest,expected_commit,expected_version,customer_package=False):\n",
+     b"def inspect_release_archive(path,manifest,expected_commit,expected_version):\n"),
+    (b"        if customer_package and customer_package_development_path(name):raise RuntimeError('Development source in customer archive: '+name)\n", b""),
+    (b"        raw,names=inspect_release_archive(dist/name,manifest,expected_commit,version,not name.endswith('-FULL-PROJECT.zip'))\n",
+     b"        raw,names=inspect_release_archive(dist/name,manifest,expected_commit,version)\n"),
+    (b"""    tracked_site={n[5:] for n in tracked if n.startswith('site/')}
+    if tracked_site!=set(inv)|CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS:raise RuntimeError('Shipping inventory differs from source commit')
+""", b"    if {n[5:] for n in tracked if n.startswith('site/')}!=set(inv):raise RuntimeError('Shipping inventory differs from source commit')\n"),
+)
+REVISION_CONFLICT_PREDECESSOR = b"throw new RuntimeException('Another session changed this content. Reload and review the newer version before saving.');"
+REVISION_CONFLICT_SUCCESSOR = b"throw new AdminCorrectiveException('Another session changed this content. Reload and review the newer version before saving.');"
+REVISION_APP_PREDECESSOR_SHA256 = "bdc505a685b7bd4267881b220c8c0878951435f3d49514c9d65f09ea29fda1c5"
 PHP_IMAGES = (
     "php:8.2-cli@sha256:842748bc4526d4c3c56501fd314e2d75d1005e8a45b7a40f9768ee820df0a6d6",
     "php:8.4-cli@sha256:6b13a8678b38ca38e4e3950be57b664ed8c8706131a0586111f68792aede4c58",
@@ -28,6 +80,7 @@ PHP_IMAGES = (
 PATHS = (
     "foundation/revisions/**",
     "site/includes/foundation/revisions/**",
+    "site/includes/errors.php",
     "site/app/settings/revisions.php",
     "site/admin/views/studio/history.php",
     "site/assets/css/admin.css",
@@ -42,8 +95,8 @@ PATHS = (
 )
 EXPECTED_INVENTORY = {
     "admin/views/studio/history.php": "f1faabb1d8915d57d96a272d9f1510ef7f116bd74cb15edfb882ede5436fa2da",
-    "app/settings/revisions.php": "bdc505a685b7bd4267881b220c8c0878951435f3d49514c9d65f09ea29fda1c5",
-    "assets/css/admin.css": "679bb0bf1051d1f5e004dde2f027a3b3ee3af2dc7192db9b31951af0ef190ff3",
+    "app/settings/revisions.php": "d98b5e50b7d299df4dab2c3ae771bd38c581046cf0b41356b9ca2a16b2f1849f",
+    "assets/css/admin.css": "bc85b3aa91b779309bf0f386e53d48623022d5702920dbc3da30c640771656e6",
     "includes/foundation/revisions/ApprovalContext.php": "af34ce558a412986e52b8acd89b431b1e4135d0e48680f7d4bf335ab24281311",
     "includes/foundation/revisions/ContentDocument.php": "077d45494188f902e97f191be3490e735e129dc316b692553dba0bb169df98f3",
     "includes/foundation/revisions/ContentRevision.php": "8a344885e1d040bff0a4c8292b738babc3f76bcbb794c02f76ebec98fa4c2b59",
@@ -191,9 +244,32 @@ def source_checks() -> list[str]:
     require(build.count(AREA_SUCCESSOR) == 1,
             "Revision mirror area is not present exactly once")
     predecessor = build.replace(AREA_SUCCESSOR, AREA_PREDECESSOR, 1)
+    for successor, reviewed_predecessor in PACKAGE_GUARD_REPLACEMENTS:
+        require(predecessor.count(successor) == 1,
+                "Reviewed customer-package successor token is not present exactly once")
+        predecessor = predecessor.replace(successor, reviewed_predecessor, 1)
+    require(predecessor.count(PACKAGE_GUARD_PREDECESSOR_DECLARATION) == 1
+            and predecessor.count(PACKAGE_GUARD_PREDECESSOR_ASSERTION) == 1,
+            "Reviewed customer-package predecessor guards are not present exactly once")
+    predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_DECLARATION, b"", 1)
+    predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_ASSERTION, b"", 1)
     require(hashlib.sha256(predecessor).hexdigest() == PREDECESSOR_BUILD_SHA256,
-            "Current build predecessor changed outside the one reviewed token")
-    checks.append("Current build mirror automation changes only the reviewed revisions token")
+            "Current build predecessor changed outside the reviewed revisions and package-hardening tokens")
+    checks.append("Current build mirror automation changes only the reviewed revisions and customer-package guard tokens")
+
+    revision_app = (ROOT / "site/app/settings/revisions.php").read_bytes()
+    require(revision_app.count(REVISION_CONFLICT_SUCCESSOR) == 1
+            and REVISION_CONFLICT_PREDECESSOR not in revision_app,
+            "Revision conflict correction is not present exactly once")
+    revision_predecessor = revision_app.replace(
+        REVISION_CONFLICT_SUCCESSOR, REVISION_CONFLICT_PREDECESSOR, 1)
+    require(hashlib.sha256(revision_predecessor).hexdigest()
+            == REVISION_APP_PREDECESSOR_SHA256,
+            "Revision conflict correction changed outside its reviewed exception token")
+    errors = ERRORS.read_bytes()
+    require(errors.count(b"final class AdminCorrectiveException extends RuntimeException") == 1,
+            "Admin corrective exception no longer preserves RuntimeException compatibility")
+    checks.append("Revision conflicts use the reviewed corrective exception with RuntimeException compatibility")
 
     inventory_text = INVENTORY.read_text(encoding="utf-8")
     inventory = dict(re.findall(r"^    '([^']+)'=>'([0-9a-f]{64})',$",

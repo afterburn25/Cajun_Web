@@ -27,10 +27,13 @@ if(!$file||filesize($file)!==(int)$asset['byte_size']
     ||!hash_equals($asset['sha256'],hash_file('sha256',$file))){
     http_response_code(404);exit;
 }
-$filename=preg_replace('/[^a-zA-Z0-9._-]+/','-',(string)$asset['sku'].'-'.$asset['version']).'.zip';
+$downloadIdentity=(string)($entitlement['product_id']??$asset['sku']);
+$packageKind=(string)($entitlement['_software_package_kind']??'full');
+$filename=preg_replace('/[^a-zA-Z0-9._-]+/','-',$downloadIdentity.'-'.$asset['version'].($packageKind==='upgrade'?'-upgrade':'')).'.zip';
 query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',
     [$client['id'],'software.download','Asset '.$asset['id'].' license '.(int)$entitlement['id'].
-        ' invoice '.(int)($entitlement['invoice_id']??0).' unit '.(int)($entitlement['unit_number']??0).' downloaded',
+        ' invoice '.(int)($entitlement['invoice_id']??0).' unit '.(int)($entitlement['unit_number']??0).
+        ' package '.$packageKind.' group '.(int)($entitlement['_software_group_id']??0).' downloaded',
         gmdate('Y-m-d H:i:s')]);
 header('Content-Type: application/zip');
 header('Content-Disposition: attachment; filename="'.$filename.'"');

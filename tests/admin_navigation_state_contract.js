@@ -87,7 +87,7 @@ function storageFixture(fail = false) {
   };
 }
 
-function load(storage) {
+function load(storage, {deepLink = false} = {}) {
   const overview = new Link('overview');
   const clientLink = new Link('clients');
   const licenseLink = new Link('licenses & software');
@@ -107,7 +107,17 @@ function load(storage) {
       return groups;
     },
   };
+  const body = {};
+  const documentElement = {};
+  const deepLinkTarget = {
+    focusCount: 0,
+    matches(selector) { return selector === '[data-admin-deep-link-target]'; },
+    focus() { this.focusCount++; document.activeElement = this; },
+  };
   const document = {
+    activeElement: body,
+    body,
+    documentElement,
     querySelector(selector) {
       return {
         '.admin-sidebar': null,
@@ -116,15 +126,34 @@ function load(storage) {
         '[data-admin-nav-search]': search,
         '[data-admin-nav-search-status]': status,
         '[data-admin-nav-empty]': empty,
+        '#software-existing-package-tools': deepLink ? deepLinkTarget : null,
       }[selector] ?? null;
     },
     querySelectorAll(selector) {
-      assert.equal(selector, 'form[data-software-package-upload]');
+      assert.ok(
+        selector === '[data-software-editions]' || selector === 'form[data-software-package-upload]',
+        `Unexpected selector: ${selector}`,
+      );
       return [];
     },
   };
-  vm.runInNewContext(script, {document, localStorage: storage, location: {pathname: '/admin/index.php'}});
-  return {groups, search, status};
+  const window = new EventTarget();
+  const animationFrames = [];
+  vm.runInNewContext(script, {
+    document,
+    localStorage: storage,
+    location: {
+      pathname: '/admin/index.php',
+      hash: deepLink ? '#software-existing-package-tools' : '',
+    },
+    requestAnimationFrame: callback => animationFrames.push(callback),
+    window,
+  });
+  const flushAnimationFrame = () => {
+    const callbacks = animationFrames.splice(0);
+    for (const callback of callbacks) callback();
+  };
+  return {groups, search, status, document, window, deepLinkTarget, flushAnimationFrame};
 }
 
 const flushToggles = () => new Promise(resolve => setImmediate(resolve));
@@ -173,7 +202,23 @@ const keydown = (search, key) => search.dispatch('keydown', {key});
   await flushToggles();
   assert.equal(unavailable.groups[0].open, true, 'in-memory restoration remains available when localStorage fails');
 
-  process.stdout.write(JSON.stringify({passed: true, checks: 7}) + '\n');
+  const deepLink = load(storage, {deepLink: true});
+  deepLink.flushAnimationFrame();
+  assert.equal(deepLink.document.activeElement, deepLink.deepLinkTarget, 'initial frame focuses the exact administration deep link');
+  deepLink.window.dispatch('pageshow');
+  deepLink.document.activeElement = deepLink.document.body;
+  deepLink.flushAnimationFrame();
+  assert.equal(deepLink.document.activeElement, deepLink.deepLinkTarget, 'post-pageshow frame restores focus after browser fragment handling returns it to the document');
+
+  const retainedFocus = load(storage, {deepLink: true});
+  retainedFocus.flushAnimationFrame();
+  retainedFocus.window.dispatch('pageshow');
+  const errorSummary = {};
+  retainedFocus.document.activeElement = errorSummary;
+  retainedFocus.flushAnimationFrame();
+  assert.equal(retainedFocus.document.activeElement, errorSummary, 'post-pageshow frame never steals meaningful corrective focus');
+
+  process.stdout.write(JSON.stringify({passed: true, checks: 10}) + '\n');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

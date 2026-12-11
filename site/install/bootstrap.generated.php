@@ -4,8 +4,13 @@ if (!defined('CWP_SETUP') || !defined('CWP_BOOT')) { http_response_code(404); ex
 // GENERATED from canonical bootstrap modules by tools/build.py.
 
 // config/defaults.php
-const CWP_VERSION = '1.28.0-beta.1';
+const CWP_VERSION = '1.28.0-beta.2';
 const CWP_GUARD = "<?php http_response_code(404); exit; ?>\n";
+
+// includes/errors.php
+
+/** A deliberate, non-secret correction that an administrator can act on. */
+final class AdminCorrectiveException extends RuntimeException {}
 
 // includes/security/input.php
 function esc(mixed $value): string { return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
@@ -73,7 +78,7 @@ function csrf(): string { if (!isset($_SESSION['csrf'])) $_SESSION['csrf'] = bin
 
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . esc(csrf()) . '">'; }
 
-function check_csrf(): void { if (!is_string($_POST['csrf'] ?? null) || !hash_equals(csrf(),$_POST['csrf'])) throw new RuntimeException('Your session expired. Refresh the page and try again.'); }
+function check_csrf(): void { if (!is_string($_POST['csrf'] ?? null) || !hash_equals(csrf(),$_POST['csrf'])) throw new AdminCorrectiveException('Your session expired. Refresh the page and try again.'); }
 
 // includes/security/crypto.php
 function encrypt_secret(string $text): string { if($text==='') return ''; $iv=random_bytes(12); $key=hash('sha256',config()['key'],true); $cipher=openssl_encrypt($text,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag); if($cipher===false) throw new RuntimeException('Cannot protect the credential.'); return base64_encode($iv.$tag.$cipher); }
@@ -180,6 +185,8 @@ function admin_url(string $view='dashboard',array $params=[]): string { return s
 
 function asset(string $path): string {
     static $paths = ['tickets.css'=>'assets/css/tickets.css','hosting-comparison.css'=>'assets/css/hosting-comparison.css','mail-notices.js'=>'assets/js/mail-notices.js','mail-notices.css'=>'assets/css/mail-notices.css','activity.js'=>'assets/js/activity.js','admin.css'=>'assets/css/admin.css','admin.js'=>'assets/js/admin.js','bayou-detail.webp'=>'images/backgrounds/bayou-detail.webp','bayou.webp'=>'images/backgrounds/bayou.webp','emblem.png'=>'images/branding/emblem.png','favicon.png'=>'images/icons/favicon.png','growth.css'=>'assets/css/growth.css','growth.js'=>'assets/js/growth.js','hero-detail.webp'=>'images/backgrounds/hero-detail.webp','hero.webp'=>'images/backgrounds/hero.webp','logo.png'=>'images/branding/logo.png','micrograin.png'=>'images/backgrounds/micrograin.png','payment-trial.js'=>'assets/js/payment-trial.js','premium.css'=>'assets/css/premium.css','project-construction.webp'=>'images/portfolio/project-construction.webp','project-placeholder.svg'=>'images/portfolio/project-placeholder.svg','project-restaurant.webp'=>'images/portfolio/project-restaurant.webp','project-wellness.webp'=>'images/portfolio/project-wellness.webp','site.css'=>'assets/css/site.css','site.js'=>'assets/js/site.js','staff-setup.js'=>'assets/js/staff-setup.js'];
+    $componentPaths=['admin-components.css'=>'assets/css/admin-components.css','admin-components.js'=>'assets/js/admin-components.js'];
+    if(isset($componentPaths[$path]))return site_url($componentPaths[$path]).'?v='.rawurlencode(CWP_VERSION);
     if (!isset($paths[$path])) throw new InvalidArgumentException('Unknown public asset.');
     return site_url($paths[$path]).'?v='.rawurlencode(CWP_VERSION);
 }

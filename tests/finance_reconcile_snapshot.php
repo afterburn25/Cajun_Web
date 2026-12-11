@@ -2,7 +2,10 @@
 /** Verbatim owner reconciliation with deterministic concurrent state changes; no provider/SQL contact. */
 declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(2);
-$source=file_get_contents((string)($argv[1]??__DIR__.'/../site/app/billing/finance_subscription.php'));
+define('CWP_BOOT',true);
+define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
+$source=file_get_contents((string)($argv[1]??CWP_CODE_ROOT.'/app/billing/finance_subscription.php'));
 if(!preg_match('/^function license_finance_subscription_reconcile\(.*?(?=^function |\z)/ms',$source,$match))throw new RuntimeException('Missing reconciliation function');
 $body=rtrim($match[0]);$module=tempnam(sys_get_temp_dir(),'cwp-reconcile-');
 try{file_put_contents($module,"<?php\ndeclare(strict_types=1);\n".$body);require $module;}finally{unlink($module);}

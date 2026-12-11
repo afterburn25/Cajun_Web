@@ -79,6 +79,10 @@ def run_browser(env,browser):
     history=db("SELECT action,detail FROM ci_audit WHERE action IN ('database.update.started','database.update.completed') ORDER BY id")
     decoded=[(entry['action'],json.loads(entry['detail'])['marker']) for entry in history]
     check('Unified owner apply prepares contacts and records ordered outcomes','Database updates completed: Contacts' in response.text and marker()==[{'value':'1'}] and bool(contacts_tables()) and decoded[-2:]==[('database.update.started','contacts_schema_version'),('database.update.completed','contacts_schema_version')])
+    replay_state={'marker':marker(),'tables':contacts_tables(),'audit':db("SELECT action,detail FROM ci_audit WHERE action LIKE 'database.update.%' ORDER BY id")}
+    replay=database_apply(owner,location,review,form_for,True)
+    check('Completed reviewed plan replay returns an exact safe correction',replay.status_code==200 and 'Reload and review the exact database update plan before applying it.' in replay.text and 'Contact support with reference:' not in replay.text and 'Database updates completed:' not in replay.text and soup(replay).select_one('[name=action][value="studio_database_apply"]') is None)
+    check('Completed reviewed plan replay cannot mutate marker tables or audit',marker()==replay_state['marker'] and contacts_tables()==replay_state['tables'] and db("SELECT action,detail FROM ci_audit WHERE action LIKE 'database.update.%' ORDER BY id")==replay_state['audit'])
     current=owner.get(upgrade)
     check('Completed feature rechecks current and is no longer selectable','Contacts</strong> — Current' in current.text and soup(current).select_one('[name="database_updates[]"][value="contacts_schema_version"]') is None)
 

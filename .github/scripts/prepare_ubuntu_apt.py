@@ -9,11 +9,49 @@ import hashlib
 import json
 import sys
 
+
+PHP_PPA_KEY_FINGERPRINT = 'B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6'
+PHP_PPA_KEY_SHA256 = '46865863bccffcf614bf1c8603492c6a5465dcc8d774f0020e7518378ba53466'
+PHP_PPA_KEY_BASE64 = (
+    b'xsFNBGYo0vEBEAC0Semxy5I2b8exRUxJfTKkHR4f5uyS0dTd9vYgMI5T3gsa7ypHHtE+GiZC+T9m'
+    b'/F9h66+XJMxhuNsKRs7T2In5NSeso9H/ytlSTayUaBtCFfRp6y6b6ozuRBfqYJGxhjAnIzvNF/Wp'
+    b'p2BvfQm3OrQ7uJJrt5IvzLDC4jPxl/Xs3sTT+HbkbkKKprZ3xmy2enuwBaNWR/CUtAz3hbkzL1kG'
+    b'bhX9m3QidFJagVVdDw3aNEwo8ushdjWfF+BajNvpDFYJKBGQbCeagB753Baa5yIN62x+THLnLiKT'
+    b'MDS1e7U0ZDiV9671noTbtN5TeZeyfsEmeZ8X60x11JIP3yYHYZT70/DyTYX3WC9yQFyIgVOfRlGk'
+    b'lMKIk3TLMmtq8w5Hz1vovwzV7PzaQnmY+uNP2ZbAP4fJ3iFAj0L+u0i1nOFgTy0Lq058O/FjRrQx'
+    b'uceDDCF+9ThspXMw3Puvz8giuBDCdEda84uC7XWMdqgz/maLfFQjAmyPIxi1EMxMlHYyZajpR1cd'
+    b'CfrAIQlnQjHSWmyeCFgXPPfRA71aCcJ7oSrDjogW6AhdHRkQRKf1FF9BFzycgSQotfR+7CKfPQh1'
+    b'kghufM9W/spARzA709nGZjXJzgEJLQd3CDB6dIIxT/0YI36h3Qgfmiiw4twO24MMEqEEPIELz2WJ'
+    b'KeWGkdQdcekpxQARAQABzR9MYXVuY2hwYWQgUFBBIGZvciBPbmTFmWVqIFN1csO9wsGOBBMBCgA4'
+    b'FiEEuNx+U5RmVu+85MHdcdrqq0rUyrYFAmYo0vECGwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AA'
+    b'CgkQcdrqq0rUyrYOPQ/+IArA4s1J3op/w7cXek0ieFHWHFDrxPYS+78/LF/JLoYZw0nIU5Ovr+Lz'
+    b'ehFMIQU6esgPXwbeCVgwLwat57augAkAYWT0UzH5dE6RKAGrC2vsHWVfPhQn6UndfzwXc0mTLGQn'
+    b'i25aQaZ6k60Dbm/vblejrTQrtAUWoMO3Z1crNDGJ3Z9DCxtr2o9gRYUI6HwLHJtobTIeI5xsr5x+'
+    b'GvXiIAVCPa3ZEuRL6jMQfqfSC43mpuiS1kGgsnQLs2DbN7EFCfiJoNX1QzZu25zg+IS9PXbCJnhe'
+    b'ZWnH0rwUSb/NhZPcSefGlNlhr824OfT30v79hQnw59XbsfV270O9jPbD4kttN+OiszbU66zsuiOh'
+    b'BO46XCckQPqDkBMw56GPFuVrQgGb1thXvn67URJgPyJhwauBWKPNAJ9Ojuo+yVq/hdR1VNWThXQb'
+    b'ZgaGSWrbjt6FdYtQb9VX88uu5gFDmr180HogHNUDUcqNLLdnjfFs4DyJlusQ5I/a7cQ7nlkNgxAm'
+    b'HszwO/mGLBuGljDUYkwZDW9nqP1Q5Q2jMtrhgXvR2SOtufvecUbB7+eoRSaOnu7CNMATG6LocFEM'
+    b'zhKUde1uZTfWSqnYEcdqoFJMi46yqaNxhiNLsQ5OBMbgSp2zCbQxRBdITMVvBR5YjCetUIGEs6T1'
+    b'yQ5wh5Xpoi34ShHnv38='
+)
+PHP_PPA_MIRROR = 'https://ppa.setup-php.com/ondrej/php/ubuntu/'
+
 APT_RELEASE_IDENTITY_FIELDS = ('origin', 'label', 'suite', 'codename', 'components')
 PHP_PPA_RELEASE_LABELS = ('PPA for PHP', 'PPA for PHP (deprecated)')
 AZURE_IMDS_TRANSIENT_WARNING = (
     "Polling IMDS failed attempt 1 with exception: UrlError('404 Client Error: Not Found for url: "
     "http://169.254.169.254/metadata/reprovisiondata?api-version=2019-06-01')")
+AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS = (
+    "Polling IMDS failed attempt 1 with exception: UrlError('410 Client Error: Gone for url: "
+    "http://169.254.169.254/metadata/instance?api-version=2021-08-01&extended=true')",
+    "Polling IMDS failed attempt 2 with exception: UrlError('410 Client Error: Gone for url: "
+    "http://169.254.169.254/metadata/instance?api-version=2021-08-01&extended=true')",
+)
+AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE = list(
+    AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS) * 4
+AZURE_IMDS_REVIEWED_WARNINGS = frozenset(
+    (AZURE_IMDS_TRANSIENT_WARNING,) + AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS)
 
 
 def release_identity_allowed(records, php_version):
@@ -100,7 +138,7 @@ def cloud_init_diagnostic_summary(state):
             row = text_fingerprint(item)
             if isinstance(item, str):
                 row['reviewed_azure_imds_warning'] = (
-                    item == AZURE_IMDS_TRANSIENT_WARNING)
+                    item in AZURE_IMDS_REVIEWED_WARNINGS)
             items.append(row)
         return {
             'type': 'array', 'count': len(value), 'items': items,
@@ -161,7 +199,10 @@ def cloud_init_diagnostic_summary(state):
         'datasource': text_fingerprint(state.get('datasource')),
         'datasource_matches': state.get('datasource') == 'azure',
         'detail': text_fingerprint(state.get('detail')),
-        'detail_matches': state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]',
+        'detail_matches': state.get('detail') in {
+            'DataSourceAzure [seed=/dev/sr0]',
+            'DataSourceAzure [seed=/var/lib/waagent]',
+        },
     }
     encoded = json.dumps(summary, sort_keys=True, separators=(',', ':')).encode('ascii')
     if len(encoded) > 16384:
@@ -205,13 +246,21 @@ def cloud_init_state_allowed(returncode, state):
     ordinary = (returncode == 0 and not errors and not recoverable
                 and (((status, extended) == ('done', 'done') and 'stage' in state)
                      or (status, extended) == ('disabled', 'disabled')))
-    degraded = (returncode == 2 and not errors
-                and 'stage' in state
-                and recoverable == {'WARNING': [AZURE_IMDS_TRANSIENT_WARNING]}
-                and (status, extended) == ('done', 'degraded done')
-                and state.get('boot_status_code') == 'enabled-by-generator'
-                and state.get('datasource') == 'azure'
-                and state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]')
+    degraded_common = (returncode == 2 and not errors
+                       and 'stage' in state
+                       and (status, extended) == ('done', 'degraded done')
+                       and state.get('boot_status_code') == 'enabled-by-generator'
+                       and state.get('datasource') == 'azure')
+    degraded_reprovision = (
+        degraded_common
+        and recoverable == {'WARNING': [AZURE_IMDS_TRANSIENT_WARNING]}
+        and state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]')
+    degraded_extended = (
+        degraded_common
+        and recoverable == {
+            'WARNING': AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE}
+        and state.get('detail') == 'DataSourceAzure [seed=/var/lib/waagent]')
+    degraded = degraded_reprovision or degraded_extended
     return severity_counts if ordinary or degraded else None
 
 def prepare_ubuntu():
@@ -749,106 +798,85 @@ def prepare_ubuntu():
     preflight.write_text(json.dumps(diagnostic, indent=2) + '\n', encoding='utf-8')
     print('Validated signed Ubuntu Noble sources and selected canonical archives before Azure fallback')
 
-def prepare_php_ppa():
+def _write_pinned_php_ppa(source_directory, key_directory, expected_mode):
+    """Install the reviewed PPA key and source without querying Launchpad's API."""
     from pathlib import Path
-    import os, re, stat, subprocess, tempfile
-    source = Path('/etc/apt/sources.list.d/ondrej-ubuntu-php-noble.sources')
-    primary = 'https://ppa.launchpadcontent.net/ondrej/php/ubuntu/'
-    mirror = 'https://ppa.setup-php.com/ondrej/php/ubuntu/'
-    fingerprint = 'B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6'
-    source_parent = os.open(source.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    source_descriptor = os.open(source.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=source_parent)
-    source_metadata = os.fstat(source_descriptor)
-    if (not stat.S_ISREG(source_metadata.st_mode) or source_metadata.st_nlink != 1
-            or source_metadata.st_uid != 0 or source_metadata.st_gid != 0
-            or source_metadata.st_mode & 0o022 or not 0 < source_metadata.st_size <= 65536):
-        raise SystemExit('Expected regular Noble PHP PPA source is unavailable')
-    with os.fdopen(source_descriptor, 'rb') as source_stream:
-        original = source_stream.read(65537)
-        source_final = os.fstat(source_stream.fileno())
-    os.close(source_parent)
-    if (source_final.st_dev, source_final.st_ino, source_final.st_size) != (
-            source_metadata.st_dev, source_metadata.st_ino, source_metadata.st_size):
-        raise SystemExit('Noble PHP PPA source changed while reading')
-    text = original.decode('utf-8')
-    headers = re.findall(r'^([A-Za-z][A-Za-z0-9-]*):', text, re.M)
-    if sorted(headers) != sorted(['Types', 'URIs', 'Suites', 'Components', 'Signed-By']):
-        raise SystemExit('Unexpected or duplicate Noble PHP PPA source field')
-    continuation_owner = None
-    for line in text.splitlines():
-        if not line:
-            raise SystemExit('Multiple Noble PHP PPA source stanzas are refused')
-        if line.startswith((' ', '\t')):
-            if continuation_owner != 'Signed-By':
-                raise SystemExit('Unexpected Noble PHP PPA field continuation')
-            continue
-        match = re.fullmatch(r'([A-Za-z][A-Za-z0-9-]*):.*', line)
-        if match is None:
-            raise SystemExit('Malformed Noble PHP PPA source line')
-        continuation_owner = match.group(1)
-    for field, expected in [('Types', 'deb'), ('URIs', primary), ('Suites', 'noble'), ('Components', 'main')]:
-        if re.findall(r'^' + field + r': (.*)$', text, re.M) != [expected]:
-            raise SystemExit('Unexpected Noble PHP PPA source field: ' + field)
-    if re.search(r'^(?:Trusted|Allow-Insecure|Allow-Weak|Allow-Downgrade-To-Insecure):', text, re.M | re.I):
-        raise SystemExit('Unsafe repository trust override refused')
-    keys = re.findall(r'^Signed-By:([^\n]*(?:\n[ \t][^\n]*)*)', text, re.M)
-    if len(keys) != 1:
-        raise SystemExit('Exactly one publisher Signed-By field is required')
-    signed_by = '\n'.join('' if line.strip() == '.' else line.strip() for line in keys[0].splitlines()).strip()
-    if signed_by.startswith('-----BEGIN PGP PUBLIC KEY BLOCK-----'):
-        key = signed_by.encode('ascii')
-    else:
-        key_path = Path(signed_by)
-        if key_path.parent not in (Path('/usr/share/keyrings'), Path('/etc/apt/keyrings')):
-            raise SystemExit('Unexpected publisher key file')
-        key_parent = os.open(key_path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        key_descriptor = os.open(key_path.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=key_parent)
-        key_metadata = os.fstat(key_descriptor)
-        if (not stat.S_ISREG(key_metadata.st_mode) or key_metadata.st_nlink != 1
-                or key_metadata.st_uid != 0 or key_metadata.st_gid != 0
-                or key_metadata.st_mode & 0o022 or not 0 < key_metadata.st_size <= 65536):
-            raise SystemExit('Unsafe publisher key file')
-        with os.fdopen(key_descriptor, 'rb') as key_stream:
-            key = key_stream.read(65537)
-            opened = os.fstat(key_stream.fileno())
-        os.close(key_parent)
-        if len(key) != key_metadata.st_size or (opened.st_dev, opened.st_ino) != (key_metadata.st_dev, key_metadata.st_ino):
-            raise SystemExit('Publisher key changed while reading')
+    import base64, os, re, stat, subprocess, tempfile
+
+    source_directory = Path(source_directory)
+    key_directory = Path(key_directory)
+    source_target = source_directory / 'ondrej-ubuntu-php-noble.sources'
+    key_target = key_directory / 'ondrej-php.gpg'
+    key = base64.b64decode(PHP_PPA_KEY_BASE64, validate=True)
+    if len(key) != 1154 or hashlib.sha256(key).hexdigest() != PHP_PPA_KEY_SHA256:
+        raise SystemExit('Embedded PHP PPA publisher key identity mismatch')
     with tempfile.TemporaryDirectory(prefix='cwp-public-key-inspection-') as key_home:
-        shown = subprocess.run(['gpg', '--batch', '--no-options', '--homedir', key_home, '--no-autostart', '--with-colons', '--show-keys'], input=key, capture_output=True, check=True).stdout.decode('utf-8')
-    if len(re.findall(r'^pub:', shown, re.M)) != 1 or re.findall(r'^fpr:::::::::([A-F0-9]{40}):', shown, re.M)[:1] != [fingerprint]:
+        shown = subprocess.run(
+            ['gpg', '--batch', '--no-options', '--homedir', key_home, '--no-autostart',
+             '--with-colons', '--show-keys'], input=key, capture_output=True, check=True,
+        ).stdout.decode('utf-8')
+    if (len(re.findall(r'^pub:', shown, re.M)) != 1
+            or re.findall(r'^fpr:::::::::([A-F0-9]{40}):', shown, re.M)[:1]
+            != [PHP_PPA_KEY_FINGERPRINT]):
         raise SystemExit('Unexpected PHP PPA signing identity')
-    changed = re.sub(r'^URIs: ' + re.escape(primary) + r'$', 'URIs: ' + mirror, text, count=1, flags=re.M).encode('utf-8')
-    if changed.replace(mirror.encode(), primary.encode(), 1) != original or changed == original:
-        raise SystemExit('Only the exact repository URI may change')
-    isolated = Path('/etc/apt/cwp-sources.list.d')
-    target = isolated / source.name
-    metadata = isolated.lstat()
-    if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_gid != 0
-            or stat.S_IMODE(metadata.st_mode) != 0o755 or os.path.lexists(target)):
-        raise SystemExit('Expected empty protected APT isolation directory')
-    isolated_fd = os.open(isolated, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    if (os.fstat(isolated_fd).st_dev, os.fstat(isolated_fd).st_ino) != (metadata.st_dev, metadata.st_ino):
-        raise SystemExit('APT isolation directory changed while opening')
-    descriptor = os.open(target.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                         0o644, dir_fd=isolated_fd)
-    with os.fdopen(descriptor, 'wb') as stream:
-        os.fchown(stream.fileno(), 0, 0)
-        os.fchmod(stream.fileno(), 0o644)
-        stream.write(changed)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.fsync(isolated_fd)
-    target_descriptor = os.open(target.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=isolated_fd)
-    with os.fdopen(target_descriptor, 'rb') as target_stream:
-        target_metadata = os.fstat(target_stream.fileno())
-        target_data = target_stream.read(65537)
-    os.close(isolated_fd)
-    if (not stat.S_ISREG(target_metadata.st_mode) or target_metadata.st_nlink != 1
-            or (target_metadata.st_uid, target_metadata.st_gid, stat.S_IMODE(target_metadata.st_mode)) != (0, 0, 0o644)
-            or target_data != changed):
-        raise SystemExit('Isolated Noble PHP PPA source was not retained')
-    print('Noble PHP PPA mirror selected; original publisher Signed-By retained: ' + fingerprint)
+
+    source = (
+        'Types: deb\n'
+        'URIs: ' + PHP_PPA_MIRROR + '\n'
+        'Suites: noble\n'
+        'Components: main\n'
+        'Signed-By: ' + str(key_target) + '\n'
+    ).encode('ascii')
+    directories = []
+    for path in (source_directory, key_directory):
+        metadata = path.lstat()
+        if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != 0
+                or metadata.st_gid != 0 or stat.S_IMODE(metadata.st_mode) != expected_mode):
+            raise SystemExit('Unsafe protected APT directory: ' + str(path))
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        opened = os.fstat(descriptor)
+        if (opened.st_dev, opened.st_ino) != (metadata.st_dev, metadata.st_ino):
+            os.close(descriptor)
+            raise SystemExit('Protected APT directory changed while opening: ' + str(path))
+        directories.append(descriptor)
+
+    def write_new(directory_fd, target, data, label):
+        if os.path.lexists(target):
+            raise SystemExit(label + ' already exists')
+        descriptor = os.open(target.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                             0o644, dir_fd=directory_fd)
+        with os.fdopen(descriptor, 'wb') as stream:
+            os.fchown(stream.fileno(), 0, 0)
+            os.fchmod(stream.fileno(), 0o644)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.fsync(directory_fd)
+        descriptor = os.open(target.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory_fd)
+        with os.fdopen(descriptor, 'rb') as stream:
+            retained = stream.read(len(data) + 1)
+            metadata = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1
+                or (metadata.st_uid, metadata.st_gid, stat.S_IMODE(metadata.st_mode))
+                != (0, 0, 0o644) or retained != data):
+            raise SystemExit(label + ' was not retained exactly')
+
+    try:
+        write_new(directories[1], key_target, key, 'Pinned PHP PPA publisher key')
+        write_new(directories[0], source_target, source, 'Pinned Noble PHP PPA source')
+    finally:
+        for descriptor in directories:
+            os.close(descriptor)
+    print('Pinned Noble PHP PPA source installed without Launchpad API access: '
+          + PHP_PPA_KEY_FINGERPRINT)
+
+
+def prepare_php_ppa():
+    _write_pinned_php_ppa('/etc/apt/cwp-sources.list.d', '/etc/apt/cwp-keyrings', 0o755)
+
+
+def prepare_php_ppa_system():
+    _write_pinned_php_ppa('/etc/apt/sources.list.d', '/etc/apt/keyrings', 0o755)
 
 def verify_effective():
     import re, subprocess
@@ -902,6 +930,7 @@ def verify_releases():
 COMMANDS = {
     'prepare-ubuntu': prepare_ubuntu,
     'prepare-php-ppa': prepare_php_ppa,
+    'prepare-php-ppa-system': prepare_php_ppa_system,
     'verify-effective': verify_effective,
     'verify-releases': verify_releases,
 }
