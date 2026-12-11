@@ -10,6 +10,7 @@ $_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME
 $checks=[];$password='Synthetic catalog owner passphrase';
 function cat_ok(string $name,bool $ok): void {global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new RuntimeException($name);}
 function cat_deny(string $name,callable $fn): void {try{$fn();}catch(InvalidArgumentException|RuntimeException $e){if($e instanceof PDOException)throw $e;cat_ok($name,true);return;}cat_ok($name,false);}
+function cat_corrective(string $name,string $message,callable $fn): void {try{$fn();}catch(AdminCorrectiveException $e){cat_ok($name,$e->getMessage()===$message);return;}cat_ok($name,false);}
 function cat_actor(int $id): void {$u=one('SELECT * FROM '.table('users').' WHERE id=?',[$id]);$_SESSION['uid']=$id;$_SESSION['auth_version']=$u['auth_version'];$_SESSION['login_at']=$_SESSION['last_activity']=time();}
 if(($argv[1]??'')==='issue-worker'){cat_actor(1);try{echo catalog_issue(1,(int)$argv[2],(int)$argv[3],2,'Concurrent invoice',str_repeat('e',64));exit;}catch(Throwable $e){fwrite(STDERR,$e->getMessage());exit(1);}}
 try{
@@ -36,15 +37,18 @@ try{
     $id=catalog_save($id,1,array_replace($data,['status'=>'published']));$public=catalog_public();
     cat_ok('Configured price appears in public projection',count($public)===1&&(int)$public[0]['amount_cents']===12510);
     cat_ok('Public projection excludes internal cost and provider reference',!array_key_exists('cost_cents',$public[0])&&!str_contains(json_encode($public),'private-provider-identifier'));
-    cat_deny('Stale product edit rejected',fn()=>catalog_save($id,1,$data));
-    cat_deny('Stale price cannot be silently invoiced',fn()=>catalog_issue(1,$id,1,2,'Manual instructions',str_repeat('1',64)));
+    cat_corrective('Stale product edit rejected','This product changed. Reload and review its latest version before saving.',fn()=>catalog_save($id,1,$data));
+    cat_corrective('Stale price cannot be silently invoiced','This product or price changed. Reload and review the current offer.',fn()=>catalog_issue(1,$id,1,2,'Manual instructions',str_repeat('1',64)));
     $quote=catalog_quote($id,2,3);cat_ok('Integer invoice total includes setup exactly once',$quote['total_cents']===38530);
     foreach([0,101,-1] as $qty)cat_deny('Quantity boundary '.$qty,fn()=>catalog_quote($id,2,$qty));
     $invoice=catalog_issue(1,$id,2,3,'Manual instructions',str_repeat('1',64));$snapshot=catalog_snapshot($invoice);
     cat_ok('Invoice reuses current project and client identities',one('SELECT job_id,amount_cents,status FROM '.table('studio_invoices').' WHERE id=?',[$invoice])==['job_id'=>1,'amount_cents'=>38530,'status'=>'issued']);
     cat_ok('Snapshot excludes private costs and provider IDs',!str_contains(json_encode($snapshot),'private-provider-identifier')&&!array_key_exists('cost_cents',$snapshot));
     cat_ok('Duplicate identical issue returns same invoice',catalog_issue(1,$id,2,3,'Manual instructions',str_repeat('1',64))===$invoice);
-    cat_deny('Duplicate key cannot change invoice details',fn()=>catalog_issue(1,$id,2,4,'Manual instructions',str_repeat('1',64)));
+    $beforeReplay=one('SELECT * FROM '.table('studio_invoices').' WHERE id=?',[$invoice]);
+    $beforeReplaySnapshots=all('SELECT * FROM '.table('catalog_invoice_snapshots').' ORDER BY invoice_id');
+    cat_corrective('Duplicate key cannot change invoice details','Invoice request was already used with different details.',fn()=>catalog_issue(1,$id,2,4,'Manual instructions',str_repeat('1',64)));
+    cat_ok('Rejected changed replay preserves exact invoice and snapshot rows',one('SELECT * FROM '.table('studio_invoices').' WHERE id=?',[$invoice])===$beforeReplay&&all('SELECT * FROM '.table('catalog_invoice_snapshots').' ORDER BY invoice_id')===$beforeReplaySnapshots);
     catalog_save($id,2,array_replace($data,['status'=>'published','amount'=>'500000.00','setup'=>'0.00','title'=>'Changed service']));
     cat_ok('Catalog changes cannot rewrite issued price or text',catalog_snapshot($invoice)===$snapshot&&one('SELECT amount_cents FROM '.table('studio_invoices').' WHERE id=?',[$invoice])['amount_cents']===38530);
     cat_deny('Overflowing invoice rejected',fn()=>catalog_quote($id,3,2));

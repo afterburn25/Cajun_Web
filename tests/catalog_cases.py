@@ -60,7 +60,10 @@ def run_http(env):
     r=admin.post(target,data=issue);inv=db('SELECT i.* FROM ci_studio_invoices i JOIN ci_catalog_invoice_snapshots s ON s.invoice_id=i.id ORDER BY i.id DESC LIMIT 1')[0]
     check('Posted browser amount and currency cannot alter issued invoice',inv['amount_cents']==38530 and inv['currency']=='USD' and inv['status']=='issued')
     r=admin.post(target,data=issue);check('HTTP repeated issue creates one invoice',db('SELECT COUNT(*) AS n FROM ci_studio_invoices')[0]['n']==count+1)
+    before_replay_invoices=db('SELECT * FROM ci_studio_invoices ORDER BY id')
+    before_replay_snapshots=db('SELECT * FROM ci_catalog_invoice_snapshots ORDER BY invoice_id')
     r=admin.post(target,data=dict(issue,quantity='4'));check('HTTP changed duplicate payload denied','already used with different details' in r.text)
+    check('Rejected HTTP changed replay preserves exact invoices and snapshots',db('SELECT * FROM ci_studio_invoices ORDER BY id')==before_replay_invoices and db('SELECT * FROM ci_catalog_invoice_snapshots ORDER BY invoice_id')==before_replay_snapshots)
     alice=requests.Session();submit(alice,BASE+'/existing/portal/index.php','login',{'email':'alice@example.invalid','password':'Synthetic client passphrase 2026'})
     r=alice.get(BASE+'/existing/portal/index.php?job=1');check('Client sees owned immutable catalog invoice','Invoice total: $385.30 USD' in r.text and 'HTTP-DESIGN' in r.text and 'INTERNAL_PROVIDER_ONLY_1938' not in r.text)
     check('Other client cannot view catalog invoice',bob.get(BASE+'/existing/portal/index.php?job=1').status_code==404 and inv['reference'] not in bob.get(BASE+'/existing/portal/index.php?job=2').text)
