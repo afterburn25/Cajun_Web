@@ -160,4 +160,69 @@ ps_ok('Low-year consent cannot impersonate future consent',ps_refuses(fn()=>$pas
 $leap=ps_policy();$leap['effective_at']='2028-02-29T00:00:00Z';$leap['overlap_until']='2028-02-29T00:00:00Z';
 ps_ok('Valid leap-day quote preserves exact instant',PlanSwitch::quote('switch-0017',19,ps_source(),ps_target(),$leap,'owner:7','2027-01-01T00:00:00Z')->policy['effective_at']==='2028-02-29T00:00:00Z');
 
+// Persistence replay is a structural guard, not evidence authentication.
+function ps_restore(array $s, PlanSwitch $original): PlanSwitch {
+    return PlanSwitch::restoreSnapshot($s,$original->id,$original->clientId,count($original->history()),$original->quoteHash());
+}
+foreach ([$quote,$declined,$cancelled,$perpetual,$past] as $original) {
+    $snapshot=$original->persistenceSnapshot();
+    $loaded=ps_restore(json_decode(json_encode($snapshot,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR),$original);
+    ps_ok('Snapshot round trip '.$original->state(),$loaded->persistenceSnapshot()===$snapshot
+        &&$loaded->consent()===$original->consent()
+        &&$loaded->paymentEvidence()===$original->paymentEvidence()
+        &&$loaded->executionEvidence()===$original->executionEvidence());
+}
+$recovery=ps_quote('switch-0018');
+$recovery->accept(19,$recovery->quoteHash(),'2027-01-02T00:00:00Z')
+    ->beginPayment('gateway','2027-01-03T00:00:00Z')
+    ->recordPayment('unknown',hash('sha256','uncertain'),'gateway','2027-01-03T00:00:01Z');
+$loaded=ps_restore($recovery->persistenceSnapshot(),$recovery);
+ps_ok('Restored unknown payment cannot retry or cut over',$loaded->state()===PlanSwitch::PAYMENT_REVIEW
+    &&ps_refuses(fn()=>$loaded->beginPayment('gateway','2027-01-04T00:00:00Z'))
+    &&ps_refuses(fn()=>$loaded->apply(hash('sha256','execution'),'owner:7','2027-01-15T00:00:00Z')));
+$loaded->resolvePayment(true,hash('sha256','readback'),'reviewer:9','2027-01-04T00:00:00Z');
+$paidRestored=ps_restore($loaded->persistenceSnapshot(),$loaded);
+ps_ok('Restored reviewed payment retains evidence and may apply at effective time',$paidRestored->paymentEvidence()===$loaded->paymentEvidence()
+    &&$paidRestored->apply(hash('sha256','cutover'),'owner:7','2027-01-15T00:00:00Z')->state()===PlanSwitch::APPLIED);
+$refusal=ps_quote('switch-0019');
+$refusal->accept(19,$refusal->quoteHash(),'2027-01-02T00:00:00Z')->beginPayment('gateway','2027-01-03T00:00:00Z')
+    ->recordPayment('refused',hash('sha256','refusal'),'gateway','2027-01-03T00:00:01Z');
+ps_ok('Restored refusal remains terminal',ps_refuses(fn()=>ps_restore($refusal->persistenceSnapshot(),$refusal)->beginPayment('gateway','2027-01-04T00:00:00Z')));
+$snapshot=$quote->persistenceSnapshot();
+foreach ([
+    ['schema','unknown'],
+    ['id','other-switch'],
+    ['client_id',20],
+    ['revision',$snapshot['revision']-1],
+    ['quote_hash',str_repeat('0',64)],
+    ['state',PlanSwitch::PAID],
+    ['extra',true],
+] as [$field,$value]) {
+    $bad=$snapshot;$bad[$field]=$value;
+    ps_ok('Snapshot rejects altered '.$field,ps_refuses(fn()=>ps_restore($bad,$quote)));
+}
+$bad=$snapshot;$bad['policy']['credit_cents']++;
+ps_ok('Snapshot rejects altered quote fields',ps_refuses(fn()=>ps_restore($bad,$quote)));
+$bad=$snapshot;array_pop($bad['history']);$bad['revision']--;$bad['state']=PlanSwitch::PAID;
+ps_ok('Snapshot rejects rollback to truncated history',ps_refuses(fn()=>ps_restore($bad,$quote)));
+foreach ([
+    [0,'evidence',str_repeat('0',64)],
+    [1,'actor','client:20'],
+    [1,'at','0069-01-02T00:00:00Z'],
+    [1,'evidence',null],
+    [2,'action','apply'],
+    [2,'evidence',str_repeat('a',64)],
+    [3,'state',PlanSwitch::PAID],
+    [3,'extra','unexpected'],
+] as [$index,$field,$value]) {
+    $bad=$snapshot;$bad['history'][$index][$field]=$value;
+    ps_ok('Snapshot rejects forged event '.$index.'.'.$field,ps_refuses(fn()=>ps_restore($bad,$quote)));
+}
+$bad=$snapshot;$bad['history'][1]='not an event';
+ps_ok('Snapshot rejects malformed event',ps_refuses(fn()=>ps_restore($bad,$quote)));
+$bad=$snapshot;$bad['history']=array_reverse($bad['history']);
+ps_ok('Snapshot rejects reordered history',ps_refuses(fn()=>ps_restore($bad,$quote)));
+$reordered=$snapshot;$reordered['history']=array_map(fn($event)=>array_reverse($event,true),$snapshot['history']);
+ps_ok('Snapshot accepts equivalent JSON object field order',ps_restore($reordered,$quote)->persistenceSnapshot()===$snapshot);
+
 echo 'Software plan switch contract: PASS '.$passed." checks\n";

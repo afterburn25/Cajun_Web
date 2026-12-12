@@ -24,6 +24,12 @@ The quote hash uses a fixed schema order. Reordering PHP input fields cannot cha
 - Cutover requires verified target payment, execution evidence and the agreed effective instant.
 - Every recorded transition is monotonic and append-only in the in-memory history.
 
+## Persistence replay boundary
+
+The versioned snapshot records the immutable quote, quote hash, event sequence, state and revision (the initial quote is revision one). Restore validates the independently supplied expected identity, client, revision and quote hash, reconstructs state by replaying every permitted transition, and rejects malformed, inconsistent or truncated histories. Consent and evidence projections are derived, not trusted as separate mutable fields. Object key order is immaterial; event order is not.
+
+This is an in-memory persistence contract, not database storage or cryptographic authentication. The expected values must originate in an authorized locked database record. A future repository must use transactional compare-and-swap revision checks and append-only events, enforce one active switch per predecessor, and authenticate gateway evidence independently; callers must never supply their own expected revision or trust an unverified evidence digest. Restore must not call a gateway or change entitlements. No SQL schema, gateway coordinator or UI is included in this slice.
+
 ## Required work before activation
 
 This foundation is not an activated switching feature. Gate 1 remains open until all of the following exist and qualify:

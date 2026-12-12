@@ -273,6 +273,116 @@ final class PlanSwitch
         return $this;
     }
 
+    /**
+     * Versioned persistence representation. Revision one is the quote event.
+     * No gateway or entitlement effects are performed when exporting or restoring.
+     */
+    public function persistenceSnapshot(): array
+    {
+        return [
+            'schema' => 'cwp-software-plan-switch-snapshot-v1',
+            'id' => $this->id,
+            'client_id' => $this->clientId,
+            'source' => $this->source,
+            'target' => $this->target,
+            'policy' => $this->policy,
+            'created_at' => $this->createdAt,
+            'quote_hash' => $this->quoteHash(),
+            'revision' => count($this->history),
+            'state' => $this->state,
+            'history' => $this->history,
+        ];
+    }
+
+    /**
+     * Reconstruct from a trusted storage record by replaying the transition contract.
+     *
+     * Expected identity, revision and hash must come from the authorized, locked
+     * database row, not an untrusted request or from the snapshot being validated.
+     * This is structural validation, not authentication of gateway evidence.
+     * The storage coordinator must enforce atomic append, access and concurrency.
+     */
+    public static function restoreSnapshot(
+        array $snapshot,
+        string $expectedId,
+        int $expectedClientId,
+        int $expectedRevision,
+        string $expectedQuoteHash,
+    ): self {
+        self::exactKeys($snapshot, [
+            'schema', 'id', 'client_id', 'source', 'target', 'policy',
+            'created_at', 'quote_hash', 'revision', 'state', 'history',
+        ], 'snapshot');
+        if ($snapshot['schema'] !== 'cwp-software-plan-switch-snapshot-v1'
+            || $snapshot['id'] !== $expectedId || $snapshot['client_id'] !== $expectedClientId
+            || $expectedRevision < 1 || $snapshot['revision'] !== $expectedRevision
+            || !is_string($snapshot['quote_hash']) || !preg_match(self::HASH, $expectedQuoteHash)
+            || !hash_equals($expectedQuoteHash, $snapshot['quote_hash'])
+            || !is_array($snapshot['source']) || !is_array($snapshot['target'])
+            || !is_array($snapshot['policy']) || !is_string($snapshot['created_at'])
+            || !is_string($snapshot['state']) || !is_array($snapshot['history'])
+            || !array_is_list($snapshot['history']) || count($snapshot['history']) !== $expectedRevision) {
+            throw new InvalidArgumentException('Plan switch snapshot identity, revision or shape is invalid.');
+        }
+
+        $events = [];
+        foreach ($snapshot['history'] as $event) {
+            if (!is_array($event)) {
+                throw new InvalidArgumentException('Plan switch snapshot event is invalid.');
+            }
+            $keys = ['at', 'actor', 'action', 'state', 'evidence'];
+            self::exactKeys($event, $keys, 'snapshot event');
+            foreach (['at', 'actor', 'action', 'state'] as $field) {
+                if (!is_string($event[$field])) {
+                    throw new InvalidArgumentException('Plan switch snapshot event field is invalid.');
+                }
+            }
+            if ($event['evidence'] !== null && (!is_string($event['evidence'])
+                || !preg_match(self::HASH, $event['evidence']))) {
+                throw new InvalidArgumentException('Plan switch snapshot event evidence is invalid.');
+            }
+            $events[] = self::ordered($event, $keys);
+        }
+
+        $switch = self::quote(
+            $expectedId, $expectedClientId, $snapshot['source'], $snapshot['target'],
+            $snapshot['policy'], $events[0]['actor'], $snapshot['created_at']
+        );
+        if (!hash_equals($expectedQuoteHash, $switch->quoteHash()) || $switch->history[0] !== $events[0]) {
+            throw new InvalidArgumentException('Plan switch snapshot quote does not match its stored identity.');
+        }
+
+        foreach ($events as $index => $event) {
+            if ($index === 0) {
+                continue;
+            }
+            $actor = $event['actor'];
+            $at = $event['at'];
+            $evidence = $event['evidence'];
+            // Reuse the only valid transitions. Do not hydrate mutable state directly.
+            match ($event['action']) {
+                'accept' => $switch->accept($expectedClientId, $evidence ?? '', $at),
+                'decline' => $switch->decline($expectedClientId, $evidence ?? '', $at),
+                'cancel' => $switch->cancel($actor, $at),
+                'begin-payment' => $switch->beginPayment($actor, $at),
+                'payment-paid' => $switch->recordPayment('paid', $evidence ?? '', $actor, $at),
+                'payment-refused' => $switch->recordPayment('refused', $evidence ?? '', $actor, $at),
+                'payment-unknown' => $switch->recordPayment('unknown', $evidence ?? '', $actor, $at),
+                'resolve-paid' => $switch->resolvePayment(true, $evidence ?? '', $actor, $at),
+                'resolve-not-paid' => $switch->resolvePayment(false, $evidence ?? '', $actor, $at),
+                'apply' => $switch->apply($evidence ?? '', $actor, $at),
+                default => throw new InvalidArgumentException('Plan switch snapshot action is unknown.'),
+            };
+            if ($switch->history[$index] !== $event) {
+                throw new InvalidArgumentException('Plan switch snapshot event does not match replay.');
+            }
+        }
+        if ($switch->state !== $snapshot['state']) {
+            throw new InvalidArgumentException('Plan switch snapshot state does not match replay.');
+        }
+        return $switch;
+    }
+
     public function state(): string { return $this->state; }
     public function consent(): ?array { return $this->consent; }
     public function paymentEvidence(): ?array { return $this->paymentEvidence; }
