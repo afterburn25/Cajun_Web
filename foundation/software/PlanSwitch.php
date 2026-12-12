@@ -328,10 +328,14 @@ final class PlanSwitch
             || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59) {
             throw new InvalidArgumentException('Time must be an explicit UTC instant (YYYY-MM-DDTHH:MM:SSZ).');
         }
-        return gmmktime(
-            (int) $parts[4], (int) $parts[5], (int) $parts[6],
-            (int) $parts[2], (int) $parts[3], (int) $parts[1]
-        );
+        // gmmktime() reinterprets integer years 1 through 100.
+        // Keep the exact four-digit UTC instant that the quote binds.
+        $format = 'Y-m-d\TH:i:s\Z';
+        $date = \DateTimeImmutable::createFromFormat('!' . $format, $at, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format($format) !== $at) {
+            throw new InvalidArgumentException('Time must be an explicit UTC instant (YYYY-MM-DDTHH:MM:SSZ).');
+        }
+        return $date->getTimestamp();
     }
 
     private function transition(string $state, string $actor, string $action, string $at, ?string $evidence): void

@@ -47,7 +47,7 @@ ps_ok('Quote starts immutable and owner-attributed',$quote->state()===PlanSwitch
     ]]);
 ps_ok('Different policy bytes produce a different quote identity',(function()use($hash):bool{
     $policy=ps_policy();$policy['credit_cents']=2501;
-    return !hash_equals($hash,PlanSwitch::quote('switch-0002',19,ps_source(),ps_target(),$policy,'owner:7','2027-01-01T00:00:00Z')->quoteHash());
+    return !hash_equals($hash,PlanSwitch::quote('switch-0001',19,ps_source(),ps_target(),$policy,'owner:7','2027-01-01T00:00:00Z')->quoteHash());
 })());
 ps_ok('Equivalent field order produces the same quote identity',(function()use($hash):bool{
     $source=array_reverse(ps_source(),true);$target=array_reverse(ps_target(),true);$policy=array_reverse(ps_policy(),true);
@@ -136,5 +136,28 @@ ps_ok('Quote history refuses time reversal',(function():bool{
     $switch=ps_quote('switch-0014');
     return ps_refuses(fn()=>$switch->accept(19,$switch->quoteHash(),'2026-12-31T23:59:59Z'));
 })());
+
+// All other quote fields remain identical in these identity checks.
+foreach ([
+    ['policy','policy_hash',hash('sha256','other owner policy')],
+    ['policy','effective_at','2027-01-16T00:00:00Z'],
+    ['target','policy_revision',5],
+    ['target','amount_cents',12901],
+    ['source','paid_through','2027-01-31T00:00:00Z'],
+] as [$part,$field,$value]) {
+    $fields=['source'=>ps_source(),'target'=>ps_target(),'policy'=>ps_policy()];
+    $fields[$part][$field]=$value;
+    $changed=PlanSwitch::quote('switch-0001',19,$fields['source'],$fields['target'],$fields['policy'],'owner:7','2027-01-01T00:00:00Z');
+    ps_ok('Quote binds '.$part.'.'.$field,!hash_equals($hash,$changed->quoteHash()));
+}
+foreach (['0069-01-15T00:00:00Z','2027-02-29T00:00:00Z','2027-01-15T24:00:00Z','2027-01-15T00:00:60Z'] as $invalid) {
+    $policy=ps_policy();$policy['effective_at']=$invalid;
+    ps_ok('Quote rejects invalid or past exact instant '.$invalid,ps_refuses(fn()=>PlanSwitch::quote('switch-0015',19,ps_source(),ps_target(),$policy,'owner:7','2027-01-01T00:00:00Z')));
+}
+$past=ps_quote('switch-0016');$originalHistory=$past->history();
+ps_ok('Low-year consent cannot impersonate future consent',ps_refuses(fn()=>$past->accept(19,$past->quoteHash(),'0069-01-02T00:00:00Z'))
+    &&$past->state()===PlanSwitch::QUOTED&&$past->history()===$originalHistory&&$past->consent()===null);
+$leap=ps_policy();$leap['effective_at']='2028-02-29T00:00:00Z';$leap['overlap_until']='2028-02-29T00:00:00Z';
+ps_ok('Valid leap-day quote preserves exact instant',PlanSwitch::quote('switch-0017',19,ps_source(),ps_target(),$leap,'owner:7','2027-01-01T00:00:00Z')->policy['effective_at']==='2028-02-29T00:00:00Z');
 
 echo 'Software plan switch contract: PASS '.$passed." checks\n";
