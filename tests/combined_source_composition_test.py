@@ -222,6 +222,30 @@ def run(root=ROOT):
                           proof.BETA2_BILLING_REPAIR_SOURCE,
                           proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_CATALOG_COMPARISON_PROOF == 'e59936b8e46529679fa7713f517afddac8d2354b'
+            and proof.BETA2_CATALOG_COMPARISON_PROOF_TREE == 'd143dd9ea7d95dd82d38b348d35f28864e1c733f'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_CATALOG_COMPARISON_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_CATALOG_COMPARISON_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_CATALOG_COMPARISON_PROOF).decode().strip().split()
+            == [proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_BROWSER_RECEIPT_FAILED_PROOF,
+                          proof.BETA2_CATALOG_COMPARISON_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_CATALOG_DISCLOSURE_SOURCE == '88e55999da2ea3e35921afbf671e2a99e7e515ee'
+            and proof.BETA2_CATALOG_DISCLOSURE_SOURCE_TREE == '17444261d6dc9949c10f3ae881f0a3fdcbcbd369'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_CATALOG_DISCLOSURE_SOURCE + '^{tree}').decode().strip()
+            == proof.BETA2_CATALOG_DISCLOSURE_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_CATALOG_DISCLOSURE_SOURCE).decode().strip().split()
+            == [proof.BETA2_CATALOG_COMPARISON_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_CATALOG_COMPARISON_PROOF,
+                          proof.BETA2_CATALOG_DISCLOSURE_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_CATALOG_DISCLOSURE_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -380,10 +404,10 @@ def run(root=ROOT):
     beta2_receipt_repair_entries = proof.entries(
         root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    beta2_billing_entries = proof.entries(root, proof.BETA2_BILLING_REPAIR_SOURCE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_CATALOG_DISCLOSURE_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
                and proof.actual_ordinary(root, path) == proof.git(
-                   root, 'cat-file', 'blob', proof.BETA2_BILLING_REPAIR_SOURCE + ':' + path)
+                   root, 'cat-file', 'blob', proof.BETA2_CATALOG_DISCLOSURE_SOURCE + ':' + path)
                for path in proof.BETA2_BILLING_REPAIR_PATHS)
     assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
                 for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
@@ -1736,10 +1760,10 @@ def run(root=ROOT):
                                  proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
-        billing_index = proof.entries(root, proof.BETA2_BILLING_REPAIR_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_CATALOG_DISCLOSURE_SOURCE)
         for path in sorted(proof.BETA2_BILLING_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path) == proof.git(
-                        root, 'cat-file', 'blob', proof.BETA2_BILLING_REPAIR_SOURCE + ':' + path)
+                        root, 'cat-file', 'blob', proof.BETA2_CATALOG_DISCLOSURE_SOURCE + ':' + path)
                     and fixture_index[path] == billing_index[path])
         passed('Disposable fixture retains six current exact billing repair paths')
         proof.verify_current(fixture)
@@ -5147,6 +5171,7 @@ def run(root=ROOT):
             root, 'cat-file', 'blob', proof.COMPONENTS['account']['commit'] + ':' + catalog_path)
         assert (historical_catalog != current_catalog
                 and b'Rejected HTTP changed replay preserves exact invoices and snapshots' in current_catalog
+                and b'Catalog advanced editor opens through its visible disclosure' in current_catalog
                 and proof.actual_ordinary(fixture, catalog_path) == current_catalog)
         passed('Core catalog comparison retains exact historical bytes and live strengthened invoice checks')
         refuses('Core catalog comparison refuses unrelated current catalog input', lambda: proof.account_call(
@@ -5219,10 +5244,10 @@ def shallow_acceptance(root=ROOT):
                                proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
-        billing_index = proof.entries(root, proof.BETA2_BILLING_REPAIR_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_CATALOG_DISCLOSURE_SOURCE)
         check('Shallow fixture retains six current exact billing repair paths',
               all(proof.actual_ordinary(fixture, path) == proof.git(
-                      root, 'cat-file', 'blob', proof.BETA2_BILLING_REPAIR_SOURCE + ':' + path)
+                      root, 'cat-file', 'blob', proof.BETA2_CATALOG_DISCLOSURE_SOURCE + ':' + path)
                   and fixture_index[path] == billing_index[path]
                   for path in proof.BETA2_BILLING_REPAIR_PATHS))
         before = proof.history_state(fixture)
