@@ -109,7 +109,13 @@ def run_browser(env,browser):
     run_http(env)
     context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce');p=context.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(ADMIN+'?view=login');p.locator('[name=email]').fill('owner@example.invalid');p.locator('[name=password]').fill(OWNER);p.locator('form button').click();p.wait_for_url('**/admin/index.php?view=dashboard');p.goto(CATALOG)
-    form=p.locator('form').filter(has=p.locator('[name=action][value=catalog_save]'))
+    advanced=p.locator('#catalog-advanced-tools')
+    expect(advanced).to_have_count(1)
+    if not advanced.evaluate('(el)=>el.open'):
+        advanced.locator(':scope > summary').click()
+    check('Catalog advanced editor opens through its visible disclosure',advanced.evaluate('(el)=>el.open'))
+    form=advanced.locator('#product-editor form').filter(has=p.locator('[name=action][value=catalog_save]'))
+    expect(form.locator('[name=sku]')).to_be_visible()
     for key,value in product_data(sku='BROWSER-CARE',title='Website care for one month',family='maintenance',status='published',term='month',amount='99.95',setup='5.00').items():
         field=form.locator('[name='+key+']')
         if key in ['family','status','term']:field.select_option(value)
