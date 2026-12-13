@@ -50,6 +50,9 @@ AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS = (
 )
 AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE = list(
     AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS) * 4
+# Exact preserved runner observation 16659144132: four identical first-attempt
+# warnings, same terminal state, cached Azure datasource and zero hard errors.
+AZURE_IMDS_FIRST_ATTEMPT_SEQUENCE = [AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS[0]] * 4
 AZURE_IMDS_REVIEWED_WARNINGS = frozenset(
     (AZURE_IMDS_TRANSIENT_WARNING,) + AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS)
 
@@ -257,8 +260,10 @@ def cloud_init_state_allowed(returncode, state):
         and state.get('detail') == 'DataSourceAzure [seed=/dev/sr0]')
     degraded_extended = (
         degraded_common
-        and recoverable == {
-            'WARNING': AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE}
+        and recoverable in (
+            {'WARNING': AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE},
+            {'WARNING': AZURE_IMDS_FIRST_ATTEMPT_SEQUENCE},
+        )
         and state.get('detail') == 'DataSourceAzure [seed=/var/lib/waagent]')
     degraded = degraded_reprovision or degraded_extended
     return severity_counts if ordinary or degraded else None

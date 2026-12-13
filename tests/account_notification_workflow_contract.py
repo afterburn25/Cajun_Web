@@ -38,7 +38,7 @@ APPLICATION_PPA_WORKFLOW_SHA256 = '15d323a74913188287c28abae8bad5f54b18585cc1780
 UPLOAD_ARTIFACT_PIN = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
 DOWNLOAD_ARTIFACT_PIN = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
 APT_PREPARATION_SCRIPT = '.github/scripts/prepare_ubuntu_apt.py'
-APT_PREPARATION_SHA256 = '8ac8d23b194aac605c21c0aed5c8bfe41e9d6aec7e22403b578d739f94e15210'
+APT_PREPARATION_SHA256 = 'c54253370dbb155d77879e453358db40e7f3b7a15b954bb816d4e4af6d92a797'
 LEGACY_SHA256 = '978f1d4d2f6e9ef26436d0b21b5c3136440544fe179c1a890370a144d621cde8'
 PROTECTED_SHA256 = 'c3a2cf408833a8dcf5ec661a8e5e89b8201bb49019885cb97ddfeb56dc0da185'
 WORKFLOW_SHA256 = '13044f327b3b5f3673ebe227b95db6befb5d151fdb5671012a8947db59d83cb2'
@@ -308,7 +308,25 @@ def cloud_init_terminal_state_cases():
         'recoverable_errors': {'WARNING': extended_sequence},
         'detail': 'DataSourceAzure [seed=/var/lib/waagent]',
     }
+    first_attempt_degraded = {
+        **extended_degraded,
+        'recoverable_errors': {'WARNING': [extended_warnings[0]] * 4},
+    }
     cases = (
+        ('Structured cloud-init guard accepts exactly four reviewed first-attempt warnings',
+         allowed(2, first_attempt_degraded) == {'WARNING': 4}),
+        ('Structured cloud-init guard rejects three first-attempt warnings',
+         allowed(2, {**first_attempt_degraded,
+                     'recoverable_errors': {'WARNING': [extended_warnings[0]] * 3}}) is None),
+        ('Structured cloud-init guard rejects five first-attempt warnings',
+         allowed(2, {**first_attempt_degraded,
+                     'recoverable_errors': {'WARNING': [extended_warnings[0]] * 5}}) is None),
+        ('Structured cloud-init guard rejects mixed four-warning sequences',
+         allowed(2, {**first_attempt_degraded,
+                     'recoverable_errors': {'WARNING': [extended_warnings[0]] * 3
+                                            + [extended_warnings[1]]}}) is None),
+        ('Structured cloud-init guard rejects four warnings with a hard error',
+         allowed(2, {**first_attempt_degraded, 'errors': ['fixture failure']}) is None),
         ('Structured cloud-init guard accepts ordinary terminal completion',
          allowed(0, done) == {}),
         ('Structured cloud-init guard accepts disabled terminal completion',
