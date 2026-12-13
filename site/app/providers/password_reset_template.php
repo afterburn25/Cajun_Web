@@ -279,7 +279,7 @@ function provider_password_reset_template_recover_finished(string $requestId,str
         provider_password_reset_template_actor($password);[$r]=provider_password_reset_template_authorize_request($requestId);
         if($r['terminal']!==null)throw new RuntimeException('This dispatch already has completion history.');
         one('SELECT id FROM '.table('provider_operations').' WHERE idempotency_key=? FOR UPDATE',[$r['grant']['consumed_key']]);$r=provider_password_reset_template_request($requestId);
-        if(!hash_equals($reviewedLedgerHash,provider_password_reset_template_finished($r)))throw new RuntimeException('The reviewed dispatch completion changed. Reload its history.');
+        if(!hash_equals($reviewedLedgerHash,provider_password_reset_template_finished($r)))throw new AdminCorrectiveException('The reviewed dispatch completion changed. Reload its history.');
         provider_password_reset_template_terminal($r,'attempted');return provider_password_reset_template_summary(provider_password_reset_template_request($requestId));
     }));
 }

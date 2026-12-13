@@ -24,5 +24,5 @@ foreach(['license_finance_subscription_sandbox_initial','license_finance_subscri
         if($name==='license_finance_subscription_sandbox_initial')continue;
         throw new \RuntimeException('Missing source function '.$name);
     }
-    eval('namespace FinanceEnrollmentPayoff; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; '.$match[0]);
+    eval('namespace FinanceEnrollmentPayoff; use \\AdminCorrectiveException; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; '.$match[0]);
 }

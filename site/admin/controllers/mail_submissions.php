@@ -59,7 +59,7 @@ function mail_submissions_admin_data(string $view):array {
 }
 function mail_submissions_admin_render(string $view,string $error):void {
     header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer');
-    try {$actor=mail_accounts_actor(false);if(!mail_drafts_admin_access($actor))throw new RuntimeException('Current email Send permission is required.');}
+    try {$actor=mail_accounts_actor(false);if(!mail_drafts_admin_access($actor))throw new AdminCorrectiveException('Current email Send permission is required.');}
     catch(InvalidArgumentException|RuntimeException $e) {
         if($e instanceof PDOException)throw $e;http_response_code(403);admin_head('Email access unavailable','mailboxes',require_admin());echo '<p class="notice error" role="alert">'.esc($e->getMessage()).'</p>';admin_foot();exit;
     }

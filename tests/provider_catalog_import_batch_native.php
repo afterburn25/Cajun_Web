@@ -12,7 +12,7 @@ $root=dirname(__DIR__);$private=$root.'/test-runtime/provider-catalog-batch-priv
 $checks=[];$reportReady=false;$password='Synthetic batch catalog owner';$secret='SYNTHETIC_BATCH_GENERAL_KEY';$calls=0;$status=200;
 $types=array_map(static fn(int $id)=>['id'=>$id,'label'=>'Batch hosting '.$id,'image'=>'https://private.invalid/not-imported','price'=>999],range(1,125));
 function pcbn_ok(string $name,bool $passed):void{global $checks;$checks[]=['name'=>$name,'passed'=>$passed];if(!$passed)throw new RuntimeException($name);}
-function pcbn_deny(string $name,callable $call):void{try{$call();}catch(InvalidArgumentException|RuntimeException|LogicException $e){if($e instanceof PDOException)throw $e;pcbn_ok($name,true);return;}pcbn_ok($name,false);}
+function pcbn_deny(string $name,callable $call,?string $correction=null):void{try{$call();}catch(InvalidArgumentException|RuntimeException|LogicException $e){if($e instanceof PDOException)throw $e;pcbn_ok($name,$correction===null||($e instanceof AdminCorrectiveException&&$e->getMessage()===$correction));return;}pcbn_ok($name,false);}
 function pcbn_path(string $path):void{for($p=$path;;$p=$parent){if(is_link($p))throw new RuntimeException('Fixture paths must have no symbolic links.');$parent=dirname($p);if($parent===$p)break;}}
 function pcbn_actor(int $id=1):void{$u=one('SELECT * FROM '.table('users').' WHERE id=?',[$id]);$_SESSION=['uid'=>$id,'auth_version'=>$u['auth_version'],'login_at'=>time(),'last_activity'=>time()];unset($GLOBALS['cwp_settings']);}
 function pcbn_state():string{
@@ -63,7 +63,7 @@ try{
     try { pcbn_deny('Batch requires current owner password — invalid current session',fn()=>provider_catalog_import_batch($hash,'month','BATCH','')); } finally { $_SESSION=$sessionBeforeDenial; }
     $_GET['support']='synthetic';try{pcbn_deny('Batch rejects support context',fn()=>pcbn_batch($hash));}finally{unset($_GET['support']);}
     pcbn_actor(2);pcbn_deny('Batch rejects ordinary fully privileged administrator',fn()=>pcbn_batch($hash));pcbn_actor();
-    pcbn_deny('Batch refuses stale preview hash',fn()=>pcbn_batch(str_repeat('f',64)));
+    pcbn_deny('Batch refuses stale preview hash',fn()=>pcbn_batch(str_repeat('f',64)),'The observed hosting types or your access changed. Review the preview again before importing.');
     pcbn_ok('Authority and stale-review refusals leave complete business media audit state exact',pcbn_state()===$before&&$calls===$beforeCalls);
     $collision=catalog_save(0,0,array_replace($edit,['sku'=>'BATCH-99','title'=>'Separate existing product']));$before=pcbn_state();
     pcbn_deny('Deterministic SKU collision beyond first fifty prevents every insertion',fn()=>pcbn_batch($hash));pcbn_ok('SKU collision is atomic and makes no provider call',pcbn_state()===$before&&$calls===$beforeCalls);

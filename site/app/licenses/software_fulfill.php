@@ -28,20 +28,28 @@ function software_fulfill_paid_order(int $invoiceId):?array{
             throw new RuntimeException('Order does not match the original price and invoice.');
         }
         $policy=software_order_policy_snapshot($order);
+        $editionRules=software_order_edition_rules_snapshot($order);
+        if($editionRules!==null&&$order['billing_term']!=='once'
+            &&(int)$editionRules['license_duration_days']>0){
+            throw new RuntimeException('Recurring software order has an incompatible fixed license duration. Owner review is required before fulfillment.');
+        }
         if(!software_dependencies_satisfied((int)$order['client_id'],$policy['dependency_skus'])){
             throw new RuntimeException('Paid software dependency requirements are not currently satisfied. Owner review is required before fulfillment.');
         }
         $name=one('SELECT name FROM '.table('studio_clients').' WHERE id=?',[$order['client_id']])['name'];
         $first=null;
-        $expiry=null;$type='standard';
+        $expiry=null;$type='standard';$now=new DateTimeImmutable('now',new DateTimeZone('UTC'));
         if($order['billing_term']!=='once'){
             $type='temporary';
-            $now=new DateTimeImmutable('now',new DateTimeZone('UTC'));
             $expiry=software_subscription_extend_expiry(
                 $now->format('Y-m-d H:i:s'),
                 $order['billing_term']==='year'?12:1,
                 $now
             );
+        }
+        if($editionRules!==null&&(int)$editionRules['license_duration_days']>0){
+            $type='temporary';$durationExpiry=$now->modify('+'.(int)$editionRules['license_duration_days'].' days')->format('Y-m-d H:i:s');
+            if($expiry===null||$durationExpiry<$expiry)$expiry=$durationExpiry;
         }
         for($unit=1;$unit<=(int)$order['quantity'];$unit++){
             $existing=one('SELECT l.* FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=? AND e.unit_number=?',
