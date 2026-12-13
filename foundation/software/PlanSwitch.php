@@ -480,3 +480,204 @@ final class PlanSwitch
         ];
     }
 }
+
+
+/**
+ * Isolated MySQL/MariaDB storage adapter. Not registered in the application
+ * schema, checkout, gateway, or entitlement routes. Authorization and evidence
+ * authentication are the caller's responsibility; no external effects here.
+ */
+final class PlanSwitchStore
+{
+    private string $quotes;
+    private string $events;
+
+    public function __construct(private readonly \PDO $pdo, string $prefix)
+    {
+        if (!preg_match('/^[a-z][a-z0-9_]{0,31}_\z/', $prefix)
+            || $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'mysql'
+            || $pdo->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
+            throw new InvalidArgumentException('Plan switch store requires a validated prefix and MySQL exception-mode PDO.');
+        }
+        $this->quotes = "\x60" . $prefix . "software_switch_quotes\x60";
+        $this->events = "\x60" . $prefix . "software_switch_events\x60";
+    }
+
+    /** Additive schema proposal only. Never executes DDL. Migration owner must qualify it. */
+    public function schemaStatements(): array
+    {
+        return [
+            "CREATE TABLE {$this->quotes} (
+                switch_id VARBINARY(96) NOT NULL PRIMARY KEY,
+                client_id BIGINT UNSIGNED NOT NULL,
+                source_license_id BIGINT UNSIGNED NOT NULL,
+                active_source_license_id BIGINT UNSIGNED NULL,
+                quote_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                revision BIGINT UNSIGNED NOT NULL,
+                state VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                snapshot_json LONGTEXT NOT NULL,
+                UNIQUE KEY active_source (active_source_license_id),
+                KEY client_switch (client_id, switch_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+            "CREATE TABLE {$this->events} (
+                switch_id VARBINARY(96) NOT NULL,
+                revision BIGINT UNSIGNED NOT NULL,
+                event_json LONGTEXT NOT NULL,
+                PRIMARY KEY (switch_id, revision),
+                FOREIGN KEY (switch_id) REFERENCES {$this->quotes} (switch_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        ];
+    }
+
+    /** Only an authorized initial quote may be inserted. Duplicate IDs or active source IDs fail. */
+    public function create(PlanSwitch $quote): void
+    {
+        $snapshot = $quote->persistenceSnapshot();
+        if ($snapshot['revision'] !== 1 || $quote->state() !== PlanSwitch::QUOTED) {
+            throw new InvalidArgumentException('Only an initial quote can be stored.');
+        }
+        $this->transaction(function () use ($quote, $snapshot): void {
+            $this->execute("INSERT INTO {$this->quotes}
+                (switch_id, client_id, source_license_id, active_source_license_id,
+                 quote_hash, revision, state, snapshot_json) VALUES (?,?,?,?,?,?,?,?)", [
+                $quote->id, $quote->clientId, $quote->source['license_id'], $quote->source['license_id'],
+                $quote->quoteHash(), 1, $quote->state(), self::encode($snapshot),
+            ]);
+            $this->insertEvent($quote->id, 1, $snapshot['history'][0]);
+        });
+    }
+
+    /** The caller must authorize the client before reading. A consistent row/event read uses a lock. */
+    public function load(string $id, int $authorizedClientId): PlanSwitch
+    {
+        return $this->transaction(fn(): PlanSwitch => $this->loadLocked($id, $authorizedClientId));
+    }
+
+    /**
+     * Atomically append exactly one transition. The caller supplies a proposed
+     * transition computed from an authorized load and independently verified evidence.
+     * Stale writers, altered quotes and rewritten event prefixes are rejected.
+     */
+    public function append(PlanSwitch $proposed, int $authorizedClientId, int $expectedRevision): void
+    {
+        if ($authorizedClientId < 1 || $proposed->clientId !== $authorizedClientId || $expectedRevision < 1) {
+            throw new InvalidArgumentException('Plan switch write identity is invalid.');
+        }
+        $this->transaction(function () use ($proposed, $authorizedClientId, $expectedRevision): void {
+            $current = $this->loadLocked($proposed->id, $authorizedClientId);
+            $before = $current->persistenceSnapshot();
+            $after = $proposed->persistenceSnapshot();
+            if ($before['revision'] !== $expectedRevision
+                || $after['revision'] !== $expectedRevision + 1
+                || !hash_equals($before['quote_hash'], $after['quote_hash'])
+                || array_slice($after['history'], 0, $expectedRevision) !== $before['history']) {
+                throw new LogicException('Plan switch revision or append-only history conflict.');
+            }
+            // Replay the proposed record, including the exact new transition.
+            PlanSwitch::restoreSnapshot($after, $current->id, $authorizedClientId,
+                $expectedRevision + 1, $current->quoteHash());
+            $this->insertEvent($current->id, $expectedRevision + 1, $after['history'][$expectedRevision]);
+            $active = self::activeSource($proposed);
+            $statement = $this->execute("UPDATE {$this->quotes} SET
+                revision=?, state=?, snapshot_json=?, active_source_license_id=?
+                WHERE switch_id=? AND client_id=? AND revision=?", [
+                $after['revision'], $after['state'], self::encode($after), $active,
+                $current->id, $authorizedClientId, $expectedRevision,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                throw new LogicException('Plan switch compare-and-swap failed.');
+            }
+        });
+    }
+
+    private function loadLocked(string $id, int $clientId): PlanSwitch
+    {
+        if ($clientId < 1 || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}\z/', $id)) {
+            throw new InvalidArgumentException('Plan switch read identity is invalid.');
+        }
+        $row = $this->execute("SELECT * FROM {$this->quotes} WHERE switch_id=? AND client_id=? FOR UPDATE",
+            [$id, $clientId])->fetch(\PDO::FETCH_ASSOC);
+        if ($row === false) {
+            throw new LogicException('Plan switch is not available.');
+        }
+        $snapshot = self::decode($row['snapshot_json']);
+        $revision = (int) $row['revision'];
+        $switch = PlanSwitch::restoreSnapshot($snapshot, $id, $clientId, $revision, $row['quote_hash']);
+        $active = self::activeSource($switch);
+        if ($row['state'] !== $switch->state()
+            || (string) $row['source_license_id'] !== (string) $switch->source['license_id']
+            || ($active === null ? $row['active_source_license_id'] !== null
+                : (string) $row['active_source_license_id'] !== (string) $active)) {
+            throw new LogicException('Plan switch storage metadata disagrees with replay.');
+        }
+        $events = $this->execute("SELECT revision,event_json FROM {$this->events}
+            WHERE switch_id=? ORDER BY revision FOR UPDATE", [$id])->fetchAll(\PDO::FETCH_ASSOC);
+        $history = $switch->history();
+        if (count($events) !== $revision) {
+            throw new LogicException('Plan switch event ledger is incomplete.');
+        }
+        foreach ($events as $i => $event) {
+            if ((string) $event['revision'] !== (string) ($i + 1)
+                || self::decode($event['event_json']) !== $history[$i]) {
+                throw new LogicException('Plan switch event ledger disagrees with replay.');
+            }
+        }
+        return $switch;
+    }
+
+    private static function activeSource(PlanSwitch $switch): ?int
+    {
+        return in_array($switch->state(), [
+            PlanSwitch::DECLINED, PlanSwitch::CANCELLED, PlanSwitch::PAYMENT_REFUSED, PlanSwitch::APPLIED,
+        ], true) ? null : $switch->source['license_id'];
+    }
+
+    private function insertEvent(string $id, int $revision, array $event): void
+    {
+        $this->execute("INSERT INTO {$this->events} (switch_id,revision,event_json) VALUES (?,?,?)",
+            [$id, $revision, self::encode($event)]);
+    }
+
+    private function execute(string $sql, array $params): \PDOStatement
+    {
+        $statement = $this->pdo->prepare($sql);
+        foreach ($params as $i => $value) {
+            $statement->bindValue($i + 1, $value, $value === null ? \PDO::PARAM_NULL
+                : (is_int($value) ? \PDO::PARAM_INT : \PDO::PARAM_STR));
+        }
+        $statement->execute();
+        return $statement;
+    }
+
+    private function transaction(callable $operation): mixed
+    {
+        if ($this->pdo->inTransaction()) {
+            throw new LogicException('Plan switch store must own its transaction.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $result = $operation();
+            $this->pdo->commit();
+            return $result;
+        } catch (\Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private static function encode(array $value): string
+    {
+        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
+    private static function decode(string $value): array
+    {
+        $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            throw new LogicException('Plan switch storage JSON is invalid.');
+        }
+        return $decoded;
+    }
+}

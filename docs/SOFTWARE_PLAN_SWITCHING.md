@@ -30,6 +30,12 @@ The versioned snapshot records the immutable quote, quote hash, event sequence, 
 
 This is an in-memory persistence contract, not database storage or cryptographic authentication. The expected values must originate in an authorized locked database record. A future repository must use transactional compare-and-swap revision checks and append-only events, enforce one active switch per predecessor, and authenticate gateway evidence independently; callers must never supply their own expected revision or trust an unverified evidence digest. Restore must not call a gateway or change entitlements. No SQL schema, gateway coordinator or UI is included in this slice.
 
+## Isolated SQL storage adapter (not activated)
+
+`PlanSwitchStore` supplies an additive InnoDB schema proposal and an explicit PDO repository for initial quotes, locked reads and single-event appends. It never runs DDL or calls a payment gateway. Quote and event writes share a transaction; client-scoped row locks, expected revision compare-and-swap and exact history-prefix comparison reject stale or rewritten transitions. A nullable unique active predecessor key blocks a second nonterminal switch for the same license. Terminal history remains retained. The separate event ledger is checked against structural replay on every load.
+
+The caller must authorize the client, verify current license/catalog/policy eligibility, and independently authenticate payment evidence before passing a transition. The adapter owns its short database transaction and refuses a caller-owned transaction; a future entitlement cutover coordinator needs a deliberately reviewed shared-transaction design before activation. No runtime schema registration, migration dispatch, gateway attempt identity, checkout route, or entitlement mutation is included. Run the isolated native storage fixture against a disposable MySQL/MariaDB database with `CWP_SWITCH_TEST_DSN`, `CWP_SWITCH_TEST_USER` and `CWP_SWITCH_TEST_PASS` set; it creates and removes only randomly prefixed tables. Concurrent multi-process tests, installation/upgrade registration and exact-source acceptance remain required.
+
 ## Required work before activation
 
 This foundation is not an activated switching feature. Gate 1 remains open until all of the following exist and qualify:
