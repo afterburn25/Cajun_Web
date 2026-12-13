@@ -281,6 +281,35 @@ def run(root=ROOT):
                           proof.BETA2_IMPORT_FAILED_PROOF,
                           proof.BETA2_IMPORT_REPAIR_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_IMPORT_REPAIR_PATHS)]
+            and proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF == 'f6cc40c2ba88e48dc0e99b78359701848eb5fffb'
+            and proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE == '3cbccf786cf1da1ccd036a85ede510cb0fd4fd13'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_IMPORT_REPAIR_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_IMPORT_REPAIR_SOURCE,
+                          proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_RUNNER_PROFILE_SOURCE == '33ddb384a6c3a340b832dfeedcdb0e7f64ccbe2d'
+            and proof.BETA2_RUNNER_PROFILE_SOURCE_TREE == '2899d74b1d3107e0eb2835f195192b3449fae6a3'
+            and proof.BETA2_RUNNER_PROFILE_PATHS == frozenset((
+                '.github/scripts/prepare_ubuntu_apt.py',
+                'tests/account_notification_workflow_contract.py',
+            ))
+            and proof.BETA2_RUNNER_PROFILE_PATHS <= proof.BETA2_RECEIPT_REPAIR_PATHS
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_RUNNER_PROFILE_SOURCE + '^{tree}').decode().strip()
+            == proof.BETA2_RUNNER_PROFILE_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_RUNNER_PROFILE_SOURCE).decode().strip().split()
+            == [proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_RUNNER_CHECKSUM_FAILED_PROOF,
+                          proof.BETA2_RUNNER_PROFILE_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_RUNNER_PROFILE_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -411,6 +440,19 @@ def run(root=ROOT):
             ['source_sha256']['tests/database_schema_action_policy.php']
             == 'af06296416c48856b3272ae12bf136812cfced28143a9665de8afa3cb67556bd')
     passed('Beta.2 repairs admit only the exact Azure profile and restore the complete historical database receipt')
+    runner_profile_script = proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_RUNNER_PROFILE_SOURCE
+        + ':.github/scripts/prepare_ubuntu_apt.py')
+    runner_profile_test = proof.git(
+        root, 'cat-file', 'blob', proof.BETA2_RUNNER_PROFILE_SOURCE
+        + ':tests/account_notification_workflow_contract.py')
+    assert (hashlib.sha256(runner_profile_script).hexdigest()
+            == 'c54253370dbb155d77879e453358db40e7f3b7a15b954bb816d4e4af6d92a797'
+            and b'AZURE_IMDS_FIRST_ATTEMPT_SEQUENCE = [AZURE_IMDS_EXTENDED_TRANSIENT_WARNINGS[0]] * 4'
+            in runner_profile_script
+            and b'rejects mixed four-warning sequences' in runner_profile_test
+            and b'rejects four warnings with a hard error' in runner_profile_test)
+    passed('Beta.2 runner profile binds the observed four-warning sequence and bounded negative controls')
     assert (receipt_repair_script.count(
                 b"PHP_PPA_KEY_FINGERPRINT = 'B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6'") == 1
             and receipt_repair_script.count(
@@ -437,7 +479,7 @@ def run(root=ROOT):
     beta2_raw_index = proof.raw_current_index_entries(root)
     beta2_repair_entries = proof.entries(root, proof.BETA2_REPAIR_SOURCE)
     beta2_receipt_repair_entries = proof.entries(
-        root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        root, proof.BETA2_RUNNER_PROFILE_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
     beta2_billing_entries = proof.entries(root, proof.BETA2_IMPORT_REPAIR_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
@@ -1788,11 +1830,11 @@ def run(root=ROOT):
                                else proof.ordinary(root, path))
             target.chmod(0o644)
         fixture_index = proof.raw_current_index_entries(fixture)
-        repair_index = proof.entries(root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        repair_index = proof.entries(root, proof.BETA2_RUNNER_PROFILE_SOURCE)
         for path in sorted(proof.BETA2_RECEIPT_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path)
                     == proof.git(root, 'cat-file', 'blob',
-                                 proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+                                 proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
         billing_index = proof.entries(root, proof.BETA2_IMPORT_REPAIR_SOURCE)
@@ -5272,11 +5314,11 @@ def shallow_acceptance(root=ROOT):
                                else proof.ordinary(root, path))
             target.chmod(0o644)
         fixture_index = proof.raw_current_index_entries(fixture)
-        repair_index = proof.entries(root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
+        repair_index = proof.entries(root, proof.BETA2_RUNNER_PROFILE_SOURCE)
         check('Shallow fixture retains all seven exact beta.2 repair bytes and index entries',
               all(proof.actual_ordinary(fixture, path)
                   == proof.git(root, 'cat-file', 'blob',
-                               proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
+                               proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
         billing_index = proof.entries(root, proof.BETA2_IMPORT_REPAIR_SOURCE)
