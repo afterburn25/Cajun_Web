@@ -300,7 +300,7 @@ function setup_expected_files(): array { return [
     'app/projects/progress_activity.php'=>'c16195fcc3e92a9038ee66f2ed5cd9c321f246054538dfdb161336d76a86a792',
     'app/projects/progress_forms.php'=>'d56be0c0dd368c5bf58d70cf5be8fb41097ffd48cff900707bda74d4348df246',
     'app/projects/reviews.php'=>'fffd404534c4d73455a37b2e1ac69a4b48ad29c0ba9529a91821cdb18c16d7b1',
-    'app/providers/catalog_import.php'=>'3af391fe55987f2552c792ac60ba70516f3b48341d63d95d1c00b8f3b77cecdd',
+    'app/providers/catalog_import.php'=>'8e9dd274468b5a67a9dbb07ac879309c7ce92d9a3a9cff28bc55eb944da00b90',
     'app/providers/catalog_import_document.php'=>'8b5e856479a5cd09ebfcd855f9453715bf4db9737214fb256208c040250746d0',
     'app/providers/catalog_import_storage.php'=>'a922075d0d7a6499534678265617e0d017949b241dc3436f2b0f4ed4ebd7bdc7',
     'app/providers/catalog_variants.php'=>'d1569b1ce6c5a6931a50875e80fc7a99da2a243fa939f94cdc7783b4f3a3ed9a',
