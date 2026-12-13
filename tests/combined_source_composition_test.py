@@ -73,7 +73,18 @@ def run(root=ROOT):
             ))
             and proof.BETA2_BILLING_REPAIR_PATHS == (proof.BETA2_CATALOG_REPAIR_PATHS
                                                     | proof.BETA2_PAYMENT_REPAIR_PATHS)
-            and not proof.BETA2_BILLING_REPAIR_PATHS & (beta2_additions
+            and proof.BETA2_IMPORT_REPAIR_PATHS == frozenset((
+                'site/app/providers/catalog_import.php',
+                'site/install/inventory.generated.php',
+                'tests/provider_catalog_import_native.php',
+                'tests/provider_catalog_import_batch_native.php',
+            ))
+            and proof.BETA2_IMPORT_REPAIR_PATHS & proof.BETA2_BILLING_REPAIR_PATHS
+            == {proof.INVENTORY}
+            and proof.BETA2_CURRENT_REPAIR_PATHS == (proof.BETA2_BILLING_REPAIR_PATHS
+                                                    | proof.BETA2_IMPORT_REPAIR_PATHS)
+            and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 9
+            and not proof.BETA2_CURRENT_REPAIR_PATHS & (beta2_additions
                     | proof.BETA2_PROOF_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS))
     passed('Beta.2 source range and repairs are finite, exact and disjoint from its proof')
     assert (proof.BETA2_SOURCE_PARENT
@@ -246,6 +257,30 @@ def run(root=ROOT):
                           proof.BETA2_CATALOG_COMPARISON_PROOF,
                           proof.BETA2_CATALOG_DISCLOSURE_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_CATALOG_DISCLOSURE_PATHS)]
+            and proof.BETA2_IMPORT_FAILED_PROOF == 'd1056f22cfc244b331cdd5cb24b752ebfc95dec7'
+            and proof.BETA2_IMPORT_FAILED_PROOF_TREE == '039e95fb1bf485335fe8be4ca3b2abcae1255541'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_IMPORT_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_IMPORT_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_IMPORT_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_CATALOG_DISCLOSURE_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_CATALOG_DISCLOSURE_SOURCE,
+                          proof.BETA2_IMPORT_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_IMPORT_REPAIR_SOURCE == '2ab3c944ede5b375e89e41e72919aa8cf0ed7202'
+            and proof.BETA2_IMPORT_REPAIR_SOURCE_TREE == 'deeda76094d9f51092adcae88c1caa08eba183d8'
+            and proof.git(root, 'rev-parse',
+                          proof.BETA2_IMPORT_REPAIR_SOURCE + '^{tree}').decode().strip()
+            == proof.BETA2_IMPORT_REPAIR_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P',
+                          proof.BETA2_IMPORT_REPAIR_SOURCE).decode().strip().split()
+            == [proof.BETA2_IMPORT_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_IMPORT_FAILED_PROOF,
+                          proof.BETA2_IMPORT_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_IMPORT_REPAIR_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -254,7 +289,7 @@ def run(root=ROOT):
             ).decode().splitlines()
             == ['M\t' + path for path in sorted(
                 proof.BETA2_REPAIR_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS
-                | proof.BETA2_BILLING_REPAIR_PATHS | proof.BETA2_PROOF_PATHS)]
+                | proof.BETA2_CURRENT_REPAIR_PATHS | proof.BETA2_PROOF_PATHS)]
             and proof.git(root, 'rev-parse', proof.BETA2_SOURCE + ':'
                           + 'docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md')
             .decode().strip()
@@ -404,11 +439,11 @@ def run(root=ROOT):
     beta2_receipt_repair_entries = proof.entries(
         root, proof.BETA2_RECEIPT_REPAIR_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    beta2_billing_entries = proof.entries(root, proof.BETA2_CATALOG_DISCLOSURE_SOURCE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_IMPORT_REPAIR_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
                and proof.actual_ordinary(root, path) == proof.git(
-                   root, 'cat-file', 'blob', proof.BETA2_CATALOG_DISCLOSURE_SOURCE + ':' + path)
-               for path in proof.BETA2_BILLING_REPAIR_PATHS)
+                   root, 'cat-file', 'blob', proof.BETA2_IMPORT_REPAIR_SOURCE + ':' + path)
+               for path in proof.BETA2_CURRENT_REPAIR_PATHS)
     assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
                 for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
             and all(beta2_raw_index[path] == beta2_repair_entries[path]
@@ -420,7 +455,7 @@ def run(root=ROOT):
         assert all(beta2_projected_index[path] == beta2_base_entries[path]
                    for path in (proof.BETA2_REPAIR_PATHS
                                  | proof.BETA2_RECEIPT_REPAIR_PATHS))
-        for path in sorted(proof.BETA2_BILLING_REPAIR_PATHS):
+        for path in sorted(proof.BETA2_CURRENT_REPAIR_PATHS):
             assert beta2_projected_index[path] == beta2_base_entries[path]
             assert proof.beta2_projected_bytes(root, path, proof.actual_ordinary(root, path)) == proof.git(
                 root, 'cat-file', 'blob', proof.BETA2_BASE + ':' + path)
@@ -441,7 +476,7 @@ def run(root=ROOT):
                     '.github/scripts/prepare_ubuntu_apt.py',
                     'tests/account_notification_workflow_contract.py',
                 })
-    passed('Beta.2 billing repair retains current exact bytes and projects all six historical index entries')
+    passed('Beta.2 catalog and import repairs retain current exact bytes and project all nine historical index entries')
     passed('Beta.2 repair index projects every exact repair path to qualified main')
     passed('Beta.2 repair projects both cloud-init diagnostic overlaps before historical validation')
 
@@ -1732,7 +1767,7 @@ def run(root=ROOT):
         # Copy only their finite reviewed bytes into the disposable checkout.
         for path in (proof.ADAPTERS | proof.REPAIRS | proof.ADDITIONS | proof.TICKET_ADDITIONS
                      | proof.DIAGNOSTIC_ADDITIONS | proof.DATABASE_WORKFLOW_ADDITIONS
-                     | proof.CLOUD_INTAKE_ADDITIONS | proof.BETA2_BILLING_REPAIR_PATHS | proof.UX09_MODIFIED | proof.UX09_ADDITIONS
+                     | proof.CLOUD_INTAKE_ADDITIONS | proof.BETA2_CURRENT_REPAIR_PATHS | proof.UX09_MODIFIED | proof.UX09_ADDITIONS
                      | proof.UX09_CI_MODIFIED
                      | proof.ONBOARDING_MODIFIED | proof.ONBOARDING_ADDITIONS
                      | proof.NOTIFICATION_ACCEPTANCE_MODIFIED
@@ -1746,7 +1781,7 @@ def run(root=ROOT):
             # not the historical bytes returned by ordinary() during projection.
             live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
                                       | proof.BETA2_RECEIPT_REPAIR_PATHS
-                                      | proof.BETA2_BILLING_REPAIR_PATHS
+                                      | proof.BETA2_CURRENT_REPAIR_PATHS
                                       | {'tests/account_notification_workflow_contract.py'})
             target.write_bytes(proof.actual_ordinary(root, path)
                                if path in live_application_paths
@@ -1760,12 +1795,12 @@ def run(root=ROOT):
                                  proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
-        billing_index = proof.entries(root, proof.BETA2_CATALOG_DISCLOSURE_SOURCE)
-        for path in sorted(proof.BETA2_BILLING_REPAIR_PATHS):
+        billing_index = proof.entries(root, proof.BETA2_IMPORT_REPAIR_SOURCE)
+        for path in sorted(proof.BETA2_CURRENT_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path) == proof.git(
-                        root, 'cat-file', 'blob', proof.BETA2_CATALOG_DISCLOSURE_SOURCE + ':' + path)
+                        root, 'cat-file', 'blob', proof.BETA2_IMPORT_REPAIR_SOURCE + ':' + path)
                     and fixture_index[path] == billing_index[path])
-        passed('Disposable fixture retains six current exact billing repair paths')
+        passed('Disposable fixture retains nine current exact catalog and import repair paths')
         proof.verify_current(fixture)
         passed('Disposable actual-filesystem fixture begins with the same validated composition')
 
@@ -5221,7 +5256,7 @@ def shallow_acceptance(root=ROOT):
         subprocess.run(['git', 'clone', '--quiet', '--depth', '1', '--no-tags', root.as_uri(), str(fixture)], check=True)
         for path in (proof.ADAPTERS | proof.REPAIRS | proof.ADDITIONS | proof.TICKET_ADDITIONS
                      | proof.DIAGNOSTIC_ADDITIONS | proof.DATABASE_WORKFLOW_ADDITIONS
-                     | proof.CLOUD_INTAKE_ADDITIONS | proof.BETA2_BILLING_REPAIR_PATHS
+                     | proof.CLOUD_INTAKE_ADDITIONS | proof.BETA2_CURRENT_REPAIR_PATHS
                      | {proof.VERIFIER, proof.RECEIPT, proof.REGRESSION, proof.INVENTORY,
                         'tools/acceptance-contract.json'}):
             target = fixture / path
@@ -5230,7 +5265,7 @@ def shallow_acceptance(root=ROOT):
             # not the historical bytes returned by ordinary() during projection.
             live_application_paths = (proof.APPLICATION_BOOTSTRAP_MODIFIED
                                       | proof.BETA2_RECEIPT_REPAIR_PATHS
-                                      | proof.BETA2_BILLING_REPAIR_PATHS
+                                      | proof.BETA2_CURRENT_REPAIR_PATHS
                                       | {'tests/account_notification_workflow_contract.py'})
             target.write_bytes(proof.actual_ordinary(root, path)
                                if path in live_application_paths
@@ -5244,12 +5279,12 @@ def shallow_acceptance(root=ROOT):
                                proof.BETA2_RECEIPT_REPAIR_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
-        billing_index = proof.entries(root, proof.BETA2_CATALOG_DISCLOSURE_SOURCE)
-        check('Shallow fixture retains six current exact billing repair paths',
+        billing_index = proof.entries(root, proof.BETA2_IMPORT_REPAIR_SOURCE)
+        check('Shallow fixture retains nine current exact catalog and import repair paths',
               all(proof.actual_ordinary(fixture, path) == proof.git(
-                      root, 'cat-file', 'blob', proof.BETA2_CATALOG_DISCLOSURE_SOURCE + ':' + path)
+                      root, 'cat-file', 'blob', proof.BETA2_IMPORT_REPAIR_SOURCE + ':' + path)
                   and fixture_index[path] == billing_index[path]
-                  for path in proof.BETA2_BILLING_REPAIR_PATHS))
+                  for path in proof.BETA2_CURRENT_REPAIR_PATHS))
         before = proof.history_state(fixture)
         check('Fixture is an actual depth-one Git clone before the unchanged helper runs',
               proof.git(fixture, 'rev-parse', '--is-shallow-repository').strip() == b'true')

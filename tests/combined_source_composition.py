@@ -80,6 +80,17 @@ BETA2_PAYMENT_REPAIR_PATHS = frozenset((
     'tests/payments_native.php',
 ))
 BETA2_BILLING_REPAIR_PATHS = BETA2_CATALOG_REPAIR_PATHS | BETA2_PAYMENT_REPAIR_PATHS
+BETA2_IMPORT_FAILED_PROOF = 'd1056f22cfc244b331cdd5cb24b752ebfc95dec7'
+BETA2_IMPORT_FAILED_PROOF_TREE = '039e95fb1bf485335fe8be4ca3b2abcae1255541'
+BETA2_IMPORT_REPAIR_SOURCE = '2ab3c944ede5b375e89e41e72919aa8cf0ed7202'
+BETA2_IMPORT_REPAIR_SOURCE_TREE = 'deeda76094d9f51092adcae88c1caa08eba183d8'
+BETA2_IMPORT_REPAIR_PATHS = frozenset((
+    'site/app/providers/catalog_import.php',
+    'site/install/inventory.generated.php',
+    'tests/provider_catalog_import_native.php',
+    'tests/provider_catalog_import_batch_native.php',
+))
+BETA2_CURRENT_REPAIR_PATHS = BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS
 BETA2_REPAIR_PATHS = frozenset((
     '.github/scripts/prepare_ubuntu_apt.py',
     'tests/account_notification_workflow_contract.py',
@@ -3615,7 +3626,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_CATALOG_DISCLOSURE_SOURCE]:
+    if parents == [BETA2_IMPORT_REPAIR_SOURCE]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3631,7 +3642,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_CATALOG_DISCLOSURE_SOURCE]:
+        if proof_parents != [BETA2_IMPORT_REPAIR_SOURCE]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -3750,34 +3761,49 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_CATALOG_COMPARISON_PROOF, BETA2_CATALOG_DISCLOSURE_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CATALOG_DISCLOSURE_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_IMPORT_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_IMPORT_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_IMPORT_FAILED_PROOF)
             .decode().strip().split() == [BETA2_CATALOG_DISCLOSURE_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_CATALOG_DISCLOSURE_SOURCE, proof_head).decode().splitlines()
+                    BETA2_CATALOG_DISCLOSURE_SOURCE, BETA2_IMPORT_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_IMPORT_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_IMPORT_REPAIR_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_IMPORT_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_IMPORT_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_IMPORT_FAILED_PROOF, BETA2_IMPORT_REPAIR_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_IMPORT_REPAIR_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_IMPORT_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_IMPORT_REPAIR_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(
                 BETA2_REPAIR_PATHS | BETA2_RECEIPT_REPAIR_PATHS
-                | BETA2_BILLING_REPAIR_PATHS | BETA2_PROOF_PATHS)],
+                | BETA2_CURRENT_REPAIR_PATHS | BETA2_PROOF_PATHS)],
             'Beta.2 proof changed implementation or unrelated source')
     base_entries = entries(root, BETA2_BASE)
     source_entries = entries(root, BETA2_SOURCE)
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RECEIPT_REPAIR_SOURCE)
-    billing_repair_entries = entries(root, BETA2_CATALOG_DISCLOSURE_SOURCE)
+    billing_repair_entries = entries(root, BETA2_IMPORT_REPAIR_SOURCE)
     require(BETA2_CATALOG_DISCLOSURE_PATHS <= BETA2_BILLING_REPAIR_PATHS
-            and BETA2_BILLING_REPAIR_PATHS <= set(base_entries)
-            and not BETA2_BILLING_REPAIR_PATHS & (additions | BETA2_PROOF_PATHS
+            and BETA2_IMPORT_REPAIR_PATHS & BETA2_BILLING_REPAIR_PATHS == {INVENTORY}
+            and BETA2_CURRENT_REPAIR_PATHS <= set(base_entries)
+            and not BETA2_CURRENT_REPAIR_PATHS & (additions | BETA2_PROOF_PATHS
                                                 | BETA2_RECEIPT_REPAIR_PATHS),
             'Beta.2 billing repair path scope changed')
     proof_entries = entries(root, proof_head)
     live_index = raw_current_index_entries(root)
     worktree_oids = {}
     for path in sorted(modified | additions | BETA2_REPAIR_PATHS
-                       | BETA2_RECEIPT_REPAIR_PATHS | BETA2_BILLING_REPAIR_PATHS):
-        if path in BETA2_BILLING_REPAIR_PATHS:
-            live_ref = BETA2_CATALOG_DISCLOSURE_SOURCE
+                       | BETA2_RECEIPT_REPAIR_PATHS | BETA2_CURRENT_REPAIR_PATHS):
+        if path in BETA2_CURRENT_REPAIR_PATHS:
+            live_ref = BETA2_IMPORT_REPAIR_SOURCE
             expected_entries = billing_repair_entries
         elif path in BETA2_RECEIPT_REPAIR_PATHS:
             live_ref = BETA2_RECEIPT_REPAIR_SOURCE
@@ -3796,7 +3822,7 @@ def validate_beta2_source(root):
                 'Current beta.2 implementation bytes, index or mode changed: ' + path)
         if (path in modified or path in BETA2_REPAIR_PATHS
                 or path in BETA2_RECEIPT_REPAIR_PATHS
-                or path in BETA2_BILLING_REPAIR_PATHS):
+                or path in BETA2_CURRENT_REPAIR_PATHS):
             require(path in base_entries,
                     'Beta.2 modified path lacks its exact base: ' + path)
         else:
@@ -3856,7 +3882,7 @@ def beta2_projection_active(root):
             and set(_BETA2_WORKTREE_OIDS)
             == set(_BETA2_MODIFIED | _BETA2_ADDITIONS
                    | BETA2_REPAIR_PATHS | BETA2_RECEIPT_REPAIR_PATHS
-                   | BETA2_BILLING_REPAIR_PATHS | BETA2_PROOF_PATHS),
+                   | BETA2_CURRENT_REPAIR_PATHS | BETA2_PROOF_PATHS),
             'Beta.2 projection authority is not authenticated')
     return True
 
@@ -3867,8 +3893,8 @@ def beta2_projected_bytes(root, path, current):
         return current
     if path in BETA2_PROOF_PATHS:
         live_ref = _BETA2_PROOF_HEAD
-    elif path in BETA2_BILLING_REPAIR_PATHS:
-        live_ref = BETA2_CATALOG_DISCLOSURE_SOURCE
+    elif path in BETA2_CURRENT_REPAIR_PATHS:
+        live_ref = BETA2_IMPORT_REPAIR_SOURCE
     elif path in BETA2_RECEIPT_REPAIR_PATHS:
         live_ref = BETA2_RECEIPT_REPAIR_SOURCE
     elif path in BETA2_REPAIR_PATHS:
@@ -4468,8 +4494,8 @@ def beta2_projected_index_entries(root, index_entries):
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RECEIPT_REPAIR_SOURCE)
     proof_entries = entries(root, _BETA2_PROOF_HEAD)
-    billing_repair_entries = entries(root, BETA2_CATALOG_DISCLOSURE_SOURCE)
-    for path in BETA2_BILLING_REPAIR_PATHS:
+    billing_repair_entries = entries(root, BETA2_IMPORT_REPAIR_SOURCE)
+    for path in BETA2_CURRENT_REPAIR_PATHS:
         require(projected.get(path) == billing_repair_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path)
                 == billing_repair_entries[path][1],
@@ -4487,7 +4513,7 @@ def beta2_projected_index_entries(root, index_entries):
                 'Beta.2 repair index changed: ' + path)
         projected[path] = base_entries[path]
     for path in (_BETA2_MODIFIED - BETA2_REPAIR_PATHS
-                 - BETA2_RECEIPT_REPAIR_PATHS - BETA2_BILLING_REPAIR_PATHS):
+                 - BETA2_RECEIPT_REPAIR_PATHS - BETA2_CURRENT_REPAIR_PATHS):
         require(projected.get(path) == source_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path) == source_entries[path][1],
                 'Beta.2 modified index changed: ' + path)
