@@ -77,6 +77,44 @@ try {
     storage_ok('Corrupted checkpoint refused',storage_refuses(fn()=>$store->load($id,19)));
     $db->prepare('UPDATE '.$table.' SET history_hash=? WHERE switch_id=?')->execute([PlanSwitchReplay::snapshot($recovered)['checkpoint']['history_hash'],$id]);
     storage_ok('Exact restoration restores history',storage_snapshot($store->load($id,19))===storage_snapshot($recovered));
+    // A repeatable-read transaction deliberately retains a prior snapshot while
+    // another connection commits. The losing append reaches the SQL revision
+    // fence rather than merely being refused by the preliminary read.
+    $race=ps_quote('storage-race-0001');$store->create($race);
+    $other->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    $other->beginTransaction();
+    try {
+        $loser=$second->load($race->id,19);
+        $loser->decline(19,$race->quoteHash(),'2027-01-02T00:00:00Z');
+        $race->accept(19,$race->quoteHash(),'2027-01-02T00:00:00Z');
+        storage_ok('Concurrent connection commits winning decision',$store->append(1,$race)===2);
+        storage_ok('Open snapshot retains original revision',count($second->load($race->id,19)->history())===1);
+        $refusal=null;
+        try{$second->append(1,$loser);}catch(RuntimeException $e){$refusal=$e;}
+        storage_ok('Stale transaction loses SQL revision fence',$refusal!==null
+            && get_class($refusal)===RuntimeException::class
+            && $refusal->getMessage()==='Plan switch history changed; reload and review.');
+        $other->commit();
+    } finally {if($other->inTransaction())$other->rollBack();}
+    storage_ok('Stale transaction commit cannot change winning record',
+        storage_snapshot($second->load($race->id,19))===storage_snapshot($race));
+    // Exercise the opposite case: a rolled-back update must not consume the
+    // revision or prevent the independently prepared competing decision.
+    $rollback=ps_quote('storage-race-0002');$store->create($rollback);
+    $alternate=$second->load($rollback->id,19);
+    $alternate->decline(19,$rollback->quoteHash(),'2027-01-02T00:00:00Z');
+    $rollback->accept(19,$rollback->quoteHash(),'2027-01-02T00:00:00Z');
+    $db->beginTransaction();
+    try {
+        storage_ok('Uncommitted writer advances within transaction',$store->append(1,$rollback)===2);
+        storage_ok('Independent connection does not see uncommitted decision',
+            $second->load($rollback->id,19)->state()===PlanSwitch::QUOTED);
+        $db->rollBack();
+    } finally {if($db->inTransaction())$db->rollBack();}
+    storage_ok('Rollback leaves revision available to competing writer',$second->append(1,$alternate)===2);
+    storage_ok('Committed alternate has exact decision history',
+        storage_snapshot($store->load($rollback->id,19))===storage_snapshot($alternate));
+    storage_ok('Switch identities remain case sensitive',$store->load(strtoupper($rollback->id),19)===null);
     $db->prepare('UPDATE '.$table.' SET revision=1 WHERE switch_id=?')->execute([$id]);
     storage_ok('Corrupted revision refused',storage_refuses(fn()=>$store->load($id,19)));
 } finally {
