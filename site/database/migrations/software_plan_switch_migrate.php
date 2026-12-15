@@ -1,0 +1,54 @@
+<?php
+declare(strict_types=1);
+if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
+
+require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
+require_once CWP_CODE_ROOT.'/database/schema/software_plan_switch_validate.php';
+require_once CWP_CODE_ROOT.'/includes/foundation/software/PlanSwitchStore.php';
+
+use CajunWebPro\Foundation\Software\PlanSwitchStore;
+
+function software_plan_switch_ready(): bool {
+    return setting('software_plan_switch_version')==='1'
+        && (string)setting('software_plan_switch_pending')===''
+        && software_commerce_ready()
+        && software_plan_switch_schema_status(db(),config()['db']['prefix'])==='valid';
+}
+
+/**
+ * Owner-only additive setup. Deliberately not registered as an HTTP action.
+ * Does not create quotes, select a billing policy or activate switching.
+ */
+function software_plan_switch_prepare(): void {
+    if(db()->inTransaction())throw new LogicException('Prepare plan switches outside a transaction.');
+    staff_locked(function():void{
+        if(support_current())throw new RuntimeException('Leave support mode before preparing plan switches.');
+        $actor=staff_owner('');
+        staff_require('catalog.manage');
+        if(($actor['role']??null)!=='owner')throw new RuntimeException('An active owner account is required.');
+        if(!software_commerce_ready()||!catalog_ready())throw new RuntimeException('Prepare software commerce and catalog first.');
+        $prefix=config()['db']['prefix'];
+        $version=(string)setting('software_plan_switch_version');
+        $pending=(string)setting('software_plan_switch_pending');
+        $status=software_plan_switch_schema_status(db(),$prefix);
+        $rows=$status==='valid'?(int)query('SELECT COUNT(*) FROM '.table('software_plan_switches'))->fetchColumn():null;
+        $decision=software_plan_switch_setup_decision($version,$pending,$status,$rows);
+        if($decision==='ready')return;
+        if($pending!=='1'){
+            staff_transaction(function()use($actor):void{
+                save_setting('software_plan_switch_pending','1');
+                license_audit((int)$actor['id'],'software.plan_switch.setup.begin','Plan switch storage preparation started');
+            });
+        }
+        if($decision==='create')db()->exec((new PlanSwitchStore(db(),$prefix))->schema());
+        if(software_plan_switch_schema_status(db(),$prefix)!=='valid'
+            || (int)query('SELECT COUNT(*) FROM '.table('software_plan_switches'))->fetchColumn()!==0){
+            throw new RuntimeException('Plan switch storage is incomplete or populated; preserve and review it.');
+        }
+        staff_transaction(function()use($actor):void{
+            save_setting('software_plan_switch_version','1');
+            save_setting('software_plan_switch_pending','');
+            license_audit((int)$actor['id'],'software.plan_switch.setup','Plan switch storage prepared; switching not activated');
+        });
+    });
+}
