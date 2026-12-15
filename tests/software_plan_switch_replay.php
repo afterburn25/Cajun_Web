@@ -1,0 +1,80 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/software_plan_switch_contract.php';
+require dirname(__DIR__).'/foundation/software/PlanSwitchReplay.php';
+
+use CajunWebPro\Foundation\Software\PlanSwitch;
+use CajunWebPro\Foundation\Software\PlanSwitchReplay;
+
+$count = 0;
+function replay_ok(string $name, bool $condition): void {
+    global $count;
+    if (!$condition) { throw new RuntimeException('FAIL '.$name); }
+    $count++;
+}
+function restore_snapshot(array $snapshot): PlanSwitch {
+    return PlanSwitchReplay::restore($snapshot['quote'], $snapshot['history'], $snapshot['checkpoint']);
+}
+function replay_refuses(array $snapshot): bool {
+    try { restore_snapshot($snapshot); return false; }
+    catch (InvalidArgumentException | LogicException $e) { return true; }
+}
+function replay_rehash(array $snapshot): array {
+    $snapshot['checkpoint']['history_hash'] = hash('sha256',json_encode($snapshot['history'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
+    return $snapshot;
+}
+function replay_roundtrip(PlanSwitch $switch): bool {
+    $snapshot = PlanSwitchReplay::snapshot($switch);
+    $roundtrip = restore_snapshot(json_decode(json_encode($snapshot,JSON_THROW_ON_ERROR),true,512,JSON_THROW_ON_ERROR));
+    return PlanSwitchReplay::snapshot($roundtrip) === $snapshot
+        && $roundtrip->consent() === $switch->consent()
+        && $roundtrip->paymentEvidence() === $switch->paymentEvidence()
+        && $roundtrip->executionEvidence() === $switch->executionEvidence();
+}
+
+$switch = ps_quote('replay-0001');
+$hash = $switch->quoteHash();
+replay_ok('Quoted roundtrip',replay_roundtrip($switch));
+$switch->accept(19,$hash,'2027-01-02T00:00:00Z');
+replay_ok('Accepted roundtrip',replay_roundtrip($switch));
+$switch->beginPayment('gateway:synthetic','2027-01-03T00:00:00Z');
+replay_ok('Pending roundtrip',replay_roundtrip($switch));
+$switch->recordPayment('unknown',hash('sha256','unknown'),'gateway:synthetic','2027-01-03T00:00:01Z');
+replay_ok('Review roundtrip',replay_roundtrip($switch));
+$switch->resolvePayment(false,hash('sha256','unpaid'),'reviewer:8','2027-01-04T00:00:00Z');
+replay_ok('Resolved unpaid roundtrip',replay_roundtrip($switch));
+$switch->beginPayment('gateway:synthetic','2027-01-05T00:00:00Z');
+$switch->recordPayment('unknown',hash('sha256','second unknown'),'gateway:synthetic','2027-01-05T00:00:01Z');
+$switch->resolvePayment(true,hash('sha256','confirmed'),'reviewer:8','2027-01-06T00:00:00Z');
+replay_ok('Resolved paid roundtrip',replay_roundtrip($switch));
+$switch->apply(hash('sha256','execution'),'owner:7','2027-01-15T00:00:00Z');
+replay_ok('Applied roundtrip',replay_roundtrip($switch));
+
+$snapshot = PlanSwitchReplay::snapshot($switch);
+$bad = $snapshot; array_pop($bad['history']);
+replay_ok('Truncated history rejected',replay_refuses($bad));
+$bad = $snapshot; $bad['quote']['client_id'] = 20;
+replay_ok('Altered quote identity rejected',replay_refuses($bad));
+$bad = $snapshot; $bad['history'][1]['actor'] = 'client:20';
+replay_ok('Altered consent actor rejected even with recalculated history hash',replay_refuses(replay_rehash($bad)));
+$bad = $snapshot; $bad['history'][2]['state'] = 'paid';
+replay_ok('Invented state rejected even with recalculated history hash',replay_refuses(replay_rehash($bad)));
+$bad = $snapshot; $bad['history'][3]['action'] = 'unknown-action';
+replay_ok('Unknown action rejected even with recalculated history hash',replay_refuses(replay_rehash($bad)));
+$bad = $snapshot; $bad['history'][2]['at'] = '2027-01-01T00:00:00Z';
+replay_ok('Backdated transition rejected even with recalculated history hash',replay_refuses(replay_rehash($bad)));
+$bad = $snapshot; $bad['checkpoint']['state'] = 'quoted';
+replay_ok('Wrong checkpoint state rejected',replay_refuses($bad));
+
+$declined = ps_quote('replay-0002');
+$declined->decline(19,$declined->quoteHash(),'2027-01-02T00:00:00Z');
+replay_ok('Declined roundtrip',replay_roundtrip($declined));
+$cancelled = ps_quote('replay-0003');
+$cancelled->cancel('owner:7','2027-01-02T00:00:00Z');
+replay_ok('Cancelled roundtrip',replay_roundtrip($cancelled));
+$refused = ps_quote('replay-0004');
+$refused->accept(19,$refused->quoteHash(),'2027-01-02T00:00:00Z');
+$refused->beginPayment('gateway:synthetic','2027-01-03T00:00:00Z');
+$refused->recordPayment('refused',hash('sha256','refused'),'gateway:synthetic','2027-01-03T00:00:01Z');
+replay_ok('Refused roundtrip',replay_roundtrip($refused));
+echo 'Software plan switch history replay: PASS '.$count." checks\n";
