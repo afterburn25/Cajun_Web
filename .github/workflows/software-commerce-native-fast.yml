@@ -10,6 +10,7 @@ on:
       - 'tests/software_plan_switch_contract.php'
       - 'tests/software_plan_switch_transition_regression.php'
       - 'tests/software_plan_switch_replay.php'
+      - 'tests/software_plan_switch_storage_native.php'
       - 'foundation/software/**'
       - 'site/includes/foundation/software/**'
       - 'site/install/inventory.generated.php'
@@ -33,6 +34,7 @@ on:
       - 'tests/software_plan_switch_contract.php'
       - 'tests/software_plan_switch_transition_regression.php'
       - 'tests/software_plan_switch_replay.php'
+      - 'tests/software_plan_switch_storage_native.php'
       - 'foundation/software/**'
       - 'site/includes/foundation/software/**'
       - 'site/install/inventory.generated.php'
@@ -100,6 +102,14 @@ jobs:
           php tests/software_plan_switch_replay.php 2>&1 | tee qa/software-plan-switch-replay.log
           php -n tests/software_plan_switch_replay.php 2>&1 | tee qa/software-plan-switch-replay-minimal.log
           sha256sum foundation/software/PlanSwitchReplay.php site/includes/foundation/software/PlanSwitchReplay.php tests/software_plan_switch_replay.php > qa/software-plan-switch-replay-source.sha256
+      - name: Verify disposable plan switch storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php
+          php -l foundation/software/PlanSwitchStore.php
+          php tests/software_plan_switch_storage_native.php 2>&1 | tee qa/software-plan-switch-storage.log
+          sha256sum foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_storage_native.php > qa/software-plan-switch-storage-source.sha256
       - name: Write isolated test-only config
         run: |
           mkdir -p test-runtime/software-private qa
@@ -121,6 +131,7 @@ jobs:
             qa/software-plan-switch-contract.log
             qa/software-plan-switch-transition*
             qa/software-plan-switch-replay*
+            qa/software-plan-switch-storage*
           if-no-files-found: error
           retention-days: 14
       - name: Verify shipping source remained unchanged
