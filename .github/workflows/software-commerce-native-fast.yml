@@ -11,6 +11,8 @@ on:
       - 'tests/software_plan_switch_transition_regression.php'
       - 'tests/software_plan_switch_replay.php'
       - 'tests/software_plan_switch_storage_native.php'
+      - 'site/database/schema/software_plan_switch_validate.php'
+      - 'site/database/migrations/software_plan_switch_migrate.php'
       - 'foundation/software/**'
       - 'site/includes/foundation/software/**'
       - 'site/install/inventory.generated.php'
@@ -35,6 +37,8 @@ on:
       - 'tests/software_plan_switch_transition_regression.php'
       - 'tests/software_plan_switch_replay.php'
       - 'tests/software_plan_switch_storage_native.php'
+      - 'site/database/schema/software_plan_switch_validate.php'
+      - 'site/database/migrations/software_plan_switch_migrate.php'
       - 'foundation/software/**'
       - 'site/includes/foundation/software/**'
       - 'site/install/inventory.generated.php'
@@ -108,8 +112,10 @@ jobs:
           set -euo pipefail
           cmp foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php
           php -l foundation/software/PlanSwitchStore.php
+          php -l site/database/schema/software_plan_switch_validate.php
+          php -l site/database/migrations/software_plan_switch_migrate.php
           php tests/software_plan_switch_storage_native.php 2>&1 | tee qa/software-plan-switch-storage.log
-          sha256sum foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_storage_native.php > qa/software-plan-switch-storage-source.sha256
+          sha256sum foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_storage_native.php site/database/schema/software_plan_switch_validate.php site/database/migrations/software_plan_switch_migrate.php > qa/software-plan-switch-storage-source.sha256
       - name: Write isolated test-only config
         run: |
           mkdir -p test-runtime/software-private qa
