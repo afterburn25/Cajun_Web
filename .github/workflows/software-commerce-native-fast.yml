@@ -8,6 +8,7 @@ on:
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
       - 'tests/software_plan_switch_contract.php'
+      - 'tests/software_plan_switch_transition_regression.php'
       - 'foundation/software/**'
       - 'site/includes/foundation/software/**'
       - 'site/install/inventory.generated.php'
@@ -29,6 +30,7 @@ on:
       - 'tests/software_commerce_authority*.php'
       - 'tests/software_domain_lifecycle_concurrency.php'
       - 'tests/software_plan_switch_contract.php'
+      - 'tests/software_plan_switch_transition_regression.php'
       - 'foundation/software/**'
       - 'site/includes/foundation/software/**'
       - 'site/install/inventory.generated.php'
@@ -79,6 +81,14 @@ jobs:
         run: |
           mkdir -p qa
           php tests/software_plan_switch_contract.php 2>&1 | tee qa/software-plan-switch-contract.log
+      - name: Verify additional plan switching transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          php tests/software_plan_switch_transition_regression.php 2>&1 | tee qa/software-plan-switch-transition.log
+          php -n tests/software_plan_switch_transition_regression.php 2>&1 | tee qa/software-plan-switch-transition-minimal.log
+          sha256sum tests/software_plan_switch_transition_regression.php > qa/software-plan-switch-transition-source.sha256
       - name: Write isolated test-only config
         run: |
           mkdir -p test-runtime/software-private qa
@@ -98,6 +108,7 @@ jobs:
           path: |
             qa/software-commerce-native*
             qa/software-plan-switch-contract.log
+            qa/software-plan-switch-transition*
           if-no-files-found: error
           retention-days: 14
       - name: Verify shipping source remained unchanged
