@@ -1,0 +1,87 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/software_plan_switch_contract.php';
+require dirname(__DIR__).'/foundation/software/PlanSwitchStore.php';
+
+use CajunWebPro\Foundation\Software\PlanSwitch;
+use CajunWebPro\Foundation\Software\PlanSwitchReplay;
+use CajunWebPro\Foundation\Software\PlanSwitchStore;
+
+if (getenv('CWP_TEST_DATABASE') !== 'cwp_test' || getenv('CWP_TEST_HOST') !== '127.0.0.1'
+    || getenv('CWP_TEST_USER') !== 'cwp_test' || !ctype_digit((string)getenv('CWP_TEST_PORT'))) {
+    throw new RuntimeException('Disposable local test database required.');
+}
+function storage_connection(): PDO {
+    return new PDO('mysql:host=127.0.0.1;port='.getenv('CWP_TEST_PORT').';dbname=cwp_test;charset=utf8mb4',
+        'cwp_test',(string)getenv('CWP_TEST_PASSWORD'),[
+            PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false,
+        ]);
+}
+$count=0;
+function storage_ok(string $name,bool $ok): void {
+    global $count;
+    if(!$ok)throw new RuntimeException('FAIL '.$name);
+    $count++;echo 'PASS '.$name.PHP_EOL;
+}
+function storage_refuses(callable $fn): bool {
+    try{$fn();return false;}
+    catch(InvalidArgumentException|LogicException|RuntimeException|JsonException){return true;}
+}
+function storage_snapshot(?PlanSwitch $switch): ?array {
+    return $switch===null?null:PlanSwitchReplay::snapshot($switch);
+}
+
+$db=storage_connection();$other=storage_connection();
+$prefix='psstci_';$table=chr(96).$prefix.'software_plan_switches'.chr(96);
+$store=new PlanSwitchStore($db,$prefix);
+$second=new PlanSwitchStore($other,$prefix);
+$present=$db->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?');
+$present->execute([$prefix.'software_plan_switches']);
+if((int)$present->fetchColumn()!==0)throw new RuntimeException('Test table must start absent.');
+$db->exec($store->schema());
+try {
+    $quote=ps_quote('storage-0001');
+    $id=$quote->id;$hash=$quote->quoteHash();
+    storage_ok('Missing record returns null',$store->load($id,19)===null);
+    storage_ok('Create exact initial quote',$store->create($quote)===1);
+    storage_ok('Reopen via independent connection',storage_snapshot($second->load($id,19))===storage_snapshot($quote));
+    storage_ok('Another customer cannot load this record',$second->load($id,20)===null);
+    storage_ok('Duplicate create refused',storage_refuses(fn()=>$store->create($quote)));
+    $winner=$store->load($id,19);$stale=$second->load($id,19);
+    $winner->accept(19,$hash,'2027-01-02T00:00:00Z');
+    $stale->decline(19,$hash,'2027-01-02T00:00:00Z');
+    storage_ok('Persist consent at revision two',$store->append(1,$winner)===2);
+    storage_ok('Competing stale decision refused',storage_refuses(fn()=>$second->append(1,$stale)));
+    storage_ok('Stale attempt leaves winner unchanged',storage_snapshot($second->load($id,19))===storage_snapshot($winner));
+    $skip=$store->load($id,19);
+    $skip->beginPayment('gateway:synthetic','2027-01-03T00:00:00Z');
+    $skip->recordPayment('unknown',hash('sha256','uncertain'),'gateway:synthetic','2027-01-03T00:00:01Z');
+    storage_ok('Multi-event append refused',storage_refuses(fn()=>$store->append(2,$skip)));
+    $winner->beginPayment('gateway:synthetic','2027-01-03T00:00:00Z');
+    storage_ok('Persist pending payment',$store->append(2,$winner)===3);
+    $winner->recordPayment('unknown',hash('sha256','uncertain'),'gateway:synthetic','2027-01-03T00:00:01Z');
+    storage_ok('Persist unknown payment',$store->append(3,$winner)===4);
+    $recovered=$second->load($id,19);
+    storage_ok('Restart retains exact unknown evidence',storage_snapshot($recovered)===storage_snapshot($winner));
+    storage_ok('Recovered uncertainty blocks retry',storage_refuses(fn()=>$recovered->beginPayment('gateway:synthetic','2027-01-04T00:00:00Z')));
+    $recovered->resolvePayment(true,hash('sha256','independent result'),'reviewer:8','2027-01-04T00:00:00Z');
+    $other->beginTransaction();
+    storage_ok('Append participates in enclosing transaction',$second->append(4,$recovered)===5);
+    $other->rollBack();
+    storage_ok('Rollback preserves uncertain state',storage_snapshot($store->load($id,19))===storage_snapshot($winner));
+    storage_ok('Deliberate append after rollback persists readback',$second->append(4,$recovered)===5);
+    $recovered->apply(hash('sha256','synthetic execution evidence'),'owner:7','2027-01-15T00:00:00Z');
+    storage_ok('Persist applied history',$second->append(5,$recovered)===6);
+    storage_ok('Applied history recoverable',storage_snapshot($store->load($id,19))===storage_snapshot($recovered));
+    $db->prepare('UPDATE '.$table.' SET history_hash=? WHERE switch_id=?')->execute([str_repeat('0',64),$id]);
+    storage_ok('Corrupted checkpoint refused',storage_refuses(fn()=>$store->load($id,19)));
+    $db->prepare('UPDATE '.$table.' SET history_hash=? WHERE switch_id=?')->execute([PlanSwitchReplay::snapshot($recovered)['checkpoint']['history_hash'],$id]);
+    storage_ok('Exact restoration restores history',storage_snapshot($store->load($id,19))===storage_snapshot($recovered));
+    $db->prepare('UPDATE '.$table.' SET revision=1 WHERE switch_id=?')->execute([$id]);
+    storage_ok('Corrupted revision refused',storage_refuses(fn()=>$store->load($id,19)));
+} finally {
+    if($other->inTransaction())$other->rollBack();
+    if($db->inTransaction())$db->rollBack();
+    $db->exec('DROP TABLE '.$table);
+}
+echo 'Software plan switch storage: PASS '.$count.' checks'.PHP_EOL;
