@@ -89,6 +89,7 @@ function database_schema_versions(): array {
         'service_plans_schema_version'=>'1',
         'software_commerce_version'=>'3',
         'software_onboarding_version'=>'1',
+        'software_plan_switch_version'=>'1',
         'staff_schema_version'=>'1',
         'studio_schema_version'=>'2',
         'support_schema_version'=>'1',
@@ -131,6 +132,7 @@ function database_schema_separate_setups(): array {
         'provider_stackcp_assignment_schema_version'=>'Use StackCP assignment setup after authentication and inventory are ready.',
         'provider_stackcp_access_schema_version'=>'Use StackCP access setup after authentication and assignment history are ready.',
         'support_schema_version'=>'Use Support policy setup because enabling it also confirms the owner-reviewed support policy.',
+        'software_plan_switch_version'=>'Plan-switch storage is optional and separately managed; setup is not available through the unified database update workflow until the feature is qualified.',
     ];
 }
 
