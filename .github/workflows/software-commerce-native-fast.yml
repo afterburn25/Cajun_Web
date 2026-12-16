@@ -128,8 +128,9 @@ jobs:
           set -euo pipefail
           php -l tests/software_plan_switch_setup_native.php
           php -l site/app/licenses/software_plan_switch_client.php
+          php -l site/app/licenses/software_plan_switch_owner.php
           php tests/software_plan_switch_setup_native.php 2>&1 | tee qa/software-plan-switch-setup.log
-          sha256sum tests/software_plan_switch_setup_native.php site/database/migrations/software_plan_switch_migrate.php site/app/licenses/software_plan_switch_client.php > qa/software-plan-switch-setup-source.sha256
+          sha256sum tests/software_plan_switch_setup_native.php site/database/migrations/software_plan_switch_migrate.php site/app/licenses/software_plan_switch_client.php site/app/licenses/software_plan_switch_owner.php > qa/software-plan-switch-setup-source.sha256
       - name: Run full software commerce native suite
         shell: bash
         run: |
