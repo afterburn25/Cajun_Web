@@ -138,6 +138,47 @@ try{
     pss_ok('Exact primary client decline persists terminal state',software_plan_switch_client_decide($q2->id,1,$q2->quoteHash(),'decline')===2&&$store->load($q2->id,1)->state()===PlanSwitch::DECLINED);
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Client decisions change no invoices, charges, subscriptions or licenses',$commerceAfter===$commerceBefore);
+    require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_owner.php';
+    $policy=['effective_at'=>gmdate('Y-m-d\TH:i:s\Z',time()+86400),'overlap_until'=>null,
+        'proration'=>'none','proration_charge_cents'=>0,'credit_cents'=>0,
+        'policy_hash'=>hash('sha256','synthetic owner-reviewed policy'),'retain_source_access'=>true];
+    $make=static fn(string $id,int $client=1,int $catalogRevision=1,int $policyRevision=1,?array $override=null):PlanSwitch=>
+        software_plan_switch_owner_quote($id,$client,$license,$products[1],$catalogRevision,$policyRevision,$override??$policy);
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot create owner quote',fn()=>$make('owner-quote-0001'),
+        'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>$make('owner-quote-0001'));}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot create quote or change records',$revoked);
+    pss_refuse('Owner cannot bind license to another customer',fn()=>$make('owner-quote-0001',2),
+        'Select an active software license belonging to this customer.');
+    pss_refuse('Owner cannot quote stale catalog revision',fn()=>$make('owner-quote-0001',1,2),
+        'This product or price changed. Reload and review the current offer.');
+    pss_refuse('Owner cannot quote stale licensing revision',fn()=>$make('owner-quote-0001',1,1,2),
+        'Select a current software offer with a matching licensing policy and no setup charge.');
+    $bad=$policy;$bad['retain_source_access']=false;
+    pss_refuse('Owner cannot surrender perpetual source rights',fn()=>$make('owner-quote-0001',1,1,1,$bad),
+        'A perpetual predecessor must remain retained without a finite overlap cutoff.');
+    query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['month',$products[0]]);
+    pss_refuse('Recurring predecessor requires separate paid-through binding',fn()=>$make('owner-quote-0001'),
+        'Only an active perpetual software predecessor is supported by this quote adapter.');
+    query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['once',$products[0]]);
+    $owned=$make('owner-quote-0001');
+    pss_ok('Owner quote binds persisted license and target price',
+        $owned->state()===PlanSwitch::QUOTED&&$owned->source['license_id']===$license
+        &&$owned->source['product_id']===$products[0]&&$owned->source['perpetual']===true
+        &&$owned->target['product_id']===$products[1]&&$owned->target['amount_cents']===2000
+        &&$owned->policy===$policy&&$owned->history()[0]['actor']==='owner:1'
+        &&$store->load($owned->id,1)->quoteHash()===$owned->quoteHash());
+    pss_refuse('Duplicate owner quote identity preserves original quote',fn()=>$make('owner-quote-0001'),
+        'Plan switch quote identity already exists; review the retained quote.');
+    $login(1);
+    pss_ok('Primary customer accepts actual owner-created quote',
+        software_plan_switch_client_decide($owned->id,1,$owned->quoteHash(),'accept')===2
+        &&$store->load($owned->id,1)->state()===PlanSwitch::ACCEPTED);
+    $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Owner quote and customer acceptance leave existing commercial records unchanged',$commerceBefore===$commerceAfter);
 }finally{
     if(db()->inTransaction())db()->rollBack();
     db()->exec('SET FOREIGN_KEY_CHECKS=0');
