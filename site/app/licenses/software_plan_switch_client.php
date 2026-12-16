@@ -6,9 +6,93 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
 require_once CWP_CODE_ROOT.'/app/billing/software_client.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
+require_once CWP_CODE_ROOT.'/app/billing/ledger.php';
 
 use CajunWebPro\Foundation\Software\PlanSwitch;
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
+
+/**
+ * Read a source from retained commerce authority, inside the quote/decision
+ * transaction. A temporary expiration alone is NOT proof of recurring payment.
+ * No gateway request, entitlement write or subscription mutation is allowed.
+ */
+function software_plan_switch_source(int $clientId,int $licenseId):array{
+    if(!db()->inTransaction())throw new LogicException('Plan switch source requires the enclosing transaction.');
+    // Take the subscription lock before its entitlement, as renewal settlement
+    // does. The unlocked hint is never trusted as authority.
+    $hint=one('SELECT invoice_id FROM '.table('software_entitlements').' WHERE license_id=?',[$licenseId]);
+    $sub=$hint&&$hint['invoice_id']!==null
+        ?one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=? FOR UPDATE',[$hint['invoice_id']]):null;
+    $license=one('SELECT l.customer_id,l.product_id,l.is_active,l.is_master,e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number '
+        .'FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
+        .'WHERE l.id=? FOR UPDATE',[$licenseId]);
+    if(!$license||(int)$license['customer_id']!==$clientId||(int)$license['is_active']!==1||(int)$license['is_master']!==0){
+        throw new InvalidArgumentException('Select an active software license belonging to this customer.');
+    }
+    $product=one('SELECT id,sku,family,term FROM '.table('catalog_products').' WHERE sku=? FOR UPDATE',[$license['product_id']]);
+    $invalid='Only an active perpetual or verified paid recurring software predecessor is supported.';
+    if(!$product||$product['family']!=='software'||!in_array($product['term'],['once','month','year'],true)){
+        throw new RuntimeException($invalid);
+    }
+    $term=(string)$product['term'];
+    $expiry=$license['expires_at']===null?null:str_replace(' ','T',(string)$license['expires_at']).'Z';
+    if($term==='once'){
+        if($license['license_type']!=='standard'||$expiry!==null)throw new RuntimeException($invalid);
+    }else{
+        if($license['license_type']!=='temporary'||$expiry===null||$expiry<=gmdate('Y-m-d\TH:i:s\Z')
+            ||$license['updates_until']!==$license['expires_at'])throw new RuntimeException($invalid);
+        $error='Recurring predecessor requires an active, single-license subscription with verified paid history.';
+        $invoice=(int)$license['invoice_id'];
+        if(!ledger_ready()||$invoice<1||(int)$license['unit_number']!==1||!$sub
+            ||(int)$sub['invoice_id']!==$invoice||(int)$sub['client_id']!==$clientId
+            ||$sub['status']!=='active'||!preg_match('/^[0-9]{1,25}$/D',(string)$sub['gateway_subscription_id'])
+            ||(int)$sub['interval_months']!==($term==='month'?1:12)||(int)$sub['amount_cents']<1){
+            throw new RuntimeException($error);
+        }
+        $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
+        if(!$order||(int)$order['quantity']!==1||(int)$order['product_id']!==(int)$product['id']
+            ||(int)$order['client_id']!==$clientId||$order['sku']!==$product['sku']||$order['billing_term']!==$term){
+            throw new RuntimeException($error);
+        }
+        $binding=software_paid_order_binding($clientId,(string)$product['sku'],$invoice,1,true,(string)$order['domain']);
+        if((int)$binding['product']['id']!==(int)$product['id'])throw new RuntimeException($error);
+        $snapshot=json_decode((string)$order['snapshot'],true,24,JSON_THROW_ON_ERROR);
+        $amount=(int)$sub['amount_cents'];
+        if((int)($snapshot['quantity']??0)!==1||(int)($snapshot['total_cents']??0)!==$amount
+            ||($snapshot['currency']??null)!=='USD'||!array_key_exists('setup_cents',$snapshot)||(int)$snapshot['setup_cents']!==0){
+            throw new RuntimeException($error);
+        }
+        // Refuse ambiguous multi-grant orders and any retained reversal/dispute.
+        $grants=all('SELECT license_id FROM '.table('software_entitlements').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
+        if(count($grants)!==1||(int)$grants[0]['license_id']!==$licenseId)throw new RuntimeException($error);
+        foreach(['software_payment_reversals','software_payment_disputes'] as $reviewTable){
+            if(one('SELECT id FROM '.table($reviewTable).' WHERE subscription_invoice_id=? LIMIT 1 FOR UPDATE',[$invoice]))throw new RuntimeException($error);
+        }
+        $receipts=all('SELECT invoice_id,gateway_transaction_id FROM '.table('software_subscription_receipts')
+            .' WHERE subscription_invoice_id=? ORDER BY id FOR UPDATE',[$invoice]);
+        if(!$receipts||(int)$receipts[0]['invoice_id']!==$invoice)throw new RuntimeException($error);
+        foreach($receipts as $receipt){
+            $i=one('SELECT i.*,j.client_id FROM '.table('studio_invoices').' i JOIN '.table('studio_jobs').' j ON j.id=i.job_id '
+                .'WHERE i.id=? FOR UPDATE',[$receipt['invoice_id']]);
+            if(!$i||(int)$i['client_id']!==$clientId||$i['status']!=='paid'||$i['currency']!=='USD'
+                ||(int)$i['amount_cents']!==$amount||!preg_match('/^[0-9]{5,30}$/D',(string)$receipt['gateway_transaction_id'])){
+                throw new RuntimeException($error);
+            }
+            $entries=all('SELECT client_id,job_id,kind,method,amount_cents,currency,external_hash,invoice_hash FROM '
+                .table('invoice_payments').' WHERE invoice_id=? FOR UPDATE',[$i['id']]);
+            if(count($entries)!==1)throw new RuntimeException($error);
+            $entry=$entries[0];
+            if((int)$entry['client_id']!==$clientId||(int)$entry['job_id']!==(int)$i['job_id']
+                ||$entry['kind']!=='gateway'||$entry['method']!=='authorize_net'||(int)$entry['amount_cents']!==$amount
+                ||$entry['currency']!=='USD'||!hash_equals(hash('sha256','authorize-net|'.$receipt['gateway_transaction_id']),(string)$entry['external_hash'])
+                ||!hash_equals(ledger_invoice_hash($i),(string)$entry['invoice_hash'])){
+                throw new RuntimeException($error);
+            }
+        }
+    }
+    return ['license_id'=>$licenseId,'product_id'=>(int)$product['id'],'sku'=>(string)$product['sku'],
+        'cadence'=>$term,'paid_through'=>$expiry,'perpetual'=>$term==='once'];
+}
 
 /**
  * Record only a decision on an already stored quote. The HTTP caller must
@@ -35,18 +119,11 @@ function software_plan_switch_client_decide(string $id,int $revision,string $has
         if($decision==='accept'){
             if($now >= $switch->policy['effective_at'])throw new RuntimeException('Plan switch quote has expired; request a new quote.');
             $source=$switch->source;
-            $license=one('SELECT l.customer_id,l.product_id,l.is_active,l.is_master,e.license_type,e.expires_at '
-                .'FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
-                .'WHERE l.id=? FOR UPDATE',[$source['license_id']]);
-            $expiry=$license&&$license['expires_at']!==null
-                ?str_replace(' ','T',(string)$license['expires_at']).'Z':null;
-            if(!$license||(int)$license['customer_id']!==$clientId||(int)$license['is_active']!==1
-                ||(int)$license['is_master']!==0||$license['product_id']!==$source['sku']
-                ||$expiry!==$source['paid_through']
-                ||($source['perpetual']?$license['license_type']!=='standard':
-                    ($license['license_type']!=='temporary'||$expiry===null||$expiry<=$now))){
-                throw new RuntimeException('The source license changed; request a new quote.');
+            try{$current=software_plan_switch_source($clientId,$source['license_id']);}
+            catch(RuntimeException|InvalidArgumentException $e){
+                throw new RuntimeException('The source license changed; request a new quote.',0,$e);
             }
+            if($current!==$source)throw new RuntimeException('The source license changed; request a new quote.');
             $target=$switch->target;
             $product=one('SELECT sku,family,status,term,currency,amount_cents,setup_cents FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$target['product_id']]);
             $policy=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=? FOR UPDATE',[$target['product_id']]);
