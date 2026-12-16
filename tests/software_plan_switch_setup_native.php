@@ -162,7 +162,7 @@ try{
         'A perpetual predecessor must remain retained without a finite overlap cutoff.');
     query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['month',$products[0]]);
     pss_refuse('Recurring predecessor requires separate paid-through binding',fn()=>$make('owner-quote-0001'),
-        'Only an active perpetual software predecessor is supported by this quote adapter.');
+        'Only an active perpetual or verified paid recurring software predecessor is supported.');
     query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['once',$products[0]]);
     $owned=$make('owner-quote-0001');
     pss_ok('Owner quote binds persisted license and target price',
@@ -214,6 +214,78 @@ try{
     pss_refuse('Uncertain payment cannot be withdrawn',fn()=>software_plan_switch_owner_cancel($pending->id,1,4,$pending->quoteHash()),'Review the exact unpaid plan switch before withdrawing it.');
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Withdrawal leaves existing commerce records unchanged',$commerceAfter===$commerceBefore);
+
+    // Real retained checkout/ledger/fulfillment records, no gateway contact.
+    require_once CWP_CODE_ROOT.'/app/licenses/software_fulfill.php';
+    $now=gmdate('Y-m-d H:i:s');
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['SOFTWARE-PS-ANNUAL','Synthetic annual','software','published','year','USD',20000,0,null,'','Synthetic offer','','Synthetic terms',0,1,$now,$now]);
+    $annual=(int)db()->lastInsertId();
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+        [$annual,'','[]',0,2,1,1,$now]);
+    $login(1);
+    $invoice=software_order_place(['id'=>1],$products[1],1,1,'plan-switch.example.com',hash('sha256','synthetic recurring plan switch order'),true,1);
+    $paid=ledger_invoice($invoice);
+    staff_transaction(function()use($invoice,$paid,$now):void{
+        ledger_insert($paid,0,'gateway',(int)$paid['amount_cents'],'authorize_net','Synthetic verified recurring receipt',gmdate('Y-m-d'),null,null,hash('sha256','authorize-net|910000001'));
+        query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',$now,$invoice]);
+        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
+            [$invoice,1,'910000101',1,(int)$paid['amount_cents'],'active',$now,$now]);
+    });
+    $grant=software_fulfill_paid_order($invoice);
+    $recurringLicense=(int)$grant['id'];
+    $expiry=one('SELECT expires_at FROM '.table('software_entitlements').' WHERE license_id=?',[$recurringLicense])['expires_at'];
+    $recurringPolicy=$policy;
+    $recurringPolicy['overlap_until']=str_replace(' ','T',$expiry).'Z';
+    $recurring=static fn(string $id,?array $override=null):PlanSwitch=>
+        software_plan_switch_owner_quote($id,1,$recurringLicense,$annual,1,1,$override??$recurringPolicy);
+    $error='Recurring predecessor requires an active, single-license subscription with verified paid history.';
+    pss_session(1);
+    pss_refuse('Recurring quote cannot infer payment from temporary expiry',fn()=>$recurring('recurring-0001'),$error);
+    $manualKey=license_create(1,'SOFTWARE-PS-TARGET',1);
+    $manualLicense=(int)one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$manualKey])['id'];
+    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$manualLicense,'temporary','Synthetic manual buyer',$expiry,$expiry,2,1,1,'',null,null,$now]);
+    pss_refuse('Manual recurring grant without paid order cannot be switched',
+        fn()=>software_plan_switch_owner_quote('recurring-manual-01',1,$manualLicense,$annual,1,1,$recurringPolicy),$error);
+
+    query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
+        [$invoice,'910000001',$invoice,$now]);
+    query('UPDATE '.table('software_subscriptions').' SET client_id=2 WHERE invoice_id=?',[$invoice]);
+    pss_refuse('Subscription owned by another customer cannot be quoted',fn()=>$recurring('recurring-0001'),$error);
+    query('UPDATE '.table('software_subscriptions').' SET client_id=1,interval_months=12 WHERE invoice_id=?',[$invoice]);
+    pss_refuse('Subscription with changed billing interval cannot be quoted',fn()=>$recurring('recurring-0001'),$error);
+    query('UPDATE '.table('software_subscriptions').' SET interval_months=1 WHERE invoice_id=?',[$invoice]);
+    query('UPDATE '.table('software_orders').' SET quantity=2 WHERE invoice_id=?',[$invoice]);
+    pss_refuse('Multi-license recurring order is held for separate review',fn()=>$recurring('recurring-0001'),$error);
+    query('UPDATE '.table('software_orders').' SET quantity=1 WHERE invoice_id=?',[$invoice]);
+
+    query('UPDATE '.table('invoice_payments').' SET external_hash=? WHERE invoice_id=?',[str_repeat('0',64),$invoice]);
+    pss_refuse('A receipt with no matching gateway payment cannot be quoted',fn()=>$recurring('recurring-0001'),$error);
+    query('UPDATE '.table('invoice_payments').' SET external_hash=? WHERE invoice_id=?',[hash('sha256','authorize-net|910000001'),$invoice]);
+    $short=$recurringPolicy;$short['overlap_until']=gmdate('Y-m-d\TH:i:s\Z',time()+86400);
+    pss_refuse('Recurring quote cannot shorten paid-through overlap',fn()=>$recurring('recurring-0001',$short),
+        'A recurring predecessor must retain all paid-through access and explicit overlap.');
+    $recurringBefore=[];
+    foreach(['software_orders','software_charges','software_subscriptions','software_subscription_receipts','software_entitlements','website_licenses','studio_invoices','invoice_payments'] as $name)$recurringBefore[$name]=all('SELECT * FROM '.table($name));
+    $monthly=$recurring('recurring-0001');
+    pss_ok('Monthly-to-annual quote binds verified paid-through and price',
+        $monthly->source['license_id']===$recurringLicense&&$monthly->source['cadence']==='month'
+        &&$monthly->source['perpetual']===false&&$monthly->source['paid_through']===$recurringPolicy['overlap_until']
+        &&$monthly->target['cadence']==='year'&&$monthly->target['amount_cents']===20000);
+    $login(1);
+    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['review',$invoice]);
+    pss_refuse('Subscription review after quotation blocks acceptance',fn()=>software_plan_switch_client_decide($monthly->id,1,$monthly->quoteHash(),'accept'),
+        'The source license changed; request a new quote.');
+    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['active',$invoice]);
+    query('UPDATE '.table('software_entitlements').' SET expires_at=DATE_ADD(expires_at,INTERVAL 1 DAY),updates_until=DATE_ADD(updates_until,INTERVAL 1 DAY) WHERE license_id=?',[$recurringLicense]);
+    pss_refuse('Changed paid-through after quotation requires fresh consent',fn()=>software_plan_switch_client_decide($monthly->id,1,$monthly->quoteHash(),'accept'),
+        'The source license changed; request a new quote.');
+    query('UPDATE '.table('software_entitlements').' SET expires_at=?,updates_until=? WHERE license_id=?',[$expiry,$expiry,$recurringLicense]);
+    pss_ok('Exact customer accepts verified monthly-to-annual quote',
+        software_plan_switch_client_decide($monthly->id,1,$monthly->quoteHash(),'accept')===2&&$store->load($monthly->id,1)->state()===PlanSwitch::ACCEPTED);
+    $recurringAfter=[];foreach(array_keys($recurringBefore) as $name)$recurringAfter[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Recurring quote and consent do not change existing billing and licenses',$recurringBefore===$recurringAfter);
 }finally{
     if(db()->inTransaction())db()->rollBack();
     db()->exec('SET FOREIGN_KEY_CHECKS=0');
