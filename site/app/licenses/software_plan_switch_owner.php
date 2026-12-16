@@ -1,21 +1,21 @@
 <?php
-/** Owner-authenticated, unrouted quote creation for retained perpetual grants. */
+/** Owner-authenticated, unrouted quote creation for retained paid software grants. */
 declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 
 require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
 require_once CWP_CODE_ROOT.'/app/billing/catalog.php';
+require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_client.php';
 
 use CajunWebPro\Foundation\Software\PlanSwitch;
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
 
 /**
  * Persist a quote from actual license and catalog records, not submitted SKU,
- * price or customer attributes. This first slice intentionally supports only
- * standard perpetual predecessors. Recurring paid-through proof requires a
- * separate retained-order/subscription binding and is not inferred from term
- * or a manually issued expiry.
+ * price or customer attributes. Recurring sources must have retained single-unit
+ * order, active subscription and verified payment history; a manual expiry is
+ * insufficient. This is quote admission only, not a payment or cutover permit.
  *
  * The caller must supply explicit commercial policy fields and a stable quote
  * identity. The supplied policy digest is a binding, not proof of approval.
@@ -34,17 +34,7 @@ function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseI
         if(!software_plan_switch_ready()||!catalog_ready())throw new RuntimeException('Plan switch storage is unavailable.');
         $client=one('SELECT id,active FROM '.table('studio_clients').' WHERE id=? FOR UPDATE',[$clientId]);
         if(!$client||(int)$client['active']!==1)throw new InvalidArgumentException('Select an active customer.');
-        $license=one('SELECT l.customer_id,l.product_id,l.is_active,l.is_master,e.license_type,e.expires_at '
-            .'FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
-            .'WHERE l.id=? FOR UPDATE',[$licenseId]);
-        if(!$license||(int)$license['customer_id']!==$clientId||(int)$license['is_active']!==1||(int)$license['is_master']!==0){
-            throw new InvalidArgumentException('Select an active software license belonging to this customer.');
-        }
-        $sourceProduct=one('SELECT id,sku,family,term FROM '.table('catalog_products').' WHERE sku=? FOR UPDATE',[$license['product_id']]);
-        if(!$sourceProduct||$sourceProduct['family']!=='software'||$sourceProduct['term']!=='once'
-            ||$license['license_type']!=='standard'||$license['expires_at']!==null){
-            throw new RuntimeException('Only an active perpetual software predecessor is supported by this quote adapter.');
-        }
+        $source=software_plan_switch_source($clientId,$licenseId);
         $target=catalog_quote($targetProductId,$targetCatalogRevision,1,true);
         $targetPolicyRow=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=? FOR UPDATE',[$targetProductId]);
         if($target['family']!=='software'||(int)$target['setup_cents']!==0||!$targetPolicyRow
@@ -57,8 +47,7 @@ function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseI
             throw new RuntimeException('Target licensing policy or required dependencies are unavailable.');
         }
         $quote=PlanSwitch::quote($id,$clientId,
-            ['license_id'=>$licenseId,'product_id'=>(int)$sourceProduct['id'],'sku'=>(string)$sourceProduct['sku'],
-                'cadence'=>'once','paid_through'=>null,'perpetual'=>true],
+            $source,
             ['product_id'=>$targetProductId,'sku'=>(string)$target['sku'],'cadence'=>(string)$target['term'],
                 'policy_revision'=>$targetPolicyRevision,'amount_cents'=>(int)$target['amount_cents'],'currency'=>(string)$target['currency']],
             $policy,'owner:'.(int)$owner['id'],gmdate('Y-m-d\TH:i:s\Z'));
