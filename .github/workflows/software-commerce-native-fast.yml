@@ -11,6 +11,7 @@ on:
       - 'tests/software_plan_switch_transition_regression.php'
       - 'tests/software_plan_switch_replay.php'
       - 'tests/software_plan_switch_storage_native.php'
+      - 'tests/software_plan_switch_setup_native.php'
       - 'site/database/schema/software_plan_switch_validate.php'
       - 'site/database/migrations/software_plan_switch_migrate.php'
       - 'foundation/software/**'
@@ -37,6 +38,7 @@ on:
       - 'tests/software_plan_switch_transition_regression.php'
       - 'tests/software_plan_switch_replay.php'
       - 'tests/software_plan_switch_storage_native.php'
+      - 'tests/software_plan_switch_setup_native.php'
       - 'site/database/schema/software_plan_switch_validate.php'
       - 'site/database/migrations/software_plan_switch_migrate.php'
       - 'foundation/software/**'
@@ -120,6 +122,13 @@ jobs:
         run: |
           mkdir -p test-runtime/software-private qa
           php -r '$storage=realpath("test-runtime/software-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>"cwp_test","user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"swci_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Verify installed plan switch setup authority and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l tests/software_plan_switch_setup_native.php
+          php tests/software_plan_switch_setup_native.php 2>&1 | tee qa/software-plan-switch-setup.log
+          sha256sum tests/software_plan_switch_setup_native.php site/database/migrations/software_plan_switch_migrate.php > qa/software-plan-switch-setup-source.sha256
       - name: Run full software commerce native suite
         shell: bash
         run: |
@@ -138,6 +147,7 @@ jobs:
             qa/software-plan-switch-transition*
             qa/software-plan-switch-replay*
             qa/software-plan-switch-storage*
+            qa/software-plan-switch-setup*
           if-no-files-found: error
           retention-days: 14
       - name: Verify shipping source remained unchanged
