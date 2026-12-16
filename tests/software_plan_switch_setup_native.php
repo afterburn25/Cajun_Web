@@ -179,6 +179,41 @@ try{
         &&$store->load($owned->id,1)->state()===PlanSwitch::ACCEPTED);
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Owner quote and customer acceptance leave existing commercial records unchanged',$commerceBefore===$commerceAfter);
+    pss_session(1);
+    $withdraw=$make('owner-withdraw-0001');
+    $withdrawHash=$withdraw->quoteHash();
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot withdraw owner quote',fn()=>software_plan_switch_owner_cancel($withdraw->id,1,1,$withdrawHash),'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>software_plan_switch_owner_cancel($withdraw->id,1,1,$withdrawHash));}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot withdraw quote',$revoked);
+    pss_refuse('Wrong customer scope cannot withdraw quote',fn()=>software_plan_switch_owner_cancel($withdraw->id,2,1,$withdrawHash),'The unpaid plan switch is unavailable or has changed.');
+    pss_refuse('Wrong hash cannot withdraw quote',fn()=>software_plan_switch_owner_cancel($withdraw->id,1,1,str_repeat('0',64)),'The unpaid plan switch is unavailable or has changed.');
+    pss_ok('Owner withdraws exact unanswered quote',software_plan_switch_owner_cancel($withdraw->id,1,1,$withdrawHash)===2
+        &&$store->load($withdraw->id,1)->state()===PlanSwitch::CANCELLED);
+    $login(1);
+    pss_refuse('Customer cannot accept withdrawn quote',fn()=>software_plan_switch_client_decide($withdraw->id,1,$withdrawHash,'accept'),'Plan switch quote is unavailable or has changed.');
+    pss_session(1);
+    pss_refuse('Stale revision cannot withdraw accepted quote',fn()=>software_plan_switch_owner_cancel($owned->id,1,1,$owned->quoteHash()),'The unpaid plan switch is unavailable or has changed.');
+    pss_ok('Owner withdraws exact accepted unpaid quote',software_plan_switch_owner_cancel($owned->id,1,2,$owned->quoteHash())===3);
+    $cancelled=$store->load($owned->id,1);
+    pss_ok('Withdrawal preserves original consent and quote history',$cancelled->state()===PlanSwitch::CANCELLED
+        &&$cancelled->consent()['quote_hash']===$owned->quoteHash()
+        &&$cancelled->history()[2]['actor']==='owner:1');
+    pss_refuse('Declined quote cannot be withdrawn again',fn()=>software_plan_switch_owner_cancel($q2->id,1,2,$q2->quoteHash()),'The unpaid plan switch is unavailable or has changed.');
+    $pending=$make('owner-withdraw-0002');
+    $login(1);software_plan_switch_client_decide($pending->id,1,$pending->quoteHash(),'accept');
+    $pending=$store->load($pending->id,1);
+    $pending->beginPayment('gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
+    $store->append(2,$pending);
+    pss_session(1);
+    pss_refuse('Pending payment cannot be withdrawn',fn()=>software_plan_switch_owner_cancel($pending->id,1,3,$pending->quoteHash()),'Review the exact unpaid plan switch before withdrawing it.');
+    $pending->recordPayment('unknown',hash('sha256','synthetic uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
+    $store->append(3,$pending);
+    pss_refuse('Uncertain payment cannot be withdrawn',fn()=>software_plan_switch_owner_cancel($pending->id,1,4,$pending->quoteHash()),'Review the exact unpaid plan switch before withdrawing it.');
+    $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Withdrawal leaves existing commerce records unchanged',$commerceAfter===$commerceBefore);
 }finally{
     if(db()->inTransaction())db()->rollBack();
     db()->exec('SET FOREIGN_KEY_CHECKS=0');

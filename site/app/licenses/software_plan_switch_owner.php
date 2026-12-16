@@ -69,3 +69,31 @@ function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseI
         return $quote;
     }));
 }
+
+/**
+ * Withdraw only an exact, unpaid quote. This does not cancel a subscription,
+ * refund a payment or modify an entitlement. HTTP POST/CSRF is a future route
+ * responsibility. Pending or uncertain payments must remain reviewable.
+ */
+function software_plan_switch_owner_cancel(string $id,int $clientId,int $revision,string $hash):int{
+    if($clientId<1||!in_array($revision,[1,2],true)||!preg_match('/^[a-f0-9]{64}$/D',$hash)){
+        throw new InvalidArgumentException('Review the exact unpaid plan switch before withdrawing it.');
+    }
+    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$revision,$hash):int{
+        if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before withdrawing a plan switch.');
+        $owner=staff_owner('');
+        staff_require('catalog.manage');
+        if(($owner['role']??null)!=='owner')throw new RuntimeException('A currently authorized owner account is required.');
+        if(!software_plan_switch_ready())throw new RuntimeException('Plan switch storage is unavailable.');
+        $store=new PlanSwitchStore(db(),config()['db']['prefix']);
+        $switch=$store->load($id,$clientId);
+        if($switch===null||count($switch->history())!==$revision||!hash_equals($switch->quoteHash(),$hash)
+            ||!in_array($switch->state(),[PlanSwitch::QUOTED,PlanSwitch::ACCEPTED],true)){
+            throw new RuntimeException('The unpaid plan switch is unavailable or has changed.');
+        }
+        $switch->cancel('owner:'.(int)$owner['id'],gmdate('Y-m-d\TH:i:s\Z'));
+        $next=$store->append($revision,$switch);
+        license_audit((int)$owner['id'],'software.plan_switch.cancel','Plan switch '.$id.' quote '.$hash);
+        return $next;
+    }));
+}
