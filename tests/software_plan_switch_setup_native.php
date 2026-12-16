@@ -85,6 +85,59 @@ try{
     pss_ok('Fresh owner preparation records begin and completion',
         (int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.setup.begin'])->fetchColumn()===1
         &&(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.setup'])->fetchColumn()===2);
+    require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_client.php';
+    foreach([1,2] as $id){
+        query('INSERT INTO '.table('studio_clients').' (id,name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?,?)',
+            [$id,'Synthetic decision client '.$id,'ps-decision-'.$id.'@example.invalid','disabled',str_repeat((string)($id+2),32),gmdate('Y-m-d H:i:s')]);
+    }
+    $products=[];
+    foreach([['SOFTWARE-PS-SOURCE','once',1000],['SOFTWARE-PS-TARGET','month',2000]] as [$sku,$term,$price]){
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$sku,$sku,'software','published',$term,'USD',$price,0,null,'','Synthetic offer','','Synthetic terms',0,1,gmdate('Y-m-d H:i:s'),gmdate('Y-m-d H:i:s')]);
+        $products[]=(int)db()->lastInsertId();
+    }
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+        [$products[1],'','[]',0,2,1,1,gmdate('Y-m-d H:i:s')]);
+    $key=license_create(1,'SOFTWARE-PS-SOURCE',1);
+    $license=(int)one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$key])['id'];
+    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$license,'standard','Synthetic buyer',null,null,2,1,1,'',null,null,gmdate('Y-m-d H:i:s')]);
+    $createQuote=static function(string $id)use($store,$products,$license):PlanSwitch{
+        $q=PlanSwitch::quote($id,1,
+            ['license_id'=>$license,'product_id'=>$products[0],'sku'=>'SOFTWARE-PS-SOURCE','cadence'=>'once','paid_through'=>null,'perpetual'=>true],
+            ['product_id'=>$products[1],'sku'=>'SOFTWARE-PS-TARGET','cadence'=>'month','policy_revision'=>1,'amount_cents'=>2000,'currency'=>'USD'],
+            ['effective_at'=>gmdate('Y-m-d\TH:i:s\Z',time()+86400),'overlap_until'=>null,'proration'=>'none','proration_charge_cents'=>0,'credit_cents'=>0,'policy_hash'=>hash('sha256','synthetic policy'),'retain_source_access'=>true],
+            'owner:1',gmdate('Y-m-d\TH:i:s\Z',time()-60));
+        $store->create($q);return $q;
+    };
+    $login=static function(int $id):void{
+        $_SESSION=['client_id'=>$id,'client_auth'=>str_repeat((string)($id+2),32),'client_last'=>time(),'client_login'=>time()];$_GET=[];
+    };
+    $q=$createQuote('decision-0001');$hash=$q->quoteHash();
+    $login(2);
+    pss_refuse('Other primary client cannot decide quote',fn()=>software_plan_switch_client_decide($q->id,1,$hash,'accept'),'Plan switch quote is unavailable or has changed.');
+    $login(1);$_SESSION['client_auth']=str_repeat('0',32);
+    pss_refuse('Stale client session refused',fn()=>software_plan_switch_client_decide($q->id,1,$hash,'accept'),'Your client session is no longer current. Sign in again.');
+    $login(1);$_SESSION['contact_id']=123;
+    pss_refuse('Contact session cannot decide quote',fn()=>software_plan_switch_client_decide($q->id,1,$hash,'accept'),'Sign in as the selected primary client outside support access.');
+    $login(1);
+    pss_refuse('Different quote hash refused',fn()=>software_plan_switch_client_decide($q->id,1,str_repeat('0',64),'accept'),'Plan switch quote is unavailable or has changed.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=2100 WHERE id=?',[$products[1]]);
+    pss_refuse('Changed offer cannot be accepted',fn()=>software_plan_switch_client_decide($q->id,1,$hash,'accept'),'The target offer changed; request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=2000 WHERE id=?',[$products[1]]);
+    query('UPDATE '.table('website_licenses').' SET is_active=0 WHERE id=?',[$license]);
+    pss_refuse('Suspended source cannot be accepted',fn()=>software_plan_switch_client_decide($q->id,1,$hash,'accept'),'The source license changed; request a new quote.');
+    query('UPDATE '.table('website_licenses').' SET is_active=1 WHERE id=?',[$license]);
+    $commerceBefore=[];
+    foreach(['software_orders','software_charges','software_subscriptions','software_entitlements','website_licenses'] as $name)$commerceBefore[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Exact primary client acceptance persists revision two',software_plan_switch_client_decide($q->id,1,$hash,'accept')===2);
+    $accepted=$store->load($q->id,1);
+    pss_ok('Stored acceptance binds exact client and quote',$accepted->state()===PlanSwitch::ACCEPTED&&$accepted->consent()['quote_hash']===$hash&&$accepted->consent()['client_id']===1);
+    pss_refuse('Repeated decision cannot overwrite consent',fn()=>software_plan_switch_client_decide($q->id,1,$hash,'decline'),'Plan switch quote is unavailable or has changed.');
+    $q2=$createQuote('decision-0002');
+    pss_ok('Exact primary client decline persists terminal state',software_plan_switch_client_decide($q2->id,1,$q2->quoteHash(),'decline')===2&&$store->load($q2->id,1)->state()===PlanSwitch::DECLINED);
+    $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Client decisions change no invoices, charges, subscriptions or licenses',$commerceAfter===$commerceBefore);
 }finally{
     if(db()->inTransaction())db()->rollBack();
     db()->exec('SET FOREIGN_KEY_CHECKS=0');
