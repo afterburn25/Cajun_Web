@@ -366,6 +366,80 @@ try{
     $store->append(3,$competitor);
     pss_refuse('Uncertain competing payment remains blocked',fn()=>$review(),
         'Another plan switch has payment history for this license; reconcile it first.');
+
+
+    // Use a different retained predecessor: uncertainty on the recurring
+    // license above must not block an unrelated license owned by this client.
+    pss_ok('Legacy pending history is not a reviewed reservation',$competitor->paymentReservation()===null
+        &&$store->load($competitor->id,1)->paymentReservation()===null);
+    $reserveKey=license_create(1,'SOFTWARE-PS-SOURCE',1);
+    $reserveLicense=(int)one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$reserveKey])['id'];
+    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$reserveLicense,'standard','Synthetic reservation buyer',null,null,2,1,1,'',null,null,gmdate('Y-m-d H:i:s')]);
+    $reserveQuote=static fn(string $id):PlanSwitch=>software_plan_switch_owner_quote($id,1,$reserveLicense,$annual,1,1,$policy);
+    $first=$reserveQuote('reserve-first-01');$second=$reserveQuote('reserve-second-01');
+    $login(1);
+    software_plan_switch_client_decide($first->id,1,$first->quoteHash(),'accept');
+    software_plan_switch_client_decide($second->id,1,$second->quoteHash(),'accept');
+    pss_session(1);
+    $firstReview=software_plan_switch_owner_payment_review($first->id,1,2,$first->quoteHash(),1);
+    $secondReview=software_plan_switch_owner_payment_review($second->id,1,2,$second->quoteHash(),1);
+    $reserve=static fn(?string $digest=null,int $client=1):array=>software_plan_switch_owner_payment_reserve(
+        $first->id,$client,2,$first->quoteHash(),1,$digest??$firstReview['review_hash']);
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot reserve payment',fn()=>$reserve(),'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>$reserve());}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot reserve payment',$revoked);
+    pss_refuse('Payment reservation cannot cross customers',fn()=>$reserve(null,2),'The accepted plan switch is unavailable or has changed.');
+    pss_refuse('Payment reservation requires reviewed digest',fn()=>$reserve(str_repeat('0',64)),
+        'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
+    pss_refuse('Target change between review and reservation is refused',fn()=>$reserve(),'The target offer changed; request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
+    $primitive=$store->load($first->id,1);
+    pss_refuse('Reservation primitive refuses an invalid digest',
+        fn()=>$primitive->reservePayment('bad','owner:1',gmdate('Y-m-d\TH:i:s\Z')),
+        'Plan switch reservation requires an exact reviewed digest and owner actor.');
+    $beforeReservation=cwp_test_authority_snapshot();
+    $auditBefore=(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.reserve'])->fetchColumn();
+    $attempt=$reserve();
+    $retained=$store->load($first->id,1);
+    $identity=$retained->paymentReservation();
+    pss_ok('Reservation persists one reviewed pending transition and deterministic identity',
+        $attempt['revision']===3&&$attempt['state']===PlanSwitch::PAYMENT_PENDING&&$retained->state()===PlanSwitch::PAYMENT_PENDING
+        &&count($retained->history())===3&&$retained->history()[2]['action']==='reserve-payment'
+        &&$retained->history()[2]['evidence']===$firstReview['review_hash']
+        &&$attempt['reservation']===$identity&&$identity['review_hash']===$firstReview['review_hash']
+        &&$identity['actor']==='owner:1'&&$identity['attempt_id']===hash('sha256','cwp-plan-switch-attempt-v1|'.$first->quoteHash().'|'.$firstReview['review_hash']));
+    $afterReservation=cwp_test_authority_snapshot();
+    $changedTables=[];
+    foreach($beforeReservation['tables'] as $name=>$value)if($afterReservation['tables'][$name]!==$value)$changedTables[]=$name;
+    pss_ok('Reservation changes only the append-only history and one audit, no billing or licensing',
+        $changedTables===[$prefix.'audit',$prefix.'software_plan_switches']
+        &&$afterReservation['files']===$beforeReservation['files']
+        &&(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.reserve'])->fetchColumn()===$auditBefore+1);
+    pss_refuse('Repeated exact reservation preserves first attempt',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
+    pss_refuse('Previously reviewed competing quote cannot reserve the same license',
+        fn()=>software_plan_switch_owner_payment_reserve($second->id,1,2,$second->quoteHash(),1,$secondReview['review_hash']),
+        'Another plan switch has payment history for this license; reconcile it first.');
+    pss_refuse('Owner cannot withdraw a reserved attempt',
+        fn()=>software_plan_switch_owner_cancel($first->id,1,3,$first->quoteHash()),
+        'Review the exact unpaid plan switch before withdrawing it.');
+    // Only synthetic primitive evidence is supplied here. The adapter cannot
+    // infer a real payment, settle one, release rights, or retry.
+    $retained->recordPayment('unknown',hash('sha256','synthetic reserved attempt uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
+    $store->append(3,$retained);
+    $uncertain=$store->load($first->id,1);
+    pss_ok('Reservation identity remains recoverable after unknown outcome',
+        $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity);
+    pss_refuse('Uncertain attempt blocks repetition',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
+    $uncertain->resolvePayment(false,hash('sha256','synthetic verified not paid'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
+    $store->append(4,$uncertain);
+    pss_ok('Reconciled-unpaid history retains original reservation and customer consent',
+        $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED);
+    pss_refuse('Reconciled unpaid attempt is not silently re-reserved',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
 }finally{
     if(db()->inTransaction())db()->rollBack();
     db()->exec('SET FOREIGN_KEY_CHECKS=0');
