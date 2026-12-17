@@ -252,6 +252,38 @@ final class PlanSwitch
         ];
     }
 
+    /**
+     * Claim the exact first reservation once. This event is an admission
+     * fence, not evidence that any provider request was sent or accepted.
+     * Every later caller must reconcile the retained attempt, not claim again.
+     */
+    public function claimPaymentDispatch(string $attemptId, string $actor, string $at): self
+    {
+        $reservation = $this->paymentReservation();
+        if ($this->state !== self::PAYMENT_PENDING || count($this->history) !== 3 || $reservation === null) {
+            throw new LogicException('Only an unclaimed reviewed payment reservation may be claimed.');
+        }
+        if (!preg_match(self::HASH, $attemptId) || !hash_equals($reservation['attempt_id'], $attemptId)
+            || $reservation['actor'] !== $actor) {
+            throw new InvalidArgumentException('Payment dispatch claim differs from the reviewed reservation.');
+        }
+        if (self::instant($at) >= self::instant((string) $this->policy['effective_at'])) {
+            throw new InvalidArgumentException('Plan switch quote has expired; request a new quote.');
+        }
+        $this->transition(self::PAYMENT_PENDING, $actor, 'claim-payment-dispatch', $at, $attemptId);
+        return $this;
+    }
+
+    /** Historical claim; never indicates settlement or permission to retry. */
+    public function paymentDispatchClaim(): ?array
+    {
+        $event = $this->history[3] ?? null;
+        if ($event === null || $event['action'] !== 'claim-payment-dispatch') {
+            return null;
+        }
+        return ['attempt_id' => $event['evidence'], 'actor' => $event['actor'], 'claimed_at' => $event['at']];
+    }
+
     public function recordPayment(string $outcome, string $evidenceHash, string $actor, string $at): self
     {
         if ($this->state !== self::PAYMENT_PENDING) {

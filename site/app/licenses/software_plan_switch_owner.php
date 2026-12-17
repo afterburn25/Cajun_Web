@@ -114,14 +114,25 @@ function software_plan_switch_owner_payment_reserve(string $id,int $clientId,int
     return software_plan_switch_owner_payment_admit($id,$clientId,$revision,$hash,$catalogRevision,$expectedReviewHash,true);
 }
 
-/** Internal transaction boundary shared by the review and reservation calls. */
+/**
+ * Claim a reservation once after recomputing the original accepted review
+ * against locked current authority. No external dispatch or new invoice.
+ * The retained claim is a conservative stop/reconcile marker if interrupted.
+ */
+function software_plan_switch_owner_payment_claim(string $id,int $clientId,int $revision,string $hash,
+    int $catalogRevision,string $expectedReviewHash,string $attemptId):array{
+    return software_plan_switch_owner_payment_admit($id,$clientId,$revision,$hash,$catalogRevision,$expectedReviewHash,false,$attemptId);
+}
+
+/** Internal transaction boundary shared by review, reservation and claim. */
 function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $revision,string $hash,
-    int $catalogRevision,?string $expectedReviewHash,bool $reserve):array{
-    if($clientId<1||$revision!==2||$catalogRevision<1||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
-        ||($reserve&&$expectedReviewHash===null)||($expectedReviewHash!==null&&!preg_match('/^[a-f0-9]{64}$/D',$expectedReviewHash))){
+    int $catalogRevision,?string $expectedReviewHash,bool $reserve,?string $claimAttemptId=null):array{
+    $claim=$claimAttemptId!==null;
+    if($clientId<1||$revision!==($claim?3:2)||$catalogRevision<1||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
+        ||($claim&&($reserve||!preg_match('/^[a-f0-9]{64}$/D',$claimAttemptId)))||(($reserve||$claim)&&$expectedReviewHash===null)||($expectedReviewHash!==null&&!preg_match('/^[a-f0-9]{64}$/D',$expectedReviewHash))){
         throw new InvalidArgumentException('Review the exact accepted plan switch before preparing payment.');
     }
-    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$revision,$hash,$catalogRevision,$expectedReviewHash,$reserve):array{
+    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$revision,$hash,$catalogRevision,$expectedReviewHash,$reserve,$claim,$claimAttemptId):array{
         if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before reviewing plan switch payment.');
         $owner=staff_owner('');
         staff_require('catalog.manage');
@@ -148,10 +159,26 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
             $switches[$candidate->id]=$candidate;$checkpoints[$candidate->id]=$checkpoint;
         }
         $switch=$switches[$id]??null;
-        if(!$switch||$switch->state()!==PlanSwitch::ACCEPTED||count($switch->history())!==$revision
+        $expectedState=$claim?PlanSwitch::PAYMENT_PENDING:PlanSwitch::ACCEPTED;
+        if(!$switch||$switch->state()!==$expectedState||count($switch->history())!==$revision
             ||!hash_equals($switch->quoteHash(),$hash)||$switch->consent()===null
             ||$switch->consent()['client_id']!==$clientId||!hash_equals($switch->consent()['quote_hash'],$hash)){
-            throw new RuntimeException('The accepted plan switch is unavailable or has changed.');
+            throw new RuntimeException($claim?'The unclaimed payment reservation is unavailable or has changed.':'The accepted plan switch is unavailable or has changed.');
+        }
+        $reviewHistoryHash=$checkpoints[$id]['history_hash'];
+        if($claim){
+            $reservation=$switch->paymentReservation();
+            if($reservation===null||$switch->paymentDispatchClaim()!==null
+                ||!hash_equals($reservation['attempt_id'],$claimAttemptId)
+                ||!hash_equals($reservation['review_hash'],$expectedReviewHash)
+                ||$reservation['actor']!=='owner:'.(int)$owner['id']){
+                throw new RuntimeException('Payment dispatch claim differs from the reviewed reservation.');
+            }
+            // Replay has already authenticated the entire prefix against the
+            // locking checkpoint. Reconstruct the original consent checkpoint
+            // rather than treating a new reservation revision as that review.
+            $reviewHistoryHash=hash('sha256',json_encode(array_slice($switch->history(),0,2),
+                JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
         }
         if(gmdate('Y-m-d\TH:i:s\Z') >= $switch->policy['effective_at']){
             throw new RuntimeException('Plan switch quote has expired; request a new quote.');
@@ -186,8 +213,8 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
             throw new RuntimeException('Target licensing policy or required dependencies are unavailable.');
         }
         $review=['format'=>'cwp-plan-switch-payment-review-v1','switch_id'=>$id,'client_id'=>$clientId,
-            'owner_id'=>(int)$owner['id'],'revision'=>$revision,'quote_hash'=>$hash,
-            'history_hash'=>$checkpoints[$id]['history_hash'],'source_binding_sha256'=>$binding['sha256'],
+            'owner_id'=>(int)$owner['id'],'revision'=>2,'quote_hash'=>$hash,
+            'history_hash'=>$reviewHistoryHash,'source_binding_sha256'=>$binding['sha256'],
             'target_catalog_revision'=>$catalogRevision,
             'target_catalog_sha256'=>hash('sha256',json_encode($product,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES)),
             'target_policy_sha256'=>hash('sha256',json_encode([$policyRow,$targetPolicy],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES)),
@@ -196,6 +223,15 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         $reviewHash=hash('sha256',json_encode($review,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
         if($expectedReviewHash!==null&&!hash_equals($reviewHash,$expectedReviewHash)){
             throw new RuntimeException('Plan switch payment review changed; review the current records again.');
+        }
+        if($claim){
+            $switch->claimPaymentDispatch($claimAttemptId,'owner:'.(int)$owner['id'],gmdate('Y-m-d\TH:i:s\Z'));
+            $next=$store->append($revision,$switch);
+            $claimed=$switch->paymentDispatchClaim();
+            if($claimed===null)throw new LogicException('Payment dispatch claim history is missing.');
+            license_audit((int)$owner['id'],'software.plan_switch.claim','Plan switch '.$id.' attempt '.$claimAttemptId);
+            return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>$next,'state'=>$switch->state(),
+                'reservation'=>$switch->paymentReservation(),'claim'=>$claimed];
         }
         if(!$reserve)return $review+['review_hash'=>$reviewHash];
         // Still under the owner/customer/history/source/catalog locks. No
@@ -207,5 +243,44 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         license_audit((int)$owner['id'],'software.plan_switch.reserve','Plan switch '.$id.' attempt '.$reservation['attempt_id']);
         return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>$next,'state'=>$switch->state(),
             'reservation'=>$reservation];
+    }));
+}
+
+
+/**
+ * Read the historical reservation and dispatch claim after a lost response,
+ * even if commerce has subsequently drifted. This is recovery information
+ * only: current state may require separate reconciliation, never a new charge.
+ */
+function software_plan_switch_owner_payment_status(string $id,int $clientId,string $hash,string $attemptId):array{
+    if($clientId<1||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)
+        ||!preg_match('/^[a-f0-9]{64}$/D',$hash)||!preg_match('/^[a-f0-9]{64}$/D',$attemptId)){
+        throw new InvalidArgumentException('Review the exact plan switch and payment attempt.');
+    }
+    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$hash,$attemptId):array{
+        if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before reviewing plan switch payment.');
+        $owner=staff_owner('');
+        staff_require('catalog.manage');
+        if(($owner['role']??null)!=='owner')throw new RuntimeException('A currently authorized owner account is required.');
+        if(!software_plan_switch_ready())throw new RuntimeException('Plan switch payment review storage is unavailable.');
+        $row=one('SELECT revision,quote_hash,history_hash,state FROM '.table('software_plan_switches')
+            .' WHERE switch_id=? AND client_id=? FOR UPDATE',[$id,$clientId]);
+        $store=new PlanSwitchStore(db(),config()['db']['prefix']);
+        $switch=$row?$store->load($id,$clientId):null;
+        if(!$switch||!hash_equals($switch->quoteHash(),$hash)){
+            throw new RuntimeException('The payment reservation is unavailable or has changed.');
+        }
+        $checkpoint=PlanSwitchReplay::snapshot($switch)['checkpoint'];
+        if(count($switch->history())!==(int)$row['revision']||$switch->state()!==$row['state']
+            ||!hash_equals($checkpoint['quote_hash'],(string)$row['quote_hash'])
+            ||!hash_equals($checkpoint['history_hash'],(string)$row['history_hash'])){
+            throw new RuntimeException('Plan switch history changed; reload and review.');
+        }
+        $reservation=$switch->paymentReservation();
+        if($reservation===null||!hash_equals($reservation['attempt_id'],$attemptId)){
+            throw new RuntimeException('The payment reservation is unavailable or has changed.');
+        }
+        return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>(int)$row['revision'],'state'=>$switch->state(),
+            'reservation'=>$reservation,'claim'=>$switch->paymentDispatchClaim(),'payment_evidence'=>$switch->paymentEvidence()];
     }));
 }
