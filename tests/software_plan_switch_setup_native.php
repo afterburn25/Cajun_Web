@@ -427,18 +427,79 @@ try{
     pss_refuse('Owner cannot withdraw a reserved attempt',
         fn()=>software_plan_switch_owner_cancel($first->id,1,3,$first->quoteHash()),
         'Review the exact unpaid plan switch before withdrawing it.');
+
+    // A durable reservation is not a dispatch claim. Recheck the exact
+    // accepted review before writing a one-time claim and preserve the old
+    // license and all existing billing records.
+    $claim=static fn(?string $attemptId=null,?string $digest=null,int $client=1):array=>software_plan_switch_owner_payment_claim(
+        $first->id,$client,3,$first->quoteHash(),1,$digest??$firstReview['review_hash'],$attemptId??$identity['attempt_id']);
+    $status=static fn(?string $attemptId=null,int $client=1):array=>software_plan_switch_owner_payment_status(
+        $first->id,$client,$first->quoteHash(),$attemptId??$identity['attempt_id']);
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot claim payment dispatch',fn()=>$claim(),'Your account does not have access to this action.');
+    pss_refuse('Catalog administrator cannot inspect recovery payment status',fn()=>$status(),'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>$claim());}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot claim payment dispatch',$revoked);
+    pss_refuse('Dispatch claim cannot cross customer scope',fn()=>$claim(null,null,2),'The unclaimed payment reservation is unavailable or has changed.');
+    pss_refuse('Recovery status cannot cross customer scope',fn()=>$status(null,2),'The payment reservation is unavailable or has changed.');
+    pss_refuse('Dispatch claim rejects a different attempt',fn()=>$claim(str_repeat('0',64)),'Payment dispatch claim differs from the reviewed reservation.');
+    pss_refuse('Dispatch claim rejects a different review digest',fn()=>$claim(null,str_repeat('0',64)),'Payment dispatch claim differs from the reviewed reservation.');
+    pss_refuse('Recovery status rejects a different attempt',fn()=>$status(str_repeat('0',64)),'The payment reservation is unavailable or has changed.');
+    $_GET=['support'=>'1'];
+    pss_refuse('Support cannot claim payment dispatch',fn()=>$claim(),'Leave support mode before reviewing plan switch payment.');
+    pss_refuse('Support cannot read payment recovery status',fn()=>$status(),'Leave support mode before reviewing plan switch payment.');
+    $_GET=[];
+    $beforeStatus=cwp_test_authority_snapshot();
+    $observed=$status();
+    pss_ok('Recovery reads exact unclaimed reservation without payment evidence',
+        $observed['revision']===3&&$observed['state']===PlanSwitch::PAYMENT_PENDING&&$observed['reservation']===$identity
+        &&$observed['claim']===null&&$observed['payment_evidence']===null&&cwp_test_authority_snapshot()===$beforeStatus);
+    query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
+    pss_refuse('Catalog drift after reservation blocks claim',fn()=>$claim(),'The target offer changed; request a new quote.');
+    pss_ok('Historical recovery is available during catalog drift',$status()===$observed);
+    query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
+    query('UPDATE '.table('software_entitlements').' SET max_installations=3 WHERE license_id=?',[$reserveLicense]);
+    pss_refuse('Source binding drift after reservation blocks claim',fn()=>$claim(),'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('software_entitlements').' SET max_installations=2 WHERE license_id=?',[$reserveLicense]);
+    pss_refuse('Dispatch model refuses wrong reservation actor',fn()=>$retained->claimPaymentDispatch(
+        $identity['attempt_id'],'owner:2',gmdate('Y-m-d\TH:i:s\Z')),'Payment dispatch claim differs from the reviewed reservation.');
+    $beforeClaim=cwp_test_authority_snapshot();
+    $claimAuditBefore=(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.claim'])->fetchColumn();
+    $claimed=$claim();
+    $retained=$store->load($first->id,1);
+    $claimIdentity=$retained->paymentDispatchClaim();
+    pss_ok('Claim appends exact reviewed attempt while still pending',
+        $claimed['revision']===4&&$claimed['state']===PlanSwitch::PAYMENT_PENDING&&$claimed['reservation']===$identity
+        &&$claimIdentity!==null&&$claimIdentity===$claimed['claim']&&$claimIdentity['attempt_id']===$identity['attempt_id']
+        &&$retained->history()[3]['action']==='claim-payment-dispatch'&&$retained->paymentEvidence()===null);
+    $afterClaim=cwp_test_authority_snapshot();$changedTables=[];
+    foreach($beforeClaim['tables'] as $name=>$value)if($afterClaim['tables'][$name]!==$value)$changedTables[]=$name;
+    pss_ok('Claim changes only the switch history and one audit; no dispatch or grant',
+        $changedTables===[$prefix.'audit',$prefix.'software_plan_switches']&&$afterClaim['files']===$beforeClaim['files']
+        &&(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.claim'])->fetchColumn()===$claimAuditBefore+1);
+    pss_refuse('Exact repeated claim cannot create a second dispatch admission',fn()=>$claim(),'The unclaimed payment reservation is unavailable or has changed.');
+    $beforeStatus=cwp_test_authority_snapshot();
+    $observed=$status();
+    pss_ok('Lost response recovery retains the same single claim without any writes',
+        $observed['revision']===4&&$observed['claim']===$claimIdentity&&$observed['payment_evidence']===null
+        &&cwp_test_authority_snapshot()===$beforeStatus);
     // Only synthetic primitive evidence is supplied here. The adapter cannot
     // infer a real payment, settle one, release rights, or retry.
     $retained->recordPayment('unknown',hash('sha256','synthetic reserved attempt uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(3,$retained);
+    $store->append(4,$retained);
     $uncertain=$store->load($first->id,1);
     pss_ok('Reservation identity remains recoverable after unknown outcome',
-        $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity);
+        $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity
+        &&$uncertain->paymentDispatchClaim()===$claimIdentity&&$status()['state']===PlanSwitch::PAYMENT_REVIEW);
+    pss_refuse('Uncertain claimed attempt cannot be claimed again',fn()=>$claim(),'The unclaimed payment reservation is unavailable or has changed.');
     pss_refuse('Uncertain attempt blocks repetition',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
     $uncertain->resolvePayment(false,hash('sha256','synthetic verified not paid'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(4,$uncertain);
+    $store->append(5,$uncertain);
     pss_ok('Reconciled-unpaid history retains original reservation and customer consent',
-        $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED);
+        $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED
+        &&$status()['claim']===$claimIdentity&&$status()['payment_evidence']['outcome']==='not-paid-after-review');
     pss_refuse('Reconciled unpaid attempt is not silently re-reserved',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
 }finally{
     if(db()->inTransaction())db()->rollBack();
