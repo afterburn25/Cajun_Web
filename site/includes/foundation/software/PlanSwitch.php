@@ -215,6 +215,43 @@ final class PlanSwitch
         return $this;
     }
 
+    /**
+     * Reserve the first reviewed payment attempt. A reservation is not evidence
+     * of a gateway call, payment or settlement. Legacy begin-payment events
+     * remain replayable, but cannot be mistaken for a reviewed reservation.
+     */
+    public function reservePayment(string $reviewHash, string $actor, string $at): self
+    {
+        if ($this->state !== self::ACCEPTED || count($this->history) !== 2 || $this->consent === null
+            || !hash_equals($this->quoteHash(), (string) $this->consent['quote_hash'])) {
+            throw new LogicException('Only the first exactly accepted payment attempt can be reserved.');
+        }
+        if (!preg_match(self::HASH, $reviewHash) || !preg_match('/^owner:[1-9][0-9]*\z/', $actor)) {
+            throw new InvalidArgumentException('Plan switch reservation requires an exact reviewed digest and owner actor.');
+        }
+        if (self::instant($at) >= self::instant((string) $this->policy['effective_at'])) {
+            throw new InvalidArgumentException('Plan switch quote has expired; request a new quote.');
+        }
+        $this->transition(self::PAYMENT_PENDING, $actor, 'reserve-payment', $at, $reviewHash);
+        return $this;
+    }
+
+    /** Historical reservation identity, including after a later outcome. */
+    public function paymentReservation(): ?array
+    {
+        $event = $this->history[2] ?? null;
+        if ($event === null || $event['action'] !== 'reserve-payment') {
+            return null;
+        }
+        $reviewHash = $event['evidence'];
+        return [
+            'attempt_id' => hash('sha256', 'cwp-plan-switch-attempt-v1|' . $this->quoteHash() . '|' . $reviewHash),
+            'review_hash' => $reviewHash,
+            'actor' => $event['actor'],
+            'reserved_at' => $event['at'],
+        ];
+    }
+
     public function recordPayment(string $outcome, string $evidenceHash, string $actor, string $at): self
     {
         if ($this->state !== self::PAYMENT_PENDING) {

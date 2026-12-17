@@ -73,6 +73,7 @@ final class PlanSwitchReplay
                 'decline' => $switch->decline($quote['client_id'], $evidence, $at),
                 'cancel' => $switch->cancel($actor, $at),
                 'begin-payment' => $switch->beginPayment($actor, $at),
+                'reserve-payment' => $switch->reservePayment($evidence, $actor, $at),
                 'payment-paid' => $switch->recordPayment('paid', $evidence, $actor, $at),
                 'payment-refused' => $switch->recordPayment('refused', $evidence, $actor, $at),
                 'payment-unknown' => $switch->recordPayment('unknown', $evidence, $actor, $at),
