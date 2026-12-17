@@ -286,6 +286,86 @@ try{
         software_plan_switch_client_decide($monthly->id,1,$monthly->quoteHash(),'accept')===2&&$store->load($monthly->id,1)->state()===PlanSwitch::ACCEPTED);
     $recurringAfter=[];foreach(array_keys($recurringBefore) as $name)$recurringAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Recurring quote and consent do not change existing billing and licenses',$recurringBefore===$recurringAfter);
+
+
+    // Payment preflight is a read-only owner review, not a gateway reservation.
+    $review=static fn(?string $expected=null,int $client=1,int $rev=2,?string $hash=null,int $catalogRev=1):array=>
+        software_plan_switch_owner_payment_review($monthly->id,$client,$rev,$hash??$monthly->quoteHash(),$catalogRev,$expected);
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot prepare payment review',fn()=>$review(),'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>$review());}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot prepare payment review',$revoked);
+    pss_refuse('Payment review requires the exact accepted revision',fn()=>$review(null,1,1),'Review the exact accepted plan switch before preparing payment.');
+    pss_refuse('Payment review cannot cross customers',fn()=>$review(null,2),'The accepted plan switch is unavailable or has changed.');
+    pss_refuse('Payment review cannot use a different quote hash',fn()=>$review(null,1,2,str_repeat('0',64)),'The accepted plan switch is unavailable or has changed.');
+    pss_refuse('Payment review requires the current target catalog revision',fn()=>$review(null,1,2,null,2),'This product or price changed. Reload and review the current offer.');
+    $_GET=['support'=>'1'];
+    pss_refuse('Support context cannot prepare payment review',fn()=>$review(),'Leave support mode before reviewing plan switch payment.');
+    $_GET=[];
+    $beforeReview=cwp_test_authority_snapshot();
+    $reviewed=$review();
+    pss_ok('Owner review binds exact consent/source/target/period price without exposing gateway IDs',
+        $reviewed['quote_hash']===$monthly->quoteHash()&&$reviewed['revision']===2&&$reviewed['owner_id']===1
+        &&$reviewed['target_cadence']==='year'&&$reviewed['target_period_amount_cents']===20000
+        &&$reviewed['commercial_policy_hash']===$recurringPolicy['policy_hash']
+        &&preg_match('/^[a-f0-9]{64}$/D',$reviewed['source_binding_sha256'])===1
+        &&preg_match('/^[a-f0-9]{64}$/D',$reviewed['review_hash'])===1
+        &&!str_contains(json_encode($reviewed,JSON_THROW_ON_ERROR),'910000101')
+        &&!str_contains(json_encode($reviewed,JSON_THROW_ON_ERROR),'910000001'));
+    pss_ok('Exact preflight recheck is deterministic',$review($reviewed['review_hash'])===$reviewed);
+    pss_ok('Review creates no payment attempt, journal transition or audit',cwp_test_authority_snapshot()===$beforeReview
+        &&$store->load($monthly->id,1)->state()===PlanSwitch::ACCEPTED);
+    query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000102',$invoice]);
+    pss_refuse('Changed subscription identity invalidates previously reviewed digest',fn()=>$review($reviewed['review_hash']),
+        'Plan switch payment review changed; review the current records again.');
+    pss_ok('Changed subscription identity produces a different source binding',
+        $review()['source_binding_sha256']!==$reviewed['source_binding_sha256']);
+    query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000101',$invoice]);
+    query('UPDATE '.table('invoice_payments').' SET external_hash=? WHERE invoice_id=?',[str_repeat('0',64),$invoice]);
+    pss_refuse('Missing exact gateway ledger proof blocks payment review',fn()=>$review($reviewed['review_hash']),
+        'The source license changed; request a new quote.');
+    query('UPDATE '.table('invoice_payments').' SET external_hash=? WHERE invoice_id=?',[hash('sha256','authorize-net|910000001'),$invoice]);
+    query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
+    pss_refuse('Changed target price blocks payment review',fn()=>$review($reviewed['review_hash']),
+        'The target offer changed; request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
+    query('UPDATE '.table('software_product_policies').' SET revision=2 WHERE product_id=?',[$annual]);
+    pss_refuse('Changed target policy revision blocks payment review',fn()=>$review($reviewed['review_hash']),
+        'The target offer changed; request a new quote.');
+    query('UPDATE '.table('software_product_policies').' SET revision=1,max_installations=3 WHERE product_id=?',[$annual]);
+    pss_refuse('Changed actual policy invalidates reviewed digest even at same revision',fn()=>$review($reviewed['review_hash']),
+        'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('software_product_policies').' SET max_installations=2 WHERE product_id=?',[$annual]);
+    pss_ok('Restored exact source and target reproduce the original review',$review($reviewed['review_hash'])===$reviewed);
+    $afterReview=[];foreach(array_keys($recurringBefore) as $name)$afterReview[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Payment preflight changes no billing or license records',$afterReview===$recurringBefore);
+
+    $unaccepted=$recurring('review-unaccepted-01');
+    pss_refuse('An unanswered quote is not payment-reviewable',
+        fn()=>software_plan_switch_owner_payment_review($unaccepted->id,1,2,$unaccepted->quoteHash(),1),
+        'The accepted plan switch is unavailable or has changed.');
+    $adjustedPolicy=$recurringPolicy;$adjustedPolicy['proration']='credit';$adjustedPolicy['credit_cents']=100;
+    $adjusted=$recurring('review-adjusted-01',$adjustedPolicy);
+    $login(1);software_plan_switch_client_decide($adjusted->id,1,$adjusted->quoteHash(),'accept');
+    pss_session(1);
+    pss_refuse('Adjusted payment waits for separate commercial policy',
+        fn()=>software_plan_switch_owner_payment_review($adjusted->id,1,2,$adjusted->quoteHash(),1),
+        'Adjusted plan switch payments need a separately approved charge and credit policy.');
+    // Construct an isolated pending competitor via the existing primitive;
+    // preflight itself must never create a pending state.
+    $competitor=$recurring('review-competing-01');
+    $login(1);software_plan_switch_client_decide($competitor->id,1,$competitor->quoteHash(),'accept');
+    $competitor=$store->load($competitor->id,1);
+    $competitor->beginPayment('gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));$store->append(2,$competitor);
+    pss_session(1);
+    pss_refuse('Competing payment on the same source license blocks review',fn()=>$review(),
+        'Another plan switch has payment history for this license; reconcile it first.');
+    $competitor->recordPayment('unknown',hash('sha256','synthetic competing uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
+    $store->append(3,$competitor);
+    pss_refuse('Uncertain competing payment remains blocked',fn()=>$review(),
+        'Another plan switch has payment history for this license; reconcile it first.');
 }finally{
     if(db()->inTransaction())db()->rollBack();
     db()->exec('SET FOREIGN_KEY_CHECKS=0');

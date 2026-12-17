@@ -16,14 +16,14 @@ use CajunWebPro\Foundation\Software\PlanSwitchStore;
  * transaction. A temporary expiration alone is NOT proof of recurring payment.
  * No gateway request, entitlement write or subscription mutation is allowed.
  */
-function software_plan_switch_source(int $clientId,int $licenseId):array{
+function software_plan_switch_source_binding(int $clientId,int $licenseId):array{
     if(!db()->inTransaction())throw new LogicException('Plan switch source requires the enclosing transaction.');
     // Take the subscription lock before its entitlement, as renewal settlement
     // does. The unlocked hint is never trusted as authority.
     $hint=one('SELECT invoice_id FROM '.table('software_entitlements').' WHERE license_id=?',[$licenseId]);
     $sub=$hint&&$hint['invoice_id']!==null
         ?one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=? FOR UPDATE',[$hint['invoice_id']]):null;
-    $license=one('SELECT l.customer_id,l.product_id,l.is_active,l.is_master,e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number '
+    $license=one('SELECT l.customer_id,l.product_id,l.is_active,l.is_master,e.license_type,e.expires_at,e.updates_until,e.invoice_id,e.unit_number,e.policy_revision,e.max_installations '
         .'FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
         .'WHERE l.id=? FOR UPDATE',[$licenseId]);
     if(!$license||(int)$license['customer_id']!==$clientId||(int)$license['is_active']!==1||(int)$license['is_master']!==0){
@@ -35,6 +35,11 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
         throw new RuntimeException($invalid);
     }
     $term=(string)$product['term'];
+    $proof=['invoice_id'=>$license['invoice_id']===null?null:(int)$license['invoice_id'],
+        'unit_number'=>$license['unit_number']===null?null:(int)$license['unit_number'],
+        'license_policy_revision'=>(int)$license['policy_revision'],
+        'max_installations'=>(int)$license['max_installations'],'updates_until'=>$license['updates_until'],
+        'recurring'=>null];
     $expiry=$license['expires_at']===null?null:str_replace(' ','T',(string)$license['expires_at']).'Z';
     if($term==='once'){
         if($license['license_type']!=='standard'||$expiry!==null)throw new RuntimeException($invalid);
@@ -68,9 +73,10 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
         foreach(['software_payment_reversals','software_payment_disputes'] as $reviewTable){
             if(one('SELECT id FROM '.table($reviewTable).' WHERE subscription_invoice_id=? LIMIT 1 FOR UPDATE',[$invoice]))throw new RuntimeException($error);
         }
-        $receipts=all('SELECT invoice_id,gateway_transaction_id FROM '.table('software_subscription_receipts')
+        $receipts=all('SELECT id,invoice_id,gateway_transaction_id FROM '.table('software_subscription_receipts')
             .' WHERE subscription_invoice_id=? ORDER BY id FOR UPDATE',[$invoice]);
         if(!$receipts||(int)$receipts[0]['invoice_id']!==$invoice)throw new RuntimeException($error);
+        $receiptProof=[];
         foreach($receipts as $receipt){
             $i=one('SELECT i.*,j.client_id FROM '.table('studio_invoices').' i JOIN '.table('studio_jobs').' j ON j.id=i.job_id '
                 .'WHERE i.id=? FOR UPDATE',[$receipt['invoice_id']]);
@@ -78,7 +84,7 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
                 ||(int)$i['amount_cents']!==$amount||!preg_match('/^[0-9]{5,30}$/D',(string)$receipt['gateway_transaction_id'])){
                 throw new RuntimeException($error);
             }
-            $entries=all('SELECT client_id,job_id,kind,method,amount_cents,currency,external_hash,invoice_hash FROM '
+            $entries=all('SELECT id,client_id,job_id,kind,method,amount_cents,currency,external_hash,invoice_hash FROM '
                 .table('invoice_payments').' WHERE invoice_id=? FOR UPDATE',[$i['id']]);
             if(count($entries)!==1)throw new RuntimeException($error);
             $entry=$entries[0];
@@ -88,10 +94,25 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
                 ||!hash_equals(ledger_invoice_hash($i),(string)$entry['invoice_hash'])){
                 throw new RuntimeException($error);
             }
+            $receiptProof[]=['receipt_id'=>(int)$receipt['id'],'invoice_id'=>(int)$receipt['invoice_id'],
+                'ledger_id'=>(int)$entry['id'],'external_hash'=>(string)$entry['external_hash'],
+                'invoice_hash'=>(string)$entry['invoice_hash']];
         }
+        $proof['recurring']=['order_id'=>(int)$order['id'],'order_snapshot_sha256'=>hash('sha256',(string)$order['snapshot']),
+            'order_request_hash'=>(string)$order['request_hash'],'order_domain_sha256'=>hash('sha256',(string)$order['domain']),
+            'subscription_id'=>(int)$sub['id'],
+            'gateway_identity_sha256'=>hash('sha256',(string)$sub['gateway_subscription_id']),
+            'amount_cents'=>$amount,'interval_months'=>(int)$sub['interval_months'],'receipts'=>$receiptProof];
     }
-    return ['license_id'=>$licenseId,'product_id'=>(int)$product['id'],'sku'=>(string)$product['sku'],
+    $source=['license_id'=>$licenseId,'product_id'=>(int)$product['id'],'sku'=>(string)$product['sku'],
         'cadence'=>$term,'paid_through'=>$expiry,'perpetual'=>$term==='once'];
+    return ['source'=>$source,'sha256'=>hash('sha256',json_encode([
+        'format'=>'cwp-plan-switch-source-v1','customer_id'=>$clientId,'source'=>$source,'proof'=>$proof],
+        JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES))];
+}
+
+function software_plan_switch_source(int $clientId,int $licenseId):array{
+    return software_plan_switch_source_binding($clientId,$licenseId)['source'];
 }
 
 /**
