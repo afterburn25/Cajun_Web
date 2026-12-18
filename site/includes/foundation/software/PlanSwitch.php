@@ -420,6 +420,71 @@ final class PlanSwitch
         ];
     }
 
+    /**
+     * Pin a sandbox reporting account and short merchant reference before
+     * any future transport. This binding cannot authorize production payment.
+     * Its canonical non-secret facts are replayable with the journal.
+     */
+    public function bindSandboxReadback(string $attemptId, string $accountHash, int $gatewayRevision,
+        string $actor, string $at): self
+    {
+        $invoice = $this->paymentHeldInvoice();
+        $intent = $this->paymentBillingIntent();
+        if ($this->state !== self::PAYMENT_PENDING || count($this->history) !== 6 || $invoice === null || $intent === null) {
+            throw new LogicException('Only an unbound held invoice may prepare sandbox readback.');
+        }
+        if (!preg_match(self::HASH, $attemptId) || !hash_equals($invoice['attempt_id'], $attemptId)
+            || $intent['owner_actor'] !== $actor || !preg_match(self::HASH, $accountHash)
+            || $gatewayRevision < 1 || $invoice['currency'] !== 'USD') {
+            throw new InvalidArgumentException('Sandbox readback differs from the reviewed held invoice.');
+        }
+        if (self::instant($at) >= self::instant((string) $this->policy['effective_at'])) {
+            throw new InvalidArgumentException('Plan switch quote has expired; request a new quote.');
+        }
+        $binding = [
+            'format' => 'cwp-plan-switch-sandbox-readback-v1',
+            'environment' => 'sandbox',
+            'account_sha256' => $accountHash,
+            'gateway_revision' => $gatewayRevision,
+            'switch_id' => $this->id,
+            'client_id' => $this->clientId,
+            'attempt_id' => $attemptId,
+            'invoice_id' => $invoice['invoice_id'],
+            'invoice_sha256' => $invoice['sha256'],
+            'merchant_reference' => 'PS'.substr($invoice['invoice_id'],0,18),
+            'customer_reference' => 'CWP'.$this->clientId,
+            'amount_cents' => $invoice['amount_cents'],
+            'currency' => 'USD',
+            'actor' => $actor,
+            'bound_at' => $at,
+        ];
+        $this->transition(self::PAYMENT_PENDING,$actor,'bind-sandbox-readback',$at,
+            json_encode($binding, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        return $this;
+    }
+
+    public function paymentSandboxBinding(): ?array
+    {
+        $event = $this->history[6] ?? null;
+        if ($event === null || $event['action'] !== 'bind-sandbox-readback') {
+            return null;
+        }
+        $binding = json_decode($event['evidence'],true,16,JSON_THROW_ON_ERROR);
+        return $binding + ['sha256' => hash('sha256',$event['evidence'])];
+    }
+
+    /** Replay reconstructs, then compares the exact canonical event. */
+    public function replaySandboxBinding(string $evidence,string $actor,string $at): self
+    {
+        $binding = json_decode($evidence,true,16);
+        if (!is_array($binding) || !is_string($binding['attempt_id']??null)
+            || !is_string($binding['account_sha256']??null) || !is_int($binding['gateway_revision']??null)) {
+            throw new InvalidArgumentException('Invalid sandbox readback binding evidence.');
+        }
+        return $this->bindSandboxReadback($binding['attempt_id'],$binding['account_sha256'],
+            $binding['gateway_revision'],$actor,$at);
+    }
+
     public function recordPayment(string $outcome, string $evidenceHash, string $actor, string $at): self
     {
         if ($this->state !== self::PAYMENT_PENDING) {
@@ -428,6 +493,9 @@ final class PlanSwitch
         if (!in_array($outcome, ['paid', 'refused', 'unknown'], true)
             || !preg_match(self::HASH, $evidenceHash)) {
             throw new InvalidArgumentException('Plan switch payment evidence is invalid.');
+        }
+        if ($outcome === 'paid' && $this->paymentSandboxBinding() !== null) {
+            throw new LogicException('Sandbox readback cannot settle a real plan switch.');
         }
         self::actor($actor);
         $target = match ($outcome) {
@@ -447,6 +515,9 @@ final class PlanSwitch
     {
         if ($this->state !== self::PAYMENT_REVIEW || !preg_match(self::HASH, $evidenceHash)) {
             throw new LogicException('Only an uncertain payment with exact readback evidence may be resolved.');
+        }
+        if ($paid && $this->paymentSandboxBinding() !== null) {
+            throw new LogicException('Sandbox readback cannot settle a real plan switch.');
         }
         self::actor($actor);
         $this->advance($at);
