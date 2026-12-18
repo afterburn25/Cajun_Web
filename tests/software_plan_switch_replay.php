@@ -105,4 +105,14 @@ $bad=$invoiceSnapshot;$bad['history'][5]['actor']='owner:8';
 replay_ok('Forged invoice actor rejected with recalculated history hash',replay_refuses(replay_rehash($bad)));
 $bad=$invoiceSnapshot;array_splice($bad['history'],4,1);
 replay_ok('Invoice binding without held intent rejected',replay_refuses(replay_rehash($bad)));
+$held->bindSandboxReadback($attempt,hash('sha256','synthetic merchant'),1,'owner:7','2027-01-03T00:00:04Z');
+$sandboxSnapshot=PlanSwitchReplay::snapshot($held);
+replay_ok('Sandbox binding roundtrip retains exact invoice account and reference',replay_roundtrip($held)
+    &&restore_snapshot($sandboxSnapshot)->paymentSandboxBinding()===$held->paymentSandboxBinding());
+$bad=$sandboxSnapshot;$payload=json_decode($bad['history'][6]['evidence'],true,16,JSON_THROW_ON_ERROR);
+$payload['merchant_reference']='PSdifferent';$bad['history'][6]['evidence']=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+replay_ok('Forged sandbox merchant reference rejected with recalculated history hash',replay_refuses(replay_rehash($bad)));
+replay_ok('Sandbox proof cannot mark payment paid',ps_refuses(fn()=>$held->recordPayment('paid',hash('sha256','sandbox proof'),'gateway:synthetic','2027-01-03T00:00:05Z')));
+$held->recordPayment('unknown',hash('sha256','sandbox uncertain'),'gateway:synthetic','2027-01-03T00:00:05Z');
+replay_ok('Sandbox proof cannot resolve uncertain payment as paid',ps_refuses(fn()=>$held->resolvePayment(true,hash('sha256','sandbox proof'),'reviewer:8','2027-01-03T00:00:06Z')));
 echo 'Software plan switch history replay: PASS '.$count." checks\n";
