@@ -75,6 +75,7 @@ final class PlanSwitchReplay
                 'begin-payment' => $switch->beginPayment($actor, $at),
                 'reserve-payment' => $switch->reservePayment($evidence, $actor, $at),
                 'claim-payment-dispatch' => $switch->claimPaymentDispatch($evidence, $actor, $at),
+                'hold-payment-billing' => $switch->holdPaymentBilling($switch->paymentDispatchClaim()['attempt_id'] ?? '', $actor, $at),
                 'payment-paid' => $switch->recordPayment('paid', $evidence, $actor, $at),
                 'payment-refused' => $switch->recordPayment('refused', $evidence, $actor, $at),
                 'payment-unknown' => $switch->recordPayment('unknown', $evidence, $actor, $at),
