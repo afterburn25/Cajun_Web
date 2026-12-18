@@ -634,10 +634,99 @@ try{
         'Held plan switch invoice differs from the retained journal; preserve and review it.');
     query('UPDATE '.table('software_plan_switch_invoices').' SET document_json=? WHERE switch_id=?',[$row['document_json'],$first->id]);
     pss_ok('Restored exact invoice matches the original status',$status()===$observed);
+    // Prepare a disposable encrypted sandbox configuration. No real provider
+    // operation is performed: all reporting traffic below uses a CLI fixture.
+    require_once CWP_CODE_ROOT.'/app/billing/payments.php';
+    save_setting('payments_schema_version','2');
+    save_setting('software_gateway_mode','sandbox');
+    $_SERVER['DOCUMENT_ROOT']=CWP_ROOT;
+    $sandboxCredentials=['api_login_id'=>'synthetic_ps_sandbox','transaction_key'=>'1234567890abcdef',
+        'signature_key'=>str_repeat('a',128),'public_client_key'=>'synthetic-public'];
+    $sealed=payments_seal('sandbox',$sandboxCredentials);
+    query('INSERT INTO '.table('payment_gateways').' (environment,credentials,revision,validation,updated_at) VALUES (?,?,?,?,?)',
+        ['sandbox',$sealed,1,'authenticated',gmdate('Y-m-d H:i:s')]);
+    $bindSandbox=static fn(int $gatewayRevision=1,int $client=1):array=>software_plan_switch_owner_payment_bind_sandbox(
+        $first->id,$client,6,$first->quoteHash(),1,$firstReview['review_hash'],$identity['attempt_id'],$gatewayRevision);
+    pss_refuse('Wrong gateway revision cannot bind sandbox readback',fn()=>$bindSandbox(2),
+        'Review the currently authenticated sandbox gateway revision.');
+    pss_refuse('Sandbox binding cannot cross customer scope',fn()=>$bindSandbox(1,2),'The held invoice is unavailable or has changed.');
+    save_setting('software_gateway_mode','production');
+    pss_refuse('Production gateway mode cannot bind sandbox readback',fn()=>$bindSandbox(),'Sandbox readback requires sandbox gateway mode.');
+    save_setting('software_gateway_mode','sandbox');
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot bind sandbox readback',fn()=>$bindSandbox(),'Your account does not have access to this action.');
+    pss_session(1);
+    $beforeSandbox=cwp_test_authority_snapshot();
+    $boundSandbox=$bindSandbox();
+    $retained=$store->load($first->id,1);
+    $sandboxBinding=$retained->paymentSandboxBinding();
+    pss_ok('Sandbox binding retains account revision, invoice, customer and amount without secrets',
+        $boundSandbox['revision']===7&&$boundSandbox['sandbox_binding']===$sandboxBinding
+        &&$sandboxBinding['account_sha256']===hash('sha256','sandbox|synthetic_ps_sandbox')&&$sandboxBinding['gateway_revision']===1
+        &&$sandboxBinding['invoice_id']===$heldInvoice['invoice_id']&&$sandboxBinding['invoice_sha256']===$heldInvoice['sha256']
+        &&$sandboxBinding['merchant_reference']==='PS'.substr($heldInvoice['invoice_id'],0,18)
+        &&$sandboxBinding['customer_reference']==='CWP1'&&$sandboxBinding['amount_cents']===20000
+        &&!str_contains(json_encode($sandboxBinding,JSON_THROW_ON_ERROR),'synthetic_ps_sandbox')
+        &&!str_contains(json_encode($sandboxBinding,JSON_THROW_ON_ERROR),$sandboxCredentials['transaction_key']));
+    $afterSandbox=cwp_test_authority_snapshot();$changedTables=[];
+    foreach($beforeSandbox['tables'] as $name=>$value)if($afterSandbox['tables'][$name]!==$value)$changedTables[]=$name;
+    pss_ok('Sandbox binding changes only plan switch journal and audit',
+        $changedTables===[$prefix.'audit',$prefix.'software_plan_switches']&&$beforeSandbox['files']===$afterSandbox['files']);
+    pss_refuse('Repeated sandbox binding cannot reassign the merchant',fn()=>$bindSandbox(),'The held invoice is unavailable or has changed.');
+    $transaction='910000123';
+    $merchant=['messages'=>['resultCode'=>'Ok','message'=>[['code'=>'I00001']]],'isTestMode'=>false,'currencies'=>['USD']];
+    $details=['messages'=>$merchant['messages'],'transaction'=>[
+        'transId'=>$transaction,'transactionType'=>'authCaptureTransaction','transactionStatus'=>'settledSuccessfully','responseCode'=>1,
+        'order'=>['invoiceNumber'=>$sandboxBinding['merchant_reference']],'customer'=>['id'=>'CWP1'],
+        'authAmount'=>'200.00','settleAmount'=>'200.00']];
+    $calls=[];
+    $transport=static function(string $body)use(&$calls,$merchant,$details,$sandboxCredentials,$transaction):array{
+        $request=json_decode($body,true,16,JSON_THROW_ON_ERROR);$method=array_key_first($request);
+        $calls[]=$method;
+        if(($request[$method]['merchantAuthentication']??null)!==['name'=>$sandboxCredentials['api_login_id'],'transactionKey'=>$sandboxCredentials['transaction_key']]){
+            throw new RuntimeException('Unexpected synthetic merchant.');
+        }
+        if($method==='getMerchantDetailsRequest')return [200,json_encode($merchant,JSON_THROW_ON_ERROR)];
+        if($method==='getTransactionDetailsRequest'&&($request[$method]['transId']??null)===$transaction)return [200,json_encode($details,JSON_THROW_ON_ERROR)];
+        throw new RuntimeException('Unexpected synthetic reporting request.');
+    };
+    $readSandbox=static fn():array=>software_plan_switch_owner_sandbox_readback(
+        $first->id,1,$first->quoteHash(),$identity['attempt_id'],$transaction,'',$transport);
+    $beforeRead=cwp_test_authority_snapshot();
+    $proof=$readSandbox();
+    pss_ok('Sandbox readback uses reporting calls only and exact redacted settled proof',
+        $calls===['getMerchantDetailsRequest','getTransactionDetailsRequest']&&$proof['environment']==='sandbox'
+        &&$proof['binding_sha256']===$sandboxBinding['sha256']&&$proof['amount_cents']===20000
+        &&$proof['invoice_id']===$heldInvoice['invoice_id']&&$proof['transaction_status']==='settledSuccessfully'
+        &&$proof['settlement_authorized']===false&&!str_contains(json_encode($proof,JSON_THROW_ON_ERROR),$transaction)
+        &&$status()['payment_evidence']===null&&cwp_test_authority_snapshot()===$beforeRead);
+    foreach([
+        ['transactionStatus','capturedPendingSettlement'],['transId','910000124'],['responseCode',2],
+        ['authAmount','199.99'],['settleAmount','200.01'],['currencyCode','EUR'],
+        ['order',['invoiceNumber'=>'PSdifferent']],['customer',['id'=>'CWP2']],['splitTenderId','123'],
+        ['subscription',['id'=>'123']],['transactionType','refundTransaction']
+    ] as [$field,$value]){
+        $altered=$details;$altered['transaction'][$field]=$value;
+        pss_refuse('Sandbox proof refuses mismatched '.$field,fn()=>software_plan_switch_sandbox_proof($sandboxBinding,$transaction,$merchant,$altered),
+            'Sandbox transaction is not an exact settled readback for this held invoice.');
+    }
+    $wrongMerchant=$merchant;$wrongMerchant['currencies']=['USD','EUR'];
+    pss_refuse('Sandbox proof refuses non-USD-only merchant',fn()=>software_plan_switch_sandbox_proof($sandboxBinding,$transaction,$wrongMerchant,$details),
+        'Sandbox merchant could not be verified as USD-only with test mode off.');
+    query('UPDATE '.table('payment_gateways').' SET revision=2 WHERE environment=?',['sandbox']);
+    $priorCalls=count($calls);
+    pss_refuse('Readback refuses changed authenticated gateway revision before provider contact',fn()=>$readSandbox(),
+        'Review the currently authenticated sandbox gateway revision.');
+    pss_ok('Changed revision caused no reporting request',count($calls)===$priorCalls);
+    query('UPDATE '.table('payment_gateways').' SET revision=1 WHERE environment=?',['sandbox']);
+    $blocked=false;
+    try{$retained->recordPayment('paid',$proof['sha256'],'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));}
+    catch(LogicException $e){$blocked=$e->getMessage()==='Sandbox readback cannot settle a real plan switch.';}
+    pss_ok('Even a matching sandbox proof cannot mark the journal paid',$blocked&&$retained->paymentEvidence()===null);
     // Only synthetic primitive evidence is supplied here. The adapter cannot
     // infer a real payment, settle one, release rights, or retry.
     $retained->recordPayment('unknown',hash('sha256','synthetic reserved attempt uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(6,$retained);
+    $store->append(7,$retained);
     $uncertain=$store->load($first->id,1);
     pss_ok('Reservation identity remains recoverable after unknown outcome',
         $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity
@@ -646,7 +735,7 @@ try{
     pss_refuse('Uncertain claimed attempt cannot be claimed again',fn()=>$claim(),'The unclaimed payment reservation is unavailable or has changed.');
     pss_refuse('Uncertain attempt blocks repetition',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
     $uncertain->resolvePayment(false,hash('sha256','synthetic verified not paid'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(7,$uncertain);
+    $store->append(8,$uncertain);
     pss_ok('Reconciled-unpaid history retains original reservation and customer consent',
         $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED
         &&$status()['claim']===$claimIdentity&&$status()['billing_intent']===$billingIntent&&$status()['held_invoice']===$heldInvoice
