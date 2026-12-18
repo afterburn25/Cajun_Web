@@ -46,8 +46,8 @@ try {
     pim_ok('Preview counts unnamed packages without invented titles',$preview['unnamed']===1);
     $json=json_encode([$preview,$second]);pim_ok('Preview excludes package domains users labels keys and arbitrary images',!str_contains($json,'private-')&&!str_contains($json,'stack-user')&&!str_contains($json,'PRIVATE_LABEL')&&!str_contains($json,$secret)&&!str_contains($json,'https://'));
     $hash=$preview['hash'];$state=pim_state();pim_actor(2);
-    pim_deny('Catalog administrator cannot preview provider imports',fn()=>provider_catalog_import_preview());
-    pim_deny('Catalog administrator cannot import drafts',fn()=>provider_catalog_import_create($hash,'1','HOST-ONE','month',$password));pim_actor();
+    pim_deny('Catalog administrator cannot preview provider imports',fn()=>provider_catalog_import_preview(),'An active owner account is required for provider settings.');
+    pim_deny('Catalog administrator cannot import drafts',fn()=>provider_catalog_import_create($hash,'1','HOST-ONE','month',$password),'An active owner account is required for provider settings.');pim_actor();
     $_GET['support']='invalid';pim_deny('Support selector cannot preview imports',fn()=>provider_catalog_import_preview());unset($_GET['support']);
     $GLOBALS['cwp_support']=['id'=>'synthetic'];pim_deny('Active support cannot create imported products',fn()=>provider_catalog_import_create($hash,'1','HOST-ONE','month',$password));unset($GLOBALS['cwp_support']);
     $_SESSION=['client_id'=>1,'client_auth'=>'synthetic'];pim_deny('Client session cannot preview provider imports',fn()=>provider_catalog_import_preview());pim_actor();

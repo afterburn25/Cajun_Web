@@ -397,7 +397,7 @@ function setup_expected_files(): array { return [
     'app/providers/service_observations_document.php'=>'8c56e168fc6562b7bbf3c65c9d4b7e035b8d533054d89683bdd3fcc5c3dba22a',
     'app/providers/service_observations_storage.php'=>'50b961b365688c5ec055faa27fb0808e9182cfa9e2c0e1218f5c20c1c43fc785',
     'app/providers/service_observations_views.php'=>'69e0ae937c6fbd1468bc9b629e26072fccd623e811bb90085e98f45e1154c2d4',
-    'app/providers/settings.php'=>'732c929b8196668afe95c47ea56014ee7c0c5a3f6c1a90b2e918435055d7873b',
+    'app/providers/settings.php'=>'b4b08f51bb2691acfd7c4fa19780f3faa1716d7df5679c7cb509d8e98aa6bdae',
     'app/providers/stackcp_access.php'=>'c99cd1da12949563802750593d0c5b21522f998186a80b6a8475f9b5f2737c57',
     'app/providers/stackcp_access_documents.php'=>'d7e20673674c53e194460ae24f46384f71b288661ad0406840bdf24b8328d4eb',
     'app/providers/stackcp_access_sources.php'=>'5c580bb94001be81412788a277f61f9681a43c904cdbdaf0513cfd3a88fde6fb',
