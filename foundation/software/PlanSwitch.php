@@ -354,6 +354,72 @@ final class PlanSwitch
         ];
     }
 
+    /**
+     * Create a distinct held invoice document for this immutable intent.
+     * Persistence and the history append must commit in one transaction.
+     * A held invoice cannot be paid through ordinary studio checkout.
+     */
+    public function bindHeldInvoice(string $attemptId, string $actor, string $at): self
+    {
+        $intent = $this->paymentBillingIntent();
+        if ($this->state !== self::PAYMENT_PENDING || count($this->history) !== 5 || $intent === null) {
+            throw new LogicException('Only an unbound held billing intent may create an invoice.');
+        }
+        if (!preg_match(self::HASH, $attemptId) || !hash_equals($intent['attempt_id'], $attemptId)
+            || $intent['owner_actor'] !== $actor) {
+            throw new InvalidArgumentException('Held invoice differs from the reviewed billing intent.');
+        }
+        if (self::instant($at) >= self::instant((string) $this->policy['effective_at'])) {
+            throw new InvalidArgumentException('Plan switch quote has expired; request a new quote.');
+        }
+        $document = $this->heldInvoiceDefinition($at);
+        $this->transition(self::PAYMENT_PENDING, $actor, 'bind-held-invoice', $at,
+            hash('sha256', json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)));
+        return $this;
+    }
+
+    /** The exact historical document; the store must verify its separate row. */
+    public function paymentHeldInvoice(): ?array
+    {
+        $event = $this->history[5] ?? null;
+        if ($event === null || $event['action'] !== 'bind-held-invoice') {
+            return null;
+        }
+        return $this->heldInvoiceDefinition($event['at']) + ['sha256' => $event['evidence']];
+    }
+
+    private function heldInvoiceDefinition(string $at): array
+    {
+        $intent = $this->paymentBillingIntent();
+        if ($intent === null) {
+            throw new LogicException('Held invoice requires a retained billing intent.');
+        }
+        return [
+            'format' => 'cwp-plan-switch-held-invoice-v1',
+            'invoice_id' => hash('sha256', 'cwp-plan-switch-held-invoice-v1|' . $intent['intent_id']),
+            'switch_id' => $this->id,
+            'client_id' => $this->clientId,
+            'attempt_id' => $intent['attempt_id'],
+            'intent_id' => $intent['intent_id'],
+            'intent_sha256' => $intent['sha256'],
+            'quote_hash' => $this->quoteHash(),
+            'review_hash' => $intent['review_hash'],
+            'source_license_id' => $intent['source_license_id'],
+            'target_product_id' => $intent['target_product_id'],
+            'target_sku' => $intent['target_sku'],
+            'target_policy_revision' => $intent['target_policy_revision'],
+            'units' => 1,
+            'amount_cents' => $intent['amount_cents'],
+            'currency' => $intent['currency'],
+            'cadence' => $intent['cadence'],
+            'effective_at' => $intent['effective_at'],
+            'created_at' => $at,
+            'purpose' => 'plan-switch',
+            'status' => 'held',
+            'payable' => false,
+        ];
+    }
+
     public function recordPayment(string $outcome, string $evidenceHash, string $actor, string $at): self
     {
         if ($this->state !== self::PAYMENT_PENDING) {

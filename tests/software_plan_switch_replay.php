@@ -95,4 +95,14 @@ $bad = $heldSnapshot; $bad['history'][4]['at'] = '2027-01-15T00:00:00Z';
 replay_ok('Expired billing hold rejected even with recalculated history hash',replay_refuses(replay_rehash($bad)));
 $bad = $heldSnapshot; array_splice($bad['history'],3,1);
 replay_ok('Billing hold without dispatch claim rejected',replay_refuses(replay_rehash($bad)));
+$held->bindHeldInvoice($attempt,'owner:7','2027-01-03T00:00:03Z');
+$invoiceSnapshot=PlanSwitchReplay::snapshot($held);
+replay_ok('Held invoice roundtrip uses the immutable invoice document', replay_roundtrip($held)
+    && restore_snapshot($invoiceSnapshot)->paymentHeldInvoice()===$held->paymentHeldInvoice());
+$bad=$invoiceSnapshot;$bad['history'][5]['evidence']=str_repeat('0',64);
+replay_ok('Forged invoice digest rejected with recalculated history hash',replay_refuses(replay_rehash($bad)));
+$bad=$invoiceSnapshot;$bad['history'][5]['actor']='owner:8';
+replay_ok('Forged invoice actor rejected with recalculated history hash',replay_refuses(replay_rehash($bad)));
+$bad=$invoiceSnapshot;array_splice($bad['history'],4,1);
+replay_ok('Invoice binding without held intent rejected',replay_refuses(replay_rehash($bad)));
 echo 'Software plan switch history replay: PASS '.$count." checks\n";
