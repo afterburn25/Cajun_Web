@@ -538,22 +538,118 @@ try{
     pss_ok('Lost-response recovery retains exact held billing without writes',
         $observed['revision']===5&&$observed['billing_intent']===$billingIntent&&$observed['payment_evidence']===null
         &&cwp_test_authority_snapshot()===$beforeStatus);
+    // Add isolated invoice storage without modifying or adopting old switch history.
+    $bind=static fn(?string $attemptId=null,?string $digest=null,int $client=1):array=>software_plan_switch_owner_payment_bind_invoice(
+        $first->id,$client,5,$first->quoteHash(),1,$digest??$firstReview['review_hash'],$attemptId??$identity['attempt_id']);
+    pss_ok('Existing plan switch histories do not implicitly activate invoice storage',
+        !software_plan_switch_invoice_ready()&&$observed['held_invoice']===null);
+    pss_refuse('Invoice binding requires explicitly prepared storage',fn()=>$bind(),'Held plan switch invoice storage is unavailable.');
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot prepare held invoices',fn()=>software_plan_switch_invoice_prepare(),'Your account does not have access to this action.');
+    pss_session(1);
+    $_GET=['support'=>'1'];
+    pss_refuse('Support cannot prepare held invoices',fn()=>software_plan_switch_invoice_prepare(),'Leave support mode before preparing plan switch invoices.');
+    $_GET=[];
+    db()->exec($store->invoiceSchema());
+    pss_refuse('Unmarked invoice store is not adopted',fn()=>software_plan_switch_invoice_prepare(),
+        'Unrecognized or populated plan switch storage; preserve and review it.');
+    save_setting('software_plan_switch_invoice_pending','1');
+    $priorHistory=cwp_test_authority_snapshot()['tables'][$prefix.'software_plan_switches'];
+    software_plan_switch_invoice_prepare();
+    pss_ok('Interrupted empty invoice storage resumes without changing old histories',
+        software_plan_switch_invoice_ready()&&setting('software_plan_switch_invoice_version')==='1'
+        &&setting('software_plan_switch_invoice_pending')===''&&cwp_test_authority_snapshot()['tables'][$prefix.'software_plan_switches']===$priorHistory);
+    $beforeSetup=cwp_test_authority_snapshot();
+    software_plan_switch_invoice_prepare();
+    pss_ok('Repeated invoice preparation is a no-op',cwp_test_authority_snapshot()===$beforeSetup);
+    db()->exec('ALTER TABLE '.table('software_plan_switch_invoices').' ADD COLUMN unexpected INT NULL');
+    pss_ok('Drifted invoice schema is unavailable',!software_plan_switch_invoice_ready());
+    pss_refuse('Established drifted invoice storage is preserved',fn()=>software_plan_switch_invoice_prepare(),
+        'Established plan switch storage is inconsistent; preserve and review it.');
+    db()->exec('ALTER TABLE '.table('software_plan_switch_invoices').' DROP COLUMN unexpected');
+    pss_ok('Restored invoice schema is ready',software_plan_switch_invoice_ready());
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot bind invoice',fn()=>$bind(),'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>$bind());}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot bind invoice',$revoked);
+    pss_refuse('Invoice binding cannot cross customer scope',fn()=>$bind(null,null,2),'The held billing intent is unavailable or has changed.');
+    pss_refuse('Invoice binding rejects a different attempt',fn()=>$bind(str_repeat('0',64)),'Payment dispatch claim differs from the reviewed reservation.');
+    $_GET=['support'=>'1'];
+    pss_refuse('Support cannot bind invoice',fn()=>$bind(),'Leave support mode before reviewing plan switch payment.');
+    $_GET=[];
+    query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
+    pss_refuse('Price drift after hold blocks invoice binding',fn()=>$bind(),'The target offer changed; request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
+    query('UPDATE '.table('software_entitlements').' SET max_installations=3 WHERE license_id=?',[$reserveLicense]);
+    pss_refuse('Source drift after hold blocks invoice binding',fn()=>$bind(),'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('software_entitlements').' SET max_installations=2 WHERE license_id=?',[$reserveLicense]);
+    $staged=$store->load($first->id,1);
+    $staged->bindHeldInvoice($identity['attempt_id'],'owner:1',gmdate('Y-m-d\TH:i:s\Z'));
+    $beforeInvoice=cwp_test_authority_snapshot();
+    $refused=false;
+    try{$store->append(5,$staged);}catch(LogicException $e){$refused=$e->getMessage()==='Held invoice binding requires an active transaction.';}
+    pss_ok('Invoice primitive requires an enclosing transaction',$refused&&cwp_test_authority_snapshot()===$beforeInvoice);
+    db()->beginTransaction();
+    $store->append(5,$staged);
+    pss_ok('Invoice row and journal binding exist within one transaction',
+        $store->load($first->id,1)->paymentHeldInvoice()===$staged->paymentHeldInvoice());
+    db()->rollBack();
+    pss_ok('Rollback removes both invoice row and journal transition',cwp_test_authority_snapshot()===$beforeInvoice);
+    $invoiceAuditBefore=(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.bind_invoice'])->fetchColumn();
+    $bound=$bind();
+    $retained=$store->load($first->id,1);
+    $heldInvoice=$retained->paymentHeldInvoice();
+    $invoiceDocument=$heldInvoice;unset($invoiceDocument['sha256']);
+    $row=one('SELECT * FROM '.table('software_plan_switch_invoices').' WHERE switch_id=?',[$first->id]);
+    pss_ok('Held invoice is uniquely and exactly bound to intent, price and journal',
+        $bound['revision']===6&&$bound['state']===PlanSwitch::PAYMENT_PENDING&&$bound['held_invoice']===$heldInvoice
+        &&$heldInvoice['intent_id']===$billingIntent['intent_id']&&$heldInvoice['intent_sha256']===$billingIntent['sha256']
+        &&$heldInvoice['invoice_id']===hash('sha256','cwp-plan-switch-held-invoice-v1|'.$billingIntent['intent_id'])
+        &&$heldInvoice['amount_cents']===20000&&$heldInvoice['currency']==='USD'&&$heldInvoice['cadence']==='year'
+        &&$heldInvoice['units']===1&&$heldInvoice['status']==='held'&&$heldInvoice['payable']===false
+        &&$row['invoice_id']===$heldInvoice['invoice_id']&&$row['attempt_id']===$identity['attempt_id']&&(int)$row['client_id']===1
+        &&$row['document_json']===json_encode($heldInvoice,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES)
+        &&$row['document_hash']===$heldInvoice['sha256']
+        &&$row['document_hash']===hash('sha256',json_encode($invoiceDocument,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES))
+        &&$retained->history()[5]['evidence']===$heldInvoice['sha256']&&$retained->paymentEvidence()===null);
+    $afterInvoice=cwp_test_authority_snapshot();$changedTables=[];
+    foreach($beforeInvoice['tables'] as $name=>$value)if($afterInvoice['tables'][$name]!==$value)$changedTables[]=$name;
+    pss_ok('Invoice binding only writes isolated invoice, journal and audit; no ordinary payable invoice, order or grant',
+        $changedTables===[$prefix.'audit',$prefix.'software_plan_switch_invoices',$prefix.'software_plan_switches']
+        &&$afterInvoice['files']===$beforeInvoice['files']
+        &&(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.bind_invoice'])->fetchColumn()===$invoiceAuditBefore+1);
+    pss_refuse('Repeated invoice binding cannot create a second invoice',fn()=>$bind(),'The held billing intent is unavailable or has changed.');
+    $beforeStatus=cwp_test_authority_snapshot();
+    $observed=$status();
+    pss_ok('Exact held invoice recoverable without writes',$observed['revision']===6&&$observed['held_invoice']===$heldInvoice
+        &&cwp_test_authority_snapshot()===$beforeStatus);
+    query('UPDATE '.table('software_plan_switch_invoices').' SET document_hash=? WHERE switch_id=?',[str_repeat('0',64),$first->id]);
+    pss_refuse('Invoice readback rejects changed stored digest',fn()=>$status(),
+        'Held plan switch invoice differs from the retained journal; preserve and review it.');
+    query('UPDATE '.table('software_plan_switch_invoices').' SET document_hash=? WHERE switch_id=?',[$heldInvoice['sha256'],$first->id]);
+    query('UPDATE '.table('software_plan_switch_invoices').' SET document_json=? WHERE switch_id=?',['{}',$first->id]);
+    pss_refuse('Invoice readback rejects changed stored document',fn()=>$status(),
+        'Held plan switch invoice differs from the retained journal; preserve and review it.');
+    query('UPDATE '.table('software_plan_switch_invoices').' SET document_json=? WHERE switch_id=?',[$row['document_json'],$first->id]);
+    pss_ok('Restored exact invoice matches the original status',$status()===$observed);
     // Only synthetic primitive evidence is supplied here. The adapter cannot
     // infer a real payment, settle one, release rights, or retry.
     $retained->recordPayment('unknown',hash('sha256','synthetic reserved attempt uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(5,$retained);
+    $store->append(6,$retained);
     $uncertain=$store->load($first->id,1);
     pss_ok('Reservation identity remains recoverable after unknown outcome',
         $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity
         &&$uncertain->paymentDispatchClaim()===$claimIdentity&&$status()['state']===PlanSwitch::PAYMENT_REVIEW
-        &&$status()['billing_intent']===$billingIntent);
+        &&$status()['billing_intent']===$billingIntent&&$status()['held_invoice']===$heldInvoice);
     pss_refuse('Uncertain claimed attempt cannot be claimed again',fn()=>$claim(),'The unclaimed payment reservation is unavailable or has changed.');
     pss_refuse('Uncertain attempt blocks repetition',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
     $uncertain->resolvePayment(false,hash('sha256','synthetic verified not paid'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(6,$uncertain);
+    $store->append(7,$uncertain);
     pss_ok('Reconciled-unpaid history retains original reservation and customer consent',
         $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED
-        &&$status()['claim']===$claimIdentity&&$status()['billing_intent']===$billingIntent
+        &&$status()['claim']===$claimIdentity&&$status()['billing_intent']===$billingIntent&&$status()['held_invoice']===$heldInvoice
         &&$status()['payment_evidence']['outcome']==='not-paid-after-review');
     pss_refuse('Reconciled unpaid attempt is not silently re-reserved',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
 }finally{
