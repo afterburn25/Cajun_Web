@@ -284,6 +284,76 @@ final class PlanSwitch
         return ['attempt_id' => $event['evidence'], 'actor' => $event['actor'], 'claimed_at' => $event['at']];
     }
 
+    /**
+     * Freeze a dedicated, non-payable billing intent for the claimed attempt.
+     * This is not an invoice, payment authorization, gateway result or grant.
+     * Ordinary checkout must not fulfill this intent.
+     */
+    public function holdPaymentBilling(string $attemptId, string $actor, string $at): self
+    {
+        $claim = $this->paymentDispatchClaim();
+        if ($this->state !== self::PAYMENT_PENDING || count($this->history) !== 4 || $claim === null) {
+            throw new LogicException('Only a claimed, unbound payment attempt may hold billing.');
+        }
+        if (!preg_match(self::HASH, $attemptId) || !hash_equals($claim['attempt_id'], $attemptId)
+            || $claim['actor'] !== $actor) {
+            throw new InvalidArgumentException('Billing intent differs from the claimed payment attempt.');
+        }
+        if ($this->policy['proration'] !== 'none' || $this->policy['proration_charge_cents'] !== 0
+            || $this->policy['credit_cents'] !== 0) {
+            throw new InvalidArgumentException('Adjusted billing needs a separately approved charge and credit policy.');
+        }
+        if (self::instant($at) >= self::instant((string) $this->policy['effective_at'])) {
+            throw new InvalidArgumentException('Plan switch quote has expired; request a new quote.');
+        }
+        $intent = $this->billingIntentDefinition();
+        $this->transition(self::PAYMENT_PENDING, $actor, 'hold-payment-billing', $at,
+            hash('sha256', json_encode($intent, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)));
+        return $this;
+    }
+
+    /** Historical immutable billing intent, including after reconciliation. */
+    public function paymentBillingIntent(): ?array
+    {
+        $event = $this->history[4] ?? null;
+        if ($event === null || $event['action'] !== 'hold-payment-billing') {
+            return null;
+        }
+        return $this->billingIntentDefinition() + [
+            'held_at' => $event['at'], 'sha256' => $event['evidence'],
+        ];
+    }
+
+    private function billingIntentDefinition(): array
+    {
+        $reservation = $this->paymentReservation();
+        $claim = $this->paymentDispatchClaim();
+        if ($reservation === null || $claim === null) {
+            throw new LogicException('Billing intent requires the retained reservation and claim.');
+        }
+        return [
+            'format' => 'cwp-plan-switch-held-billing-v1',
+            'intent_id' => hash('sha256', 'cwp-plan-switch-held-billing-v1|' . $claim['attempt_id']),
+            'attempt_id' => $claim['attempt_id'],
+            'switch_id' => $this->id,
+            'client_id' => $this->clientId,
+            'quote_hash' => $this->quoteHash(),
+            'review_hash' => $reservation['review_hash'],
+            'owner_actor' => $claim['actor'],
+            'claimed_at' => $claim['claimed_at'],
+            'source_license_id' => $this->source['license_id'],
+            'target_product_id' => $this->target['product_id'],
+            'target_sku' => $this->target['sku'],
+            'target_policy_revision' => $this->target['policy_revision'],
+            'amount_cents' => $this->target['amount_cents'],
+            'currency' => $this->target['currency'],
+            'cadence' => $this->target['cadence'],
+            'effective_at' => $this->policy['effective_at'],
+            'purpose' => 'plan-switch',
+            'payable' => false,
+        ];
+    }
+
     public function recordPayment(string $outcome, string $evidenceHash, string $actor, string $at): self
     {
         if ($this->state !== self::PAYMENT_PENDING) {

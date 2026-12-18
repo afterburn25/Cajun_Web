@@ -485,21 +485,76 @@ try{
     pss_ok('Lost response recovery retains the same single claim without any writes',
         $observed['revision']===4&&$observed['claim']===$claimIdentity&&$observed['payment_evidence']===null
         &&cwp_test_authority_snapshot()===$beforeStatus);
+    // Hold a dedicated, non-payable billing intent. It remains isolated
+    // from ordinary checkout, invoicing, provider calls and entitlement grant.
+    $hold=static fn(?string $attemptId=null,?string $digest=null,int $client=1):array=>software_plan_switch_owner_payment_hold_billing(
+        $first->id,$client,4,$first->quoteHash(),1,$digest??$firstReview['review_hash'],$attemptId??$identity['attempt_id']);
+    pss_ok('Claim alone has no billing intent',$observed['billing_intent']===null&&$retained->paymentBillingIntent()===null);
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot hold upgrade billing',fn()=>$hold(),'Your account does not have access to this action.');
+    pss_session(1);
+    $revoked=false;
+    try{cwp_test_owner_revoked(fn()=>$hold());}catch(RuntimeException $e){$revoked=true;}
+    pss_ok('Revoked owner cannot hold upgrade billing',$revoked);
+    pss_refuse('Billing hold cannot cross customer scope',fn()=>$hold(null,null,2),'The claimed payment attempt is unavailable or has changed.');
+    pss_refuse('Billing hold rejects a different attempt',fn()=>$hold(str_repeat('0',64)),'Payment dispatch claim differs from the reviewed reservation.');
+    pss_refuse('Billing hold rejects a different review digest',fn()=>$hold(null,str_repeat('0',64)),'Payment dispatch claim differs from the reviewed reservation.');
+    $_GET=['support'=>'1'];
+    pss_refuse('Support cannot hold upgrade billing',fn()=>$hold(),'Leave support mode before reviewing plan switch payment.');
+    $_GET=[];
+    query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
+    pss_refuse('Price drift after claim blocks billing hold',fn()=>$hold(),'The target offer changed; request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
+    query('UPDATE '.table('software_entitlements').' SET max_installations=3 WHERE license_id=?',[$reserveLicense]);
+    pss_refuse('Source drift after claim blocks billing hold',fn()=>$hold(),'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('software_entitlements').' SET max_installations=2 WHERE license_id=?',[$reserveLicense]);
+    pss_refuse('Billing hold model rejects a different owner',fn()=>$retained->holdPaymentBilling(
+        $identity['attempt_id'],'owner:2',gmdate('Y-m-d\TH:i:s\Z')),'Billing intent differs from the claimed payment attempt.');
+    $beforeHold=cwp_test_authority_snapshot();
+    $holdAuditBefore=(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.hold_billing'])->fetchColumn();
+    $held=$hold();
+    $retained=$store->load($first->id,1);
+    $billingIntent=$retained->paymentBillingIntent();
+    $definition=$billingIntent;
+    unset($definition['held_at'],$definition['sha256']);
+    pss_ok('Billing intent records exact attempt, reviewed target, amount, currency and cadence',
+        $held['revision']===5&&$held['state']===PlanSwitch::PAYMENT_PENDING&&$billingIntent===$held['billing_intent']
+        &&$billingIntent['attempt_id']===$identity['attempt_id']&&$billingIntent['review_hash']===$firstReview['review_hash']
+        &&$billingIntent['client_id']===1&&$billingIntent['source_license_id']===$reserveLicense
+        &&$billingIntent['target_product_id']===$annual&&$billingIntent['target_sku']===$first->target['sku']
+        &&$billingIntent['target_policy_revision']===1&&$billingIntent['amount_cents']===20000
+        &&$billingIntent['currency']==='USD'&&$billingIntent['cadence']==='year'&&$billingIntent['payable']===false
+        &&$billingIntent['purpose']==='plan-switch'&&$billingIntent['intent_id']===hash('sha256','cwp-plan-switch-held-billing-v1|'.$identity['attempt_id'])
+        &&$billingIntent['sha256']===hash('sha256',json_encode($definition,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES))
+        &&$retained->history()[4]['evidence']===$billingIntent['sha256']&&$retained->paymentEvidence()===null);
+    $afterHold=cwp_test_authority_snapshot();$changedTables=[];
+    foreach($beforeHold['tables'] as $name=>$value)if($afterHold['tables'][$name]!==$value)$changedTables[]=$name;
+    pss_ok('Billing hold changes only journal and audit, not payable invoice/order/license or private bytes',
+        $changedTables===[$prefix.'audit',$prefix.'software_plan_switches']&&$afterHold['files']===$beforeHold['files']
+        &&(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.hold_billing'])->fetchColumn()===$holdAuditBefore+1);
+    pss_refuse('Repeated billing hold cannot open a second intent',fn()=>$hold(),'The claimed payment attempt is unavailable or has changed.');
+    $beforeStatus=cwp_test_authority_snapshot();
+    $observed=$status();
+    pss_ok('Lost-response recovery retains exact held billing without writes',
+        $observed['revision']===5&&$observed['billing_intent']===$billingIntent&&$observed['payment_evidence']===null
+        &&cwp_test_authority_snapshot()===$beforeStatus);
     // Only synthetic primitive evidence is supplied here. The adapter cannot
     // infer a real payment, settle one, release rights, or retry.
     $retained->recordPayment('unknown',hash('sha256','synthetic reserved attempt uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(4,$retained);
+    $store->append(5,$retained);
     $uncertain=$store->load($first->id,1);
     pss_ok('Reservation identity remains recoverable after unknown outcome',
         $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity
-        &&$uncertain->paymentDispatchClaim()===$claimIdentity&&$status()['state']===PlanSwitch::PAYMENT_REVIEW);
+        &&$uncertain->paymentDispatchClaim()===$claimIdentity&&$status()['state']===PlanSwitch::PAYMENT_REVIEW
+        &&$status()['billing_intent']===$billingIntent);
     pss_refuse('Uncertain claimed attempt cannot be claimed again',fn()=>$claim(),'The unclaimed payment reservation is unavailable or has changed.');
     pss_refuse('Uncertain attempt blocks repetition',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
     $uncertain->resolvePayment(false,hash('sha256','synthetic verified not paid'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(5,$uncertain);
+    $store->append(6,$uncertain);
     pss_ok('Reconciled-unpaid history retains original reservation and customer consent',
         $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED
-        &&$status()['claim']===$claimIdentity&&$status()['payment_evidence']['outcome']==='not-paid-after-review');
+        &&$status()['claim']===$claimIdentity&&$status()['billing_intent']===$billingIntent
+        &&$status()['payment_evidence']['outcome']==='not-paid-after-review');
     pss_refuse('Reconciled unpaid attempt is not silently re-reserved',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
 }finally{
     if(db()->inTransaction())db()->rollBack();
