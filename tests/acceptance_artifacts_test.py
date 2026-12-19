@@ -1375,11 +1375,12 @@ def run(tmp):
     check('Import additions preserve the exact149 predecessor commands',len(native_commands)==import_contract['predecessor_native_count']==149 and hashlib.sha256(json.dumps(native_commands,separators=(',',':')).encode()).hexdigest()==import_contract['predecessor_native_sha256'])
     for path,expected_hash in import_contract['source_sha256'].items():
         retained=ROOT.joinpath(path).read_bytes().replace(b'\r\n',b'\n')
-        if path=='tests/provider_catalog_import_native.php' and composition.beta2_descendant(ROOT):
+        if path in ('tests/provider_catalog_import_native.php',
+                    'tests/provider_catalog_import_cases.py') and composition.beta2_descendant(ROOT):
             # Historical receipt only: authenticate the complete current tree first.
-            # The actual native application test still executes the strengthened fixture.
+            # Installed native and browser acceptance still execute the strengthened fixtures.
             with composition.beta2_projection(ROOT):
-                check('Current import fixture matches authenticated live source',
+                check('Current import fixture matches authenticated live source '+path,
                       retained==composition.actual_ordinary(ROOT,path))
                 retained=composition.beta2_projected_bytes(ROOT,path,retained)
         retained=ux08_artifact_predecessor(path,retained)
