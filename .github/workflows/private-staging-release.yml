@@ -6,18 +6,17 @@ on:
     paths:
       - VERSION
       - START-HERE.txt
-      - site/**
       - tools/build.py
       - tools/release_semver.py
       - tools/staging_release_set.py
       - tools/legacy-release-files.json
       - tests/staging_release_set_test.py
       - tests/build_guards.py
-      - docs/RELEASE_NOTES_1.28.0-BETA.1.md
-      - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md
-      - docs/RELEASE_SCOPE_1.28.0-BETA.1.md
-      - docs/TEST_REPORT_1.28.0-BETA.1.md
-      - docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.1.md
+      - docs/RELEASE_NOTES_1.28.0-BETA.2.md
+      - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.2.md
+      - docs/RELEASE_SCOPE_1.28.0-BETA.2.md
+      - docs/TEST_REPORT_1.28.0-BETA.2.md
+      - docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md
       - .github/workflows/private-staging-release.yml
   workflow_dispatch:
     inputs:
@@ -30,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: private-staging-1.28.0-beta.1-${{ github.event.pull_request.number || github.sha }}
+  group: private-staging-1.28.0-beta.2-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(cat VERSION)" = '1.28.0-beta.1'
+          test "$(cat VERSION)" = '1.28.0-beta.2'
           python3 -B tests/staging_release_set_test.py
           python3 -B tests/release_128_history_guards.py
           python3 -B tests/build_guards.py
@@ -80,7 +79,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_SHA" = '${{ inputs.exact_main_commit }}'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(cat VERSION)" = '1.28.0-beta.1'
+          test "$(cat VERSION)" = '1.28.0-beta.2'
           test -n "$CWP_STAGING_PRIVATE_KEY"
           test "$CWP_STAGING_PUBLIC_KEY_SHA256" = '884429d270ded015e32080a34adf012c17ea1976be2e9548a410c67cff7c9a8a'
           git diff --exit-code
@@ -106,15 +105,24 @@ jobs:
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
           python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA" \
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 21
+          expected_assets="$(jq '.files | length + 3' dist/CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.json)"
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq "$expected_assets"
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
+      - name: Retain verified staging packages as a downloadable Actions artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CajunWebPro-1.28.0-beta.2-private-staging-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
       - name: Create an unpublished collaborator-private draft and upload without replacement
         id: draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v1.28.0-beta.1-private-staging-${GITHUB_SHA:0:12}"
+          tag="v1.28.0-beta.2-private-staging-${GITHUB_SHA:0:12}"
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             echo 'The commit-qualified staging tag ref already exists; refusing reuse.' >&2
             exit 1
@@ -127,7 +135,7 @@ jobs:
           release_json="$RUNNER_TEMP/cwp-staging-draft.json"
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-            -f name='Cajun Web Pro 1.28.0-beta.1 — private staging' \
+            -f name='Cajun Web Pro 1.28.0-beta.2 — private staging' \
             -f body='Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching, hard product deletion, product-level end-of-support automation and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.' \
             -F draft=true -F prerelease=true > "$release_json"
           test "$(jq -r .draft "$release_json")" = true
@@ -144,7 +152,8 @@ jobs:
           received="$RUNNER_TEMP/cwp-staging-received"
           mkdir "$received"
           gh release download '${{ steps.draft.outputs.tag }}' --dir "$received"
-          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq 21
+          expected_assets="$(jq '.files | length + 3' "$received/CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.json")"
+          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq "$expected_assets"
           for source in dist/*; do
             name="$(basename "$source")"
             cmp "$source" "$received/$name"
@@ -161,6 +170,6 @@ jobs:
             echo "Exact source: \`$GITHUB_SHA\`"
             echo "Draft tag reservation: \`${{ steps.draft.outputs.tag }}\`"
             echo "Pinned staging public-key SHA-256: \`$CWP_STAGING_PUBLIC_KEY_SHA256\`"
-            echo 'All 21 assets were fetched back byte-for-byte and the detached staging signature was reverified.'
+            echo "All $expected_assets assets were fetched back byte-for-byte and the detached staging signature was reverified."
             echo 'The draft is unpublished and repository-collaborator visible; no production, deployment, live-operation or public-release authorization is implied.'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -31,7 +31,7 @@ try{
         throw new RuntimeException('Disposable cooldown prefix already exists; use a fresh test prefix.');
     }
     foreach(schema_statements($prefix)+software_commerce_schema($prefix) as $sql)db()->exec($sql);
-    foreach(['license_schema_version'=>'3','software_commerce_version'=>'3','software_domain_change_cooldown_hours'=>'24'] as $key=>$value)save_setting($key,$value);
+    foreach(['license_schema_version'=>'3','software_commerce_version'=>'4','software_domain_change_cooldown_hours'=>'24'] as $key=>$value)save_setting($key,$value);
     $now=gmdate('Y-m-d H:i:s');
     query('INSERT INTO '.table('studio_clients').' (name,email,auth_version,created_at) VALUES (?,?,?,?)',
         ['Synthetic cooldown buyer','cooldown@example.invalid',str_repeat('a',32),$now]);

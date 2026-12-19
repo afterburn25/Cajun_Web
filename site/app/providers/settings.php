@@ -12,7 +12,7 @@ function provider_settings_ready(): bool {return (one('SELECT value FROM '.table
 function provider_settings_manager(bool $ready=true): array {
     if (support_current() || array_key_exists('support',$_GET)) throw new RuntimeException('Leave client support before using provider settings.');
     $actor=admin_user();
-    if (!$actor || !staff_ready() || $actor['role']!=='owner' || !staff_can('staff.manage',$actor)) throw new RuntimeException('An active owner account is required for provider settings.');
+    if (!$actor || !staff_ready() || $actor['role']!=='owner' || !staff_can('staff.manage',$actor)) throw new AdminCorrectiveException('An active owner account is required for provider settings.');
     if ($ready && !provider_settings_ready()) throw new RuntimeException('An owner must prepare provider settings first.');
     return $actor;
 }

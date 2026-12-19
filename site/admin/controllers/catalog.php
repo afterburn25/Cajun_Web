@@ -14,13 +14,40 @@ function catalog_admin_action(string $action,array $user): never {
     check_csrf();
     if($action==='catalog_software_prepare'){
         if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Confirm that you have a current database and private-file backup.');
-        software_onboarding_prepare();flash('Guided software uploads enabled. Existing products and packages were preserved.');redirect(admin_url('catalog').'#software-onboarding');
+        software_product_model_prepare(posted('owner_password',1000));software_onboarding_prepare();
+        flash('Guided software creation and normalized product organization enabled. Existing products, packages and licenses were preserved.');redirect(admin_url('catalog').'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_step'){
+        $draft=software_onboarding_wizard_step($_POST);$target=gint($_POST,'wizard_target',1,5,(int)$draft['completed_step']+1);
+        flash($target<=(int)$draft['completed_step']?'Software draft saved.':'Software draft saved. Continue with the next step.');
+        redirect(admin_url('catalog',['software_wizard_step'=>$target]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_upload'){
+        $request=software_onboarding_wizard_upload_file('package',$_POST);
+        redirect(admin_url('catalog',['software_wizard_step'=>5,'software_wizard_upload'=>$request['request_key']]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_create'){
+        $draft=software_onboarding_wizard_bound_draft($_POST);$requestKey=posted('request_key',64);
+        if($draft['request_key']===''||!hash_equals($draft['request_key'],$requestKey))throw new InvalidArgumentException('Reload the reviewed software draft before creating it.');
+        $result=software_onboarding_finish($requestKey,[]);software_onboarding_wizard_clear();
+        flash($result['variant_count'].' private draft offering(s) created with the validated universal package. No product was published and no customer was charged.');
+        redirect(admin_url('catalog',['id'=>$result['product_id'],'onboarding_done'=>$result['product_id'],'onboarding_variants'=>$result['variant_count']]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_discard'){
+        if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Confirm discarding the current software wizard draft.');
+        software_onboarding_wizard_discard($_POST);flash('Software wizard draft discarded. Private upload history remains available to bounded expiry cleanup.');
+        redirect(admin_url('catalog',['software_wizard_step'=>1]).'#software-onboarding');
+    }
+    if($action==='catalog_software_wizard_resume'){
+        $draft=software_onboarding_wizard_resume(posted('draft_key',64),$_POST);
+        flash('Saved software draft loaded.');
+        redirect(admin_url('catalog',['software_wizard_step'=>min(5,(int)$draft['completed_step']+1)]).'#software-onboarding');
     }
     if($action==='catalog_software_upload'){
-        $request=software_onboarding_upload_file('package',gint($_POST,'software_product',0,9999999,0));redirect(admin_url('catalog',['software_upload'=>$request['request_key']]).'#software-onboarding');
+        $request=software_onboarding_upload_file('package',gint($_POST,'software_product',0,9999999,0));redirect(admin_url('catalog',['software_upload'=>$request['request_key']]).'#software-existing-package-tools');
     }
     if($action==='catalog_software_save'){
-        $result=software_onboarding_finish(posted('request_key',64),$_POST);flash($result['reused']?'The identical private package was already saved; its existing product and asset were retained.':'Draft software product and private package saved.');redirect(admin_url('catalog',['id'=>$result['product_id'],'onboarding_done'=>$result['product_id']]).'#software-onboarding');
+        $result=software_onboarding_finish(posted('request_key',64),$_POST);flash($result['reused']?'The identical private package was already saved; its existing product and asset were retained.':'Draft software product and private package saved.');redirect(admin_url('catalog',['id'=>$result['product_id'],'software_product'=>$result['product_id'],'onboarding_done'=>$result['product_id']]).'#software-existing-package-tools');
     }
     if(str_starts_with($action,'catalog_import_')){
         provider_catalog_import_owner();
@@ -81,14 +108,15 @@ function catalog_admin_action(string $action,array $user): never {
 function catalog_admin_render(string $view,array $user,string $error): never {
     if($view==='catalog-invoice'&&!staff_can('clients.manage',$user)){http_response_code(403);admin_head('Access unavailable','catalog',$user);echo '<p>Both catalog and client-workspace permissions are required to issue invoices.</p>';admin_foot();exit;}
     admin_head($view==='catalog-invoice'?'Review service invoice':'Catalog & licensing','catalog',$user);
-    if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     if(!catalog_ready()){
+        if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
         if(!staff_ready()||!studio_ready())echo '<p>Enable administrator accounts and the client workspace first.</p>';
         elseif(staff_can('staff.manage',$user)){?><section class="workspace-card"><h2>Enable the service catalog</h2><p>Add approved service prices and issue invoices using your existing clients and projects. This creates three catalog tables; existing invoices and estimator settings stay in place.</p><form method="post"><?php admin_action('catalog_migrate');admin_input('owner_password','Your current owner password','','password','required autocomplete="current-password"');admin_check('confirm','I have a current database and file backup.',false);?><button class="btn gold">Enable service catalog</button></form></section><?php }
         else echo '<p>Ask an owner to enable the service catalog.</p>';
         admin_foot();exit;
     }
     if($view==='catalog-invoice'){
+        if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
         $jobId=(int)($_POST['job_id']??$_GET['job_id']??0);try{$job=studio_job($jobId);}catch(InvalidArgumentException){http_response_code(404);echo '<p>Project not found.</p>';admin_foot();exit;}
         echo '<p>Project: <strong>'.esc($job['title']).'</strong>. This issues one manual invoice for the selected service period. No card charge, recurring enrollment or automatic renewal occurs. Tax and discounts are not calculated in this version; confirm that the configured price is appropriate before issuing.</p>';
         $products=[];foreach(catalog_public() as $p)$products[$p['id'].':'.$p['revision']]=$p['sku'].' · '.$p['title'].' · $'.gmoney((int)$p['amount_cents']).' + $'.gmoney((int)$p['setup_cents']).' setup · '.catalog_terms()[$p['term']];
@@ -101,12 +129,13 @@ function catalog_admin_render(string $view,array $user,string $error): never {
     ?><p class="admin-intro">Manage products from one home. Importing, editing or uploading an image never publishes, orders, provisions or charges anything. Hosting publication and customer licensing keep their existing review and authorization boundaries.</p>
     <section class="workspace-card catalog-primary-actions" aria-labelledby="catalog-primary-actions"><h2 id="catalog-primary-actions">Start a product task</h2><div class="workspace-grid">
     <a class="catalog-primary-action" href="<?=esc(admin_url('catalog',['import_source'=>'package.types']))?>#hosting-import"><strong>Import 20i products</strong><span>Create local drafts from the saved 20i catalog. Prices, terms and publication still need review.</span></a>
-    <a class="catalog-primary-action" href="<?=esc(admin_url('catalog',['new_family'=>'software']))?>#software-onboarding"><strong>Add software</strong><span>Upload a ZIP, review detected details and save a private draft with license settings.</span></a>
+    <a class="catalog-primary-action" href="<?=esc(admin_url('catalog',['software_wizard_step'=>1]))?>#software-onboarding"><strong>Add software</strong><span>Use the guided wizard for editions, billing, licensing and one shared package.</span></a>
     <?php if(staff_can('staff.manage',$user)): ?>
     <a class="catalog-primary-action" href="<?=esc(admin_url('studio-licenses'))?>#license-create"><strong>Issue customer license</strong><span>Choose registered software and a customer without repeating product setup.</span></a>
     <?php endif; ?>
     </div><p class="button-row"><a class="btn outline" href="<?=esc(admin_url('hosting-offers'))?>">Hosting offers &amp; publication</a><a class="btn outline" href="<?=esc(page_url('packages'))?>">View published services</a></p></section><?php
-    if(function_exists('software_onboarding_admin_view'))software_onboarding_admin_view($user,$error);
+    $softwareWizardErrorRendered=function_exists('software_onboarding_admin_view')&&software_onboarding_admin_view($user,$error);
+    if($error&&!$softwareWizardErrorRendered)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     $browseError='';
     try{$productBrowse=catalog_admin_browse($_GET);}catch(InvalidArgumentException $e){$productBrowse=catalog_admin_browse([]);$browseError=$e->getMessage();}
     $localProducts=all('SELECT * FROM '.table('catalog_products').$productBrowse['where'].' ORDER BY id DESC LIMIT 51 OFFSET '.$productBrowse['offset'],$productBrowse['params']);
@@ -126,17 +155,23 @@ function catalog_admin_render(string $view,array $user,string $error): never {
     <?php foreach($localProducts as $item): $contextVerified=isset($productContexts[(int)$item['id']]);$context=$productContexts[(int)$item['id']]??catalog_admin_product_readiness($item,null,null,false); ?><tr><td data-label="Product"><div class="catalog-product-cell"><?php if($context['image_id']!==null): ?><img class="catalog-product-thumb" src="<?=esc(site_url('media/index.php?id='.$context['image_id']))?>" alt="Artwork for <?=esc($item['title'])?>" loading="lazy" decoding="async"><?php endif; ?><span><a href="<?=esc(admin_url('catalog',['id'=>$item['id']]))?>"><?=esc($item['sku'].' · '.$item['title'])?></a><small><?=esc((catalog_families()[$item['family']]??$item['family']).' · '.$item['status'].' · '.(catalog_terms()[$item['term']]??$item['term']))?></small><?php if($context['image_label']!==null): ?><small><?=esc($context['image_label'])?><?php if($context['image_label']!=='Image ready'): ?> — <a href="<?=esc(admin_url('catalog',['id'=>$item['id']]))?>#product-image">Add image</a><?php endif; ?></small><?php endif; ?></span></div></td><td data-label="Readiness"><div class="catalog-readiness"><?php foreach($context['missing'] as $label): ?><span class="status-badge warning"><?=esc($label)?></span><?php endforeach; ?><?php if(!$contextVerified): ?><span class="status-badge warning">Readiness unavailable</span><?php elseif($context['offer_label']!==null): ?><span class="status-badge <?=$context['offer_needs_review']?'warning':'active'?>"><?=esc($context['offer_label'])?></span><a href="<?=esc(admin_url('hosting-offers',['product_id'=>$item['id']]))?>"><?=esc($context['offer_action'])?></a><?php elseif(!$context['missing']): ?><span class="status-badge active">Product details ready</span><?php endif; ?></div></td><td data-label="Unit / setup USD"><?=esc($item['amount_cents']===null?'Not configured':gmoney((int)$item['amount_cents']))?> / <?=esc(gmoney((int)$item['setup_cents']))?></td><td data-label="Revision"><?=(int)$item['revision']?></td></tr><?php endforeach; ?>
     </tbody></table></div><nav class="button-row" aria-label="Local product pages"><span>Page <?=$productBrowse['page']?></span><?php if($productBrowse['page']>1): ?><a href="<?=esc(catalog_admin_browse_url($productBrowse,$productBrowse['page']-1))?>">Previous products</a><?php endif; ?><?php if($moreProducts&&$productBrowse['page']<10000): ?><a href="<?=esc(catalog_admin_browse_url($productBrowse,$productBrowse['page']+1))?>">More products</a><?php endif; ?></nav>
     <p class="hint">Hosting storefront visibility is managed in <a href="<?=esc(admin_url('hosting-offers'))?>">Hosting offers</a>. A hosting product may remain a draft here while its separately reviewed offer is published.</p></section><?php
-    provider_catalog_import_admin_view($user);
     $id=is_string($_GET['id']??null)?(int)$_GET['id']:0;$p=$id?one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$id]):null;
     if($id&&!$p){http_response_code(404);echo '<p>Product not found.</p>';admin_foot();exit;}
+    $advancedAction=is_string($_POST['action']??null)?$_POST['action']:'';
+    $newFamily=is_string($_GET['new_family']??null)?$_GET['new_family']:'';
+    $advancedOpen=$id>0||array_key_exists('import_source',$_GET)||($newFamily!==''&&$newFamily!=='software')
+        ||str_starts_with($advancedAction,'catalog_import_')||in_array($advancedAction,['catalog_save','catalog_product_retire','catalog_product_delete'],true);
+    ?><details class="workspace-card catalog-advanced-tools" id="catalog-advanced-tools" tabindex="-1" data-admin-deep-link-target<?=$advancedOpen?' open':''?>><summary>Advanced and existing-product tools</summary><p class="hint">Import provider records or edit explicit SKUs and legacy product fields. New software should use the guided creation flow above.</p><?php
+    provider_catalog_import_admin_view($user);
     $values=($p??[])+['sku'=>'','title'=>'','family'=>catalog_admin_new_family($_GET),'status'=>'draft','term'=>'once','currency'=>'USD','amount'=>'','setup'=>'0.00','cost'=>'','provider_ref'=>'','summary'=>'','features'=>'','terms'=>'','sort_order'=>'0','revision'=>0];
     if($p){$values['amount']=gmoney($p['amount_cents']===null?null:(int)$p['amount_cents']);$values['setup']=gmoney((int)$p['setup_cents']);$values['cost']=gmoney($p['cost_cents']===null?null:(int)$p['cost_cents']);}
     if($error&&($_POST['action']??'')==='catalog_save')foreach(array_keys($values) as $key)if(is_string($_POST[$key]??null))$values[$key]=$_POST[$key];
     $familyChoices=catalog_families();if(!staff_can('staff.manage',$user))unset($familyChoices['software']); ?>
-    <section class="workspace-card" id="product-editor"><h2><?=$id?'Edit product':'New product'?></h2><form method="post"><?php admin_action('catalog_save');studio_hidden('id',$id);studio_hidden('revision',$values['revision']);?><div class="workspace-grid"><div><?php admin_input('sku','Unique SKU',$values['sku'],'text','required maxlength="60"');?><p class="hint">An internal product code. The guided software upload flow will create this automatically; this advanced editor still accepts an explicit unique code.</p><?php admin_input('title',$values['family']==='software'?'Software name':'Product name',$values['title'],'text','required maxlength="120"');admin_select('family','Product family',$familyChoices,$values['family']);admin_select('status','Visibility',['draft'=>'Draft','published'=>'Published','retired'=>'Retired'],$values['status']);admin_select('term','Service period',catalog_terms(),$values['term']);?><p class="hint">New software must start as a private draft and receives a default license policy atomically. Choose one-time, monthly, or annual without encoding cadence in application logic. Existing used software keeps its SKU, family, and billing term; retire it and create a new variant instead of rewriting customer history.</p><?php admin_input('currency','Currency','USD','text','readonly');admin_input('amount','Unit price in USD',$values['amount'],'text','inputmode="decimal" placeholder="Not configured"');admin_input('setup','One-time setup fee in USD',$values['setup'],'text','inputmode="decimal"');?></div><div><?php admin_textarea('summary','Public summary',$values['summary'],3,1000);admin_textarea('features','Public features (one per line)',$values['features'],4,4000);admin_textarea('terms','Public service terms / included period',$values['terms'],4,4000);admin_input('sort_order','Display order',$values['sort_order'],'number','min="0" max="9999"');?><details><summary>Internal product information</summary><p>Only administrators with catalog access see these values. Enter identifiers, never provider credentials.</p><?php admin_input('cost','Internal cost in USD (optional)',$values['cost'],'text','inputmode="decimal"');admin_input('provider_ref','Internal provider product reference (optional)',$values['provider_ref'],'text','maxlength="160"');?></details></div></div><button class="btn gold">Save product</button></form></section>
+    <section class="workspace-card" id="product-editor" tabindex="-1" data-admin-deep-link-target><h2><?=$id?'Edit product':'New product'?></h2><form method="post"><?php admin_action('catalog_save');studio_hidden('id',$id);studio_hidden('revision',$values['revision']);?><div class="workspace-grid"><div><?php admin_input('sku','Unique SKU',$values['sku'],'text','required maxlength="60"');?><p class="hint">An internal product code. The guided software upload flow will create this automatically; this advanced editor still accepts an explicit unique code.</p><?php admin_input('title',$values['family']==='software'?'Software name':'Product name',$values['title'],'text','required maxlength="120"');admin_select('family','Product family',$familyChoices,$values['family']);admin_select('status','Visibility',['draft'=>'Draft','published'=>'Published','retired'=>'Retired'],$values['status']);admin_select('term','Service period',catalog_terms(),$values['term']);?><p class="hint">New software must start as a private draft and receives a default license policy atomically. Choose one-time, monthly, or annual without encoding cadence in application logic. Existing used software keeps its SKU, family, and billing term; retire it and create a new variant instead of rewriting customer history.</p><?php admin_input('currency','Currency','USD','text','readonly');admin_input('amount','Unit price in USD',$values['amount'],'text','inputmode="decimal" placeholder="Not configured"');admin_input('setup','One-time setup fee in USD',$values['setup'],'text','inputmode="decimal"');?></div><div><?php admin_textarea('summary','Public summary',$values['summary'],3,1000);admin_textarea('features','Public features (one per line)',$values['features'],4,4000);admin_textarea('terms','Public service terms / included period',$values['terms'],4,4000);admin_input('sort_order','Display order',$values['sort_order'],'number','min="0" max="9999"');?><details><summary>Internal product information</summary><p>Only administrators with catalog access see these values. Enter identifiers, never provider credentials.</p><?php admin_input('cost','Internal cost in USD (optional)',$values['cost'],'text','inputmode="decimal"');admin_input('provider_ref','Internal provider product reference (optional)',$values['provider_ref'],'text','maxlength="160"');?></details></div></div><button class="btn gold">Save product</button></form></section>
     <?php if($p)provider_catalog_variant_admin_view($p,$user); ?>
 
     <?php if($id){?><section class="workspace-card"><h2>Price and publication history</h2><p>Last 20 saved revisions. Issued invoices keep the price and service text they were issued with.</p><?php foreach(all('SELECT r.*,u.name FROM '.table('catalog_revisions').' r LEFT JOIN '.table('users').' u ON u.id=r.actor_id WHERE r.product_id=? ORDER BY r.revision DESC LIMIT 20',[$id]) as $r){$v=json_decode($r['snapshot'],true,32,JSON_THROW_ON_ERROR);echo '<p>Revision '.(int)$r['revision'].' · '.esc($r['created_at'].' UTC · '.$r['name'].' · '.$v['status'].' · '.($v['amount_cents']===null?'No price':'$'.gmoney((int)$v['amount_cents'])).' + $'.gmoney((int)$v['setup_cents']).' setup').'</p>';}?></section><?php }
     if($p)provider_catalog_import_image_view($p,$user);
+    ?></details><?php
     admin_foot();exit;
 }

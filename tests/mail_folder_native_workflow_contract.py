@@ -143,8 +143,9 @@ def validate(text):
           and "'body': 34, 'attachment': 14, 'attachment-security': 27" in text
           and "'origin': 20, 'reply': 60, 'reply-all': 37, 'thread': 45" in text
           and "'copied-source': 19, 'storage': 21, 'admin-policy': 23" in text
-          and "'adapter': 19, 'schema-registry': 410" in text
-          and "assert len(report['checks']) == count" in text)
+          and "'adapter': 19, 'schema-registry': 416" in text
+          and "assert len(report['checks']) == count" in text
+          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text)
     check('Native report counts retain every predecessor and composed assertion',
           "'inbox': (cell / 'inbox-results.json', 72)" in text
           and "'message': (cell / 'message-results.json', 94)" in text

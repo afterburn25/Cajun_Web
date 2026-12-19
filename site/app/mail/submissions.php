@@ -16,7 +16,7 @@ use CajunWebPro\Foundation\MailTransport\{EndpointPolicy,ProbeFailure};
 
 function mail_submissions_ready():bool {return (one('SELECT value FROM '.table('settings').' WHERE name=?',['mail_submissions_schema_version'])['value']??'')==='1';}
 function mail_submissions_actor():array {
-    $actor=mail_drafts_actor();if(!mail_submissions_ready())throw new RuntimeException('An owner must prepare email submission storage first.');return $actor;
+    $actor=mail_drafts_actor();if(!mail_submissions_ready())throw new AdminCorrectiveException('An owner must prepare email submission storage first.');return $actor;
 }
 function mail_submissions_audit(int $actor,string $action,string $detail):void {
     query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',[$actor,'mail_submissions.'.$action,$detail,gmdate('Y-m-d H:i:s')]);
@@ -62,7 +62,7 @@ function mail_submissions_message(array $row):PreparedMime {
 /** Stored copied content stays private only while current origin Read authority holds. */
 function mail_submissions_origin(array $row,PreparedMime $mime,array $actor):void {
     if($mime->snapshot->thread===null)return;
-    if(!mail_replies_ready())throw new RuntimeException('Copied-message storage is unavailable. Existing data was preserved.');
+    if(!mail_replies_ready())throw new AdminCorrectiveException('Copied-message storage is unavailable. Existing data was preserved.');
     $loaded=mail_reply_drafts_for_submission($row['draft_id'],$actor);
     if(!hash_equals($loaded['origin_fingerprint'],(string)$mime->snapshot->originFingerprint)||$loaded['thread']->toArray()!==$mime->snapshot->thread->toArray())throw new RuntimeException('The copied draft origin changed. Existing data was preserved.');
 }
@@ -77,7 +77,7 @@ function mail_submissions_get(string $id):array {
 }
 /** A sent/uncertain message must not be resent merely by editing its draft. */
 function mail_submissions_prior_attempt(string $draft,string $except=''):void {
-    if(one('SELECT s.id FROM '.table('mail_submissions').' s LEFT JOIN '.table('mail_submission_dispatches').' d ON d.submission_id=s.id LEFT JOIN '.table('mail_submission_results')." r ON r.submission_id=s.id WHERE s.draft_id=? AND s.id<>? AND ((d.id IS NOT NULL AND r.id IS NULL) OR r.status IN ('accepted','unknown')) LIMIT 1",[$draft,$except]))throw new RuntimeException('This draft has an accepted or unresolved submission. Do not resend it.');
+    if(one('SELECT s.id FROM '.table('mail_submissions').' s LEFT JOIN '.table('mail_submission_dispatches').' d ON d.submission_id=s.id LEFT JOIN '.table('mail_submission_results')." r ON r.submission_id=s.id WHERE s.draft_id=? AND s.id<>? AND ((d.id IS NOT NULL AND r.id IS NULL) OR r.status IN ('accepted','unknown')) LIMIT 1",[$draft,$except]))throw new AdminCorrectiveException('This draft has an accepted or unresolved submission. Do not resend it.');
 }
 function mail_submissions_prepare(string $id,string $draft,int $draftRevision,int $accountRevision):string {
     return mail_submissions_prepare_intent($id,$draft,$draftRevision,$accountRevision)['id'];
@@ -96,10 +96,10 @@ function mail_submissions_prepare_intent(string $id,string $draft,int $draftRevi
         $thread=null;$originFingerprint=null;$content=null;
         if($saved['status']==='source') {
             $copied=mail_reply_drafts_for_submission($draft,$actor,true);
-            if($copied['row']['status']!=='draft' || (int)$copied['base']['revision']!==$draftRevision || (int)$copied['base']['account_revision']!==$accountRevision || $copied['base']['account_id']!==$account['id'])throw new RuntimeException('The draft or sender changed. Reload and review before submitting.');
+            if($copied['row']['status']!=='draft' || (int)$copied['base']['revision']!==$draftRevision || (int)$copied['base']['account_revision']!==$accountRevision || $copied['base']['account_id']!==$account['id'])throw new AdminCorrectiveException('The draft or sender changed. Reload and review before submitting.');
             $content=$copied['content'];$thread=$copied['thread'];$originFingerprint=$copied['origin_fingerprint'];
         }else {
-            if($saved['status']!=='draft' || (int)$saved['revision']!==$draftRevision || (int)$saved['account_revision']!==$accountRevision)throw new RuntimeException('The draft or sender changed. Reload and review before submitting.');
+            if($saved['status']!=='draft' || (int)$saved['revision']!==$draftRevision || (int)$saved['account_revision']!==$accountRevision)throw new AdminCorrectiveException('The draft or sender changed. Reload and review before submitting.');
             $content=mail_drafts_content($saved);
         }
         $existing=one('SELECT * FROM '.table('mail_submissions').' WHERE draft_id=? AND draft_revision=?',[$draft,$draftRevision]);
@@ -110,7 +110,7 @@ function mail_submissions_prepare_intent(string $id,string $draft,int $draftRevi
         mail_submissions_prior_attempt($draft);
         $profile=mail_accounts_load($account['id']);EndpointPolicy::host($profile['smtp_host']);EndpointPolicy::port('smtp',(int)$profile['smtp_port'],$profile['smtp_encryption']);
         $now=time();
-        if((int)query('SELECT COUNT(*) FROM '.table('mail_submissions').' WHERE owner_id=? AND prepared_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=100)throw new RuntimeException('Submission preparation limit reached. Try again later.');
+        if((int)query('SELECT COUNT(*) FROM '.table('mail_submissions').' WHERE owner_id=? AND prepared_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=100)throw new AdminCorrectiveException('Submission preparation limit reached. Try again later.');
         $attachmentRows=mail_files_ready()?mail_draft_files_content($draft):[];$attachments=array_column($attachmentRows,'file');
         $mime=PreparedMime::fromSnapshot(new SubmissionSnapshot($id,(int)$actor['id'],$draft,$draftRevision,$account['id'],$accountRevision,$account['address'],$content,$now,$thread,$originFingerprint,$attachments));
         query('INSERT INTO '.table('mail_submissions').' (id,attempt_id,owner_id,draft_id,draft_revision,account_id,account_revision,prepared_epoch,payload_json,snapshot_fingerprint,mime_bytes,mime_sha256,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -127,18 +127,18 @@ function mail_submissions_prepare_intent(string $id,string $draft,int $draftRevi
 /** Current authority and reviewed fields; caller holds the staff mutex, no network here. */
 function mail_submissions_authorize(array $row,PreparedMime $mime):array {
     $actor=mail_submissions_actor();
-    if((int)$actor['id']!==(int)$row['owner_id'])throw new RuntimeException('Current submission author required.');
+    if((int)$actor['id']!==(int)$row['owner_id'])throw new AdminCorrectiveException('Current submission author required.');
     $saved=mail_drafts_row($row['draft_id'],(int)$actor['id'],db()->inTransaction());$account=mail_drafts_account($row['account_id'],(int)$row['account_revision']);
     if((new DraftContent([$account['address']],[],[],'',''))->to[0]!==$mime->snapshot->from)throw new RuntimeException('The reviewed sender changed. No message was submitted.');
     $copied=$saved['status']==='source';
     if($copied!==($mime->snapshot->thread!==null))throw new RuntimeException('The reviewed draft or sender changed. No message was submitted.');
     if($copied) {
         $loaded=mail_reply_drafts_for_submission($row['draft_id'],$actor,db()->inTransaction());
-        if($loaded['row']['status']!=='draft' || (int)$loaded['base']['revision']!==(int)$row['draft_revision'] || $loaded['base']['account_id']!==$row['account_id'] || (int)$loaded['base']['account_revision']!==(int)$row['account_revision'])throw new RuntimeException('The reviewed draft or sender changed. No message was submitted.');
+        if($loaded['row']['status']!=='draft' || (int)$loaded['base']['revision']!==(int)$row['draft_revision'] || $loaded['base']['account_id']!==$row['account_id'] || (int)$loaded['base']['account_revision']!==(int)$row['account_revision'])throw new AdminCorrectiveException('The reviewed draft or sender changed. No message was submitted.');
         if(!hash_equals($loaded['origin_fingerprint'],(string)$mime->snapshot->originFingerprint) || $loaded['thread']->toArray()!==$mime->snapshot->thread->toArray())throw new RuntimeException('The reviewed draft origin changed. No message was submitted.');
         $content=$loaded['content'];
     }else {
-        if($saved['status']!=='draft' || (int)$saved['revision']!==(int)$row['draft_revision'] || $saved['account_id']!==$row['account_id'] || (int)$saved['account_revision']!==(int)$row['account_revision'])throw new RuntimeException('The reviewed draft or sender changed. No message was submitted.');
+        if($saved['status']!=='draft' || (int)$saved['revision']!==(int)$row['draft_revision'] || $saved['account_id']!==$row['account_id'] || (int)$saved['account_revision']!==(int)$row['account_revision'])throw new AdminCorrectiveException('The reviewed draft or sender changed. No message was submitted.');
         $content=mail_drafts_content($saved);
     }
     // A changed saved row at an unchanged revision is damaged, not a new review.
