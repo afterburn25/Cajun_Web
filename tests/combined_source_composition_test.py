@@ -94,6 +94,7 @@ def run(root=ROOT):
                                                     | proof.BETA2_IMPORT_REPAIR_PATHS
                                                     | proof.BETA2_ARTIFACT_PATHS
                                                     | proof.BETA2_OWNER_DENIAL_PATHS)
+            and proof.BETA2_BROWSER_ARTIFACT_PATHS == proof.BETA2_ARTIFACT_PATHS
             and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 12
             and not proof.BETA2_CURRENT_REPAIR_PATHS & (beta2_additions
                     | proof.BETA2_PROOF_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS))
@@ -357,6 +358,24 @@ def run(root=ROOT):
             and proof.git(root, 'diff', '--name-status', '--no-renames',
                           proof.BETA2_OWNER_DENIAL_FAILED_PROOF, proof.BETA2_OWNER_DENIAL_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_OWNER_DENIAL_PATHS)]
+            and proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF == '9ec3041c8ed805e75f36e4b55050f78b917ad56b'
+            and proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF_TREE == '27c976ff3df0c65ea5f9196297e65904c3936227'
+            and proof.git(root, 'rev-parse', proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF + '^{tree}').decode().strip()
+            == proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF).decode().strip().split()
+            == [proof.BETA2_OWNER_DENIAL_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_OWNER_DENIAL_SOURCE, proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.BETA2_BROWSER_ARTIFACT_SOURCE == '4ed2c2fb843c843d5550f8b7731488a0fb0a94d8'
+            and proof.BETA2_BROWSER_ARTIFACT_SOURCE_TREE == 'a430806185a0c7cfccbbce920f701fce310908ac'
+            and proof.git(root, 'rev-parse', proof.BETA2_BROWSER_ARTIFACT_SOURCE + '^{tree}').decode().strip()
+            == proof.BETA2_BROWSER_ARTIFACT_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_BROWSER_ARTIFACT_SOURCE).decode().strip().split()
+            == [proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                          proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF, proof.BETA2_BROWSER_ARTIFACT_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(proof.BETA2_BROWSER_ARTIFACT_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -528,10 +547,10 @@ def run(root=ROOT):
     beta2_receipt_repair_entries = proof.entries(
         root, proof.BETA2_RUNNER_PROFILE_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    beta2_billing_entries = proof.entries(root, proof.BETA2_OWNER_DENIAL_SOURCE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_BROWSER_ARTIFACT_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
                and proof.actual_ordinary(root, path) == proof.git(
-                   root, 'cat-file', 'blob', proof.BETA2_OWNER_DENIAL_SOURCE + ':' + path)
+                   root, 'cat-file', 'blob', proof.BETA2_BROWSER_ARTIFACT_SOURCE + ':' + path)
                for path in proof.BETA2_CURRENT_REPAIR_PATHS)
     assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
                 for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
@@ -561,6 +580,23 @@ def run(root=ROOT):
                 == '09daadc349d961a472eb15e14d07f08364498add25200b580587a9ffcfa9c37e'
                 and import_live != import_historical)
         passed('Historical import receipt retains original digest without replacing the live native fixture')
+        from core_browser_fixture_provenance import predecessor as core_browser_predecessor
+        browser_path = 'tests/provider_catalog_import_cases.py'
+        browser_live = proof.actual_ordinary(root, browser_path)
+        browser_base = proof.beta2_projected_bytes(root, browser_path, browser_live)
+        browser_original = core_browser_predecessor(root, browser_path, browser_base)
+        assert (hashlib.sha256(browser_live).hexdigest()
+                == '4a773d0523d79477b4ff0512af6b9eb81dc965030d44a0f8e9b09e0326566eac'
+                and hashlib.sha256(browser_base).hexdigest()
+                == '42788ecb8de795e6d96c8c78d455ea6950b98dc94a5570bb9e585b4a6143bf94'
+                and hashlib.sha256(browser_original).hexdigest()
+                == '695358b2edeb7aab0a738d700406289939223d504645a34a8168adbd10c440e5'
+                and browser_live != browser_base and browser_original != browser_base)
+        refuses('Core browser historical receipt rejects direct strengthened live bytes',
+                lambda: core_browser_predecessor(root, browser_path, browser_live))
+        refuses('Core browser historical receipt rejects changed projected base bytes',
+                lambda: core_browser_predecessor(root, browser_path, browser_base + b'\x00'))
+        passed('Historical import browser receipt reconstructs the original without changing the installed fixture')
         beta2_changed_repair_index = dict(beta2_raw_index)
         beta2_changed_repair_index['tools/acceptance-contract.json'] = (
             proof.entries(root, proof.BETA2_SOURCE)
@@ -1893,10 +1929,10 @@ def run(root=ROOT):
                                  proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
-        billing_index = proof.entries(root, proof.BETA2_OWNER_DENIAL_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_BROWSER_ARTIFACT_SOURCE)
         for path in sorted(proof.BETA2_CURRENT_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path) == proof.git(
-                        root, 'cat-file', 'blob', proof.BETA2_OWNER_DENIAL_SOURCE + ':' + path)
+                        root, 'cat-file', 'blob', proof.BETA2_BROWSER_ARTIFACT_SOURCE + ':' + path)
                     and fixture_index[path] == billing_index[path])
         passed('Disposable fixture retains twelve current exact catalog, import, artifact and owner-denial repair paths')
         proof.verify_current(fixture)
@@ -5377,10 +5413,10 @@ def shallow_acceptance(root=ROOT):
                                proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
-        billing_index = proof.entries(root, proof.BETA2_OWNER_DENIAL_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_BROWSER_ARTIFACT_SOURCE)
         check('Shallow fixture retains twelve current exact catalog, import, artifact and owner-denial repair paths',
               all(proof.actual_ordinary(fixture, path) == proof.git(
-                      root, 'cat-file', 'blob', proof.BETA2_OWNER_DENIAL_SOURCE + ':' + path)
+                      root, 'cat-file', 'blob', proof.BETA2_BROWSER_ARTIFACT_SOURCE + ':' + path)
                   and fixture_index[path] == billing_index[path]
                   for path in proof.BETA2_CURRENT_REPAIR_PATHS))
         before = proof.history_state(fixture)
