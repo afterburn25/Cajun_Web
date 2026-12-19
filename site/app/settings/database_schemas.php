@@ -90,6 +90,7 @@ function database_schema_versions(): array {
         'software_commerce_version'=>'3',
         'software_onboarding_version'=>'1',
         'software_plan_switch_version'=>'1',
+        'software_plan_switch_invoice_version'=>'1',
         'staff_schema_version'=>'1',
         'studio_schema_version'=>'2',
         'support_schema_version'=>'1',
@@ -133,6 +134,7 @@ function database_schema_separate_setups(): array {
         'provider_stackcp_access_schema_version'=>'Use StackCP access setup after authentication and assignment history are ready.',
         'support_schema_version'=>'Use Support policy setup because enabling it also confirms the owner-reviewed support policy.',
         'software_plan_switch_version'=>'Plan-switch storage is optional and separately managed; setup is not available through the unified database update workflow until the feature is qualified.',
+        'software_plan_switch_invoice_version'=>'Held plan-switch invoice storage is optional and separately managed; it requires prepared plan-switch storage and is not available through the unified database update workflow. It does not enable payments.',
     ];
 }
 

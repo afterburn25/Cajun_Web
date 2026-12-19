@@ -412,7 +412,7 @@ function setup_expected_files(): array { return [
     'app/providers/stackcp_prerequisite_views.php'=>'f94ea36cb5eb5f85608ef71a044a754f938e2f704b759d4d574bd93ef052e62a',
     'app/providers/stackcp_read_projection.php'=>'90b1f48c659116fca544fb3612e657352a76a63723aa739cdea6851d7c3080d2',
     'app/providers/workspace.php'=>'3efc6edd2f57fad9219013acd9bafc2f094c93373a754ce5fed0972ff630dbf1',
-    'app/settings/database_schemas.php'=>'564a65ca465db955344cd3c036e75db8281be567f6a1699620dceea363844046',
+    'app/settings/database_schemas.php'=>'54371fac4a9be268fc0ee198dba2e8fa2eecc17586285ff64b5d2d6abedc75ce',
     'app/settings/revisions.php'=>'bdc505a685b7bd4267881b220c8c0878951435f3d49514c9d65f09ea29fda1c5',
     'app/settings/store.php'=>'f2c9eeba756c02f3b31b5cee3f93866f6fd22cc6f3e1f3e3bc6a5aa0108af564',
     'app/staff/accounts.php'=>'62031cc5bf9642721e7ea779b3514c60d992c37e6b7863f4e2a64d4f240b23a2',

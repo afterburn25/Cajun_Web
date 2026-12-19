@@ -21,18 +21,21 @@ $checks=[];$failure=null;
 function dv_ok(string $name,bool $ok):void{global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new RuntimeException($name);}
 try{
     $html=dv_render();
-    dv_ok('All-current render identifies complete required registry without hiding optional distinction',str_contains($html,'90 current · 0 requiring update or recovery · 0 optional and not prepared · 0 unsupported')&&str_contains($html,'Every required registered schema is current'));
-    dv_ok('All registry families and exact installed targets render',substr_count($html,'data-schema-state="current"')===90&&str_contains($html,'20i Settings')&&str_contains($html,'installed 5 · target 5'));
+    dv_ok('All-current render identifies complete required registry without hiding optional distinction',str_contains($html,'91 current · 0 requiring update or recovery · 0 optional and not prepared · 0 unsupported')&&str_contains($html,'Every required registered schema is current'));
+    dv_ok('All registry families and exact installed targets render',substr_count($html,'data-schema-state="current"')===91&&str_contains($html,'20i Settings')&&str_contains($html,'installed 5 · target 5'));
     dv_ok('Overview separates application files from database checks',str_contains($html,'Application files and database updates are separate stages')&&str_contains($html,'Check database updates'));
     $GLOBALS['schema_settings']['contacts_schema_version']='';$GLOBALS['schema_settings']['license_schema_version']='2';$GLOBALS['schema_settings']['service_plans_checkout_schema_version']='preparing-1';$GLOBALS['schema_settings']['provider_settings_schema_version']='99';
     $html=dv_render();
-    dv_ok('Optional absence is not called a required update',str_contains($html,'86 current · 2 requiring update or recovery · 1 optional and not prepared · 1 unsupported')&&str_contains($html,'Contacts</strong> — Setup available'));
+    dv_ok('Optional absence is not called a required update',str_contains($html,'87 current · 2 requiring update or recovery · 1 optional and not prepared · 1 unsupported')&&str_contains($html,'Contacts</strong> — Setup available'));
     dv_ok('Known update and interrupted state are visible',str_contains($html,'License</strong>: A reviewed additive update is available.')&&str_contains($html,'Service Plans Checkout</strong>: A supported interrupted update can be resumed.'));
     dv_ok('Unsupported marker blocks false all-current claim',str_contains($html,'Unsupported database state detected.')&&!str_contains($html,'Every required registered schema is current'));
     dv_ok('Unsupported state blocks selection instead of claiming all schemas',str_contains($html,'Selection is unavailable until unsupported feature versions are restored')&&!str_contains($html,'value="studio_database_plan"'));
     dv_ok('Human status labels distinguish blocking and resumable failures',str_contains($html,'20i Settings</strong> — Blocked')&&str_contains($html,'Service Plans Checkout</strong> — Failed / resumable'));
     $GLOBALS['schema_settings']['provider_settings_schema_version']='1';$GLOBALS['schema_settings']['payments_schema_version']='';$html=dv_render();
     dv_ok('Selection groups defaults and optional setup without a duplicate contacts form',str_contains($html,'value="studio_database_plan"')&&str_contains($html,'<legend>Licensing &amp; software</legend>')&&str_contains($html,'License — Update')&&str_contains($html,'Payments — Optional')&&str_contains($html,'Contacts — Optional')&&str_contains($html,'value="license_schema_version" checked')&&!str_contains($html,'value="payments_schema_version" checked')&&!str_contains($html,'value="contacts_schema_version" checked')&&!str_contains($html,'value="studio_contacts_setup"'));
+    $GLOBALS['schema_settings']['software_plan_switch_invoice_version']='';$html=dv_render();
+    dv_ok('Held plan-switch invoice is shown as optional but not selectable for unified setup',str_contains($html,'Software Plan Switch Invoice</strong> — Setup available')&&str_contains($html,'Held plan-switch invoice storage is optional and separately managed')&&!str_contains($html,'value="software_plan_switch_invoice_version"'));
+    $GLOBALS['schema_settings']['software_plan_switch_invoice_version']='1';
     $plan=database_schema_plan(['service_plans_checkout_schema_version','license_schema_version'],database_schema_snapshot());$_SESSION['database_schema_review']=['requested'=>$plan['requested'],'review_hash'=>$plan['review_hash']];$_GET['database_review']=$plan['review_hash'];$html=dv_render();
     dv_ok('Exact review renders ordered bound plan and apply confirmation',str_contains($html,'data-database-review')&&str_contains($html,esc($plan['review_hash']))&&str_contains($html,'value="studio_database_apply"')&&str_contains($html,'name="database_updates[]" value="service_plans_checkout_schema_version"'));
     $GLOBALS['schema_settings']['license_schema_version']='1';$html=dv_render();
