@@ -15,7 +15,7 @@ function notifications_uuid(mixed $value): bool {return is_string($value)&&preg_
 function notifications_configure(int $revision,int $gatewayRevision,string $webhook,bool $enabled,#[\SensitiveParameter] string $password): void {
     staff_locked(fn()=>staff_transaction(function() use($revision,$gatewayRevision,$webhook,$enabled,$password): void {
         $actor=payments_owner($password);if(!notifications_ready())throw new RuntimeException('Enable the sandbox inbox first.');
-        if(PHP_SAPI!=='cli'&&!https_request())throw new RuntimeException('Receiver configuration requires HTTPS.');
+        if(PHP_SAPI!=='cli'&&!https_request())throw new AdminCorrectiveException('Receiver configuration requires HTTPS.');
         $old=notifications_config();if($old['revision']!==$revision)throw new RuntimeException('Receiver settings changed. Reload this page.');
         $next=$old;$next['revision']=$revision+1;$next['enabled']=$enabled;
         if($enabled){
