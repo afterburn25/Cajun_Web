@@ -132,6 +132,7 @@ function software_payment_dispute_record(string $originalTransactionId,string $c
 function software_subscription_lifecycle_review(string $eventType,string $subscriptionId,?string $eventId=null,?string $eventDate=null):string{
     if(!preg_match('/^[0-9]{1,25}$/D',$subscriptionId))throw new InvalidArgumentException('Invalid subscription identifier.');
     $suspensionEvent=in_array($eventType,['net.authorize.customer.subscription.failed','net.authorize.customer.subscription.suspended'],true);
+    $closureEvent=in_array($eventType,['net.authorize.customer.subscription.cancelled','net.authorize.customer.subscription.expired'],true);
     if($suspensionEvent&&$eventId!==null&&!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$eventId)){
         throw new InvalidArgumentException('Invalid subscription notification identifier.');
     }
@@ -143,8 +144,14 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
         $target=software_subscription_event_target($eventType,(string)$sub['status']);
         if($target===null){db()->commit();return 'ignored';}
         if($suspensionEvent&&$sub['status']==='cancelling')$target='cancelling';
-        $eventAt=$suspensionEvent?software_subscription_gateway_time($eventDate):null;
-        $hold=$suspensionEvent&&$sub['status']!=='cancelled';
+        $eventAt=software_subscription_gateway_time($eventDate);
+        $closedAt=$sub['billing_closed_at'];
+        // Arrival order does not change a failure that preceded a verified billing closure.
+        $beforeClosure=$closedAt!==null&&$eventAt!==null?$eventAt<=$closedAt:$sub['status']!=='cancelled';
+        $hold=$suspensionEvent&&$beforeClosure;
+        if($closureEvent&&$target==='cancelled'&&$eventAt!==null&&($closedAt===null||$eventAt<$closedAt)){
+            $closedAt=$eventAt;
+        }
         $newHold=$hold&&(int)$sub['billing_access_hold']===0;
         $newHoldTime=$hold&&$eventAt!==null&&($sub['billing_access_hold_at']===null||$eventAt>$sub['billing_access_hold_at']);
         if($suspensionEvent&&$eventId!==null){
@@ -155,14 +162,15 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
             if($eventAt!==null&&$sub['billing_last_payment_at']!==null&&$eventAt<$sub['billing_last_payment_at']){
                 db()->commit();return 'ignored_stale_billing_notification';
             }
+            if(!$hold){db()->commit();return 'ignored_closed_billing_notification';}
             license_audit(0,'subscription.billing.event',$detail);
         }
-        if($sub['status']===$target&&!$newHold&&!$newHoldTime){db()->commit();return 'replay';}
+        if($sub['status']===$target&&!$newHold&&!$newHoldTime&&$sub['billing_closed_at']===$closedAt){db()->commit();return 'replay';}
         if($hold){
             query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1,billing_access_hold_at=? WHERE id=?',
                 [$target,$newHoldTime?$eventAt:$sub['billing_access_hold_at'],$sub['id']]);
         }else{
-            query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',[$target,$sub['id']]);
+            query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=? WHERE id=?',[$target,$closedAt,$sub['id']]);
         }
         license_audit(0,'subscription.lifecycle',
             'Software invoice '.(int)$sub['invoice_id'].' gateway subscription '.$subscriptionId.

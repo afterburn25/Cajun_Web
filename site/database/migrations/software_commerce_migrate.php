@@ -26,7 +26,7 @@ function software_commerce_ready(): bool {
         [
             $prefix.'software_entitlements','purpose','updates_until','max_installations','max_activations','policy_revision','edition_rules',
             $prefix.'software_assets','released_at',
-            $prefix.'software_subscriptions','billing_access_hold','billing_access_hold_at','billing_last_payment_at',
+            $prefix.'software_subscriptions','billing_access_hold','billing_access_hold_at','billing_last_payment_at','billing_closed_at',
             $prefix.'software_product_policies','product_id','module_key','dependencies','update_months',
             'max_installations','revision','updated_by','updated_at'
         ]
@@ -44,6 +44,7 @@ function software_commerce_ready(): bool {
         $prefix.'software_subscriptions.billing_access_hold',
         $prefix.'software_subscriptions.billing_access_hold_at',
         $prefix.'software_subscriptions.billing_last_payment_at',
+        $prefix.'software_subscriptions.billing_closed_at',
         $prefix.'software_product_policies.product_id',
         $prefix.'software_product_policies.module_key',
         $prefix.'software_product_policies.dependencies',
@@ -118,7 +119,7 @@ function software_commerce_add_subscription_access_hold(): void {
     if(!software_commerce_column_present('software_subscriptions','billing_access_hold')){
         db()->exec('ALTER TABLE '.$table.' ADD COLUMN billing_access_hold TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER status');
     }
-    foreach(['billing_access_hold_at','billing_last_payment_at'] as $column){
+    foreach(['billing_access_hold_at','billing_last_payment_at','billing_closed_at'] as $column){
         if(!software_commerce_column_present('software_subscriptions',$column))db()->exec('ALTER TABLE '.$table.' ADD COLUMN '.$column.' DATETIME(6) NULL');
     }
     query('UPDATE '.table('software_subscriptions').' SET billing_access_hold=1 WHERE billing_access_hold=0 AND status IN (?,?)',
@@ -142,7 +143,7 @@ function software_commerce_verify_v4(array $schema): void {
         ||!software_commerce_index_present('software_assets','release_lookup')){
         throw new RuntimeException('Software v4 release-timestamp metadata is incomplete; preserve the database.');
     }
-    foreach(['billing_access_hold','billing_access_hold_at','billing_last_payment_at'] as $column){
+    foreach(['billing_access_hold','billing_access_hold_at','billing_last_payment_at','billing_closed_at'] as $column){
         if(!software_commerce_column_present('software_subscriptions',$column))throw new RuntimeException('Software subscription access metadata is incomplete; preserve the database.');
     }
     foreach(['product_id','module_key','dependencies','update_months','max_installations','revision','updated_by','updated_at'] as $column){
