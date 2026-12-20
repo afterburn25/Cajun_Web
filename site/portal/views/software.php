@@ -33,20 +33,26 @@ function software_portal_render(?array $client,string $error=''):never{
     }else{
         $clientId=(int)$client['id'];
         echo '<h2>My licenses</h2><div class="workspace-grid">';
-        $licenses=all('SELECT l.*,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations,s.status AS billing_status FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=e.invoice_id WHERE l.customer_id=? AND l.is_master=0 ORDER BY l.id DESC LIMIT 100',[$clientId]);
+        $licenses=all('SELECT l.*,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
+            .'s.status AS billing_status,s.billing_access_hold FROM '.table('website_licenses').' l '
+            .'JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
+            .'LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=e.invoice_id AND s.client_id=l.customer_id '
+            .'WHERE l.customer_id=? AND l.is_master=0 ORDER BY l.id DESC LIMIT 100',[$clientId]);
         foreach($licenses as $lic){
             $expired=$lic['expires_at']!==null && $lic['expires_at']<=gmdate('Y-m-d H:i:s');
             $activeDomains=(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=? AND is_active=1',[$lic['id']])->fetchColumn();
             $lifecycle=software_grant_lifecycle((int)$lic['id']);
-            $billing=(string)($lic['billing_status']??'');
+            $billingHold=$lic['billing_status']!==null&&software_subscription_access_suspended([
+                'status'=>$lic['billing_status'],'billing_access_hold'=>$lic['billing_access_hold']]);
             $status=match($lifecycle['state']){
                 'revoked'=>'Revoked',
                 'suspended'=>'Suspended',
-                default=>($expired&&$billing==='billing_suspended'?'Payment suspended':($expired?'Expired':($activeDomains===0?'Pending deployment':'Active')))
+                default=>$billingHold?'Payment suspended':($expired?'Expired':($activeDomains===0?'Pending deployment':'Active'))
             };
             $canManageInstallations=!$review&&$lifecycle['state']==='active'&&!$expired;
             echo '<article class="workspace-card"><h3>'.esc($lic['product_id']).'</h3>';
             echo '<p>'.esc(ucfirst($lic['license_type'])).' · '.esc($status).'</p>';
+            if($billingHold)echo '<p class="notice info">Software access is suspended until a verified subscription payment clears.</p>';
             echo '<p>Licensed to: '.esc($lic['licensee']).'</p>';
             echo '<p>Key: <code>'.esc($lic['license_key']).'</code></p>';
             if($lic['expires_at']!==null)echo '<p>Expires '.esc($lic['expires_at']).' UTC</p>';
@@ -89,10 +95,6 @@ function software_portal_render(?array $client,string $error=''):never{
                 echo '<p class="notice error">This license was revoked. Contact support if you believe it should be restored.</p>';
             }elseif($lifecycle['state']==='suspended'){
                 echo '<p class="notice info">This license is temporarily suspended. Installation changes are paused until the owner resumes it.</p>';
-            }elseif($billing==='billing_suspended'){
-                echo '<p class="notice info">Recurring billing is suspended. Access resumes automatically after a verified payment restores the paid-through entitlement.</p>';
-            }elseif($billing==='payment_failed'){
-                echo '<p class="notice info">A recurring payment failed. Current paid-through access remains valid until its expiration; a verified payment clears this billing issue.</p>';
             }
             require_once CWP_CODE_ROOT.'/app/licenses/software_usage.php';
             $observations=software_usage_for_customer((int)$lic['id'],$clientId);
