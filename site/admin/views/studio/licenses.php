@@ -510,7 +510,7 @@ $chargeReviews=all('SELECT ch.invoice_id,ch.status,ch.transaction_id,o.sku,c.nam
     ['processing','uncertain','review']);
 $reversals=all('SELECT r.*,COALESCE(direct_order.sku,subscription_order.sku) AS sku,c.name FROM '.table('software_payment_reversals').' r LEFT JOIN '.table('software_orders').' direct_order ON direct_order.invoice_id=r.invoice_id LEFT JOIN '.table('software_orders').' subscription_order ON subscription_order.invoice_id=r.subscription_invoice_id LEFT JOIN '.table('studio_clients').' c ON c.id=COALESCE(direct_order.client_id,subscription_order.client_id) ORDER BY r.id DESC LIMIT 30');
 $disputes=all('SELECT d.*,COALESCE(direct_order.sku,subscription_order.sku) AS sku,c.name FROM '.table('software_payment_disputes').' d LEFT JOIN '.table('software_orders').' direct_order ON direct_order.invoice_id=d.invoice_id LEFT JOIN '.table('software_orders').' subscription_order ON subscription_order.invoice_id=d.subscription_invoice_id LEFT JOIN '.table('studio_clients').' c ON c.id=COALESCE(direct_order.client_id,subscription_order.client_id) ORDER BY d.id DESC LIMIT 30');
-$subscriptionReviews=all('SELECT s.invoice_id,s.gateway_subscription_id,s.status,o.sku,c.name FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id JOIN '.table('studio_clients').' c ON c.id=s.client_id WHERE s.status IN (?,?,?,?) ORDER BY s.id DESC LIMIT 30',['creating','payment_failed','billing_suspended','review']);
+$subscriptionReviews=all('SELECT s.invoice_id,s.gateway_subscription_id,s.status,o.sku,c.name FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id JOIN '.table('studio_clients').' c ON c.id=s.client_id WHERE s.billing_access_hold=1 OR s.status IN (?,?,?,?) ORDER BY s.id DESC LIMIT 30',['creating','payment_failed','billing_suspended','review']);
 $subscriptionChargeCandidates=all('SELECT s.invoice_id,s.gateway_subscription_id,s.status,o.sku,c.name FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id JOIN '.table('studio_clients').' c ON c.id=s.client_id WHERE s.gateway_subscription_id IS NOT NULL AND s.status IN (?,?,?,?,?,?,?) ORDER BY s.id DESC LIMIT 30',['pending_first_payment','active','payment_failed','billing_suspended','cancelling','cancelled','review']);
 ?>
 <section class="workspace-card"><h2>Uncertain one-time charge reconciliation</h2>
@@ -588,10 +588,17 @@ $history=all('SELECT action,detail,created_at FROM '.table('audit').' WHERE acti
     ['license.%','License '.(int)$lic['id'].' %','Software license '.(int)$lic['id'].' %']);
 $isSoftwareEntitlement=$softwareEntitlementTable
     &&(bool)one('SELECT license_id FROM '.table('software_entitlements').' WHERE license_id=?',[$lic['id']]);
-$meta=null;$observations=[];$lifecycle=null;$financePlan=$financingReady?license_financing_plan((int)$lic['id']):null;
+$meta=null;$observations=[];$lifecycle=null;$billingHold=false;$financePlan=$financingReady?license_financing_plan((int)$lic['id']):null;
 if($softwareReady&&$isSoftwareEntitlement){
-    $meta=one('SELECT license_type,licensee,expires_at,updates_until,max_installations,policy_revision,purpose,issued_by,invoice_id,unit_number FROM '.table('software_entitlements').' WHERE license_id=?',[$lic['id']]);
+    $meta=one('SELECT e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations,e.policy_revision,e.purpose,e.issued_by,e.invoice_id,e.unit_number, ' .
+        's.status AS subscription_status,s.billing_access_hold FROM '.table('software_entitlements').' e ' .
+        'LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=e.invoice_id AND s.client_id=? WHERE e.license_id=?',
+        [(int)$lic['customer_id'],$lic['id']]);
     if($meta){require_once CWP_CODE_ROOT.'/app/licenses/software_usage.php';require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';$observations=software_usage_recent((int)$lic['id'],10);$lifecycle=software_grant_lifecycle((int)$lic['id']);}
+    if($meta&&$meta['subscription_status']!==null){
+        $billingHold=software_subscription_access_suspended(['status'=>$meta['subscription_status'],
+            'billing_access_hold'=>$meta['billing_access_hold']]);
+    }
 }
 ?>
 <section class="workspace-card">
@@ -603,6 +610,7 @@ if($softwareReady&&$isSoftwareEntitlement){
 <dt><strong>Product</strong></dt>
 <dd><?php if((int)($lic['product_catalog_id']??0)>0): ?><a href="<?=esc(admin_url('catalog',['id'=>$lic['product_catalog_id']]))?>#product-editor"><?=esc($lic['product_title']??$lic['product_id'])?></a> · <?php endif; ?><?=esc($lic['product_id'])?></dd>
 <dt><strong>Status</strong></dt><?php $ls=$lifecycle['state']??((int)$lic['is_active']===1?'active':'suspended');$ll=match($ls){'active'=>'Active','suspended'=>'Suspended','revoked'=>'Revoked',default=>'Inactive'}; ?><dd><span style="color:<?=$ls==='active'?'green':'red'?>"><?=esc($ll)?></span><?= (int)($lic['is_master']??0) ? ' <span style="color:#b8860b">MASTER — any domain</span>' : '' ?></dd>
+<?php if($billingHold): ?><dt><strong>Billing access</strong></dt><dd>Suspended until a verified subscription payment clears.</dd><?php endif; ?>
 <?php if($isSoftwareEntitlement&&!$softwareReady): ?>
 <dt><strong>Software storage</strong></dt><dd><span style="color:#b8860b">Entitlement detected but software-commerce readiness is incomplete. Preserve the database and complete the reviewed recovery before changing software-specific rights.</span></dd>
 <?php endif; ?>

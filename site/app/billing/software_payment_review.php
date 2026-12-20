@@ -142,6 +142,8 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
         if(!$sub){db()->commit();return 'unknown_subscription';}
         $target=software_subscription_event_target($eventType,(string)$sub['status']);
         if($target===null){db()->commit();return 'ignored';}
+        if($suspensionEvent&&$sub['status']==='cancelling')$target='cancelling';
+        $newHold=$suspensionEvent&&$sub['status']!=='cancelled'&&(int)$sub['billing_access_hold']===0;
         if($suspensionEvent&&$eventId!==null){
             $detail='Software invoice '.(int)$sub['invoice_id'].' billing suspension notification '.$eventId;
             if(one('SELECT id FROM '.table('audit').' WHERE action=? AND detail=? LIMIT 1',['license.subscription.billing.event',$detail])){
@@ -149,8 +151,8 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
             }
             license_audit(0,'subscription.billing.event',$detail);
         }
-        if($sub['status']===$target){db()->commit();return 'replay';}
-        if(in_array($target,['payment_failed','billing_suspended'],true)){
+        if($sub['status']===$target&&!$newHold){db()->commit();return 'replay';}
+        if($newHold||in_array($target,['payment_failed','billing_suspended'],true)){
             query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1 WHERE id=?',[$target,$sub['id']]);
         }else{
             query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',[$target,$sub['id']]);
