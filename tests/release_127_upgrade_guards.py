@@ -77,6 +77,12 @@ def main(output):
         for keyword in node.keywords
         if keyword.arg == 'allow_setting_changes'
     ]
+    column_default_allowlists = [
+        ast.literal_eval(keyword.value)
+        for node in ast.walk(acceptance_tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'same_retained'
+        for keyword in node.keywords if keyword.arg == 'allow_new_column_defaults'
+    ]
     retention_functions = [
         node for node in acceptance_tree.body
         if isinstance(node, ast.FunctionDef)
@@ -337,6 +343,34 @@ def main(output):
     check('Retention comparison refuses extra columns during an allowed marker transition',
           not same_retained(before_retention, extra_column,
                             allow_setting_changes={marker: ('1', '2')}))
+    subscription_defaults = {
+        'billing_access_hold': 0, 'billing_access_hold_at': None,
+        'billing_last_payment_at': None, 'billing_closed_at': None,
+    }
+    check('Only the private beta.1 retention check allows exact subscription defaults',
+          column_default_allowlists == [{'software_subscriptions': subscription_defaults}])
+    subscription_key = snapshot_digest({'id': 1})
+    before_billing = deepcopy(before_retention)
+    before_billing['tables']['software_subscriptions'] = {
+        'count': 1, 'rows': {subscription_key: {'status': snapshot_digest('active')}},
+    }
+    after_billing = deepcopy(before_billing)
+    billing_row = after_billing['tables']['software_subscriptions']['rows'][subscription_key]
+    billing_row.update({column: snapshot_digest(value) for column, value in subscription_defaults.items()})
+    defaults = {'software_subscriptions': subscription_defaults}
+    check('Additive billing retention requires all four exact new column values',
+          same_retained(before_billing, after_billing, allow_new_column_defaults=defaults)
+          and not same_retained(before_billing, after_billing))
+    for column, unexpected in (('billing_access_hold', 1), ('billing_closed_at', '2026-01-01 00:00:00.000000'),
+                               ('status', 'cancelled'), ('unexpected', None)):
+        invalid_billing = deepcopy(after_billing)
+        invalid_billing['tables']['software_subscriptions']['rows'][subscription_key][column] = snapshot_digest(unexpected)
+        check(f'Billing retention refuses changed or unexpected {column} column',
+              not same_retained(before_billing, invalid_billing, allow_new_column_defaults=defaults))
+    missing_billing = deepcopy(after_billing)
+    missing_billing['tables']['software_subscriptions']['rows'][subscription_key].pop('billing_last_payment_at')
+    check('Billing retention refuses a missing new column',
+          not same_retained(before_billing, missing_billing, allow_new_column_defaults=defaults))
     check('Verified archive bytes are snapshotted once and the same bytes are extracted',
           all(term in archive for term in ['def published_snapshot(', 'def candidate_snapshot(',
                                            'def extract_snapshot(', 'io.BytesIO(data)', "target.open('xb')"])

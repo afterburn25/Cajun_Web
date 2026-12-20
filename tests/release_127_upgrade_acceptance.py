@@ -239,8 +239,9 @@ def snapshot_digest(value):
 
 
 def same_retained(before, after, *, allow_settings_additions=True, allow_table_additions=(),
-                  allow_null_columns=None, allow_setting_changes=None):
+                  allow_null_columns=None, allow_new_column_defaults=None, allow_setting_changes=None):
     allow_null_columns = allow_null_columns or {}
+    allow_new_column_defaults = allow_new_column_defaults or {}
     allow_setting_changes = allow_setting_changes or {}
     if (not isinstance(allow_setting_changes, dict)
             or any(not isinstance(marker, str) or not re.fullmatch(r'[a-z][a-z0-9_]+', marker)
@@ -272,12 +273,13 @@ def same_retained(before, after, *, allow_settings_additions=True, allow_table_a
                     return False
                 observed_setting_rows.add(key)
                 continue
-            allowed = set(allow_null_columns.get(name, ()))
+            allowed = {column: snapshot_digest(None) for column in allow_null_columns.get(name, ())}
+            allowed.update({column: snapshot_digest(value)
+                            for column, value in allow_new_column_defaults.get(name, {}).items()})
             if (not isinstance(target_columns, dict)
                     or any(target_columns.get(column) != digest for column, digest in columns.items())
-                    or set(target_columns) - set(columns) != allowed
-                    or any(target_columns[column] != hashlib.sha256(b'null').hexdigest()
-                           for column in allowed)):
+                    or set(target_columns) - set(columns) != set(allowed)
+                    or any(target_columns[column] != digest for column, digest in allowed.items())):
                 return False
         # Only migration settings and append-only audit may gain rows.
         if name not in ('audit', 'settings') and name not in allow_table_additions and target['count'] != table['count']:
@@ -588,6 +590,12 @@ def main():
                                 candidate_data_snapshot, migrated,
                                 allow_null_columns={
                                     'software_entitlements': {'max_activations', 'edition_rules'},
+                                },
+                                allow_new_column_defaults={
+                                    'software_subscriptions': {
+                                        'billing_access_hold': 0, 'billing_access_hold_at': None,
+                                        'billing_last_payment_at': None, 'billing_closed_at': None,
+                                    },
                                 },
                                 allow_setting_changes={
                                     'software_commerce_version': ('3', '4'),
