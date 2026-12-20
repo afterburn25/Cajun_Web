@@ -100,7 +100,7 @@ function software_subscription_reconcile_finalize(int $invoice,string $gatewayId
                 return 'cancelled';
             }
             if($resolution==='billing_suspended'){
-                query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['billing_suspended',$sub['id']]);
+                query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1 WHERE id=?',['billing_suspended',$sub['id']]);
                 license_audit($actorId,'subscription.enroll.reconcile',
                     'Software invoice '.$invoice.' reconciled finalized subscription '.$gatewayId.
                     ' from local '.$local.' to billing_suspended after gateway '.$gatewayStatus);

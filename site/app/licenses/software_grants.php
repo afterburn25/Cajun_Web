@@ -8,6 +8,7 @@ require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 require_once CWP_CODE_ROOT.'/app/staff/accounts.php';
+require_once CWP_CODE_ROOT.'/app/billing/software_subscriptions.php';
 
 function software_entitlement_edition_rules(mixed $rules):?array{
     if($rules===null)return null;
@@ -609,12 +610,24 @@ function software_grant_verdict(array $license,string $domain):bool {
         throw new RuntimeException('Software entitlement order-line identity is incomplete.');
     }
     if($invoiceId!==null){
-        $order=one('SELECT o.client_id,o.sku,o.quantity,i.status AS invoice_status FROM '.table('software_orders').' o JOIN '.table('studio_invoices').' i ON i.id=o.invoice_id WHERE o.invoice_id=?',[$invoiceId]);
+        $order=one('SELECT o.client_id,o.sku,o.quantity,o.billing_term,i.status AS invoice_status,e.expires_at, ' .
+            's.client_id AS subscription_client_id,s.status AS subscription_status,s.billing_access_hold FROM '.table('software_orders').' o ' .
+            'JOIN '.table('studio_invoices').' i ON i.id=o.invoice_id JOIN '.table('software_entitlements').' e ON e.invoice_id=o.invoice_id ' .
+            'LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=o.invoice_id WHERE o.invoice_id=? AND e.license_id=?',
+            [$invoiceId,(int)$license['id']]);
         if(!$order||(int)$order['client_id']!==(int)$storedLicense['customer_id']
             ||(string)$order['sku']!==(string)$storedLicense['product_id']
             ||$unit<1||$unit>(int)$order['quantity']
             ||(string)$order['invoice_status']!=='paid'){
             throw new RuntimeException('Software entitlement does not match a verified paid order line.');
+        }
+        if(in_array($order['billing_term'],['month','year'],true)){
+            if((int)$order['subscription_client_id']!==(int)$storedLicense['customer_id']||!is_string($order['subscription_status'])){
+                throw new RuntimeException('Software entitlement does not match a recurring subscription.');
+            }
+            if(software_subscription_access_suspended(['status'=>$order['subscription_status'],
+                'billing_access_hold'=>$order['billing_access_hold']]))return false;
+            $row['expires_at']=$order['expires_at'];
         }
     }
     if((int)$license['is_master']!==1){

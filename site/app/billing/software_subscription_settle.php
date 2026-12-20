@@ -69,6 +69,8 @@ function software_subscription_settle(array $details,string $transactionId): str
             ['paid','Verified gateway receipt '.$entry,gmdate('Y-m-d H:i:s'),$invoiceId]);
         query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
             [$original['id'],$transactionId,$invoiceId,gmdate('Y-m-d H:i:s')]);
+        // Only a newly verified matching payment clears the independent billing hold.
+        query('UPDATE '.table('software_subscriptions').' SET billing_access_hold=0 WHERE id=? AND billing_access_hold=1',[$sub['id']]);
         if($first){
             query('INSERT INTO '.table('software_notices').' (invoice_id,client_id,status,created_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE invoice_id=invoice_id',
                 [$invoiceId,$sub['client_id'],'pending',gmdate('Y-m-d H:i:s')]);
@@ -298,7 +300,7 @@ function software_webhook_process(string $raw,string $signature):string{
         if(license_finance_subscription_known_gateway_id($subscriptionId)){
             return license_finance_subscription_lifecycle_review($event['type'],$subscriptionId);
         }
-        return software_subscription_lifecycle_review($event['type'],$subscriptionId);
+        return software_subscription_lifecycle_review($event['type'],$subscriptionId,$event['event_id']);
     }
 
     if(!in_array($event['type'],[

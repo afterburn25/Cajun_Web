@@ -10,7 +10,12 @@ function software_subscription_term(string $term): string {
     return $term;
 }
 
-
+/** A billing hold survives unrelated subscription transitions such as cancellation. */
+function software_subscription_access_suspended(array $subscription): bool {
+    $hold=$subscription['billing_access_hold']??null;
+    if(!in_array($hold,[0,1,'0','1'],true))throw new RuntimeException('Software subscription access state is invalid.');
+    return (int)$hold===1||in_array($subscription['status']??null,['payment_failed','billing_suspended'],true);
+}
 
 /**
  * Classify a verified recurring charge without erasing cancellation/review state.

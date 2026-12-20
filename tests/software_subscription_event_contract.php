@@ -47,6 +47,19 @@ pass(software_subscription_post_payment_status('billing_suspended',false,true)==
 pass(software_subscription_post_payment_status('review',false,false)==='review',
     'Dispute/reversal review is never cleared by a payment alone');
 
+pass(software_subscription_access_suspended(['status'=>'payment_failed','billing_access_hold'=>0]),
+    'An existing failed-payment state immediately blocks access');
+pass(software_subscription_access_suspended(['status'=>'billing_suspended','billing_access_hold'=>'1']),
+    'A stored gateway suspension blocks access');
+pass(software_subscription_access_suspended(['status'=>'cancelled','billing_access_hold'=>1]),
+    'Cancellation cannot lift an existing failed-payment hold');
+pass(software_subscription_access_suspended(['status'=>'review','billing_access_hold'=>1]),
+    'Review cannot lift an existing failed-payment hold');
+pass(!software_subscription_access_suspended(['status'=>'cancelled','billing_access_hold'=>0]),
+    'Cancellation of a paid subscription retains paid-through access');
+pass(!software_subscription_access_suspended(['status'=>'active','billing_access_hold'=>0]),
+    'A verified recovery allows access when the separate license terms permit it');
+
 pass(software_subscription_finalized_reconcile_state('active','suspended',false)==='billing_suspended',
     'Gateway suspension moves a finalized local subscription to billing suspension');
 pass(software_subscription_finalized_reconcile_state('billing_suspended','suspended',false)==='same',
