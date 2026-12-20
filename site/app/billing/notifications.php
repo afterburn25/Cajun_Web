@@ -77,7 +77,7 @@ function notifications_verify(int $id,int $revision,#[\SensitiveParameter] strin
         $credentials=attempts_credentials($revision);
         if(!hash_equals($n['account_hash'],attempts_account($credentials)))throw new RuntimeException('Restore the original sandbox merchant credentials before verifying this notification.');
         $matches=all('SELECT * FROM '.table('payment_attempts')." WHERE environment='sandbox' AND account_hash=? AND (transaction_id=? OR reference=?)",[$n['account_hash'],$n['transaction_id'],$n['reference']]);
-        if(count($matches)!==1)throw new RuntimeException('No unique sandbox attempt matches this notification. Investigate in the sandbox portal; no payment was changed.');
+        if(count($matches)!==1)throw new AdminCorrectiveException('No unique sandbox attempt matches this notification. Investigate in the sandbox portal; no payment was changed.');
         $a=$matches[0];
         if(($a['transaction_id']!==null&&$a['transaction_id']!==$n['transaction_id'])||($n['reference']!==null&&$a['reference']!==$n['reference']))throw new RuntimeException('Notification identifiers conflict with the retained attempt.');
         if(!consume_rate('sandbox-notification-verify-'.$actor['id'],20,900))throw new RuntimeException('Wait before requesting more sandbox checks.');

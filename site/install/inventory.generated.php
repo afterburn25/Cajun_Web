@@ -178,7 +178,7 @@ function setup_expected_files(): array { return [
     'app/billing/gateway_receipts.php'=>'db8a3e53ac00b0603f8e713338a2cd552803d86f4654ec4cbab1ee87d28bf0e0',
     'app/billing/ledger.php'=>'6ea61cc5ed2927a234688048959e2a7edf580f98751b3f8a4243f04c33df2403',
     'app/billing/ledger_fulfillment.php'=>'fa7426136c826d01b80d32a68106e7cfd67c795bd3dd2864641028e3b2cbcd7d',
-    'app/billing/notifications.php'=>'3b2f3520949ef4d4a0304fc32eea2633403e4433c9c065c753b39a5b3f32b78e',
+    'app/billing/notifications.php'=>'37011bb0581d752df946fe9d96d1fcba17013ac7eb5e065e88220022435e949d',
     'app/billing/payment_link_view.php'=>'109e7b076bcb333ce812c10a1e24e0524aea1b9df7d6d3279074e1e5a78dca51',
     'app/billing/payments.php'=>'3da37a3ba223321f5a29bcebdb275bf5c714113a3bc4d532c76ba3c20e99cd71',
     'app/billing/recurring_billing.php'=>'b92f7f447772c6a9869df8fe6b008849f735c4597f09a6346c4434b558da3f38',
