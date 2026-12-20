@@ -93,9 +93,13 @@ def run(root=ROOT):
             and proof.BETA2_CURRENT_REPAIR_PATHS == (proof.BETA2_BILLING_REPAIR_PATHS
                                                     | proof.BETA2_IMPORT_REPAIR_PATHS
                                                     | proof.BETA2_ARTIFACT_PATHS
-                                                    | proof.BETA2_OWNER_DENIAL_PATHS)
+                                                    | proof.BETA2_OWNER_DENIAL_PATHS
+                                                    | proof.BETA2_SANDBOX_HTTPS_PATHS)
             and proof.BETA2_BROWSER_ARTIFACT_PATHS == proof.BETA2_ARTIFACT_PATHS
-            and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 12
+            and proof.BETA2_SANDBOX_HTTPS_PATHS == {
+                'site/app/billing/attempts.php', proof.INVENTORY,
+            }
+            and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 13
             and not proof.BETA2_CURRENT_REPAIR_PATHS & (beta2_additions
                     | proof.BETA2_PROOF_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS))
     passed('Beta.2 source range and repairs are finite, exact and disjoint from its proof')
@@ -376,6 +380,24 @@ def run(root=ROOT):
             and proof.git(root, 'diff', '--name-status', '--no-renames',
                           proof.BETA2_BROWSER_ARTIFACT_FAILED_PROOF, proof.BETA2_BROWSER_ARTIFACT_SOURCE).decode().splitlines()
             == ['M\t' + path for path in sorted(proof.BETA2_BROWSER_ARTIFACT_PATHS)]
+            and proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF == 'e6b281caebe0291d2f9fd2c2ff4ee1c7c5f67494'
+            and proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF_TREE == 'f39907fef60502a500c112a5af68fc6f763f6325'
+            and proof.BETA2_SANDBOX_HTTPS_SOURCE == 'e3d2b3c91b46e2842e3a8cc0af71500e31c16ee1'
+            and proof.BETA2_SANDBOX_HTTPS_SOURCE_TREE == '9c1bd38461c074e19611a2f69379cae7c6e26336'
+            and proof.git(root, 'rev-parse', proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF + '^{tree}')
+            .decode().strip() == proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF)
+            .decode().strip().split() == [proof.BETA2_BROWSER_ARTIFACT_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                    proof.BETA2_BROWSER_ARTIFACT_SOURCE, proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.git(root, 'rev-parse', proof.BETA2_SANDBOX_HTTPS_SOURCE + '^{tree}')
+            .decode().strip() == proof.BETA2_SANDBOX_HTTPS_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_SANDBOX_HTTPS_SOURCE)
+            .decode().strip().split() == [proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                    proof.BETA2_SANDBOX_HTTPS_FAILED_PROOF, proof.BETA2_SANDBOX_HTTPS_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_SANDBOX_HTTPS_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -547,10 +569,10 @@ def run(root=ROOT):
     beta2_receipt_repair_entries = proof.entries(
         root, proof.BETA2_RUNNER_PROFILE_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    beta2_billing_entries = proof.entries(root, proof.BETA2_BROWSER_ARTIFACT_SOURCE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_SANDBOX_HTTPS_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
                and proof.actual_ordinary(root, path) == proof.git(
-                   root, 'cat-file', 'blob', proof.BETA2_BROWSER_ARTIFACT_SOURCE + ':' + path)
+                   root, 'cat-file', 'blob', proof.BETA2_SANDBOX_HTTPS_SOURCE + ':' + path)
                for path in proof.BETA2_CURRENT_REPAIR_PATHS)
     assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
                 for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
@@ -610,7 +632,15 @@ def run(root=ROOT):
                     '.github/scripts/prepare_ubuntu_apt.py',
                     'tests/account_notification_workflow_contract.py',
                 })
-    passed('Beta.2 catalog, import and artifact repairs retain current exact bytes and project all ten historical index entries')
+    passed('Beta.2 catalog, import and artifact repairs retain current exact bytes and project their historical index entries')
+    assert proof.account_call(
+        root, 'account_notification_fixture_provenance', 'core_input',
+        path=browser_path, value=browser_live) == browser_base
+    refuses('Core browser import history rejects modified live input',
+            lambda: proof.account_call(
+                root, 'account_notification_fixture_provenance', 'core_input',
+                path=browser_path, value=browser_live + b'\x00'))
+    passed('Historical core browser dispatch accepts only exact current provider import fixture bytes')
     passed('Beta.2 repair index projects every exact repair path to qualified main')
     passed('Beta.2 repair projects both cloud-init diagnostic overlaps before historical validation')
 
@@ -1929,10 +1959,10 @@ def run(root=ROOT):
                                  proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
-        billing_index = proof.entries(root, proof.BETA2_BROWSER_ARTIFACT_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_SANDBOX_HTTPS_SOURCE)
         for path in sorted(proof.BETA2_CURRENT_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path) == proof.git(
-                        root, 'cat-file', 'blob', proof.BETA2_BROWSER_ARTIFACT_SOURCE + ':' + path)
+                        root, 'cat-file', 'blob', proof.BETA2_SANDBOX_HTTPS_SOURCE + ':' + path)
                     and fixture_index[path] == billing_index[path])
         passed('Disposable fixture retains twelve current exact catalog, import, artifact and owner-denial repair paths')
         proof.verify_current(fixture)
@@ -5413,10 +5443,10 @@ def shallow_acceptance(root=ROOT):
                                proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
-        billing_index = proof.entries(root, proof.BETA2_BROWSER_ARTIFACT_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_SANDBOX_HTTPS_SOURCE)
         check('Shallow fixture retains twelve current exact catalog, import, artifact and owner-denial repair paths',
               all(proof.actual_ordinary(fixture, path) == proof.git(
-                      root, 'cat-file', 'blob', proof.BETA2_BROWSER_ARTIFACT_SOURCE + ':' + path)
+                      root, 'cat-file', 'blob', proof.BETA2_SANDBOX_HTTPS_SOURCE + ':' + path)
                   and fixture_index[path] == billing_index[path]
                   for path in proof.BETA2_CURRENT_REPAIR_PATHS))
         before = proof.history_state(fixture)
