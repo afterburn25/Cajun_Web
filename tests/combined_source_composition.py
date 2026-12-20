@@ -187,10 +187,19 @@ BETA2_UPGRADE_RETENTION_PATHS = frozenset((
     'tests/release_127_upgrade_acceptance.py',
     'tests/release_127_upgrade_guards.py',
 ))
+BETA2_NOTIFICATION_MATCH_PREDECESSOR = '6a881fe850e8071e5252d570a8db8b3b83c73430'
+BETA2_NOTIFICATION_MATCH_PREDECESSOR_TREE = '8f112dd6b5d53a1905cf4666264d1ee75465f059'
+BETA2_NOTIFICATION_MATCH_SOURCE = 'ccba68cded70a9dfc65a210dab752d986d7a66e6'
+BETA2_NOTIFICATION_MATCH_SOURCE_TREE = '710cb53f8b975498e8efa3ff6ddbd7f5bb3cf79e'
+BETA2_NOTIFICATION_MATCH_PATHS = frozenset((
+    'site/app/billing/notifications.php',
+    'site/install/inventory.generated.php',
+))
 BETA2_CURRENT_REPAIR_PATHS = (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS
                               | BETA2_ARTIFACT_PATHS | BETA2_OWNER_DENIAL_PATHS
                               | BETA2_SANDBOX_HTTPS_PATHS | BETA2_BILLING_HOLD_PATHS
-                              | BETA2_BILLING_HOLD_STATUS_PATHS | BETA2_BILLING_ORDER_PATHS | BETA2_BILLING_PORTAL_PATHS | BETA2_BILLING_CANCEL_PATHS | BETA2_RECEIVER_HTTPS_PATHS | BETA2_UPGRADE_RETENTION_PATHS)
+                              | BETA2_BILLING_HOLD_STATUS_PATHS | BETA2_BILLING_ORDER_PATHS | BETA2_BILLING_PORTAL_PATHS | BETA2_BILLING_CANCEL_PATHS | BETA2_RECEIVER_HTTPS_PATHS | BETA2_UPGRADE_RETENTION_PATHS
+                              | BETA2_NOTIFICATION_MATCH_PATHS)
 BETA2_RUNNER_CHECKSUM_FAILED_PROOF = 'f6cc40c2ba88e48dc0e99b78359701848eb5fffb'
 BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE = '3cbccf786cf1da1ccd036a85ede510cb0fd4fd13'
 BETA2_RUNNER_PROFILE_SOURCE = '33ddb384a6c3a340b832dfeedcdb0e7f64ccbe2d'
@@ -3168,7 +3177,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '6ee8e6409905af0794d2330ff7e09e15e504d850dc53873db5a81501a83ccc95'
+REGRESSION_SHA256 = 'd2dd4392d4825d0ebc20148dbf28df7c028fd3658a02e2b0691cc0ee6a77d651'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3734,7 +3743,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_UPGRADE_RETENTION_SOURCE]:
+    if parents == [BETA2_NOTIFICATION_MATCH_SOURCE]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3750,7 +3759,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_UPGRADE_RETENTION_SOURCE]:
+        if proof_parents != [BETA2_NOTIFICATION_MATCH_SOURCE]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -4044,10 +4053,24 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_UPGRADE_RETENTION_PREDECESSOR, BETA2_UPGRADE_RETENTION_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_UPGRADE_RETENTION_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_NOTIFICATION_MATCH_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_NOTIFICATION_MATCH_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_NOTIFICATION_MATCH_PREDECESSOR)
             .decode().strip().split() == [BETA2_UPGRADE_RETENTION_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_UPGRADE_RETENTION_SOURCE, proof_head).decode().splitlines()
+                    BETA2_UPGRADE_RETENTION_SOURCE, BETA2_NOTIFICATION_MATCH_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_NOTIFICATION_MATCH_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_NOTIFICATION_MATCH_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_NOTIFICATION_MATCH_SOURCE)
+            .decode().strip().split() == [BETA2_NOTIFICATION_MATCH_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_NOTIFICATION_MATCH_PREDECESSOR, BETA2_NOTIFICATION_MATCH_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_NOTIFICATION_MATCH_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_NOTIFICATION_MATCH_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_NOTIFICATION_MATCH_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
@@ -4059,7 +4082,7 @@ def validate_beta2_source(root):
     source_entries = entries(root, BETA2_SOURCE)
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
-    billing_repair_entries = entries(root, BETA2_UPGRADE_RETENTION_SOURCE)
+    billing_repair_entries = entries(root, BETA2_NOTIFICATION_MATCH_SOURCE)
     require(BETA2_RUNNER_PROFILE_PATHS <= BETA2_RECEIPT_REPAIR_PATHS
             and BETA2_CATALOG_DISCLOSURE_PATHS <= BETA2_BILLING_REPAIR_PATHS
             and BETA2_IMPORT_REPAIR_PATHS & BETA2_BILLING_REPAIR_PATHS == {INVENTORY}
@@ -4069,6 +4092,7 @@ def validate_beta2_source(root):
             == {INVENTORY, 'tests/provider_catalog_import_native.php'}
             and BETA2_BROWSER_ARTIFACT_PATHS == BETA2_ARTIFACT_PATHS
             and BETA2_SANDBOX_HTTPS_PATHS & BETA2_OWNER_DENIAL_PATHS == {INVENTORY}
+            and BETA2_NOTIFICATION_MATCH_PATHS == BETA2_RECEIVER_HTTPS_PATHS
             and len(BETA2_CURRENT_REPAIR_PATHS) == 28
             and BETA2_CURRENT_REPAIR_PATHS <= set(base_entries)
             and not BETA2_CURRENT_REPAIR_PATHS & (additions | BETA2_PROOF_PATHS
@@ -4080,7 +4104,7 @@ def validate_beta2_source(root):
     for path in sorted(modified | additions | BETA2_REPAIR_PATHS
                        | BETA2_RECEIPT_REPAIR_PATHS | BETA2_CURRENT_REPAIR_PATHS):
         if path in BETA2_CURRENT_REPAIR_PATHS:
-            live_ref = BETA2_UPGRADE_RETENTION_SOURCE
+            live_ref = BETA2_NOTIFICATION_MATCH_SOURCE
             expected_entries = billing_repair_entries
         elif path in BETA2_RECEIPT_REPAIR_PATHS:
             live_ref = BETA2_RUNNER_PROFILE_SOURCE
@@ -4171,7 +4195,7 @@ def beta2_projected_bytes(root, path, current):
     if path in BETA2_PROOF_PATHS:
         live_ref = _BETA2_PROOF_HEAD
     elif path in BETA2_CURRENT_REPAIR_PATHS:
-        live_ref = BETA2_UPGRADE_RETENTION_SOURCE
+        live_ref = BETA2_NOTIFICATION_MATCH_SOURCE
     elif path in BETA2_RECEIPT_REPAIR_PATHS:
         live_ref = BETA2_RUNNER_PROFILE_SOURCE
     elif path in BETA2_REPAIR_PATHS:
@@ -4771,7 +4795,7 @@ def beta2_projected_index_entries(root, index_entries):
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
     proof_entries = entries(root, _BETA2_PROOF_HEAD)
-    billing_repair_entries = entries(root, BETA2_UPGRADE_RETENTION_SOURCE)
+    billing_repair_entries = entries(root, BETA2_NOTIFICATION_MATCH_SOURCE)
     for path in BETA2_CURRENT_REPAIR_PATHS:
         require(projected.get(path) == billing_repair_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path)

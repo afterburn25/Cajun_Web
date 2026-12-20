@@ -96,7 +96,8 @@ def run(root=ROOT):
                                                     | proof.BETA2_OWNER_DENIAL_PATHS
                                                     | proof.BETA2_SANDBOX_HTTPS_PATHS
                                                     | proof.BETA2_BILLING_HOLD_PATHS
-                                                    | proof.BETA2_BILLING_HOLD_STATUS_PATHS | proof.BETA2_BILLING_ORDER_PATHS | proof.BETA2_BILLING_PORTAL_PATHS | proof.BETA2_BILLING_CANCEL_PATHS | proof.BETA2_RECEIVER_HTTPS_PATHS | proof.BETA2_UPGRADE_RETENTION_PATHS)
+                                                    | proof.BETA2_BILLING_HOLD_STATUS_PATHS | proof.BETA2_BILLING_ORDER_PATHS | proof.BETA2_BILLING_PORTAL_PATHS | proof.BETA2_BILLING_CANCEL_PATHS | proof.BETA2_RECEIVER_HTTPS_PATHS | proof.BETA2_UPGRADE_RETENTION_PATHS
+                                                    | proof.BETA2_NOTIFICATION_MATCH_PATHS)
             and proof.BETA2_BROWSER_ARTIFACT_PATHS == proof.BETA2_ARTIFACT_PATHS
             and proof.BETA2_SANDBOX_HTTPS_PATHS == {
                 'site/app/billing/attempts.php', proof.INVENTORY,
@@ -146,6 +147,10 @@ def run(root=ROOT):
             and proof.BETA2_UPGRADE_RETENTION_PATHS == {
                 'tests/release_127_upgrade_acceptance.py',
                 'tests/release_127_upgrade_guards.py',
+            }
+            and proof.BETA2_NOTIFICATION_MATCH_PATHS == {
+                'site/app/billing/notifications.php',
+                'site/install/inventory.generated.php',
             }
             and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 28
             and not proof.BETA2_CURRENT_REPAIR_PATHS & (beta2_additions
@@ -537,6 +542,20 @@ def run(root=ROOT):
             and proof.git(root, 'diff', '--name-status', '--no-renames',
                     proof.BETA2_UPGRADE_RETENTION_PREDECESSOR, proof.BETA2_UPGRADE_RETENTION_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_UPGRADE_RETENTION_PATHS)]
+            and proof.git(root, 'rev-parse', proof.BETA2_NOTIFICATION_MATCH_PREDECESSOR + '^{tree}')
+            .decode().strip() == proof.BETA2_NOTIFICATION_MATCH_PREDECESSOR_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_NOTIFICATION_MATCH_PREDECESSOR)
+            .decode().strip().split() == [proof.BETA2_UPGRADE_RETENTION_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                    proof.BETA2_UPGRADE_RETENTION_SOURCE, proof.BETA2_NOTIFICATION_MATCH_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.git(root, 'rev-parse', proof.BETA2_NOTIFICATION_MATCH_SOURCE + '^{tree}')
+            .decode().strip() == proof.BETA2_NOTIFICATION_MATCH_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_NOTIFICATION_MATCH_SOURCE)
+            .decode().strip().split() == [proof.BETA2_NOTIFICATION_MATCH_PREDECESSOR]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                    proof.BETA2_NOTIFICATION_MATCH_PREDECESSOR, proof.BETA2_NOTIFICATION_MATCH_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_NOTIFICATION_MATCH_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -708,10 +727,10 @@ def run(root=ROOT):
     beta2_receipt_repair_entries = proof.entries(
         root, proof.BETA2_RUNNER_PROFILE_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    beta2_billing_entries = proof.entries(root, proof.BETA2_UPGRADE_RETENTION_SOURCE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_NOTIFICATION_MATCH_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
                and proof.actual_ordinary(root, path) == proof.git(
-                   root, 'cat-file', 'blob', proof.BETA2_UPGRADE_RETENTION_SOURCE + ':' + path)
+                   root, 'cat-file', 'blob', proof.BETA2_NOTIFICATION_MATCH_SOURCE + ':' + path)
                for path in proof.BETA2_CURRENT_REPAIR_PATHS)
     assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
                 for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
@@ -2098,10 +2117,10 @@ def run(root=ROOT):
                                  proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
-        billing_index = proof.entries(root, proof.BETA2_UPGRADE_RETENTION_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_NOTIFICATION_MATCH_SOURCE)
         for path in sorted(proof.BETA2_CURRENT_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path) == proof.git(
-                        root, 'cat-file', 'blob', proof.BETA2_UPGRADE_RETENTION_SOURCE + ':' + path)
+                        root, 'cat-file', 'blob', proof.BETA2_NOTIFICATION_MATCH_SOURCE + ':' + path)
                     and fixture_index[path] == billing_index[path])
         passed('Disposable fixture retains all twenty-eight exact current beta.2 repair paths')
         proof.verify_current(fixture)
@@ -5582,10 +5601,10 @@ def shallow_acceptance(root=ROOT):
                                proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
-        billing_index = proof.entries(root, proof.BETA2_UPGRADE_RETENTION_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_NOTIFICATION_MATCH_SOURCE)
         check('Shallow fixture retains all twenty-eight exact current beta.2 repair paths',
               all(proof.actual_ordinary(fixture, path) == proof.git(
-                      root, 'cat-file', 'blob', proof.BETA2_UPGRADE_RETENTION_SOURCE + ':' + path)
+                      root, 'cat-file', 'blob', proof.BETA2_NOTIFICATION_MATCH_SOURCE + ':' + path)
                   and fixture_index[path] == billing_index[path]
                   for path in proof.BETA2_CURRENT_REPAIR_PATHS))
         before = proof.history_state(fixture)
