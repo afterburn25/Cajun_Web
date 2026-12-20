@@ -22,7 +22,7 @@ function attempts_credentials(int $revision): array {
 function attempts_require(#[\SensitiveParameter] string $password,?callable $transport): array {
     if($transport!==null&&PHP_SAPI!=='cli')throw new LogicException('Fixture transport is CLI-only.');
     if(!attempts_ready())throw new RuntimeException('Enable sandbox trials first.');
-    if(PHP_SAPI!=='cli'&&!https_request())throw new RuntimeException('Sandbox trials require HTTPS.');
+    if(PHP_SAPI!=='cli'&&!https_request())throw new AdminCorrectiveException('Sandbox trials require HTTPS.');
     return payments_owner($password);
 }
 /** Commit the intent before sending; one attempt per request, with no automatic retries. */
