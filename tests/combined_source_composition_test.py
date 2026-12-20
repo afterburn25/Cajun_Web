@@ -96,7 +96,7 @@ def run(root=ROOT):
                                                     | proof.BETA2_OWNER_DENIAL_PATHS
                                                     | proof.BETA2_SANDBOX_HTTPS_PATHS
                                                     | proof.BETA2_BILLING_HOLD_PATHS
-                                                    | proof.BETA2_BILLING_HOLD_STATUS_PATHS)
+                                                    | proof.BETA2_BILLING_HOLD_STATUS_PATHS | proof.BETA2_BILLING_ORDER_PATHS)
             and proof.BETA2_BROWSER_ARTIFACT_PATHS == proof.BETA2_ARTIFACT_PATHS
             and proof.BETA2_SANDBOX_HTTPS_PATHS == {
                 'site/app/billing/attempts.php', proof.INVENTORY,
@@ -117,7 +117,17 @@ def run(root=ROOT):
                 'site/app/billing/software_payment_review.php',
                 'site/install/inventory.generated.php',
             }
-            and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 22
+            and proof.BETA2_BILLING_ORDER_PATHS == {
+                'site/app/billing/authorize_net_webhooks.php',
+                'site/app/billing/software_payment_review.php',
+                'site/app/billing/software_subscription_settle.php',
+                'site/app/billing/software_subscriptions.php',
+                'site/database/migrations/software_commerce_migrate.php',
+                'site/database/schema/software_commerce_schema.php',
+                'site/install/inventory.generated.php',
+                'tests/software_subscription_event_contract.php',
+            }
+            and len(proof.BETA2_CURRENT_REPAIR_PATHS) == 23
             and not proof.BETA2_CURRENT_REPAIR_PATHS & (beta2_additions
                     | proof.BETA2_PROOF_PATHS | proof.BETA2_RECEIPT_REPAIR_PATHS))
     passed('Beta.2 source range and repairs are finite, exact and disjoint from its proof')
@@ -437,6 +447,20 @@ def run(root=ROOT):
             and proof.git(root, 'diff', '--name-status', '--no-renames',
                     proof.BETA2_BILLING_HOLD_SOURCE, proof.BETA2_BILLING_HOLD_STATUS_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_BILLING_HOLD_STATUS_PATHS)]
+            and proof.git(root, 'rev-parse', proof.BETA2_BILLING_ORDER_PREDECESSOR + '^{tree}')
+            .decode().strip() == proof.BETA2_BILLING_ORDER_PREDECESSOR_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_BILLING_ORDER_PREDECESSOR)
+            .decode().strip().split() == [proof.BETA2_BILLING_HOLD_STATUS_SOURCE]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                    proof.BETA2_BILLING_HOLD_STATUS_SOURCE, proof.BETA2_BILLING_ORDER_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_PROOF_PATHS)]
+            and proof.git(root, 'rev-parse', proof.BETA2_BILLING_ORDER_SOURCE + '^{tree}')
+            .decode().strip() == proof.BETA2_BILLING_ORDER_SOURCE_TREE
+            and proof.git(root, 'show', '-s', '--format=%P', proof.BETA2_BILLING_ORDER_SOURCE)
+            .decode().strip().split() == [proof.BETA2_BILLING_ORDER_PREDECESSOR]
+            and proof.git(root, 'diff', '--name-status', '--no-renames',
+                    proof.BETA2_BILLING_ORDER_PREDECESSOR, proof.BETA2_BILLING_ORDER_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(proof.BETA2_BILLING_ORDER_PATHS)]
             and proof.git(
                 root, 'diff', '--name-status', '--no-renames',
                 proof.BETA2_SOURCE,
@@ -608,10 +632,10 @@ def run(root=ROOT):
     beta2_receipt_repair_entries = proof.entries(
         root, proof.BETA2_RUNNER_PROFILE_SOURCE)
     beta2_base_entries = proof.entries(root, proof.BETA2_BASE)
-    beta2_billing_entries = proof.entries(root, proof.BETA2_BILLING_HOLD_STATUS_SOURCE)
+    beta2_billing_entries = proof.entries(root, proof.BETA2_BILLING_ORDER_SOURCE)
     assert all(beta2_raw_index[path] == beta2_billing_entries[path]
                and proof.actual_ordinary(root, path) == proof.git(
-                   root, 'cat-file', 'blob', proof.BETA2_BILLING_HOLD_STATUS_SOURCE + ':' + path)
+                   root, 'cat-file', 'blob', proof.BETA2_BILLING_ORDER_SOURCE + ':' + path)
                for path in proof.BETA2_CURRENT_REPAIR_PATHS)
     assert (all(beta2_raw_index[path] == beta2_receipt_repair_entries[path]
                 for path in proof.BETA2_RECEIPT_REPAIR_PATHS)
@@ -1998,12 +2022,12 @@ def run(root=ROOT):
                                  proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                     and fixture_index[path] == repair_index[path])
         passed('Disposable fixture retains all seven exact beta.2 repair bytes and index entries')
-        billing_index = proof.entries(root, proof.BETA2_BILLING_HOLD_STATUS_SOURCE)
+        billing_index = proof.entries(root, proof.BETA2_BILLING_ORDER_SOURCE)
         for path in sorted(proof.BETA2_CURRENT_REPAIR_PATHS):
             assert (proof.actual_ordinary(fixture, path) == proof.git(
-                        root, 'cat-file', 'blob', proof.BETA2_BILLING_HOLD_STATUS_SOURCE + ':' + path)
+                        root, 'cat-file', 'blob', proof.BETA2_BILLING_ORDER_SOURCE + ':' + path)
                     and fixture_index[path] == billing_index[path])
-        passed('Disposable fixture retains all twenty-two exact current beta.2 repair paths')
+        passed('Disposable fixture retains all twenty-three exact current beta.2 repair paths')
         proof.verify_current(fixture)
         passed('Disposable actual-filesystem fixture begins with the same validated composition')
 
@@ -5482,10 +5506,10 @@ def shallow_acceptance(root=ROOT):
                                proof.BETA2_RUNNER_PROFILE_SOURCE + ':' + path)
                   and fixture_index[path] == repair_index[path]
                   for path in proof.BETA2_RECEIPT_REPAIR_PATHS))
-        billing_index = proof.entries(root, proof.BETA2_BILLING_HOLD_STATUS_SOURCE)
-        check('Shallow fixture retains all twenty-two exact current beta.2 repair paths',
+        billing_index = proof.entries(root, proof.BETA2_BILLING_ORDER_SOURCE)
+        check('Shallow fixture retains all twenty-three exact current beta.2 repair paths',
               all(proof.actual_ordinary(fixture, path) == proof.git(
-                      root, 'cat-file', 'blob', proof.BETA2_BILLING_HOLD_STATUS_SOURCE + ':' + path)
+                      root, 'cat-file', 'blob', proof.BETA2_BILLING_ORDER_SOURCE + ':' + path)
                   and fixture_index[path] == billing_index[path]
                   for path in proof.BETA2_CURRENT_REPAIR_PATHS))
         before = proof.history_state(fixture)
