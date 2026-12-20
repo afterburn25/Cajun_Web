@@ -17,6 +17,20 @@ function software_subscription_access_suspended(array $subscription): bool {
     return (int)$hold===1||in_array($subscription['status']??null,['payment_failed','billing_suspended'],true);
 }
 
+/** Normalize the gateway's UTC event and transaction timestamps before comparing them. */
+function software_subscription_gateway_time(mixed $value): ?string {
+    if(!is_string($value)||!preg_match('/\A([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,9}))?(?:Z|\+00:00)?\z/',$value,$parts))return null;
+    if((int)substr($parts[1],0,4)<1000)return null;
+    $canonical=$parts[1].' '.$parts[2].'.'.str_pad(substr($parts[3]??'',0,6),6,'0');
+    $time=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u',$canonical,new DateTimeZone('UTC'));
+    return $time&&$time->format('Y-m-d H:i:s.u')===$canonical ? $canonical : null;
+}
+
+function software_subscription_payment_can_clear_hold(array $subscription,?string $paidAt): bool {
+    $holdAt=$subscription['billing_access_hold_at']??null;
+    return $holdAt===null||($paidAt!==null&&$paidAt>$holdAt);
+}
+
 /**
  * Classify a verified recurring charge without erasing cancellation/review state.
  * A captured gateway payment must still be credited even if its webhook races

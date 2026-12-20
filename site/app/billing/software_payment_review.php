@@ -129,7 +129,7 @@ function software_payment_dispute_record(string $originalTransactionId,string $c
     }));
 }
 
-function software_subscription_lifecycle_review(string $eventType,string $subscriptionId,?string $eventId=null):string{
+function software_subscription_lifecycle_review(string $eventType,string $subscriptionId,?string $eventId=null,?string $eventDate=null):string{
     if(!preg_match('/^[0-9]{1,25}$/D',$subscriptionId))throw new InvalidArgumentException('Invalid subscription identifier.');
     $suspensionEvent=in_array($eventType,['net.authorize.customer.subscription.failed','net.authorize.customer.subscription.suspended'],true);
     if($suspensionEvent&&$eventId!==null&&!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$eventId)){
@@ -143,17 +143,24 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
         $target=software_subscription_event_target($eventType,(string)$sub['status']);
         if($target===null){db()->commit();return 'ignored';}
         if($suspensionEvent&&$sub['status']==='cancelling')$target='cancelling';
-        $newHold=$suspensionEvent&&$sub['status']!=='cancelled'&&(int)$sub['billing_access_hold']===0;
+        $eventAt=$suspensionEvent?software_subscription_gateway_time($eventDate):null;
+        $hold=$suspensionEvent&&$sub['status']!=='cancelled';
+        $newHold=$hold&&(int)$sub['billing_access_hold']===0;
+        $newHoldTime=$hold&&$eventAt!==null&&($sub['billing_access_hold_at']===null||$eventAt>$sub['billing_access_hold_at']);
         if($suspensionEvent&&$eventId!==null){
             $detail='Software invoice '.(int)$sub['invoice_id'].' billing suspension notification '.$eventId;
             if(one('SELECT id FROM '.table('audit').' WHERE action=? AND detail=? LIMIT 1',['license.subscription.billing.event',$detail])){
                 db()->commit();return 'replay';
             }
+            if($eventAt!==null&&$sub['billing_last_payment_at']!==null&&$eventAt<$sub['billing_last_payment_at']){
+                db()->commit();return 'ignored_stale_billing_notification';
+            }
             license_audit(0,'subscription.billing.event',$detail);
         }
-        if($sub['status']===$target&&!$newHold){db()->commit();return 'replay';}
-        if($newHold||in_array($target,['payment_failed','billing_suspended'],true)){
-            query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1 WHERE id=?',[$target,$sub['id']]);
+        if($sub['status']===$target&&!$newHold&&!$newHoldTime){db()->commit();return 'replay';}
+        if($hold){
+            query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1,billing_access_hold_at=? WHERE id=?',
+                [$target,$newHoldTime?$eventAt:$sub['billing_access_hold_at'],$sub['id']]);
         }else{
             query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',[$target,$sub['id']]);
         }
