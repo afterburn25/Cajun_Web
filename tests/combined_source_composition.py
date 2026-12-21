@@ -243,6 +243,8 @@ BETA2_CLOUD_DUPLICATE_PREDECESSOR = '6d02ca017b0b7ebf069b3442bd99e12248eeb0e1'
 BETA2_CLOUD_DUPLICATE_PREDECESSOR_TREE = '781ec04c5eff9f86173a8cc0aeaf89d34ff119cb'
 BETA2_CLOUD_DUPLICATE_SOURCE = 'c6d07339fe9512fd3bdd0c92604ba986b1b01a88'
 BETA2_CLOUD_DUPLICATE_SOURCE_TREE = '53e98b71a0b71ece847d8416f17be5a3157a0ad5'
+BETA2_CLOUD_DUPLICATE_REJECTED_PROOF = 'ad87ef41da9fdf06458a5722adf267f0705d1299'
+BETA2_CLOUD_DUPLICATE_REJECTED_PROOF_TREE = 'c2925561b56108bad3dd1bdebb28282bcede9c33'
 BETA2_CLOUD_DUPLICATE_PATHS = frozenset((
     'site/app/providers/cloud_sites.php',
     'site/install/inventory.generated.php',
@@ -3232,7 +3234,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '10cdd5b6bd7c10f54ca5ca950fb76d3ffbba7386d11a2386630e58c20d1b9f7a'
+REGRESSION_SHA256 = '339adf5e63e920cdd5b25993d028dc211bc625108885dfcf2fd582815bf5d925'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3798,7 +3800,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_CLOUD_DUPLICATE_SOURCE]:
+    if parents == [BETA2_CLOUD_DUPLICATE_REJECTED_PROOF]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3814,7 +3816,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_CLOUD_DUPLICATE_SOURCE]:
+        if proof_parents != [BETA2_CLOUD_DUPLICATE_REJECTED_PROOF]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -4206,11 +4208,18 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_CLOUD_DUPLICATE_PREDECESSOR, BETA2_CLOUD_DUPLICATE_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CLOUD_DUPLICATE_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_CLOUD_DUPLICATE_REJECTED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_CLOUD_DUPLICATE_REJECTED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLOUD_DUPLICATE_REJECTED_PROOF)
             .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_CLOUD_DUPLICATE_SOURCE, proof_head).decode().splitlines()
-            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+                    BETA2_CLOUD_DUPLICATE_SOURCE, BETA2_CLOUD_DUPLICATE_REJECTED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_REJECTED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLOUD_DUPLICATE_REJECTED_PROOF, proof_head).decode().splitlines()
+            == ['M\t' + path for path in sorted({RECEIPT, VERIFIER})]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(
