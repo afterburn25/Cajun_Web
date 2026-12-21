@@ -239,13 +239,22 @@ BETA2_DOMAIN_GUIDANCE_PATHS = frozenset((
     'site/app/providers/domain_search.php',
     'site/install/inventory.generated.php',
 ))
+BETA2_CLOUD_DUPLICATE_PREDECESSOR = '6d02ca017b0b7ebf069b3442bd99e12248eeb0e1'
+BETA2_CLOUD_DUPLICATE_PREDECESSOR_TREE = '781ec04c5eff9f86173a8cc0aeaf89d34ff119cb'
+BETA2_CLOUD_DUPLICATE_SOURCE = 'c6d07339fe9512fd3bdd0c92604ba986b1b01a88'
+BETA2_CLOUD_DUPLICATE_SOURCE_TREE = '53e98b71a0b71ece847d8416f17be5a3157a0ad5'
+BETA2_CLOUD_DUPLICATE_PATHS = frozenset((
+    'site/app/providers/cloud_sites.php',
+    'site/install/inventory.generated.php',
+))
 BETA2_CURRENT_REPAIR_PATHS = (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS
                               | BETA2_ARTIFACT_PATHS | BETA2_OWNER_DENIAL_PATHS
                               | BETA2_SANDBOX_HTTPS_PATHS | BETA2_BILLING_HOLD_PATHS
                               | BETA2_BILLING_HOLD_STATUS_PATHS | BETA2_BILLING_ORDER_PATHS | BETA2_BILLING_PORTAL_PATHS | BETA2_BILLING_CANCEL_PATHS | BETA2_RECEIVER_HTTPS_PATHS | BETA2_UPGRADE_RETENTION_PATHS
                               | BETA2_NOTIFICATION_MATCH_PATHS | BETA2_LEDGER_GUIDANCE_PATHS
                               | BETA2_APPOINTMENT_GUIDANCE_PATHS | BETA2_PROVIDER_GUIDANCE_PATHS
-                              | BETA2_PROVIDER_RECOVERY_PATHS | BETA2_DOMAIN_GUIDANCE_PATHS)
+                              | BETA2_PROVIDER_RECOVERY_PATHS | BETA2_DOMAIN_GUIDANCE_PATHS
+                              | BETA2_CLOUD_DUPLICATE_PATHS)
 BETA2_RUNNER_CHECKSUM_FAILED_PROOF = 'f6cc40c2ba88e48dc0e99b78359701848eb5fffb'
 BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE = '3cbccf786cf1da1ccd036a85ede510cb0fd4fd13'
 BETA2_RUNNER_PROFILE_SOURCE = '33ddb384a6c3a340b832dfeedcdb0e7f64ccbe2d'
@@ -3789,7 +3798,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_DOMAIN_GUIDANCE_SOURCE]:
+    if parents == [BETA2_CLOUD_DUPLICATE_SOURCE]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3805,7 +3814,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_DOMAIN_GUIDANCE_SOURCE]:
+        if proof_parents != [BETA2_CLOUD_DUPLICATE_SOURCE]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -4183,10 +4192,24 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_DOMAIN_GUIDANCE_PREDECESSOR, BETA2_DOMAIN_GUIDANCE_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_DOMAIN_GUIDANCE_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_CLOUD_DUPLICATE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_CLOUD_DUPLICATE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLOUD_DUPLICATE_PREDECESSOR)
             .decode().strip().split() == [BETA2_DOMAIN_GUIDANCE_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_DOMAIN_GUIDANCE_SOURCE, proof_head).decode().splitlines()
+                    BETA2_DOMAIN_GUIDANCE_SOURCE, BETA2_CLOUD_DUPLICATE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLOUD_DUPLICATE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_CLOUD_DUPLICATE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLOUD_DUPLICATE_SOURCE)
+            .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLOUD_DUPLICATE_PREDECESSOR, BETA2_CLOUD_DUPLICATE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CLOUD_DUPLICATE_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLOUD_DUPLICATE_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
@@ -4198,7 +4221,7 @@ def validate_beta2_source(root):
     source_entries = entries(root, BETA2_SOURCE)
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
-    billing_repair_entries = entries(root, BETA2_DOMAIN_GUIDANCE_SOURCE)
+    billing_repair_entries = entries(root, BETA2_CLOUD_DUPLICATE_SOURCE)
     require(BETA2_RUNNER_PROFILE_PATHS <= BETA2_RECEIPT_REPAIR_PATHS
             and BETA2_CATALOG_DISCLOSURE_PATHS <= BETA2_BILLING_REPAIR_PATHS
             and BETA2_IMPORT_REPAIR_PATHS & BETA2_BILLING_REPAIR_PATHS == {INVENTORY}
@@ -4215,7 +4238,8 @@ def validate_beta2_source(root):
             == {INVENTORY, 'site/app/providers/settings.php'}
             and BETA2_PROVIDER_RECOVERY_PATHS & BETA2_PROVIDER_GUIDANCE_PATHS == {INVENTORY}
             and BETA2_DOMAIN_GUIDANCE_PATHS & BETA2_PROVIDER_RECOVERY_PATHS == {INVENTORY}
-            and len(BETA2_CURRENT_REPAIR_PATHS) == 35
+            and BETA2_CLOUD_DUPLICATE_PATHS & BETA2_DOMAIN_GUIDANCE_PATHS == {INVENTORY}
+            and len(BETA2_CURRENT_REPAIR_PATHS) == 36
             and BETA2_CURRENT_REPAIR_PATHS <= set(base_entries)
             and not BETA2_CURRENT_REPAIR_PATHS & (additions | BETA2_PROOF_PATHS
                                                 | BETA2_RECEIPT_REPAIR_PATHS),
@@ -4226,7 +4250,7 @@ def validate_beta2_source(root):
     for path in sorted(modified | additions | BETA2_REPAIR_PATHS
                        | BETA2_RECEIPT_REPAIR_PATHS | BETA2_CURRENT_REPAIR_PATHS):
         if path in BETA2_CURRENT_REPAIR_PATHS:
-            live_ref = BETA2_DOMAIN_GUIDANCE_SOURCE
+            live_ref = BETA2_CLOUD_DUPLICATE_SOURCE
             expected_entries = billing_repair_entries
         elif path in BETA2_RECEIPT_REPAIR_PATHS:
             live_ref = BETA2_RUNNER_PROFILE_SOURCE
@@ -4317,7 +4341,7 @@ def beta2_projected_bytes(root, path, current):
     if path in BETA2_PROOF_PATHS:
         live_ref = _BETA2_PROOF_HEAD
     elif path in BETA2_CURRENT_REPAIR_PATHS:
-        live_ref = BETA2_DOMAIN_GUIDANCE_SOURCE
+        live_ref = BETA2_CLOUD_DUPLICATE_SOURCE
     elif path in BETA2_RECEIPT_REPAIR_PATHS:
         live_ref = BETA2_RUNNER_PROFILE_SOURCE
     elif path in BETA2_REPAIR_PATHS:
@@ -4917,7 +4941,7 @@ def beta2_projected_index_entries(root, index_entries):
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
     proof_entries = entries(root, _BETA2_PROOF_HEAD)
-    billing_repair_entries = entries(root, BETA2_DOMAIN_GUIDANCE_SOURCE)
+    billing_repair_entries = entries(root, BETA2_CLOUD_DUPLICATE_SOURCE)
     for path in BETA2_CURRENT_REPAIR_PATHS:
         require(projected.get(path) == billing_repair_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path)
