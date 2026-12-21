@@ -353,7 +353,7 @@ function setup_expected_files(): array { return [
     'app/providers/domain_renewals_document.php'=>'9354ff5ab8e52112265b11c5899c5db3021e0d322e921793db13b107941fe09c',
     'app/providers/domain_renewals_storage.php'=>'32dcf4a1b2aed7069edb136d1d61a6ef5003ed8075a607beb8eebad2456d87cd',
     'app/providers/domain_renewals_views.php'=>'15a03c49e2cfb4e96755dec5c16d1a19442066021089b85683fb19f38bbbe26d',
-    'app/providers/domain_search.php'=>'07834ace9c25c36fc4ff98c085dc589fc448d34c66f0d8eaba0c691cff2a0955',
+    'app/providers/domain_search.php'=>'e5230e0d8775e8626e78bc7a0633efbbdfa1c31eef5411c2f500849be65de304',
     'app/providers/domain_search_clients.php'=>'35f6aa4f37715fba97592f6c0bbbc6ecd921c68f9bfe9eb7e7c13117dab536df',
     'app/providers/force_ssl_controls.php'=>'6636ea5762e84f78476016fe835e30931e4dca0feb42eaef186836355f88b718',
     'app/providers/force_ssl_controls_storage.php'=>'6788d25e82df4678cedb530dac98a9653843950ee54567120d392a6fbeb1ba2b',
