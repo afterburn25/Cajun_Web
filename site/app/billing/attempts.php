@@ -7,7 +7,7 @@ require_once CWP_CODE_ROOT.'/database/schema/attempts_schema.php';
 function attempts_ready(): bool {return payments_ready()&&setting('payment_attempts_schema_version')==='1';}
 require_once CWP_CODE_ROOT.'/database/migrations/attempts_migrate.php';
 function attempts_assert_clear(int $invoice): void {
-    if(attempts_ready()&&one('SELECT id FROM '.table('payment_attempts')." WHERE invoice_id=? AND state IN ('submitting','unknown','held') LIMIT 1",[$invoice]))throw new RuntimeException('Verify the unresolved sandbox attempt before changing this invoice or its request.');
+    if(attempts_ready()&&one('SELECT id FROM '.table('payment_attempts')." WHERE invoice_id=? AND state IN ('submitting','unknown','held') LIMIT 1",[$invoice]))throw new AdminCorrectiveException('Verify the unresolved sandbox attempt before changing this invoice or its request.');
 }
 function attempts_event(int $id,int $actor,string $event): void {
     query('INSERT INTO '.table('payment_attempt_events').' (attempt_id,actor_id,event,created_at) VALUES (?,?,?,?)',[$id,$actor,$event,gmdate('Y-m-d H:i:s')]);
