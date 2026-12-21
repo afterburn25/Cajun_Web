@@ -318,7 +318,7 @@ function setup_expected_files(): array { return [
     'app/providers/cloud_site_requests_document.php'=>'2c56a2e4feddb020678679edef58191abd14a8ce99320eccae0ca5e2121b6bbd',
     'app/providers/cloud_site_requests_storage.php'=>'3b02f6535472a3db408cd783e7e5a8c293917053939dc669e7dca1281dfc0660',
     'app/providers/cloud_site_requests_views.php'=>'0a5f61bee9af8c9ca805bdfc0bf820c34ea70eec15aed6559428b6fb93bb5539',
-    'app/providers/cloud_sites.php'=>'01360f1fa60b97dc58cdb601a6e4876c012c91828553b6b644ee7143353f4ba1',
+    'app/providers/cloud_sites.php'=>'1d8d623b9f7d1c14af996997ed415a3c762adfa7e414700e5d1c6e11a7337054',
     'app/providers/credentials.php'=>'a25fd07765bf924819dedd6772b32ee11ad5e81fa130735a8869f8666b53b186',
     'app/providers/directory_listing.php'=>'f96904b7826b37f487d9ed60a8a3aad46c13e97f20096e667269bbfbc9dccc1c',
     'app/providers/directory_listing_controls.php'=>'818ab49c8ec349d9bf3e7dfc55151399ebc52fc26528e14eb5d3d3f29b8ba059',
