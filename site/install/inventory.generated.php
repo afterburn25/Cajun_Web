@@ -492,7 +492,7 @@ function setup_expected_files(): array { return [
     'database/migrations/provider_catalog_variant_migrate.php'=>'70b27856abedb990d8eb0dbc954d73bf8fb6d12bc05612e1e526040c2d725c5c',
     'database/migrations/provider_domain_search_migrate.php'=>'30bc3ee451a2c64692ece5c0e9a751ca9127a92806781a7958916843e3e7cd60',
     'database/migrations/provider_inventory_migrate.php'=>'c865aad2d81b997a586315db1d956f4ff1aea4f4af5f86c2d13107e82b206bed',
-    'database/migrations/provider_operations_migrate.php'=>'0dcedc96e98dbef3c3ad7a83fdf3de2d793c9e9af6a06090d4bfaae525a34456',
+    'database/migrations/provider_operations_migrate.php'=>'e2a6d6efb28b83d2e62e4b4481464f8b7bed5599542ecbacd28c96866bbe45a4',
     'database/migrations/provider_package_types_migrate.php'=>'69ea2a23fb5f6d34006c600c0889af0e702562dae82116b6841343e3501eb4f7',
     'database/migrations/provider_settings_migrate.php'=>'684673dd648a7bbeb71e09bd9d55aaeeb8e5c863d1298abd844eca1050db489d',
     'database/migrations/recurring_billing_checkout_migrate.php'=>'188e8df9b32489866936bbb6f6870bb5caddd0012f6ddfeb080819d4ef5927de',
