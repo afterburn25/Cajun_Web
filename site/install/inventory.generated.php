@@ -276,7 +276,7 @@ function setup_expected_files(): array { return [
     'app/mail/templates.php'=>'bf940ea3d45c20b2dfbd15bc0c43642a58dc75a0cef2101a4be713d294688e4a',
     'app/mail/transport.php'=>'3b4e684a05ccb7de31b81ae4fed76304ff8faee5befb716a5be58aee0971a8ce',
     'app/marketing/appointment_content.php'=>'1d113a2773185f3c26787669ee8ce0cbc7b3b62ec7fd829cf98a7b84cda560f1',
-    'app/marketing/appointments.php'=>'5248ad33371a03ed04a1c06451f78c6125ee3afa7785891b3289d7ce5ece03fa',
+    'app/marketing/appointments.php'=>'bd09a044a8dcda8ebada5b625a93ef02cbde43ef1ec7a3cee4f9ab4bda9267f6',
     'app/marketing/estimator.php'=>'e20ba646dd9882a8c2ac34bec250a4e4a2a57649d837e8776f69d96bd06c25d4',
     'app/marketing/growth.php'=>'76cf7570ce45c6157a2889395cd0aebffdb01b1e10de1a008b80e8138836edab',
     'app/marketing/proposals.php'=>'41f5e7afcc6d680ed801bcc685b3e5c5ac8450263bd945c30b7d84f8cf534bcb',
