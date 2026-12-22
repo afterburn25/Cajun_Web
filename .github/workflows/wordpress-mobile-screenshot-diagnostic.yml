@@ -1,47 +1,77 @@
-name: Inspect retained WordPress mobile screenshot
+name: Verify mobile admin header geometry
 on:
   push:
     branches: [qualification/wordpress-mobile-screenshot-20261222]
 permissions:
-  actions: read
   contents: read
 concurrency:
   group: wordpress-mobile-screenshot-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  inspect:
+  viewport:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
-      - name: Retrieve retained failed browser capture
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          github-token: ${{ github.token }}
-          run-id: 51031080051
-          artifact-ids: 17561006758
-          path: evidence
-      - name: Print segments of the synthetic mobile fixture
+          ref: c0234a2944eb6bd172454c9c66b7fc47ef02854e
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Compare previous and corrected styles in Chromium
         run: |
-          python3 -m venv image-env
-          image-env/bin/python -m pip install --disable-pip-version-check Pillow
-          image-env/bin/python - <<'PY'
+          python3 -m venv .viewport-venv
+          .viewport-venv/bin/python -m pip install --disable-pip-version-check playwright
+          .viewport-venv/bin/python -m playwright install chromium
+          .viewport-venv/bin/python - <<'PY'
           from pathlib import Path
-          from PIL import Image
-          from base64 import b64encode
-          from io import BytesIO
-          from textwrap import wrap
+          from subprocess import check_output
+          from html import escape
+          from playwright.sync_api import sync_playwright
 
-          files = list(Path("evidence").rglob("Package-WordPress-Installed-Owner-Mobile.png"))
-          if len(files) != 1:
-              raise SystemExit(f"Expected one mobile capture, found {len(files)}")
-          with Image.open(files[0]) as image:
-              image.load()
-              print(f"CAPTURE_SIZE {image.width} {image.height}")
-              for top in range(0, image.height, 1000):
-                  panel = image.crop((0, top, image.width, min(top + 1000, image.height)))
-                  panel.thumbnail((600, 1000))
-                  output = BytesIO()
-                  panel.convert("RGB").save(output, "JPEG", quality=74, optimize=True)
-                  for line in wrap(b64encode(output.getvalue()).decode("ascii"), 240):
-                      print(f"CAPTURE_SEGMENT {top} {line}")
+          def css(file):
+              return Path("site/assets/css", file).read_text(encoding="utf-8")
+
+          previous = check_output(["git", "show", "280a6c01a5adaedf5049a670df10a2bafd477a26:site/assets/css/admin.css"], text=True)
+          account = "WordPress installation observation owner"
+
+          def render(page, admin, name, mail=False):
+              mail_class = " has-mail-notices" if mail else ""
+              mail_state = "" if mail else " hidden"
+              styles = "\n".join([css("site.css"), admin, css("admin-components.css"), css("mail-notices.css"), css("growth.css")])
+              page.set_content(f"""<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+              <style>{styles}</style><body class="admin-body">
+              <header class="admin-topbar">
+                <div><button class="sidebar-toggle">☰</button><nav class="admin-breadcrumbs"><a>Studio</a><span>/</span><strong>20i workspace</strong></nav></div>
+                <div class="admin-profile{mail_class}">
+                  <span data-mail-notice-bell{mail_state}><a class="mail-notice-bell" href="#mail">🔔 Mail 9</a></span>
+                  <span data-activity-bell><a class="activity-bell" href="#activity">🔔 9</a></span>
+                  <i>W</i><span>{escape(name)}</span>
+                </div>
+              </header></body>""")
+              return page.evaluate("""() => {
+                const toggle = document.querySelector('.sidebar-toggle').getBoundingClientRect();
+                const profile = document.querySelector('.admin-profile').getBoundingClientRect();
+                const name = document.querySelector('.admin-profile>span:last-child');
+                const controls = [...document.querySelectorAll('.admin-profile a')].filter(a => a.getClientRects().length);
+                return { viewport: innerWidth, page: document.documentElement.scrollWidth,
+                    profileRight: profile.right, nonOverlapping: toggle.right <= profile.left,
+                    buttonsContained: controls.every(a => a.getBoundingClientRect().right <= profile.right),
+                    nameWidth: name.clientWidth, nameContentWidth: name.scrollWidth };
+              }""")
+
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch()
+              page = browser.new_page(viewport={"width": 320, "height": 740})
+              before = render(page, previous, account)
+              print("Before:", before)
+              assert before["page"] > before["viewport"], before
+              for width, name, mail in [(320, account, False), (320, "W" * 96, False), (320, account, True), (390, account, False)]:
+                  page.set_viewport_size({"width": width, "height": 740})
+                  after = render(page, css("admin.css"), name, mail)
+                  print(f"After at {width}px, mail={mail}:", after)
+                  assert after["page"] == width and after["profileRight"] <= width, after
+                  assert after["nonOverlapping"] and after["buttonsContained"], after
+                  if not mail:
+                      assert after["nameWidth"] > 0, after
+              browser.close()
           PY
