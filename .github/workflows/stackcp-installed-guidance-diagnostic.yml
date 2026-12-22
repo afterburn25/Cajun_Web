@@ -1,0 +1,172 @@
+name: Verify installed StackCP stale draft response
+on:
+  push:
+    branches: [qualification/stackcp-installed-guidance-20261222]
+permissions:
+  contents: read
+concurrency:
+  group: stackcp-installed-guidance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: isolated-ci-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+        ports: ['33379:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      PHP_BINARY: /usr/bin/php8.3
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_PORT: '33379'
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ec1bdda12c01e7410b2513ca83b558642fa5b483
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Build package from exact clean source and prepare test runtime
+        run: |
+          test "$(git rev-parse HEAD)" = 'ec1bdda12c01e7410b2513ca83b558642fa5b483'
+          test -z "$(git status --porcelain)"
+          python3 tools/build.py --commit 'ec1bdda12c01e7410b2513ca83b558642fa5b483'
+          if ! "$PHP_BINARY" -m | grep -qx pdo_mysql || ! "$PHP_BINARY" -m | grep -qx gd; then
+            sudo apt-get update -qq
+            sudo apt-get install -y php8.3-mysql php8.3-gd
+          fi
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --disable-pip-version-check requests beautifulsoup4 cryptography==50.0.1 playwright
+          .ci-venv/bin/python -m playwright install chromium
+      - name: Exercise the unmodified StackCP suite on the packaged installation
+        run: |
+          trap 'rm -f tests/.stackcp-installed-owner-diagnostic.py' EXIT
+          .ci-venv/bin/python - <<'PY'
+          from pathlib import Path
+          source = Path('tests/browser_acceptance.py').read_text()
+          marker = "shutil.copyfile(ROOT/'test-runtime/config-fixture.php',WEB/'existing/config.php')"
+          assert source.count(marker) == 1
+          Path('tests/.stackcp-installed-owner-diagnostic.py').write_text(source.split(marker, 1)[0])
+          PY
+          cat >> tests/.stackcp-installed-owner-diagnostic.py <<'PY'
+          import os
+          import subprocess
+          import time
+          from urllib.parse import parse_qs, urlparse
+          
+          from playwright.sync_api import sync_playwright
+          import release_cases
+          from staff_cases import OWNER, STAFF
+          from provider_http_server import ProviderServer
+          from stackcp_prerequisites_cases import run_browser
+          
+          provider_server = ProviderServer(ROOT)
+          php = os.environ["PHP_BINARY"]
+          existing = WEB / "existing"
+          admin_url = BASE + "/existing/admin/index.php"
+          log = open(QA / "stackcp-focused-http.log", "w")
+          server = subprocess.Popen(
+              [php, "-d", "auto_prepend_file=" + str(ROOT / "tests/mail_inbox_http_connector.php"),
+               "-S", "127.0.0.1:8091", "-t", str(WEB)],
+              stdout=log, stderr=log,
+          )
+          try:
+              with requests.Session() as owner:
+                  install = BASE + "/existing/install.php"
+                  for attempt in range(60):
+                      try:
+                          before = owner.get(install, timeout=2)
+                          break
+                      except requests.ConnectionError:
+                          if attempt == 59:
+                              raise
+                          time.sleep(.2)
+                  fields = form_data(soup(before).select_one("#install-form"))
+                  fields.update(
+                      db_host=os.environ["CWP_TEST_HOST"], db_port=os.environ["CWP_TEST_PORT"],
+                      db_name=os.environ["CWP_TEST_DATABASE"], db_user=os.environ["CWP_TEST_USER"],
+                      db_password=os.environ["CWP_TEST_PASSWORD"], db_prefix="ci_",
+                      owner_name="Fixture owner", owner_email="owner@example.invalid",
+                      owner_password=OWNER, owner_confirm=OWNER, site_url=BASE + "/existing",
+                      business_email="", private_parent="", confirm_install="1", preview="1",
+                  )
+                  installed = owner.post(install, data=fields, headers={"Accept": "application/json"}, timeout=100)
+                  check("Fresh package installs on disposable MariaDB",
+                        installed.status_code == 200 and installed.json().get("ok"))
+                  shutil.copyfile(existing / "config.php", ROOT / "test-runtime/config-fixture.php")
+                  for name in ("ROOT", "php", "soup", "form_data"):
+                      setattr(release_cases, name, globals()[name])
+                  db = release_cases.db
+          
+                  check("Installed owner signs in",
+                        submit(owner, admin_url + "?view=login", "login", {
+                            "email": "owner@example.invalid", "password": OWNER
+                        }).url.endswith("view=dashboard"))
+                  url = admin_url + "?view=staff"
+                  email = "request-staff@example.invalid"
+                  submit(owner, url, "staff_save", {
+                      "id": "0", "name": "Fixture administrator", "email": email,
+                      "role": "administrator", "enabled": "1", "permissions[]": ["clients.manage"],
+                  })
+                  staff = db("SELECT id FROM ci_users WHERE email=?", [email])[0]["id"]
+                  invited = release_cases.chosen_form(owner, url, "staff_invite", "id", staff, {})
+                  invite_url = soup(invited).select_one("[data-staff-invite]")["href"]
+                  with requests.Session() as invite:
+                      r = invite.get(invite_url, timeout=15)
+                      activated = invite.post(admin_url + "?view=staff-setup", data={
+                          "action": "staff_activate", "csrf": token(r),
+                          "token": parse_qs(urlparse(invite_url).fragment)["token"][0],
+                          "password": STAFF, "confirm_password": STAFF,
+                      }, timeout=15)
+                      check("Fixture administrator invitation is activated", activated.url.endswith("view=login"))
+                  email = "alice@example.invalid"
+                  submit(owner, admin_url + "?view=studio-clients", "studio_client", {"name": "Fixture client", "email": email})
+                  client_pass = subprocess.run([php, "-r", "echo password_hash($argv[1], PASSWORD_DEFAULT);", "Synthetic client passphrase 2026"],
+                                               capture_output=True, text=True, check=True).stdout
+                  db("UPDATE ci_studio_clients SET password_hash=? WHERE email=?", [client_pass, email])
+                  check("Fixture client exists", len(db("SELECT id FROM ci_studio_clients WHERE email=?", [email])) == 1)
+                  connection = admin_url + "?view=provider-settings&section=connection"
+                  response = submit(owner, connection, "provider_settings_save", {
+                      "label": "Fixture 20i connection", "enabled": "1", "general_key": "SYNTHETIC_RAW_GENERAL_KEY",
+                  })
+                  check("Fixture provider profile is saved locally",
+                        response.status_code == 200 and len(db("SELECT id FROM ci_provider_profiles")) == 1 and provider_server.calls == 0)
+              with sync_playwright() as playwright:
+                  browser = playwright.chromium.launch(headless=True)
+                  try:
+                      run_browser(globals(), browser)
+                  finally:
+                      browser.close()
+              check("Fixture HTTPS received no unexpected provider request", not provider_server.errors)
+          finally:
+              server.terminate()
+              server.wait(timeout=10)
+              provider_server.close()
+              log.close()
+              (QA / "stackcp-focused-browser-result.json").write_text(json.dumps(checks, indent=2))
+              for item in checks:
+                  print(("PASS " if item["passed"] else "FAIL ") + item["name"])
+          PY
+          .ci-venv/bin/python tests/.stackcp-installed-owner-diagnostic.py
+      - name: Preserve focused installed response evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stackcp-installed-guidance-ec1bdda12c01e7410b2513ca83b558642fa5b483
+          path: |
+            qa/stackcp-focused-browser-result.json
+            qa/stackcp-focused-http.log
+            qa/stackcp-prerequisites-response-diagnostics.json
+            qa/stackcp-prerequisites-history-preservation.json
+            qa/StackCP-Setup-*.png
+          retention-days: 14
