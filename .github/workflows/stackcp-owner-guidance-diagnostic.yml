@@ -1,0 +1,78 @@
+name: Verify StackCP stale draft guidance
+on:
+  push:
+    branches: [qualification/stackcp-owner-guidance-20261222]
+permissions:
+  contents: read
+concurrency:
+  group: stackcp-owner-guidance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: isolated-ci-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+        ports: ['3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_PORT: ${{ job.services.mariadb.ports[3306] }}
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ec1bdda12c01e7410b2513ca83b558642fa5b483
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify exact source, syntax and installer inventory
+        run: |
+          test "$(git rev-parse HEAD)" = 'ec1bdda12c01e7410b2513ca83b558642fa5b483'
+          test -z "$(git status --porcelain)"
+          python3 -B tests/revisions/workflow_contract.py
+          python3 -m py_compile tests/combined_source_composition.py tests/combined_source_composition_test.py
+          python3 tools/build.py --refresh
+          git diff --exit-code
+          php8.3 -l site/app/providers/stackcp_assignments.php
+      - name: Check the actual stale-owner guard on disposable SQL
+        run: |
+          if ! php8.3 -m | grep -qx pdo_mysql; then
+            sudo apt-get update -qq
+            sudo apt-get install -y php8.3-mysql
+          fi
+          trap 'rm -f tests/.stackcp-owner-guidance-diagnostic.php' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('tests/stackcp_prerequisites_native.php').read_text()
+          old = 'sc_ok($name,$message===null||$e->getMessage()===$message);return;'
+          new = '''if ($name==='Old draft review cannot overwrite a later version') {sc_ok('Stale draft guidance is safe to display to the authorized owner',$e instanceof AdminCorrectiveException);}
+          sc_ok($name,$message===null||$e->getMessage()===$message);return;'''
+          assert source.count(old) == 1
+          Path('tests/.stackcp-owner-guidance-diagnostic.php').write_text(source.replace(old, new, 1))
+          PY
+          php8.3 tests/.stackcp-owner-guidance-diagnostic.php
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('qa/stackcp-prerequisites-native-results.json').read_text())
+          assert report['passed'] and any(
+              check['name'] == 'Stale draft guidance is safe to display to the authorized owner'
+              and check['passed'] for check in report['checks'])
+          PY
+      - name: Retain native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stackcp-owner-guidance-ec1bdda12c01e7410b2513ca83b558642fa5b483
+          path: qa/stackcp-prerequisites-native-results.json
+          retention-days: 14
