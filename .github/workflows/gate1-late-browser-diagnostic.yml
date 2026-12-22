@@ -1,0 +1,81 @@
+name: Gate 1 late browser diagnostic
+on:
+  push:
+    branches: [qualification/gate1-late-browser-diagnostics-20261222]
+permissions:
+  contents: read
+concurrency:
+  group: gate1-late-browser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: isolated-ci-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+        ports: ['33379:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_SOURCE_SHA: ec1bdda12c01e7410b2513ca83b558642fa5b483
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_PORT: '33379'
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+      CWP_PHP_VERSION: '8.3'
+      CWP_DATABASE: mariadb-10.11
+      PHP_BINARY: /usr/bin/php8.3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ec1bdda12c01e7410b2513ca83b558642fa5b483
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Prepare exact package, historical baselines and runtime
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CWP_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "2e0f559fe188c4088adc36e2a4cced2551411f8a"
+          test -z "$(git status --porcelain)"
+          mkdir -p qa
+          sudo apt-get -o Acquire::Retries=5 -o APT::Update::Error-Mode=any update -qq
+          sudo apt-get -o Acquire::Retries=5 install -y php8.3-cli php8.3-mysql php8.3-gd php8.3-zip php8.3-curl php8.3-xml php8.3-mbstring
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --disable-pip-version-check requests beautifulsoup4 cryptography==50.0.1 playwright
+          .ci-venv/bin/python -m playwright install chromium
+          python3 tests/diagnostic_acceptance_test.py
+          python3 tools/build.py --commit "$CWP_SOURCE_SHA" | tee qa/gate1-diagnostic-build.log
+          python3 tests/prepare_legacy.py | tee qa/gate1-diagnostic-fixtures.log
+      - name: Seed the maintained disposable application fixture
+        run: |
+          "$PHP_BINARY" tests/native.php
+          "$PHP_BINARY" tests/provider_catalog_import_native.php
+      - name: Collect independent failures beyond the previous browser stop
+        run: |
+          .ci-venv/bin/python tests/diagnostic_acceptance.py --modules 'registration-drafts,stackcp-access,reset-template,cloud-assignment,license-release,provider-schedule,software-commerce,license-financing,contacts,client-identity,project-progress' --tag gate1-late
+      - name: Verify the tracked source was preserved
+        if: always()
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Retain diagnostic results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gate1-late-browser-ec1bdda12c01e7410b2513ca83b558642fa5b483
+          path: |
+            qa/diagnostic-gate1-late-results.json
+            qa/diagnostic-gate1-late-report.md
+            qa/gate1-diagnostic-build.log
+            qa/gate1-diagnostic-fixtures.log
+          if-no-files-found: warn
+          retention-days: 14
