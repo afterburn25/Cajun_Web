@@ -196,7 +196,7 @@ function setup_expected_files(): array { return [
     'app/billing/software_subscription_settle.php'=>'84cb7280145055feb082774405cbdfb121089151eea265a36c7e9f5e518188b9',
     'app/billing/software_subscriptions.php'=>'f724d88e11fc63048d95d267ec062724fe91d7024f0d788a27bb8b89b6779005',
     'app/clients/account_security.php'=>'fe655b53e6df39acc2aaf1e04d17e4c8ad23e603bf10fe2e1bac8127de5aa4f2',
-    'app/clients/accounts.php'=>'b344440ef210c01d3da3d9f3ddc0b7eebd825410b5c7ecdfbb284042e91bebed',
+    'app/clients/accounts.php'=>'f32b9a24ceff33f10cd82494c22d202e2a4428e05c21e2ddbac5ff275b468f47',
     'app/clients/contacts.php'=>'73732cea46fc24532bfe95dedea72873210ffdf84f5cb226f4ab4424abcc335a',
     'app/clients/files.php'=>'e8bbd51f4c4b6baf518ff4ae7dab866f6b46bb59a3f434ef78f51df19f360db0',
     'app/clients/identity.php'=>'cb373e48005f6189691540316d45db77ccaa97b760c1713fb4e637c892949fa1',
