@@ -54,7 +54,7 @@ function mail_reply_drafts_get(string $id):array{
 }
 function mail_reply_drafts_match(DraftOrigin $origin,string $source,int $revision,string $validity,string $uid,string $mode,string $sender,int $senderRevision):void{
     $o=$origin->data;
-    if([$o['source_account_id'],$o['source_revision'],$o['uidvalidity'],$o['uid'],$o['mode'],$o['initial_account_id'],$o['initial_account_revision']]!==[$source,$revision,$validity,$uid,$mode,$sender,$senderRevision])throw new RuntimeException('This draft request was already used for a different message or sender.');
+    if([$o['source_account_id'],$o['source_revision'],$o['uidvalidity'],$o['uid'],$o['mode'],$o['initial_account_id'],$o['initial_account_revision']]!==[$source,$revision,$validity,$uid,$mode,$sender,$senderRevision])throw new AdminCorrectiveException('This draft request was already used for a different message or sender.');
 }
 /** Before fetching again, an exact repeated form request resolves its existing private draft. */
 function mail_reply_drafts_existing(string $id,string $source,int $revision,string $validity,string $uid,string $mode,string $sender,int $senderRevision):?string{
