@@ -1,0 +1,35 @@
+name: Verify revision source contract correction
+on:
+  push:
+    branches: [qualification/revision-css-pin-20261222]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: revision-css-pin-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 0f26601ea2a862af764224b805efdc2383a5a002
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: revision-php8.2-c0234a2944eb6bd172454c9c66b7fc47ef02854e
+          run-id: 51107815493
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-revision-contract
+      - name: Inspect the previous workflow contract failure
+        run: find "$RUNNER_TEMP/prior-revision-contract" -name workflow-contract.json -type f -print -exec cat {} +
+      - name: Run corrected contract and verify generated inventory
+        run: |
+          test "$(git rev-parse HEAD)" = "0f26601ea2a862af764224b805efdc2383a5a002"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python3 -B tests/revisions/workflow_contract.py
+          python3 tools/build.py --refresh
+          git diff --exit-code
