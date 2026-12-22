@@ -362,7 +362,7 @@ function setup_expected_files(): array { return [
     'app/providers/forwarding_document.php'=>'4f285ff14a3ee9f9605065138dc9795e19dde5681b7813ffd962b48111758765',
     'app/providers/forwarding_storage.php'=>'c1e654f4f5ea004dec28d20496f683fb8eabc17955a3f3ab568791f31d47253c',
     'app/providers/forwarding_views.php'=>'0bf1a4e668c77bc6224588e6796cb5a56135152642a1719a3bb098f3e650f707',
-    'app/providers/inventory.php'=>'0e364dc91975fb3b28576ce32edfab34fb3cec4da6733ba4749cc6cb4275e863',
+    'app/providers/inventory.php'=>'7ba9430024c586ff0d918abf70f209d3fd40604b81dfe8aa1686ab37ac2e0d86',
     'app/providers/mailbox_policies.php'=>'13294085019c9e81d88f363c26c8a676cf6712537ac578b348e1c30fdc43d6df',
     'app/providers/mailbox_storage.php'=>'834a025d92390ba4c10975fbb2438210722716181df6cc511d7a779ead18afa2',
     'app/providers/mailbox_views.php'=>'fd035a1ec48b8b98c564b819a56998ee4bbd6c0645c129dfa76d99ca8d6a9d1b',
