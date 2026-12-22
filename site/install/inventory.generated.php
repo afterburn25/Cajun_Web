@@ -404,7 +404,7 @@ function setup_expected_files(): array { return [
     'app/providers/stackcp_access_storage.php'=>'a2933faa9f29bce4cb57dfbabd9ec4852cf5ae2d06cde61df67b3395a7b806bc',
     'app/providers/stackcp_access_views.php'=>'a45304a8ad476325ca3258f553cd6a3c8714db2462fe46c60e1aa46e20a71ba8',
     'app/providers/stackcp_assignment_storage.php'=>'29697161db0fba58189789a1d819c3658457653ed1679bd5c69d32aa0b891dc3',
-    'app/providers/stackcp_assignments.php'=>'1b5ecdd4417d48387b32228f4f1270674224ce20b45b1a64b2b3842f951dea03',
+    'app/providers/stackcp_assignments.php'=>'dbb5580bf94a9092391b76cd40f3f600c0992e27c04dfd70bb55a79f939c9eb8',
     'app/providers/stackcp_auth.php'=>'b5873b813c4ae0179ba2889bdbd9061e819ea5013ff04e3bea63dda13d350192',
     'app/providers/stackcp_auth_storage.php'=>'28fd176fff53828894d9d687834aac149dce1666d8c1c754652eddcbf8f26fe1',
     'app/providers/stackcp_auth_vault.php'=>'e872c4cdb6c7749f8be7b19e6db807b449f2ce9fe1b99bb614f3bbc1741c2294',
