@@ -19,14 +19,14 @@ jobs:
           MARIADB_DATABASE: cwp_test
           MARIADB_USER: cwp_test
           MARIADB_PASSWORD: local-ci-only
-        ports: ['3306']
+        ports: ['33379:3306']
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       CWP_TEST_DATABASE: cwp_test
       CWP_TEST_HOST: 127.0.0.1
-      CWP_TEST_PORT: ${{ job.services.mariadb.ports[3306] }}
+      CWP_TEST_PORT: '33379'
       CWP_TEST_USER: cwp_test
       CWP_TEST_PASSWORD: local-ci-only
     steps:
