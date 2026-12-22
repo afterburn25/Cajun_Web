@@ -1,0 +1,47 @@
+name: Inspect retained WordPress mobile screenshot
+on:
+  push:
+    branches: [qualification/wordpress-mobile-screenshot-20261222]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wordpress-mobile-screenshot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve retained failed browser capture
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51031080051
+          artifact-ids: 17561006758
+          path: evidence
+      - name: Print segments of the synthetic mobile fixture
+        run: |
+          python3 -m venv image-env
+          image-env/bin/python -m pip install --disable-pip-version-check Pillow
+          image-env/bin/python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          from base64 import b64encode
+          from io import BytesIO
+          from textwrap import wrap
+
+          files = list(Path("evidence").rglob("Package-WordPress-Installed-Owner-Mobile.png"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected one mobile capture, found {len(files)}")
+          with Image.open(files[0]) as image:
+              image.load()
+              print(f"CAPTURE_SIZE {image.width} {image.height}")
+              for top in range(0, image.height, 1000):
+                  panel = image.crop((0, top, image.width, min(top + 1000, image.height)))
+                  panel.thumbnail((600, 1000))
+                  output = BytesIO()
+                  panel.convert("RGB").save(output, "JPEG", quality=74, optimize=True)
+                  for line in wrap(b64encode(output.getvalue()).decode("ascii"), 240):
+                      print(f"CAPTURE_SEGMENT {top} {line}")
+          PY
