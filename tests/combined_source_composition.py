@@ -286,6 +286,14 @@ BETA2_REVISION_CSS_PIN_PREDECESSOR_TREE = 'b2c85af64bda3c60ff1061baa989fda4a86f8
 BETA2_REVISION_CSS_PIN_SOURCE = 'ba076a3c88d11309fca1329d2bbe4c3f535c2909'
 BETA2_REVISION_CSS_PIN_SOURCE_TREE = '813b44b1fe9c8a85746e9263de80b7dbc87cb77b'
 BETA2_REVISION_CSS_PIN_PATHS = frozenset(('tests/revisions/workflow_contract.py',))
+BETA2_STACKCP_GUIDANCE_PREDECESSOR = '0f26601ea2a862af764224b805efdc2383a5a002'
+BETA2_STACKCP_GUIDANCE_PREDECESSOR_TREE = '8e8c8672f5cb64f14176d3a9fb73d848fbbf52cc'
+BETA2_STACKCP_GUIDANCE_SOURCE = 'cd40279984d70333cb6b1df0a350d2b714ecb4e7'
+BETA2_STACKCP_GUIDANCE_SOURCE_TREE = '70e5e6debd2a7ac3d578cc8cb8ad08f8debfc93b'
+BETA2_STACKCP_GUIDANCE_PATHS = frozenset((
+    'site/app/providers/stackcp_assignments.php',
+    'site/install/inventory.generated.php',
+))
 BETA2_CURRENT_REPAIR_PATHS = (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS
                               | BETA2_ARTIFACT_PATHS | BETA2_OWNER_DENIAL_PATHS
                               | BETA2_SANDBOX_HTTPS_PATHS | BETA2_BILLING_HOLD_PATHS
@@ -294,7 +302,7 @@ BETA2_CURRENT_REPAIR_PATHS = (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_P
                               | BETA2_APPOINTMENT_GUIDANCE_PATHS | BETA2_PROVIDER_GUIDANCE_PATHS
                               | BETA2_PROVIDER_RECOVERY_PATHS | BETA2_DOMAIN_GUIDANCE_PATHS
                               | BETA2_CLOUD_DUPLICATE_PATHS | BETA2_REPLY_GUIDANCE_PATHS
-                              | BETA2_CLIENT_GUIDANCE_PATHS | BETA2_INVENTORY_COOLDOWN_PATHS | BETA2_MOBILE_HEADER_PATHS | BETA2_REVISION_CSS_PIN_PATHS)
+                              | BETA2_CLIENT_GUIDANCE_PATHS | BETA2_INVENTORY_COOLDOWN_PATHS | BETA2_MOBILE_HEADER_PATHS | BETA2_REVISION_CSS_PIN_PATHS | BETA2_STACKCP_GUIDANCE_PATHS)
 BETA2_RUNNER_CHECKSUM_FAILED_PROOF = 'f6cc40c2ba88e48dc0e99b78359701848eb5fffb'
 BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE = '3cbccf786cf1da1ccd036a85ede510cb0fd4fd13'
 BETA2_RUNNER_PROFILE_SOURCE = '33ddb384a6c3a340b832dfeedcdb0e7f64ccbe2d'
@@ -3272,7 +3280,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '3146908441fd91bd160af105115e920ebbe5cab9dc18ac2a7cfe9821d23bbb11'
+REGRESSION_SHA256 = 'fdd3725f739ea7ef8cb5512ee08b7f03b58804a05a643cc52dee9bca30b01801'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3838,7 +3846,7 @@ def beta2_proof_head(root, checkout_head):
     """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
     parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     parents = parents.decode().strip().split()
-    if parents == [BETA2_REVISION_CSS_PIN_SOURCE]:
+    if parents == [BETA2_STACKCP_GUIDANCE_SOURCE]:
         return checkout_head
     candidates = []
     first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
@@ -3854,7 +3862,7 @@ def beta2_proof_head(root, checkout_head):
         proof_head = merge_parents[1]
         proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
         proof_parents = proof_parents.decode().strip().split()
-        if proof_parents != [BETA2_REVISION_CSS_PIN_SOURCE]:
+        if proof_parents != [BETA2_STACKCP_GUIDANCE_SOURCE]:
             continue
         require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
                 == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
@@ -4323,10 +4331,24 @@ def validate_beta2_source(root):
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_REVISION_CSS_PIN_PREDECESSOR, BETA2_REVISION_CSS_PIN_SOURCE)
             .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_REVISION_CSS_PIN_PATHS)]
-            and git(root, 'show', '-s', '--format=%P', proof_head)
+            and git(root, 'rev-parse', BETA2_STACKCP_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_STACKCP_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_STACKCP_GUIDANCE_PREDECESSOR)
             .decode().strip().split() == [BETA2_REVISION_CSS_PIN_SOURCE]
             and git(root, 'diff', '--name-status', '--no-renames',
-                    BETA2_REVISION_CSS_PIN_SOURCE, proof_head).decode().splitlines()
+                    BETA2_REVISION_CSS_PIN_SOURCE, BETA2_STACKCP_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_STACKCP_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_STACKCP_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_STACKCP_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_STACKCP_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_STACKCP_GUIDANCE_PREDECESSOR, BETA2_STACKCP_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_STACKCP_GUIDANCE_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_STACKCP_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_STACKCP_GUIDANCE_SOURCE, proof_head).decode().splitlines()
             == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
             and git(root, 'diff', '--name-status', '--no-renames',
                     BETA2_SOURCE, proof_head).decode().splitlines()
@@ -4338,7 +4360,7 @@ def validate_beta2_source(root):
     source_entries = entries(root, BETA2_SOURCE)
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
-    billing_repair_entries = entries(root, BETA2_REVISION_CSS_PIN_SOURCE)
+    billing_repair_entries = entries(root, BETA2_STACKCP_GUIDANCE_SOURCE)
     require(BETA2_RUNNER_PROFILE_PATHS <= BETA2_RECEIPT_REPAIR_PATHS
             and BETA2_CATALOG_DISCLOSURE_PATHS <= BETA2_BILLING_REPAIR_PATHS
             and BETA2_IMPORT_REPAIR_PATHS & BETA2_BILLING_REPAIR_PATHS == {INVENTORY}
@@ -4361,7 +4383,9 @@ def validate_beta2_source(root):
             and BETA2_INVENTORY_COOLDOWN_PATHS & BETA2_CLIENT_GUIDANCE_PATHS == {INVENTORY}
             and BETA2_MOBILE_HEADER_PATHS & BETA2_INVENTORY_COOLDOWN_PATHS == {INVENTORY}
             and not BETA2_REVISION_CSS_PIN_PATHS & BETA2_MOBILE_HEADER_PATHS
-            and len(BETA2_CURRENT_REPAIR_PATHS) == 41
+            and BETA2_STACKCP_GUIDANCE_PATHS & BETA2_MOBILE_HEADER_PATHS == {INVENTORY}
+            and not BETA2_STACKCP_GUIDANCE_PATHS & BETA2_REVISION_CSS_PIN_PATHS
+            and len(BETA2_CURRENT_REPAIR_PATHS) == 42
             and BETA2_CURRENT_REPAIR_PATHS <= set(base_entries)
             and not BETA2_CURRENT_REPAIR_PATHS & (additions | BETA2_PROOF_PATHS
                                                 | BETA2_RECEIPT_REPAIR_PATHS),
@@ -4372,7 +4396,7 @@ def validate_beta2_source(root):
     for path in sorted(modified | additions | BETA2_REPAIR_PATHS
                        | BETA2_RECEIPT_REPAIR_PATHS | BETA2_CURRENT_REPAIR_PATHS):
         if path in BETA2_CURRENT_REPAIR_PATHS:
-            live_ref = BETA2_REVISION_CSS_PIN_SOURCE
+            live_ref = BETA2_STACKCP_GUIDANCE_SOURCE
             expected_entries = billing_repair_entries
         elif path in BETA2_RECEIPT_REPAIR_PATHS:
             live_ref = BETA2_RUNNER_PROFILE_SOURCE
@@ -4463,7 +4487,7 @@ def beta2_projected_bytes(root, path, current):
     if path in BETA2_PROOF_PATHS:
         live_ref = _BETA2_PROOF_HEAD
     elif path in BETA2_CURRENT_REPAIR_PATHS:
-        live_ref = BETA2_REVISION_CSS_PIN_SOURCE
+        live_ref = BETA2_STACKCP_GUIDANCE_SOURCE
     elif path in BETA2_RECEIPT_REPAIR_PATHS:
         live_ref = BETA2_RUNNER_PROFILE_SOURCE
     elif path in BETA2_REPAIR_PATHS:
@@ -5063,7 +5087,7 @@ def beta2_projected_index_entries(root, index_entries):
     repair_entries = entries(root, BETA2_REPAIR_SOURCE)
     receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
     proof_entries = entries(root, _BETA2_PROOF_HEAD)
-    billing_repair_entries = entries(root, BETA2_REVISION_CSS_PIN_SOURCE)
+    billing_repair_entries = entries(root, BETA2_STACKCP_GUIDANCE_SOURCE)
     for path in BETA2_CURRENT_REPAIR_PATHS:
         require(projected.get(path) == billing_repair_entries[path]
                 and _BETA2_WORKTREE_OIDS.get(path)
