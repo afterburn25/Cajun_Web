@@ -1,0 +1,116 @@
+name: Gate 1 six-product issuer qualification
+on:
+  push:
+    branches: [qualification/gate1-six-product-evidence-20261223]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate1-six-product-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installed:
+    name: Real Cajun API and six installed Adult Core products
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      database:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-root-only
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: afterburn25/Adult_Core
+          ref: 06d511495c51782463dab18bdf578230cc1a1e9e
+          persist-credentials: false
+          path: adult
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: afterburn25/Cajun_Web
+          ref: 4b53e508b538274453956d160003bacd5dc69ef4
+          persist-credentials: false
+          path: cajun
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, zip
+          coverage: none
+      - name: Provision empty local fixture databases
+        env:
+          DATABASE_CONTAINER: ${{ job.services.database.id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "CREATE DATABASE cwp_core_e2e CHARACTER SET utf8mb4;"
+            echo "CREATE USER 'cwp_e2e'@'%' IDENTIFIED BY 'disposable-cwp-only';"
+            echo "GRANT ALL ON cwp_core_e2e.* TO 'cwp_e2e'@'%';"
+            echo "CREATE USER 'adult_e2e'@'%' IDENTIFIED BY 'disposable-adult-only';"
+            for number in 1 2 3 4 5 6; do
+              echo "CREATE DATABASE adult_cwp_e2e_${number} CHARACTER SET utf8mb4;"
+              echo "GRANT ALL ON adult_cwp_e2e_${number}.* TO 'adult_e2e'@'%';"
+            done
+          } | docker exec -i -e MYSQL_PWD=disposable-root-only "$DATABASE_CONTAINER" mariadb -uroot
+      - name: Lint and run the installed licensing scenarios
+        working-directory: adult
+        env:
+          AC_CWP_E2E: disposable-local-only
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '06d511495c51782463dab18bdf578230cc1a1e9e'
+          test "$(git -C ../cajun rev-parse HEAD)" = '4b53e508b538274453956d160003bacd5dc69ef4'
+          test "$(git -C ../cajun rev-parse 'HEAD^{tree}')" = '178d66d2dd88a39230332887cc18bfe3d587b1d7'
+          python3 -B - <<'PY'
+          from pathlib import Path
+          path = Path('tests/cwp_issuer_end_to_end.py')
+          source = path.read_bytes()
+          prior = b'CAJUN_SOURCE = "6a881fe850e8071e5252d570a8db8b3b83c73430"'
+          assert source.count(prior) == 1
+          path.write_bytes(source.replace(prior, b'CAJUN_SOURCE = "4b53e508b538274453956d160003bacd5dc69ef4"', 1))
+          PY
+          php -l ../cajun/site/app/licenses/service.php
+          php -l ../cajun/site/app/billing/software_subscriptions.php
+          php -l ../cajun/site/app/billing/authorize_net_webhooks.php
+          php -l ../cajun/site/app/billing/software_subscription_settle.php
+          php -l ../cajun/site/app/billing/software_payment_review.php
+          php -l ../cajun/site/app/billing/software_subscription_enroll.php
+          php -l ../cajun/site/app/billing/software_subscription_cancel.php
+          php -l ../cajun/site/app/billing/notifications.php
+          php -l ../cajun/site/app/licenses/software_grants.php
+          php -l ../cajun/site/database/schema/software_commerce_schema.php
+          php -l ../cajun/site/database/migrations/software_commerce_migrate.php
+          php -l ../cajun/site/admin/views/studio/licenses.php
+          php -l ../cajun/site/portal/views/software.php
+          python3 -B - <<'PY'
+          import ast
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path('../cajun')
+          receipt = json.loads((root / 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json').read_bytes())
+          for kind, filename in (
+              ('verifier', 'combined_source_composition.py'),
+              ('regression', 'combined_source_composition_test.py'),
+          ):
+              content = (root / 'tests' / filename).read_bytes()
+              ast.parse(content, filename)
+              assert hashlib.sha256(content).hexdigest() == receipt[f'{kind}_sha256'], filename
+          print('PASS Cajun source proof syntax and exact receipt hashes')
+          PY
+          python3 -B ../cajun/tests/release_127_upgrade_guards.py --report "$RUNNER_TEMP/cajun-release127-upgrade-guards.json"
+          php ../cajun/tests/software_subscription_event_contract.php
+          php -l tests/fixtures/cwp_e2e_issuer.php
+          php -l tests/fixtures/cwp_e2e_consumer.php
+          php -l tests/fixtures/cwp_e2e_generic.php
+          python3 -m py_compile tests/cwp_issuer_end_to_end.py
+          python3 -B tests/cwp_issuer_end_to_end.py ../cajun
