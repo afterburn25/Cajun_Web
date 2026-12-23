@@ -1,0 +1,71 @@
+name: Verify paid-off fixture and portable Account checks
+on:
+  push:
+    branches: [qualification/payoff-fixture-portable-20261223]
+permissions:
+  contents: read
+concurrency:
+  group: payoff-fixture-portable-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.4']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 58428d337373e43532d51b2055b7c5c8639883ae
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, dom, gd, mbstring, pdo_mysql, xml, zip
+          coverage: none
+      - name: Reproduce the preceding fixture failure on exact application source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '58428d337373e43532d51b2055b7c5c8639883ae'
+          test "$(git rev-parse 'HEAD^{tree}')" = 'a4f2713e7f2af589f981f4ab5aa544e6e6a9b5d9'
+          mkdir -p qa/payoff-portable
+          trap 'rm -f tests/.payoff-predecessor-diagnostic.php' EXIT
+          git show '4b53e508b538274453956d160003bacd5dc69ef4:tests/license_paid_off_guard.php' > tests/.payoff-predecessor-diagnostic.php
+          if php tests/.payoff-predecessor-diagnostic.php > qa/payoff-portable/predecessor.json; then
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("qa/payoff-portable/predecessor.json").read_text())
+          assert not report["passed"]
+          assert report["failure"] == 'Class "AdminCorrectiveException" not found'
+          assert len(report["checks"]) == 15
+          print("Reproduced the missing exception class on the exact predecessor fixture")
+          PY
+      - name: Run the corrected fixture and all retained portable checks
+        run: |
+          set -euo pipefail
+          php -l tests/license_paid_off_guard.php
+          php tests/license_paid_off_guard.php > qa/payoff-portable/fixed.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("qa/payoff-portable/fixed.json").read_text())
+          assert result["passed"] and len(result["checks"]) == 24
+          assert all(check["passed"] for check in result["checks"])
+          print("All 24 existing paid-off mutation and rollback assertions passed")
+          PY
+          python3 -B tools/integration/portable_checks.py --root . --out qa/payoff-portable/suites
+          git diff --exit-code
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Retain exact portable test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: payoff-portable-php${{ matrix.php }}-58428d337373e43532d51b2055b7c5c8639883ae
+          path: qa/payoff-portable/**
+          retention-days: 14
