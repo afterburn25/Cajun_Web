@@ -316,7 +316,7 @@ function license_deactivate(int $licenseId, int $actor = 0): void {
     license_transaction(function() use ($licenseId, $actor): void {
         license_lock($licenseId);
         if (license_paid_off_lock($licenseId)) {
-            throw new RuntimeException('This financed license is permanently unlocked after full payoff and cannot be deactivated.');
+            throw new AdminCorrectiveException('This financed license is permanently unlocked after full payoff and cannot be deactivated.');
         }
         query('UPDATE ' . table('website_licenses') . ' SET is_active = 0, updated_at = ? WHERE id = ?',
             [gmdate('Y-m-d H:i:s'), $licenseId]);
