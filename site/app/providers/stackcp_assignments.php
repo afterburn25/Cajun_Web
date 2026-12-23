@@ -39,7 +39,7 @@ function provider_stackcp_assignment_change(string $profileId,int $packageId,str
     return staff_locked(fn()=>staff_transaction(function()use($profileId,$packageId,$expectedReview,$linkId,$identity,$revoke,$password):array {
         $actor=provider_settings_owner($password);provider_stackcp_hex($expectedReview,64);$vault=provider_stackcp_vault();$c=provider_stackcp_assignment_context($profileId,$packageId,$vault);
         if (!$c['prepared']) throw new RuntimeException('Prepare StackCP assignment storage first.');
-        if (!hash_equals($c['review_sha256'],$expectedReview)) throw new RuntimeException('StackCP assignment or account authority changed. Reload the owner form.');
+        if (!hash_equals($c['review_sha256'],$expectedReview)) throw new AdminCorrectiveException('StackCP assignment or account authority changed. Reload the owner form.');
         $old=$c['document'];
         if ($revoke) {
             if ($old===null || $linkId!==$old['link_id'] || $identity!==$old['stack_identity']) throw new InvalidArgumentException('Review the original StackCP draft before revoking it.');

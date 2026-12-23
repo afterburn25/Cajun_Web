@@ -49,11 +49,11 @@ function ledger_receive(int $invoice,int $amount,string $method,string $referenc
         if($old){if((int)$old['actor_id']!==(int)$actor['id']||$old['kind']!=='manual'||!hash_equals($old['request_hash'],$hash))throw new RuntimeException('This receipt request was already used with different details.');return (int)$old['id'];}
         $i=ledger_invoice($invoice);$balance=ledger_balance($i);
         if($i['status']!=='issued'||(int)$i['active']!==1||$i['currency']!=='USD'||(int)$i['amount_cents']>99999999)throw new RuntimeException('Choose an issued USD invoice for an active client.');
-        if(!hash_equals(ledger_review_hash($i),$review))throw new RuntimeException('The invoice balance changed. Reload and review before recording payment.');
+        if(!hash_equals(ledger_review_hash($i),$review))throw new AdminCorrectiveException('The invoice balance changed. Reload and review before recording payment.');
         if($amount>$balance['due_cents'])throw new RuntimeException('The receipt exceeds the remaining invoice balance. No payment was recorded.');
         attempts_assert_clear($invoice);ledger_hosting_attempt_assert_clear($invoice);
         $external=hash('sha256',$method.'|'.strtolower(preg_replace('/\s+/',' ',$reference)));
-        if(one('SELECT p.id FROM '.table('invoice_payments').' p LEFT JOIN '.table('invoice_payments')." r ON r.reversal_of=p.id WHERE p.invoice_id=? AND p.kind='manual' AND p.external_hash=? AND r.id IS NULL",[$invoice,$external]))throw new RuntimeException('This external payment reference is already recorded for this invoice.');
+        if(one('SELECT p.id FROM '.table('invoice_payments').' p LEFT JOIN '.table('invoice_payments')." r ON r.reversal_of=p.id WHERE p.invoice_id=? AND p.kind='manual' AND p.external_hash=? AND r.id IS NULL",[$invoice,$external]))throw new AdminCorrectiveException('This external payment reference is already recorded for this invoice.');
         $id=ledger_insert($i,(int)$actor['id'],'manual',$amount,$method,$reference,$date,$key,$hash,$external);
         $paid=$balance['paid_cents']+$amount;$full=$paid===(int)$i['amount_cents'];
         query('UPDATE '.table('studio_invoices').' SET status=?,paid_note=?,paid_at=? WHERE id=?',[$full?'paid':'issued',$full?'Payment history entry '.$id:'',$full?gmdate('Y-m-d H:i:s'):null,$invoice]);

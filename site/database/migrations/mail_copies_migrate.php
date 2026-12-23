@@ -53,7 +53,7 @@ function mail_copies_migrate():void {
             if($present[$name])mail_copies_validate_schema($name,$sql);
         }
         if($version==='1'&&in_array(false,$present,true))throw new RuntimeException('Sent-copy storage is incomplete. Existing data was preserved.');
-        if($version==='')foreach($present as $name=>$exists)if($exists&&(int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn())throw new RuntimeException('Unrecognized Sent-copy records exist. No data was adopted.');
+        if($version==='')foreach($present as $name=>$exists)if($exists&&(int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn())throw new AdminCorrectiveException('Unrecognized Sent-copy records exist. No data was adopted.');
         foreach($schema as $name=>$sql) {
             if(!$present[$name])db()->exec($sql);
             mail_copies_validate_schema($name,$sql);

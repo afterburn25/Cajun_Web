@@ -186,8 +186,8 @@ function provider_force_ssl_controls_recover_finished(string $requestId,string $
         one('SELECT id FROM '.table('provider_operations').' WHERE idempotency_key=? FOR UPDATE',[$request['grant']['consumed_key']]);
         $request=provider_force_ssl_controls_request($requestId);
         $digest=provider_force_ssl_controls_finished_ledger($request,time());
-        if(!hash_equals($reviewedLedgerHash,$digest))throw new RuntimeException('The reviewed dispatch completion changed. Reload its history.');
-        if(provider_force_ssl_controls_terminal($request)!==null)throw new RuntimeException('This request already has a dispatch record. No recovery is needed.');
+        if(!hash_equals($reviewedLedgerHash,$digest))throw new AdminCorrectiveException('The reviewed dispatch completion changed. Reload its history.');
+        if(provider_force_ssl_controls_terminal($request)!==null)throw new AdminCorrectiveException('This request already has a dispatch record. No recovery is needed.');
         $document=['version'=>1,'request_proof'=>$request['row']['proof'],'phase'=>'attempted','ended_epoch'=>time(),'ledger_sha256'=>$digest,'recovered_from_ledger'=>true];
         $json=provider_force_ssl_json($document);
         $row=['id'=>$requestId,'actor_id'=>(int)$actor['id'],'disposition'=>'attempted','ledger_sha256'=>$digest,'document_json'=>$json,'document_sha256'=>hash('sha256',$json)];

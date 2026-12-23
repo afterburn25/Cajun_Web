@@ -2,6 +2,7 @@
 /** Owner-reviewed versioned ZIPs stored outside the document root. */
 declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
+require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 require_once CWP_CODE_ROOT.'/app/staff/accounts.php';
 
@@ -103,7 +104,7 @@ function software_asset_inspect(string $path):array{
 
 /** Internal composition point; caller must own the staff mutex and transaction. */
 function software_asset_insert_in_transaction(string $sku,string $version,string $title,array $inspected,
-    #[\SensitiveParameter]string $password,bool $customerVisible=true):int{
+    #[\SensitiveParameter]string $password,bool $customerVisible=true,bool $normalizedPackage=false):int{
     $mutex='cwp-staff-'.substr(hash('sha256',config()['db']['name'].'|'.config()['db']['prefix']),0,40);
     if(!db()->inTransaction()||(int)query('SELECT COALESCE(IS_USED_LOCK(?),0)=CONNECTION_ID()',[$mutex])->fetchColumn()!==1)
         throw new LogicException('Software asset saving requires the owning account transaction.');
@@ -116,7 +117,11 @@ function software_asset_insert_in_transaction(string $sku,string $version,string
         ||$title===''||strlen($title)>120)throw new InvalidArgumentException('Enter approved software SKU, version and title.');
     $product=one('SELECT id,family FROM '.table('catalog_products').' WHERE sku=?',[$sku]);
     $legacy=preg_match('/^(?:WEBSITE|SOFTWARE|APP)-[A-Z0-9_-]+$/D',$sku)===1;
-    if(!$product||(($product['family']??'')!=='software'&&!$legacy))
+    $packageIdentity=preg_match('/^SOFTWARE-PACKAGE-[A-F0-9]{24}-(?:FULL|UPGRADE)$/D',$sku)===1;
+    if($normalizedPackage){
+        if($customerVisible||!$packageIdentity||$product||!software_product_model_ready())
+            throw new InvalidArgumentException('Normalized package identity is invalid.');
+    }elseif(!$product||(($product['family']??'')!=='software'&&!$legacy))
         throw new InvalidArgumentException('Choose a registered software catalog product.');
     foreach(['reference','sha256','byte_size'] as $key)if(!array_key_exists($key,$inspected))throw new LogicException('Software ZIP inspection is incomplete.');
     $reference=(string)$inspected['reference'];$sha=(string)$inspected['sha256'];$bytes=(int)$inspected['byte_size'];
@@ -128,8 +133,8 @@ function software_asset_insert_in_transaction(string $sku,string $version,string
     query('INSERT INTO '.table('software_assets').' (sku,version,title,file_path,sha256,byte_size,is_published,released_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
         [$sku,$version,$title,$reference,$sha,$bytes,$customerVisible?1:0,$customerVisible?$now:null,$now]);
     $id=(int)db()->lastInsertId();
-    license_audit((int)$actor['id'],'software.asset.publish',
-        'Published ZIP '.$id.' for '.$sku.' version '.$version.' as '.($customerVisible?'customer-visible':'owner-private'));
+    license_audit((int)$actor['id'],$normalizedPackage?'software.asset.package.retain':'software.asset.publish',
+        ($normalizedPackage?'Retained normalized private package ZIP ':'Published ZIP ').$id.' for '.$sku.' version '.$version.' as '.($customerVisible?'customer-visible':'owner-private'));
     return $id;
 }
 
@@ -151,6 +156,9 @@ function software_asset_visibility(int $assetId,bool $customerVisible,#[\Sensiti
         $actor=staff_owner($password);
         $asset=one('SELECT id,sku,version,is_published,released_at FROM '.table('software_assets').' WHERE id=? FOR UPDATE',[$assetId]);
         if(!$asset)throw new InvalidArgumentException('Software asset not found.');
+        if(software_product_model_ready()&&one('SELECT group_id FROM '.table('software_product_packages').' WHERE asset_id=? LIMIT 1',[$assetId])){
+            throw new RuntimeException('Publish or retire a normalized software release as one reviewed unit.');
+        }
         $current=(int)$asset['is_published']===1;
         if($current===$customerVisible)return false;
         if($customerVisible){

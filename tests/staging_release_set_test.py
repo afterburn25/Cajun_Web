@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -24,11 +25,66 @@ def sha(data: bytes) -> str:
 def run() -> list[dict]:
     checks = []
     passed = lambda name: checks.append({"name": name, "passed": True})
+    licensing_guide = (
+        ROOT / "docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md"
+    ).read_text(encoding="utf-8")
+    adult_core_section = licensing_guide.split(
+        "## Adult Core beta.13 six-product staging catalog\n", 1
+    )[1].split("\n## Issue a license\n", 1)[0]
+    adult_core_rows = (
+        "| `SOFTWARE-ADULT-CORE-LITE` | Lite | One time | Universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-LITE-MONTH` | Lite | Monthly | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-LITE-YEAR` | Lite | Annual | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-PRO` | Pro | One time | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-PRO-MONTH` | Pro | Monthly | Same universal full-install archive |",
+        "| `SOFTWARE-ADULT-CORE-PRO-YEAR` | Pro | Annual | Same universal full-install archive |",
+    )
+    actual_rows = tuple(
+        line for line in adult_core_section.splitlines()
+        if line.startswith("| `SOFTWARE-ADULT-CORE-")
+    )
+    assert actual_rows == adult_core_rows
+    assert "| Exact SKU | Edition | Billing term | Package |" in adult_core_section
+    assert "5dafcd18338834df111402b6d7475c6cb287b8f3" in adult_core_section
+    assert "adult-core-1.0.0-beta.13.zip" in adult_core_section
+    assert "4f9125748535985ddcb1ed12ee8f63bf1e83a4ed2dad7b2cc68f60a0c2b1598b" in adult_core_section
+    assert "Do not\ncopy prices" in adult_core_section
+    assert "Adult Core-specific issuer logic" in adult_core_section
+    assert "Run **Add software** once" in adult_core_section
+    assert "one software group, two editions, six catalog\noffers" in adult_core_section
+    assert "one group-level release automatically shared by every offer" in adult_core_section
+    assert "do not upload six archives or create\nsix release records manually" in adult_core_section
+    assert re.search(r"(?:[$€£]\s*\d|\bUSD\s+\d|\b\d+(?:\.\d{2})?\s+USD\b)", adult_core_section) is None
+    passed("Signed beta.2 guide binds current Adult Core source, six SKUs and one package without prices")
+    workflow = (ROOT / ".github/workflows/private-staging-release.yml").read_text(encoding="utf-8")
+    required_workflow_controls = (
+        "github.ref == 'refs/heads/main'",
+        "github.actor == github.repository_owner",
+        "github.triggering_actor == github.repository_owner",
+        "inputs.exact_main_commit == github.sha",
+        "ref: ${{ inputs.exact_main_commit }}",
+        "CWP_STAGING_PUBLIC_KEY_SHA256",
+        "884429d270ded015e32080a34adf012c17ea1976be2e9548a410c67cff7c9a8a",
+        'tag="v1.28.0-beta.2-private-staging-${GITHUB_SHA:0:12}"',
+        "-F draft=true -F prerelease=true",
+        "gh release download",
+        "jq '.files | length + 3'",
+        'cmp "$source" "$received/$name"',
+        'staging_release_set.py verify --dist "$received"',
+        'rm -- "$RUNNER_TEMP/cwp-staging-private.pem"',
+    )
+    assert all(control in workflow for control in required_workflow_controls)
+    assert "expected_assets=21" not in workflow and "-eq 21" not in workflow
+    artifact_block = workflow.partition(
+        "      - name: Retain verified staging packages as a downloadable Actions artifact")[2].partition(
+            "      - name: Create an unpublished collaborator-private draft")[0]
+    assert "path: dist" in artifact_block and "cwp-staging-private.pem" not in artifact_block
+    passed("Owner-only exact-main draft workflow retains derived-count, fetch-back and private-key boundaries")
     with tempfile.TemporaryDirectory(prefix="cwp-staging-set-test-") as folder:
         temp = Path(folder)
         dist = temp / "dist"
         dist.mkdir()
-        version = "1.28.0-beta.1"
+        version = "1.28.0-beta.2"
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         reports = []
         for kind in ("FULL-PROJECT", "COMPLETE-UPLOAD", "UPDATE"):
