@@ -43,6 +43,7 @@ function database_schema_versions(): array {
         'payment_attempts_schema_version'=>'1',
         'payment_notifications_schema_version'=>'1',
         'payments_schema_version'=>'2',
+        'pipeline_schema_version'=>'1',
         'proposals_schema_version'=>'1',
         'provider_catalog_import_version'=>'1',
         'provider_catalog_variant_version'=>'1',
@@ -105,6 +106,7 @@ function database_schema_recovery_sources(): array {
     return [
         'recurring_billing_checkout_schema_version'=>['preparing-1'],
         'service_plans_checkout_schema_version'=>['preparing-1'],
+        'pipeline_schema_version'=>['preparing-1'],
     ];
 }
 
@@ -201,6 +203,7 @@ function database_schema_migrations(): array {
         'proposals_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version'],'file'=>'database/migrations/proposals_migrate.php','function'=>'proposals_migrate','arguments'=>'password'],
         'support_tickets_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version','support_schema_version'],'file'=>'database/migrations/support_tickets_migrate.php','function'=>'support_tickets_migrate','arguments'=>'password'],
         'website_reviews_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version'],'file'=>'database/migrations/reviews_migrate.php','function'=>'reviews_migrate','arguments'=>'password'],
+        'pipeline_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version'],'note'=>'Creates append-only inquiry stage history. Existing inquiries and private notes are preserved.','file'=>'database/migrations/pipeline_migrate.php','function'=>'pipeline_migrate','arguments'=>'password'],
         'invoice_ledger_schema_version'=>['depends'=>['payments_schema_version'],'note'=>'Imports supported retained paid-invoice balances; it does not send or verify a new payment.','file'=>'database/migrations/ledger_migrate.php','function'=>'ledger_migrate','arguments'=>'password'],
         'payment_attempts_schema_version'=>['depends'=>['payments_schema_version'],'file'=>'database/migrations/attempts_migrate.php','function'=>'attempts_migrate','arguments'=>'password'],
         'payment_notifications_schema_version'=>['depends'=>['payment_attempts_schema_version'],'file'=>'database/migrations/notifications_migrate.php','function'=>'notifications_migrate','arguments'=>'password'],
