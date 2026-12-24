@@ -7,6 +7,8 @@ Produce a private installable staging build for owner usability and commercial a
 ## In scope
 
 - Administration design foundation, organized navigation and contextual help.
+- Administrator dashboard and setup checklist with permission-filtered readiness checks.
+- Email configuration audit and transport test evidence tied to the current configuration.
 - Generic software/edition/offer overview.
 - Five-step generic software creation wizard.
 - Six-step customer/internal license creation wizard.
@@ -17,7 +19,7 @@ Produce a private installable staging build for owner usability and commercial a
 
 ## Out of scope
 
-- Beta.3 dashboard, onboarding checklist, client/project redesign and later catalog/billing improvements.
+- Client and project redesign and later catalog and billing improvements.
 - Beta.4 administration-wide redesign and final visual consistency.
 - Automatic plan switching, hard deletion of used products and automated end-of-support enforcement.
 - Production deployment, public stable release, live charges, live provider provisioning, customer messages, SSH/support access and production-data changes.
