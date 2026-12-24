@@ -100,6 +100,23 @@ def run_browser(env, browser):
         page.goto(dashboard, wait_until='networkidle')
         check('Dashboard ' + label + ' has no horizontal overflow',
               page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        check('Dashboard ' + label + ' keeps the footer readable',
+              page.locator('.admin-footer').evaluate("""footer => {
+                  const style = getComputedStyle(footer);
+                  return parseFloat(style.fontSize) >= 12 && style.color === 'rgb(158, 177, 195)'
+                      && footer.scrollWidth <= footer.clientWidth
+                      && [...footer.children].every(item => item.scrollWidth <= item.clientWidth);
+              }"""))
+        if width <= 600:
+            check('Dashboard ' + label + ' retains the Studio link and full page heading',
+                  page.locator('.admin-breadcrumbs').evaluate("""nav => {
+                      const link = nav.querySelector('a');
+                      const title = nav.querySelector('strong');
+                      const heading = document.querySelector('.admin-title h1');
+                      return link.clientWidth > 0 && link.scrollWidth <= link.clientWidth
+                          && getComputedStyle(title).display === 'none' && heading.clientHeight > 0
+                          && heading.textContent.trim() === title.textContent.trim();
+                  }"""))
         heights = page.locator('.readiness-row').evaluate_all(
             '(rows) => rows.map((row) => row.getBoundingClientRect().height)')
         check('Dashboard ' + label + ' checklist targets remain at least 44 CSS pixels',

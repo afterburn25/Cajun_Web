@@ -192,4 +192,14 @@
 @media (max-width: 600px) {
     .studio-welcome .studio-emblem { display: none; }
     .admin-title > .btn { min-width: 88px; word-break: normal; overflow-wrap: normal; }
+    /* The full page title is already visible in the heading below the bar. */
+    .admin-topbar .admin-breadcrumbs strong { display: none; }
+    .admin-topbar .admin-breadcrumbs a { white-space: nowrap; }
+}
+
+.admin-footer {
+    flex-wrap: wrap;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #9eb1c3;
 }
