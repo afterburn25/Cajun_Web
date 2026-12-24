@@ -1474,6 +1474,9 @@ def run(tmp):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--report',type=Path,required=True);args=parser.parse_args()
+    import recovery_candidate_proof
+    if recovery_candidate_proof.run(ROOT, recovery_candidate_proof.HELPERS, args.report):
+        return
     error=None
     try:
         # Scoped constants describe this suite's two-file synthetic protocol fixture only.

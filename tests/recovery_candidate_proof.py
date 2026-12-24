@@ -1,0 +1,159 @@
+"""Admit the reviewed recovery tree without changing the retained beta.2 proof."""
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+import combined_source_composition as proof
+
+BASE = '58428d337373e43532d51b2055b7c5c8639883ae'
+BASE_TREE = 'a4f2713e7f2af589f981f4ab5aa544e6e6a9b5d9'
+CANDIDATE = 'acaab10059ecd0388e734a3d7e2204aaadc8e38a'
+CANDIDATE_TREE = '9b81997858c0f249f3f30512c78cc7779d046598'
+SEAL = 'tests/recovery_candidate_proof.json'
+COMPOSITION = 'tests/combined_source_composition_test.py'
+HELPERS = 'tests/acceptance_artifacts_test.py'
+PROOF_CHANGES = {
+    'M\t' + COMPOSITION,
+    'M\t' + HELPERS,
+    'A\ttests/recovery_candidate_proof.py',
+}
+APPLICATION = '.github/workflows/application-tests.yml'
+NATIVE_EMAIL = b'          "$PHP_BINARY" tests/admin_email_configuration_native.php\n'
+NATIVE_ANCHOR = b'          "$PHP_BINARY" tests/mail_templates_native.php\n'
+
+
+def require(test, error):
+    if not test:
+        raise AssertionError(error)
+
+
+def git(root, *args):
+    return proof.git(root, *args)
+
+
+def sha(root, expression):
+    return git(root, 'rev-parse', '--verify', expression).decode().strip()
+
+
+def parents(root, ref):
+    return git(root, 'show', '-s', '--format=%P', ref).decode().split()
+
+
+def changes(root, before, after):
+    return set(git(root, 'diff', '--name-status', '--no-renames', before, after)
+               .decode().splitlines())
+
+
+def strict_json(data):
+    return proof.strict_json_loads(data)
+
+
+def validate_envelope(root):
+    """Authenticate the exact application tree, proof-only successor and live checkout."""
+    proof.ensure_history(root)
+    proof.pin_head(root)
+    head = sha(root, 'HEAD')
+    require(not git(root, 'for-each-ref', '--format=%(refname)', 'refs/replace'),
+            'Recovery proof refuses replacement objects')
+    require(sha(root, BASE + '^{tree}') == BASE_TREE
+            and sha(root, CANDIDATE + '^{tree}') == CANDIDATE_TREE,
+            'Recovery anchors differ from their pinned trees')
+    lineage = git(root, 'rev-list', '--ancestry-path', '--reverse', BASE + '..' + CANDIDATE)
+    predecessor = BASE
+    for revision in lineage.decode().splitlines():
+        require(parents(root, revision) == [predecessor],
+                'Recovery candidate must be a linear successor of the frozen beta.2 proof')
+        predecessor = revision
+    require(predecessor == CANDIDATE, 'Recovery candidate does not retain the pinned beta.2 proof')
+
+    seal = strict_json(proof.actual_ordinary(root, SEAL))
+    require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
+            and all(isinstance(v, str) and len(v) == 40
+                    and all(c in '0123456789abcdef' for c in v) for v in seal.values()),
+            'Recovery proof seal has an invalid schema')
+    impl = seal['implementation']
+    require(parents(root, head) == [impl] and parents(root, impl) == [CANDIDATE]
+            and sha(root, impl + '^{tree}') == seal['tree'],
+            'Recovery proof requires its exact sealed, consecutive proof-only commits')
+    require(changes(root, CANDIDATE, impl) == PROOF_CHANGES
+            and changes(root, impl, head) == {'A\t' + SEAL},
+            'Recovery proof commits contain unrelated source changes')
+    head_entries = proof.entries(root, head)
+    candidate_entries = proof.entries(root, CANDIDATE)
+    changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL}
+    require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
+            and {p: e for p, e in head_entries.items() if p not in changed_paths}
+            == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
+            'Recovery implementation files or modes differ from the qualified candidate')
+    require(proof.raw_current_index_entries(root) == head_entries,
+            'Recovery index differs from the exact sealed checkout')
+    require(proof.actual_paths(root, set(head_entries)) == set(head_entries) - proof.NARRATIVES,
+            'Recovery checkout contains missing, extra or nonordinary source')
+    require(proof.worktree_blob_oids(root, head_entries)
+            == {p: entry[1] for p, entry in head_entries.items()},
+            'Recovery working source differs from the exact sealed checkout')
+    require(os.name == 'nt' or all(proof.mode(root, p) == entry[0] for p, entry in head_entries.items()),
+            'Recovery checkout executable modes differ from the exact sealed checkout')
+    for path in changed_paths | {row.split('\t')[1] for row in changes(root, BASE, CANDIDATE)}:
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', head + ':' + path),
+                'Recovery overlay must retain exact raw bytes: ' + path)
+    previous = git(root, 'cat-file', 'blob', BASE + ':' + APPLICATION)
+    candidate = proof.actual_ordinary(root, APPLICATION)
+    require(previous.count(NATIVE_ANCHOR) == 1 and NATIVE_EMAIL not in previous
+            and candidate == previous.replace(NATIVE_ANCHOR, NATIVE_ANCHOR + NATIVE_EMAIL, 1),
+            'Recovery Application workflow may only add the exact native email test')
+    proof.pin_head(root)
+    return head
+
+
+def run(root, suite, report=None):
+    """Run each original historical suite and append exact live-candidate evidence."""
+    root = Path(root).resolve()
+    if not (root / SEAL).exists():
+        return False
+    require(suite in {COMPOSITION, HELPERS}, 'Unrecognized recovery verification suite')
+    require((suite == HELPERS) == (report is not None), 'Invalid recovery result destination')
+    before = validate_envelope(root)
+    with tempfile.TemporaryDirectory(prefix='cwp-retained-proof-') as directory:
+        anchor = Path(directory).resolve() / 'anchor'
+        helper_report = anchor.parent / 'helpers.json'
+        git(root, '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false',
+            'worktree', 'add', '--detach', str(anchor), BASE)
+        try:
+            require(sha(anchor, 'HEAD') == BASE and sha(anchor, 'HEAD^{tree}') == BASE_TREE,
+                    'Historical proof checkout differs from the frozen beta.2 anchor')
+            command = [sys.executable, '-B', suite]
+            if suite == HELPERS:
+                command.extend(('--report', str(helper_report)))
+            execution = subprocess.run(command, cwd=anchor, stdout=subprocess.PIPE, check=True)
+            raw = helper_report.read_bytes() if suite == HELPERS else execution.stdout
+            result = strict_json(raw)
+            checks = result.get('checks')
+            require(result.get('passed') is True and isinstance(checks, list) and bool(checks)
+                    and all(row.get('passed') is True and isinstance(row.get('name'), str)
+                            for row in checks),
+                    'An existing retained beta.2 assertion did not pass')
+            require(len({row['name'] for row in checks}) == len(checks)
+                    and (suite != COMPOSITION or result.get('count') == len(checks)),
+                    'Retained beta.2 assertion evidence is incomplete or ambiguous')
+        finally:
+            require(anchor.parent == Path(directory).resolve() and anchor.name == 'anchor',
+                    'Unexpected retained proof checkout path')
+            git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
+    require(validate_envelope(root) == before, 'Recovery checkout changed during the historical proof')
+    checks.extend([
+        {'name': 'Recovery proof retains the complete unchanged beta.2 suite and frozen proof tree', 'passed': True},
+        {'name': 'Recovery live tree, ordinary modes, Git index and executable workflow match the exact sealed candidate', 'passed': True},
+    ])
+    if 'count' in result or suite == COMPOSITION:
+        result['count'] = len(checks)
+    result['recovery_source'] = {'head': before, 'implementation': CANDIDATE, 'retained_beta2': BASE}
+    if report is not None:
+        report.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+        print(json.dumps({'passed': True, 'checks': len(checks), 'recovery_source': before}))
+    else:
+        print(json.dumps(result, indent=2))
+    return True

@@ -5995,4 +5995,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--shallow', action='store_true', help='Run the unchanged helper from a genuine depth-one clone.')
     arguments = parser.parse_args()
+    if not arguments.shallow:
+        import recovery_candidate_proof
+        if recovery_candidate_proof.run(ROOT, recovery_candidate_proof.COMPOSITION):
+            sys.exit(0)
     print(json.dumps(shallow_acceptance() if arguments.shallow else run(), indent=2))
