@@ -60,7 +60,7 @@ function provider_domain_search_configure(string $id,int $profileRevision,int $r
         $actor=provider_settings_owner($password);
         if(!provider_domain_search_ready())throw new RuntimeException('Prepare domain search storage first.');
         $profile=provider_settings_load($id);$old=provider_domain_search_configuration();
-        if($profileRevision<1||(int)$profile['revision']!==$profileRevision||$revision!==$old['revision']||$revision>=2147483647)throw new RuntimeException('Domain search settings changed. Reload before saving.');
+        if($profileRevision<1||(int)$profile['revision']!==$profileRevision||$revision!==$old['revision']||$revision>=2147483647)throw new AdminCorrectiveException('Domain search settings changed. Reload before saving.');
         $v=['revision'=>$revision+1,'enabled'=>$enabled,'profile_id'=>$id,'profile_revision'=>$profileRevision,'tlds'=>$tlds];
         save_setting('provider_domain_search_configuration',json_encode($v,JSON_THROW_ON_ERROR));
         provider_settings_audit((int)$actor['id'],'domain_search_configured','Search settings revision '.($revision+1).' profile '.$id.' revision '.$profileRevision);
@@ -70,7 +70,7 @@ function provider_domain_search_authority(string $id,int $profileRevision,int $c
     [$actor,$profile]=provider_checks_authority($id,$profileRevision);
     if(!provider_domain_search_ready())throw new RuntimeException('Prepare domain search storage first.');
     $cfg=provider_domain_search_configuration();
-    if(!$cfg['enabled']||$cfg['revision']!==$configRevision||$cfg['profile_id']!==$id||$cfg['profile_revision']!==$profileRevision)throw new RuntimeException('Domain search permission or settings changed. Reload the current form.');
+    if(!$cfg['enabled']||$cfg['revision']!==$configRevision||$cfg['profile_id']!==$id||$cfg['profile_revision']!==$profileRevision)throw new AdminCorrectiveException('Domain search permission or settings changed. Reload the current form.');
     return [$actor,$profile,$cfg];
 }
 /** Internal seam; no endpoint, callback, address or credentials come from an HTTP form. */
@@ -151,9 +151,9 @@ function provider_domain_search_limits(string $profile,int $now):void {
     if(provider_domain_client_family())$sources[]=['provider_domain_client_searches','provider_domain_client_results'];
     $count=0;
     foreach($sources as [$requests,$results]){
-        if(one('SELECT id FROM '.table($requests).' WHERE profile_id=? AND started_epoch>? LIMIT 1',[$profile,$now-30]))throw new RuntimeException('Wait 30 seconds between domain lookups.');
+        if(one('SELECT id FROM '.table($requests).' WHERE profile_id=? AND started_epoch>? LIMIT 1',[$profile,$now-30]))throw new AdminCorrectiveException('Wait 30 seconds between domain lookups.');
         $count+=(int)query('SELECT COUNT(*) FROM '.table($requests).' WHERE profile_id=? AND started_epoch>?',[$profile,$now-3600])->fetchColumn();
-        if(one('SELECT r.id FROM '.table($results).' r JOIN '.table($requests).' s ON s.id=r.id WHERE s.profile_id=? AND r.reason=? AND r.finished_epoch>? LIMIT 1',[$profile,'rate_limited',$now-86400]))throw new RuntimeException('20i limited a recent lookup. Domain searches are paused for 24 hours from that response.');
+        if(one('SELECT r.id FROM '.table($results).' r JOIN '.table($requests).' s ON s.id=r.id WHERE s.profile_id=? AND r.reason=? AND r.finished_epoch>? LIMIT 1',[$profile,'rate_limited',$now-86400]))throw new AdminCorrectiveException('20i limited a recent lookup. Domain searches are paused for 24 hours from that response.');
     }
     if($count>=20)throw new RuntimeException('The shared limit of 20 domain lookups per hour has been reached.');
 }

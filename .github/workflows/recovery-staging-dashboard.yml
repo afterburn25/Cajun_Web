@@ -1,0 +1,145 @@
+name: Recovery staging and dashboard qualification
+on:
+  push:
+    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224]
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: recovery-staging-dashboard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-recovery-root
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: disposable-recovery-fixture
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=12
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_PORT: 33306
+      PHP_BINARY: /usr/bin/php8.3
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: disposable-recovery-fixture
+      CWP_SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare disposable dashboard runtime
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -q
+          sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-gd php8.3-zip
+          python3 -m venv "$RUNNER_TEMP/dashboard-venv"
+          "$RUNNER_TEMP/dashboard-venv/bin/pip" install requests beautifulsoup4 playwright
+          "$RUNNER_TEMP/dashboard-venv/bin/python" -m playwright install --with-deps chromium
+      - name: Exercise native dashboard and exact-source installed browser
+        run: |
+          set -euo pipefail
+          mkdir -p qa test-runtime
+          "$PHP_BINARY" tests/admin_dashboard_contract.php
+          "$PHP_BINARY" tests/admin_dashboard_graph_model.php
+          "$PHP_BINARY" tests/admin_dashboard_installed_seed.php
+          "$RUNNER_TEMP/dashboard-venv/bin/python" -B tests/admin_dashboard_installed.py
+          "$PHP_BINARY" tests/admin_email_configuration_native.php
+          "$PHP_BINARY" tests/admin_dashboard_native.php
+          git diff --exit-code
+          git diff --cached --exit-code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dashboard-qualification-${{ github.sha }}
+          if-no-files-found: ignore
+          path: |
+            qa/admin-dashboard-installed/*.png
+            qa/admin-dashboard-installed/*results.json
+            qa/admin-email-configuration-native.json
+
+  staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and verify a test-signed exact-source set
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B tests/private_staging_artifact_test.py
+          python3 -B tests/private_staging_draft_body_test.py
+          python3 -B tests/staging_release_set_test.py
+          python3 -B tests/release_128_history_guards.py
+          python3 -B tests/build_guards.py
+          python3 -B tools/build.py --commit "$GITHUB_SHA"
+          temp="$RUNNER_TEMP/recovery-staging"
+          umask 077
+          mkdir -p "$temp/upload"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$temp/test-key.pem" 2>/dev/null
+          openssl pkey -in "$temp/test-key.pem" -pubout -outform DER | sha256sum | cut -d ' ' -f 1 > "$temp/key-pin"
+          python3 -B tools/staging_release_set.py assemble --dist dist --commit "$GITHUB_SHA" \
+            --private-key "$temp/test-key.pem" --expected-public-key-sha256 "$(cat "$temp/key-pin")"
+          rm "$temp/test-key.pem"
+          python3 -B tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA" \
+            --expected-public-key-sha256 "$(cat "$temp/key-pin")"
+          openssl rand -hex 32 > "$temp/passphrase"
+          tar -cf "$temp/source.tar" -C dist .
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$temp/passphrase" \
+            --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 \
+            --s2k-count 65011712 --compress-algo none --output "$temp/upload/test-staging.tar.gpg" "$temp/source.tar"
+          printf '%s\n' 'Qualification bundle. Signed with an ephemeral test key; no release was created.' > "$temp/upload/README.txt"
+          (cd "$temp/upload" && sha256sum test-staging.tar.gpg > ENCRYPTED-SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: upload
+        with:
+          name: encrypted-staging-qualification-${{ github.sha }}
+          path: ${{ runner.temp }}/recovery-staging/upload/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Fetch back the immutable archive and verify package bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          temp="$RUNNER_TEMP/recovery-staging"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$temp/metadata.json"
+          jq -e --arg id "$ARTIFACT_ID" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" \
+            '(.id|tostring)==$id and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha and .expired==false' \
+            "$temp/metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$temp/download.zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$temp/download.zip" | sha256sum --check --strict -
+          python3 -B tools/private_staging_artifact.py extract --archive "$temp/download.zip" \
+            --destination "$temp/fetched" --ciphertext-name test-staging.tar.gpg \
+            --expected-ciphertext-size "$(stat -c %s "$temp/upload/test-staging.tar.gpg")"
+          (cd "$temp/fetched" && sha256sum --check --strict ENCRYPTED-SHA256SUMS.txt)
+          gpg --batch --pinentry-mode loopback --passphrase-file "$temp/passphrase" \
+            --decrypt --output "$temp/received.tar" "$temp/fetched/test-staging.tar.gpg"
+          cmp "$temp/source.tar" "$temp/received.tar"
+          mkdir "$temp/received"
+          tar -xf "$temp/received.tar" -C "$temp/received"
+          python3 -B tools/staging_release_set.py verify --dist "$temp/received" --commit "$GITHUB_SHA" \
+            --expected-public-key-sha256 "$(cat "$temp/key-pin")"
+          git diff --exit-code
+          git diff --cached --exit-code

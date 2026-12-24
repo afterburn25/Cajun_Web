@@ -74,15 +74,28 @@ def run_browser(env, browser):
     before = state()
     response = owner.post(url, data=fields, timeout=25)
     check('Catalog import HTTP replay preserves the exact existing product and provenance', response.status_code == 200 and state() == before)
+    fresh = selected(owner.get(url, timeout=15), '4')
+    fresh.update(sku='HTTP-UNAUTHORIZED-FOUR', term='year', confirm='1')
+    check('Forged import fixture targets an unimported observed type and unused SKU',
+          not db('SELECT * FROM pimci_catalog_provider_imports WHERE type_ref=?', ['4'])
+          and not db('SELECT * FROM pimci_catalog_products WHERE sku=?', [fresh['sku']]))
     staff = requests.Session()
     response = submit(staff, login, 'login', {'email': 'import2@example.invalid', 'password': password})
     check('Catalog import ordinary administrator signs in', response.status_code == 200 and 'Sales pipeline' in response.text)
     response = staff.get(url, timeout=15)
     check('Ordinary catalog administrator sees no owner import or image actions', response.status_code == 200 and not soup(response).select('[value^=catalog_import_]'))
     before = state()  # Login has its own audit; compare only the following refused action.
-    denied = dict(fields, csrf=env['token'](response))
+    denied = dict(fresh, csrf=env['token'](response))
     response = staff.post(url, data=denied, timeout=25)
-    check('Forged administrator import fails without changing records', response.status_code == 200 and 'owner account is required' in response.text and state() == before)
+    # Observe both boundaries even if the response message is wrong: do not
+    # mistake an idempotent replay or a short-circuited comparison for denial.
+    unchanged = state() == before
+    no_provider_request = env['provider_server'].calls == calls
+    check('Forged administrator import preserves exact database records and sends no provider request',
+          unchanged and no_provider_request)
+    check('Forged administrator import fails without changing records',
+          response.status_code == 200 and 'An active owner account is required for provider settings.' in response.text
+          and unchanged and no_provider_request)
 
     def image_fields():
         return form_data(form_for(owner.get(edit, timeout=15), 'catalog_import_image'))

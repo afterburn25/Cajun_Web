@@ -81,7 +81,7 @@ try{
     ob_start();admin_breadcrumbs('Licenses & software','studio-licenses');$breadcrumbs=ob_get_clean();
     check('Breadcrumbs expose Studio, category, and current page',str_contains($breadcrumbs,'aria-label="Breadcrumb"')&&str_contains($breadcrumbs,'Catalog &amp; Licensing')&&str_contains($breadcrumbs,'aria-current="page">Licenses &amp; software'));
     ob_start();admin_help('Domain lock','Restricts this license to the specified website domain.');$help=ob_get_clean();
-    check('Contextual help uses native disclosure and a visually hidden accessible name',str_contains($help,'<details class="admin-help">')&&str_contains($help,'aria-label="Help: Domain lock"')&&str_contains($help,'class="sr-only"')&&str_contains($help,'role="note"')&&str_contains($help,'Restricts this license'));
+    check('Contextual help uses the shared native disclosure and a visually hidden accessible name',str_contains($help,'<details class="admin-context-help">')&&str_contains($help,'aria-label="Help: Domain lock"')&&str_contains($help,'class="sr-only"')&&str_contains($help,'role="note"')&&str_contains($help,'Restricts this license'));
     $owner=false;ob_start();admin_navigation('dashboard',['id'=>2],0);$nav=ob_get_clean();
     check('Non-owner navigation does not expose owner licensing',!str_contains($nav,'view=studio-licenses'));
     foreach([[false,false,false],[true,false,false],[true,true,false],[true,true,true]] as $i=>[$ready,$catalogPreparedTest,$softwareReady]){

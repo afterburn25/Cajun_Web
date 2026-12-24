@@ -27,16 +27,16 @@ assert BUILD_SPEC.loader is not None
 BUILD_SPEC.loader.exec_module(BUILD)
 
 DOCUMENTS = {
-    "docs/RELEASE_NOTES_1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-RELEASE-NOTES.md",
-    "docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-INSTALL-UPGRADE.md",
-    "docs/RELEASE_SCOPE_1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-RELEASE-SCOPE.md",
-    "docs/TEST_REPORT_1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-TEST-REPORT.md",
-    "docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.1.md": "CajunWebPro-1.28.0-beta.1-SOFTWARE-LICENSING-ADMIN-GUIDE.md",
+    "docs/RELEASE_NOTES_1.28.0-BETA.2.md": "CajunWebPro-1.28.0-beta.2-RELEASE-NOTES.md",
+    "docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.2.md": "CajunWebPro-1.28.0-beta.2-INSTALL-UPGRADE.md",
+    "docs/RELEASE_SCOPE_1.28.0-BETA.2.md": "CajunWebPro-1.28.0-beta.2-RELEASE-SCOPE.md",
+    "docs/TEST_REPORT_1.28.0-BETA.2.md": "CajunWebPro-1.28.0-beta.2-TEST-REPORT.md",
+    "docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md": "CajunWebPro-1.28.0-beta.2-SOFTWARE-LICENSING-ADMIN-GUIDE.md",
 }
-PUBLIC_KEY = "CajunWebPro-1.28.0-beta.1-STAGING-PUBLIC-KEY.pem"
-CHECKSUMS = "CajunWebPro-1.28.0-beta.1-STAGING-SHA256SUMS.txt"
-SET_MANIFEST = "CajunWebPro-1.28.0-beta.1-STAGING-RELEASE-SET.json"
-SET_SIGNATURE = "CajunWebPro-1.28.0-beta.1-STAGING-RELEASE-SET.sig"
+PUBLIC_KEY = "CajunWebPro-1.28.0-beta.2-STAGING-PUBLIC-KEY.pem"
+CHECKSUMS = "CajunWebPro-1.28.0-beta.2-STAGING-SHA256SUMS.txt"
+SET_MANIFEST = "CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.json"
+SET_SIGNATURE = "CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.sig"
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,180}\Z")
 FINGERPRINT = re.compile(r"[a-f0-9]{64}\Z")
 MINIMUM_RSA_BITS = 3072
@@ -155,7 +155,7 @@ def validate_public_key(public_pem: bytes, expected_fingerprint: str) -> str:
 
 
 def signed_files(version: str) -> set[str]:
-    refuse(version == "1.28.0-beta.1", "This bounded staging contract is only for 1.28.0-beta.1")
+    refuse(version == "1.28.0-beta.2", "This bounded staging contract is only for 1.28.0-beta.2")
     return expected_builder_files(version) | set(DOCUMENTS.values()) | {PUBLIC_KEY}
 
 
@@ -165,7 +165,7 @@ def assemble(dist: Path, commit: str, private_key: Path, expected_fingerprint: s
            "Staging dist must be the repository-root dist directory")
     exact_source(commit)
     version, _ = BUILD.validate_release_outputs(dist, commit)
-    refuse(version == "1.28.0-beta.1", "Unexpected staging version")
+    refuse(version == "1.28.0-beta.2", "Unexpected staging version")
     refuse({p.name for p in dist.iterdir()} == expected_builder_files(version),
            "Unexpected files exist before release-set assembly")
 
@@ -221,7 +221,7 @@ def verify(dist: Path, commit: str, expected_fingerprint: str) -> dict:
     }, "Unexpected staging release-set fields")
     version = manifest["version"]
     refuse(manifest["format"] == "cajunwebpro-private-staging-release-set-v1"
-           and version == "1.28.0-beta.1" and manifest["source_commit"] == commit
+           and version == "1.28.0-beta.2" and manifest["source_commit"] == commit
            and re.fullmatch(r"[a-f0-9]{40}", commit) is not None,
            "Staging release-set identity mismatch")
     refuse(manifest["staging_only"] is True

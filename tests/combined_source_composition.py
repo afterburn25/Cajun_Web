@@ -36,6 +36,329 @@ COMPONENTS = {
 RECEIPT = 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json'
 VERIFIER = 'tests/combined_source_composition.py'
 REGRESSION = 'tests/combined_source_composition_test.py'
+BETA2_BASE = '179b52be4fafa617d3717a1a4571e26c138cda6d'
+BETA2_BASE_TREE = 'c0b9aeab6233e5920ac907b2df0f2dd074e46288'
+BETA2_SOURCE_PARENT = 'f8eb387710a80f0251c5ac88e10d973266dd4db0'
+BETA2_SOURCE = 'd940a8ee4c9314c23654b26c3938f6db3619275a'
+BETA2_SOURCE_TREE = 'ea340eb1fc42c7d8b1286ba3ed725bf698b10333'
+BETA2_FAILED_PROOF = 'c4ff5076c58e83ed34e0242dd428a123fc9c86eb'
+BETA2_FAILED_PROOF_TREE = '06335be9c493a3f75d1dcba243c9d2618ef155ff'
+BETA2_PREVIOUS_PROOF = '3464db84cb41151e2ddfe081c9dacb5715251e30'
+BETA2_PREVIOUS_PROOF_TREE = '54b234ecbecf9f5441a65844c12a19f815e60d14'
+BETA2_REPAIR_SOURCE = '5f0fa16313adf0a7699fa2fc694b8d4427e1030b'
+BETA2_REPAIR_SOURCE_TREE = 'ffa1af7a2edfef43d5095fba8e3683df1233f3e4'
+BETA2_RUNNER_PROOF = '75ec9d8275d69eaffb676b3256d3b2c7d3e991b0'
+BETA2_RUNNER_PROOF_TREE = 'df9f0ceab1df651be8e145a149bed3764a171b62'
+BETA2_RECEIPT_REPAIR_SOURCE = 'bcd52ff1fc5cf49b1d5b813779cbfd89c9d91029'
+BETA2_RECEIPT_REPAIR_SOURCE_TREE = '30c06a4b5d90871b649db3d2de2458e7de2ea82b'
+BETA2_FIXTURE_FAILED_PROOF = 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
+BETA2_FIXTURE_FAILED_PROOF_TREE = '656a79ba91dd3a6a685ae137b53f237d646dcf5a'
+BETA2_CLEANUP_FAILED_PROOF = '3248eb50230790d9cb00da2060ae72d03ee31e9a'
+BETA2_CLEANUP_FAILED_PROOF_TREE = '5024e01f8be901ea619d09fda98fe05b3f998f55'
+BETA2_HTTP_FAILED_PROOF = '910ed48a60aae2298614ccab88da827743360a03'
+BETA2_HTTP_FAILED_PROOF_TREE = 'b94aed41cfe3dd415b92f3a774c5a297857c8244'
+BETA2_CATALOG_REPAIR_SOURCE = '3f274534d69c156a39021765655f40cba3888e45'
+BETA2_CATALOG_REPAIR_SOURCE_TREE = '0381b3815db70b67abc949ca79bba13ffe3da671'
+BETA2_BILLING_REPAIR_SOURCE = '577337dcca7c438ebb8710e184c7c480cf933f00'
+BETA2_BILLING_REPAIR_SOURCE_TREE = 'b6dee4ab28b0175098c7e4b7c7b32773979f84db'
+BETA2_BROWSER_RECEIPT_FAILED_PROOF = 'dc060d6b5ee1717d2c97f7a542f1d68d09575dd7'
+BETA2_BROWSER_RECEIPT_FAILED_PROOF_TREE = '340b7442a7a7ad411f45260fcd7e718ff87c5597'
+BETA2_CATALOG_COMPARISON_PROOF = 'e59936b8e46529679fa7713f517afddac8d2354b'
+BETA2_CATALOG_COMPARISON_PROOF_TREE = 'd143dd9ea7d95dd82d38b348d35f28864e1c733f'
+BETA2_CATALOG_DISCLOSURE_SOURCE = '88e55999da2ea3e35921afbf671e2a99e7e515ee'
+BETA2_CATALOG_DISCLOSURE_SOURCE_TREE = '17444261d6dc9949c10f3ae881f0a3fdcbcbd369'
+BETA2_CATALOG_DISCLOSURE_PATHS = frozenset(('tests/catalog_cases.py',))
+BETA2_CATALOG_REPAIR_PATHS = frozenset((
+    'site/app/billing/catalog.php',
+    'site/install/inventory.generated.php',
+    'tests/catalog_cases.py',
+    'tests/catalog_native.php',
+))
+BETA2_PAYMENT_REPAIR_PATHS = frozenset((
+    'site/app/billing/payments.php',
+    'site/install/inventory.generated.php',
+    'tests/payments_native.php',
+))
+BETA2_BILLING_REPAIR_PATHS = BETA2_CATALOG_REPAIR_PATHS | BETA2_PAYMENT_REPAIR_PATHS
+BETA2_IMPORT_FAILED_PROOF = 'd1056f22cfc244b331cdd5cb24b752ebfc95dec7'
+BETA2_IMPORT_FAILED_PROOF_TREE = '039e95fb1bf485335fe8be4ca3b2abcae1255541'
+BETA2_IMPORT_REPAIR_SOURCE = '2ab3c944ede5b375e89e41e72919aa8cf0ed7202'
+BETA2_IMPORT_REPAIR_SOURCE_TREE = 'deeda76094d9f51092adcae88c1caa08eba183d8'
+BETA2_IMPORT_REPAIR_PATHS = frozenset((
+    'site/app/providers/catalog_import.php',
+    'site/install/inventory.generated.php',
+    'tests/provider_catalog_import_native.php',
+    'tests/provider_catalog_import_batch_native.php',
+))
+BETA2_ARTIFACT_FAILED_PROOF = '49b01e9b9d6a9f8901e9c873636e1e4a56f54ebd'
+BETA2_ARTIFACT_FAILED_PROOF_TREE = '8615af0dd230678b5bf91c0d78ef108568bbac4d'
+BETA2_ARTIFACT_SOURCE = '7f0a019a653f91b144e34226f0af93628c3bae58'
+BETA2_ARTIFACT_SOURCE_TREE = '4b45c19329265f7b4077b4bd1a34cc5b6d36d518'
+BETA2_ARTIFACT_PATHS = frozenset(('tests/acceptance_artifacts_test.py',))
+BETA2_OWNER_DENIAL_FAILED_PROOF = 'd943dff96cf0624db08a2e80dae9d6cceaa02e31'
+BETA2_OWNER_DENIAL_FAILED_PROOF_TREE = 'b4f2e7dbf8528dfeddffbb2ee8ed48cf9b81cbf6'
+BETA2_OWNER_DENIAL_SOURCE = 'dbb3e6379a78d7f006db93a44db2c97fe7e76bb5'
+BETA2_OWNER_DENIAL_SOURCE_TREE = 'aa40c2be62790e4a31ccf4a16399b5742c3d0939'
+BETA2_OWNER_DENIAL_PATHS = frozenset((
+    'site/app/providers/settings.php',
+    'site/install/inventory.generated.php',
+    'tests/provider_catalog_import_cases.py',
+    'tests/provider_catalog_import_native.php',
+))
+BETA2_BROWSER_ARTIFACT_FAILED_PROOF = '9ec3041c8ed805e75f36e4b55050f78b917ad56b'
+BETA2_BROWSER_ARTIFACT_FAILED_PROOF_TREE = '27c976ff3df0c65ea5f9196297e65904c3936227'
+BETA2_BROWSER_ARTIFACT_SOURCE = '4ed2c2fb843c843d5550f8b7731488a0fb0a94d8'
+BETA2_BROWSER_ARTIFACT_SOURCE_TREE = 'a430806185a0c7cfccbbce920f701fce310908ac'
+BETA2_BROWSER_ARTIFACT_PATHS = frozenset(('tests/acceptance_artifacts_test.py',))
+BETA2_SANDBOX_HTTPS_FAILED_PROOF = 'e6b281caebe0291d2f9fd2c2ff4ee1c7c5f67494'
+BETA2_SANDBOX_HTTPS_FAILED_PROOF_TREE = 'f39907fef60502a500c112a5af68fc6f763f6325'
+BETA2_SANDBOX_HTTPS_SOURCE = 'e3d2b3c91b46e2842e3a8cc0af71500e31c16ee1'
+BETA2_SANDBOX_HTTPS_SOURCE_TREE = '9c1bd38461c074e19611a2f69379cae7c6e26336'
+BETA2_SANDBOX_HTTPS_PATHS = frozenset(('site/app/billing/attempts.php', 'site/install/inventory.generated.php'))
+BETA2_BILLING_HOLD_PREDECESSOR = 'b3d95f20efbd493386facc15e79150d5030acb6d'
+BETA2_BILLING_HOLD_PREDECESSOR_TREE = '277ba4129846b2b09509115241a3789ca693e74d'
+BETA2_BILLING_HOLD_SOURCE = '0a1033f49308b29771069e598aea945465541ca4'
+BETA2_BILLING_HOLD_SOURCE_TREE = '9d67c3ca1169101bbedf9d1a4d6c65e5a207c945'
+BETA2_BILLING_HOLD_STATUS_SOURCE = 'a4d3eb5211535902335ba2ab34b4d43e8de540fb'
+BETA2_BILLING_HOLD_STATUS_SOURCE_TREE = 'aa43cdf4fc191c6b409b296dec9cca98d5e571a7'
+BETA2_BILLING_HOLD_PATHS = frozenset((
+    'site/app/billing/software_payment_review.php',
+    'site/app/billing/software_subscription_enroll.php',
+    'site/app/billing/software_subscription_settle.php',
+    'site/app/billing/software_subscriptions.php',
+    'site/app/licenses/software_grants.php',
+    'site/database/migrations/software_commerce_migrate.php',
+    'site/database/schema/software_commerce_schema.php',
+    'site/install/inventory.generated.php',
+    'tests/software_subscription_event_contract.php',
+))
+BETA2_BILLING_HOLD_STATUS_PATHS = frozenset((
+    'site/admin/views/studio/licenses.php',
+    'site/app/billing/software_payment_review.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_BILLING_ORDER_PREDECESSOR = '395114fe1d6584907cf522aa26ba7ff504c966de'
+BETA2_BILLING_ORDER_PREDECESSOR_TREE = '17fcea8d1cba6a1cb557db1d85bfa0f220fc12fc'
+BETA2_BILLING_ORDER_SOURCE = '64a755e86dd469b33e851430c683e6ebdf11f0c0'
+BETA2_BILLING_ORDER_SOURCE_TREE = '5d1dba192a1d9edbe3d690f7947b8ef62a46baf8'
+BETA2_BILLING_ORDER_PATHS = frozenset((
+    'site/app/billing/authorize_net_webhooks.php',
+    'site/app/billing/software_payment_review.php',
+    'site/app/billing/software_subscription_settle.php',
+    'site/app/billing/software_subscriptions.php',
+    'site/database/migrations/software_commerce_migrate.php',
+    'site/database/schema/software_commerce_schema.php',
+    'site/install/inventory.generated.php',
+    'tests/software_subscription_event_contract.php',
+))
+BETA2_BILLING_PORTAL_PREDECESSOR = 'c1df0ec306a0a4c054d1535ed3905c6228bcacd1'
+BETA2_BILLING_PORTAL_PREDECESSOR_TREE = 'aeb167627162949ce08fee8edcc02c1408ad2bf8'
+BETA2_BILLING_PORTAL_SOURCE = '0d06e526fb69ef4287acf0a3e68f4cd0ce0a5a52'
+BETA2_BILLING_PORTAL_SOURCE_TREE = '27ded384dad48ab59644b089d809e666ba1286f9'
+BETA2_BILLING_PORTAL_PATHS = frozenset((
+    'site/install/inventory.generated.php',
+    'site/portal/views/software.php',
+))
+BETA2_BILLING_CANCEL_PREDECESSOR = 'e07bdb66f6dd6d91fa0685871daaaa90964ce0c6'
+BETA2_BILLING_CANCEL_PREDECESSOR_TREE = 'c9329e28e3557dda35a5899a0765d827c84c5281'
+BETA2_BILLING_CANCEL_SOURCE = '4a5116675f4ef6b98c533de6fc5dd3f7e9af6cd6'
+BETA2_BILLING_CANCEL_SOURCE_TREE = '039cb4b60623a884066bf12f60ebabbd1ffafa9f'
+BETA2_BILLING_CANCEL_PATHS = frozenset((
+    'site/app/billing/software_payment_review.php',
+    'site/app/billing/software_subscription_cancel.php',
+    'site/app/billing/software_subscription_enroll.php',
+    'site/database/migrations/software_commerce_migrate.php',
+    'site/database/schema/software_commerce_schema.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_RECEIVER_HTTPS_PREDECESSOR = 'b8c707286c4617c286e73064715ec5471c557573'
+BETA2_RECEIVER_HTTPS_PREDECESSOR_TREE = '7153112db21a6b6514ab77bd7a370269408cd0de'
+BETA2_RECEIVER_HTTPS_SOURCE = '14ab9ab651ff3fd8340b6baa31497a8157e9e368'
+BETA2_RECEIVER_HTTPS_SOURCE_TREE = 'd36e6670d36a5d53ea8a15739e2778fa2fbc3573'
+BETA2_RECEIVER_HTTPS_PATHS = frozenset((
+    'site/app/billing/notifications.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_UPGRADE_RETENTION_PREDECESSOR = '9a7166b1d74fd4f39d30b324e49560c5b24a86da'
+BETA2_UPGRADE_RETENTION_PREDECESSOR_TREE = '95a5b9258a7d78b95192cee68bb28350ac6e3c8f'
+BETA2_UPGRADE_RETENTION_SOURCE = 'd6aa24ffb8240179bdeae7c872d477ebde9c979e'
+BETA2_UPGRADE_RETENTION_SOURCE_TREE = 'e8dcea12b36d96e2df4321038e4063e1c7920d4e'
+BETA2_UPGRADE_RETENTION_PATHS = frozenset((
+    'tests/release_127_upgrade_acceptance.py',
+    'tests/release_127_upgrade_guards.py',
+))
+BETA2_NOTIFICATION_MATCH_PREDECESSOR = '6a881fe850e8071e5252d570a8db8b3b83c73430'
+BETA2_NOTIFICATION_MATCH_PREDECESSOR_TREE = '8f112dd6b5d53a1905cf4666264d1ee75465f059'
+BETA2_NOTIFICATION_MATCH_SOURCE = 'ccba68cded70a9dfc65a210dab752d986d7a66e6'
+BETA2_NOTIFICATION_MATCH_SOURCE_TREE = '710cb53f8b975498e8efa3ff6ddbd7f5bb3cf79e'
+BETA2_NOTIFICATION_MATCH_PATHS = frozenset((
+    'site/app/billing/notifications.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_LEDGER_GUIDANCE_PREDECESSOR = 'dc46a4972c71aee79431238c3708f3476bf3c8a9'
+BETA2_LEDGER_GUIDANCE_PREDECESSOR_TREE = '23ed8c96e81aa6b7cf6b7efb175f26fd9c79d8ad'
+BETA2_LEDGER_GUIDANCE_SOURCE = '5c13741dd5ddcc92deeb735f61c90b7ca053fc72'
+BETA2_LEDGER_GUIDANCE_SOURCE_TREE = '91557130d85019d1ef93068d9b7bee301cde786e'
+BETA2_LEDGER_GUIDANCE_PATHS = frozenset((
+    'site/app/billing/attempts.php',
+    'site/app/billing/ledger.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR = '851ff0e73f0db6568de92af6aceae01f550d6f84'
+BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR_TREE = '9c6d2500ccea56ac9605a4840c848f3771078fb3'
+BETA2_APPOINTMENT_GUIDANCE_SOURCE = 'cfee00a333e80a01b6c01f7e5b4ebed566ba26d6'
+BETA2_APPOINTMENT_GUIDANCE_SOURCE_TREE = 'c46293b84cd76eee46e09c78c7c2fc55ba84a5d9'
+BETA2_APPOINTMENT_GUIDANCE_PATHS = frozenset((
+    'site/app/marketing/appointments.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_PROVIDER_GUIDANCE_PREDECESSOR = '278f694e7479e8b1616e551d461951e0b21e1a12'
+BETA2_PROVIDER_GUIDANCE_PREDECESSOR_TREE = 'a84ac671fb82bb9434dd472f018289afe4be1322'
+BETA2_PROVIDER_GUIDANCE_SOURCE = 'c550756a59badae78c74320bdb7f1c6b0565d9a3'
+BETA2_PROVIDER_GUIDANCE_SOURCE_TREE = '1c6cf63205e2a3274cc9a0cff33bcad8d474207e'
+BETA2_PROVIDER_GUIDANCE_PATHS = frozenset((
+    'site/app/providers/checks.php',
+    'site/app/providers/cloud_assignment.php',
+    'site/app/providers/cloud_links.php',
+    'site/app/providers/settings.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_PROVIDER_RECOVERY_PREDECESSOR = '81970f0a4449079e05f92a9f052f35851e5bdbfa'
+BETA2_PROVIDER_RECOVERY_PREDECESSOR_TREE = '15c1b37aa339430443bafeae397d044d032159ba'
+BETA2_PROVIDER_RECOVERY_SOURCE = '336c0f60c167eb69999cb15dd5fccc83846dd9eb'
+BETA2_PROVIDER_RECOVERY_SOURCE_TREE = '87086c779edd85978533d15479ca0156f8e36a9f'
+BETA2_PROVIDER_RECOVERY_PATHS = frozenset((
+    'site/database/migrations/provider_operations_migrate.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_DOMAIN_GUIDANCE_PREDECESSOR = '70fdaadc8122285ee6f1d14ef8b62cb591cb2add'
+BETA2_DOMAIN_GUIDANCE_PREDECESSOR_TREE = 'ca29b5fbc2153542b7170fb0c49ef47076d452f3'
+BETA2_DOMAIN_GUIDANCE_SOURCE = '886abf413607e5d2f3cf61ff9172287b9d824a3c'
+BETA2_DOMAIN_GUIDANCE_SOURCE_TREE = 'ce8303196acaf960d50d9ee6a16def7d15dfbe49'
+BETA2_DOMAIN_GUIDANCE_PATHS = frozenset((
+    'site/app/providers/domain_search.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_CLOUD_DUPLICATE_PREDECESSOR = '6d02ca017b0b7ebf069b3442bd99e12248eeb0e1'
+BETA2_CLOUD_DUPLICATE_PREDECESSOR_TREE = '781ec04c5eff9f86173a8cc0aeaf89d34ff119cb'
+BETA2_CLOUD_DUPLICATE_SOURCE = 'c6d07339fe9512fd3bdd0c92604ba986b1b01a88'
+BETA2_CLOUD_DUPLICATE_SOURCE_TREE = '53e98b71a0b71ece847d8416f17be5a3157a0ad5'
+BETA2_CLOUD_DUPLICATE_REJECTED_PROOF = 'ad87ef41da9fdf06458a5722adf267f0705d1299'
+BETA2_CLOUD_DUPLICATE_REJECTED_PROOF_TREE = 'c2925561b56108bad3dd1bdebb28282bcede9c33'
+BETA2_CLOUD_DUPLICATE_PATHS = frozenset((
+    'site/app/providers/cloud_sites.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_REPLY_GUIDANCE_PREDECESSOR = '3bb136113b871458131f4191a65e1e6a12098f72'
+BETA2_REPLY_GUIDANCE_PREDECESSOR_TREE = '419711dd1f55744a4b2224b575820eba64bf14fb'
+BETA2_REPLY_GUIDANCE_SOURCE = 'c864bb7c3de49baabe4371a4d20916422757bca1'
+BETA2_REPLY_GUIDANCE_SOURCE_TREE = 'e7789881d5fdb0bb3396189ff5e1e841a82c1fa2'
+BETA2_REPLY_GUIDANCE_PATHS = frozenset((
+    'site/app/mail/replies.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_CLIENT_GUIDANCE_PREDECESSOR = '4aa4b764849766ccf2e3e9614343e24be55661ab'
+BETA2_CLIENT_GUIDANCE_PREDECESSOR_TREE = 'f30a6b0b34120ebbab3d8cb3f541404f69e5e3a6'
+BETA2_CLIENT_GUIDANCE_SOURCE = 'e6cf680ffcff7323b580b1a09ac92e8128ae1071'
+BETA2_CLIENT_GUIDANCE_SOURCE_TREE = '687b215568e82948d606ceca31a8c977cee53f21'
+BETA2_CLIENT_GUIDANCE_PATHS = frozenset((
+    'site/app/clients/accounts.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_INVENTORY_COOLDOWN_PREDECESSOR = 'a8637d77eb8bb848a1d7fb489df3d77a4ffbed57'
+BETA2_INVENTORY_COOLDOWN_PREDECESSOR_TREE = 'aaca40276397441e8522f34d3da99c70bada3daa'
+BETA2_INVENTORY_COOLDOWN_SOURCE = 'e51d77786b500655578e781d673d14c96146c6c3'
+BETA2_INVENTORY_COOLDOWN_SOURCE_TREE = '4c78687b7ac88990055ba2e873e938728224b993'
+BETA2_INVENTORY_COOLDOWN_PATHS = frozenset((
+    'site/app/providers/inventory.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_MOBILE_HEADER_PREDECESSOR = '280a6c01a5adaedf5049a670df10a2bafd477a26'
+BETA2_MOBILE_HEADER_PREDECESSOR_TREE = 'b556a63e1572080b0171639f4f855f339410d0ea'
+BETA2_MOBILE_HEADER_SOURCE = 'ecc779ca7375c07c75e734c9a3bbb93a3eba494d'
+BETA2_MOBILE_HEADER_SOURCE_TREE = '881769cd05df580bf225360cac7f6b73b9b3efc9'
+BETA2_MOBILE_HEADER_PATHS = frozenset((
+    'site/assets/css/admin.css',
+    'site/install/inventory.generated.php',
+))
+BETA2_REVISION_CSS_PIN_PREDECESSOR = 'c0234a2944eb6bd172454c9c66b7fc47ef02854e'
+BETA2_REVISION_CSS_PIN_PREDECESSOR_TREE = 'b2c85af64bda3c60ff1061baa989fda4a86f84c1'
+BETA2_REVISION_CSS_PIN_SOURCE = 'ba076a3c88d11309fca1329d2bbe4c3f535c2909'
+BETA2_REVISION_CSS_PIN_SOURCE_TREE = '813b44b1fe9c8a85746e9263de80b7dbc87cb77b'
+BETA2_REVISION_CSS_PIN_PATHS = frozenset(('tests/revisions/workflow_contract.py',))
+BETA2_STACKCP_GUIDANCE_PREDECESSOR = '0f26601ea2a862af764224b805efdc2383a5a002'
+BETA2_STACKCP_GUIDANCE_PREDECESSOR_TREE = '8e8c8672f5cb64f14176d3a9fb73d848fbbf52cc'
+BETA2_STACKCP_GUIDANCE_SOURCE = 'cd40279984d70333cb6b1df0a350d2b714ecb4e7'
+BETA2_STACKCP_GUIDANCE_SOURCE_TREE = '70e5e6debd2a7ac3d578cc8cb8ad08f8debfc93b'
+BETA2_STACKCP_GUIDANCE_PATHS = frozenset((
+    'site/app/providers/stackcp_assignments.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR = 'ec1bdda12c01e7410b2513ca83b558642fa5b483'
+BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR_TREE = '2e0f559fe188c4088adc36e2a4cced2551411f8a'
+BETA2_LATE_REFUSAL_GUIDANCE_SOURCE = 'fb04dd54ecf97283dce15e44450e46a93e7e50e2'
+BETA2_LATE_REFUSAL_GUIDANCE_SOURCE_TREE = '30dd9ecbe85316300a9f980487dcbc3531225df0'
+BETA2_LATE_REFUSAL_GUIDANCE_PATHS = frozenset((
+    'site/admin/controllers/provider_stackcp_access.php',
+    'site/app/licenses/service.php',
+    'site/install/inventory.generated.php',
+))
+BETA2_PAYOFF_FIXTURE_PREDECESSOR = '4b53e508b538274453956d160003bacd5dc69ef4'
+BETA2_PAYOFF_FIXTURE_PREDECESSOR_TREE = '178d66d2dd88a39230332887cc18bfe3d587b1d7'
+BETA2_PAYOFF_FIXTURE_SOURCE = 'b0b8ab64392ccc96787bdc0f59f6791597a14fb2'
+BETA2_PAYOFF_FIXTURE_SOURCE_TREE = 'f518b196b35f98a45f3076dd8ad0925b226975d8'
+BETA2_PAYOFF_FIXTURE_PATHS = frozenset(('tests/license_paid_off_guard.php',))
+BETA2_CURRENT_REPAIR_PATHS = (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS
+                              | BETA2_ARTIFACT_PATHS | BETA2_OWNER_DENIAL_PATHS
+                              | BETA2_SANDBOX_HTTPS_PATHS | BETA2_BILLING_HOLD_PATHS
+                              | BETA2_BILLING_HOLD_STATUS_PATHS | BETA2_BILLING_ORDER_PATHS | BETA2_BILLING_PORTAL_PATHS | BETA2_BILLING_CANCEL_PATHS | BETA2_RECEIVER_HTTPS_PATHS | BETA2_UPGRADE_RETENTION_PATHS
+                              | BETA2_NOTIFICATION_MATCH_PATHS | BETA2_LEDGER_GUIDANCE_PATHS
+                              | BETA2_APPOINTMENT_GUIDANCE_PATHS | BETA2_PROVIDER_GUIDANCE_PATHS
+                              | BETA2_PROVIDER_RECOVERY_PATHS | BETA2_DOMAIN_GUIDANCE_PATHS
+                              | BETA2_CLOUD_DUPLICATE_PATHS | BETA2_REPLY_GUIDANCE_PATHS
+                              | BETA2_CLIENT_GUIDANCE_PATHS | BETA2_INVENTORY_COOLDOWN_PATHS | BETA2_MOBILE_HEADER_PATHS | BETA2_REVISION_CSS_PIN_PATHS | BETA2_STACKCP_GUIDANCE_PATHS | BETA2_LATE_REFUSAL_GUIDANCE_PATHS | BETA2_PAYOFF_FIXTURE_PATHS)
+BETA2_RUNNER_CHECKSUM_FAILED_PROOF = 'f6cc40c2ba88e48dc0e99b78359701848eb5fffb'
+BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE = '3cbccf786cf1da1ccd036a85ede510cb0fd4fd13'
+BETA2_RUNNER_PROFILE_SOURCE = '33ddb384a6c3a340b832dfeedcdb0e7f64ccbe2d'
+BETA2_RUNNER_PROFILE_SOURCE_TREE = '2899d74b1d3107e0eb2835f195192b3449fae6a3'
+BETA2_RUNNER_PROFILE_PATHS = frozenset((
+    '.github/scripts/prepare_ubuntu_apt.py',
+    'tests/account_notification_workflow_contract.py',
+))
+BETA2_REPAIR_PATHS = frozenset((
+    '.github/scripts/prepare_ubuntu_apt.py',
+    'tests/account_notification_workflow_contract.py',
+    'tools/acceptance-contract.json',
+))
+BETA2_RECEIPT_REPAIR_PATHS = frozenset((
+    '.github/scripts/prepare_ubuntu_apt.py',
+    '.github/workflows/application-tests.yml',
+    '.github/workflows/consolidation-after-backups.yml',
+    '.github/workflows/diagnostic-tests.yml',
+    '.github/workflows/software-release-125-upgrade.yml',
+    'tests/account_notification_workflow_contract.py',
+    'tools/acceptance-contract.json',
+))
+BETA2_PROOF_PATHS = frozenset((RECEIPT, VERIFIER, REGRESSION))
+BETA2_CUSTOMER_PACKAGE_EXCLUSIONS = frozenset((
+    'includes/foundation/mail-receiving/vendor/symfony/clock/Test/ClockSensitiveTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAddressContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailAttachmentCount.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHasHeader.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHeaderSame.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailHtmlBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailSubjectContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/mime/Test/Constraint/EmailTextBodyContains.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation-contracts/Test/TranslatorTest.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/AbstractProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/IncompleteDsnTestTrait.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderFactoryTestCase.php',
+    'includes/foundation/mail-receiving/vendor/symfony/translation/Test/ProviderTestCase.php',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/mail-mime-parser/.github/workflows/tests.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/FUNDING.yml',
+    'includes/foundation/mail-receiving/vendor/zbateson/stream-decorators/.github/workflows/tests.yml',
+))
 INVENTORY = 'site/install/inventory.generated.php'
 REVISION_HISTORY_BASE = '7a976b93cb09342ac834e45996ebd644c63f33f8'
 REVISION_HISTORY_BASE_TREE = 'bfd3bd356b7b3c5386ac9f6ff0128e9de8ea8a6e'
@@ -2971,7 +3294,7 @@ ADAPTERS = frozenset((
 ))
 # BEGIN GENERATED COMPOSITION IDENTITIES
 ADAPTER_SHA256 = {'tests/tickets_integration_contract.py': '2e17ee99dc98038e68fc00b7fcb532f5c42ad4933c0a4e018a88a81afab93fcd', 'tests/account_notification_contract.py': 'f4153275f34e3370f269c21e257501e537c4bd2f8f62fb72b9037ac645a2fef2', 'tests/account_notification_fixture_provenance.py': '1ce3822b9963ff83de10bafbd33759211a08a14b65a7d0587a4d6518523e9828', 'tests/provider_browser_fixture_provenance.py': 'ed680a7fd31ff677ebc173b119c13f43a736f9fefaae0089699572a659da9386'}
-REGRESSION_SHA256 = '7a98459c42ac0eab3e46a59ffb950404e88273c52d1f8738472f4beb2bb86e49'
+REGRESSION_SHA256 = 'f1c3ac8aedad2591c7d9020baee90b890cc942e1d081895b45fe9b3ff37d5424'
 RECEIPT_CONTENT_SHA256 = 'd0c7d3c7c66a56ce6c107a5fb331b9fc2584f7485a79dd53d2c77baec6dd65c4'
 # END GENERATED COMPOSITION IDENTITIES
 
@@ -3074,6 +3397,12 @@ _BLOB_BATCHES = {}
 _ACTIVE_ROOT_KEYS = {}
 _PROJECTION_CACHE_LIMIT = 32768
 _LAST_PROJECTION_CACHE_MAX = 0
+_BETA2_PROJECTION_DEPTH = 0
+_BETA2_WORKTREE_OIDS = {}
+_BETA2_PROOF_HEAD = ''
+_BETA2_PROJECTION_ROOT_KEY = ''
+_BETA2_MODIFIED = frozenset()
+_BETA2_ADDITIONS = frozenset()
 _CONSULTATION_DATE_PROJECTION_DEPTH = 0
 _CONSULTATION_DATE_WORKTREE_OIDS = {}
 _CONSULTATION_DATE_PROOF_HEAD = ''
@@ -3474,8 +3803,11 @@ def cloud_init_diagnostic_projected_bytes(root, path, current):
                  CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob',
                CLOUD_INIT_DIAGNOSTIC_BASE + ':' + path)
+    current = beta2_projected_bytes(root, path, current)
+    projected_actual = beta2_projected_bytes(
+        root, path, actual_ordinary(root, path))
     if current == source:
-        require(actual_ordinary(root, path) == source,
+        require(projected_actual == source,
                 'Current cloud-init diagnostic raw bytes changed before projection: '
                 + path)
         return base
@@ -3499,6 +3831,733 @@ def consultation_date_projection_active(root):
     return True
 
 
+def beta2_source_paths(root):
+    """Return the finite exact beta.2 implementation range."""
+    rows = git(root, 'diff', '--name-status', '--no-renames',
+               BETA2_BASE, BETA2_SOURCE).decode().splitlines()
+    modified = set()
+    additions = set()
+    proof_reset = set()
+    for row in rows:
+        status, path = row.split('\t', 1)
+        if path in BETA2_PROOF_PATHS:
+            require(status == 'M' and path not in proof_reset,
+                    'Unexpected beta.2 proof-reset status: ' + row)
+            proof_reset.add(path)
+            continue
+        require(status in {'A', 'M'}
+                and path not in modified and path not in additions,
+                'Unexpected beta.2 source status: ' + row)
+        (additions if status == 'A' else modified).add(path)
+    require(len(modified) == 144 and len(additions) == 35
+            and proof_reset == BETA2_PROOF_PATHS
+            and not (modified | additions) & BETA2_PROOF_PATHS,
+            'Beta.2 source path inventory changed')
+    return frozenset(modified), frozenset(additions)
+
+
+def beta2_proof_head(root, checkout_head):
+    """Find the one exact beta.2 proof on its branch, merge, or first-parent path."""
+    parents = git(root, 'show', '-s', '--format=%P', checkout_head)
+    parents = parents.decode().strip().split()
+    if parents == [BETA2_PAYOFF_FIXTURE_SOURCE]:
+        return checkout_head
+    candidates = []
+    first_parent = git(root, 'rev-list', '--first-parent', checkout_head)
+    first_parent = first_parent.decode().splitlines()
+    require(first_parent and first_parent[0] == checkout_head
+            and len(first_parent) == len(set(first_parent)),
+            'Beta.2 first-parent history is malformed')
+    for commit in first_parent:
+        merge_parents = git(root, 'show', '-s', '--format=%P', commit)
+        merge_parents = merge_parents.decode().strip().split()
+        if len(merge_parents) != 2 or merge_parents[0] != BETA2_BASE:
+            continue
+        proof_head = merge_parents[1]
+        proof_parents = git(root, 'show', '-s', '--format=%P', proof_head)
+        proof_parents = proof_parents.decode().strip().split()
+        if proof_parents != [BETA2_PAYOFF_FIXTURE_SOURCE]:
+            continue
+        require(git(root, 'rev-parse', commit + '^{tree}').decode().strip()
+                == git(root, 'rev-parse', proof_head + '^{tree}').decode().strip(),
+                'Beta.2 resulting-main merge is not proof-tree-identical')
+        candidates.append(proof_head)
+    require(len(candidates) == 1,
+            'Beta.2 exact proof is missing or ambiguous')
+    return candidates[0]
+
+
+def validate_beta2_source(root):
+    """Authenticate beta.2, retained failures, repairs, and its exact proof."""
+    root = Path(root)
+    require(git(root, 'rev-parse', BETA2_BASE + '^{tree}').decode().strip()
+            == BETA2_BASE_TREE
+            and git(root, 'rev-parse', BETA2_SOURCE + '^{tree}').decode().strip()
+            == BETA2_SOURCE_TREE
+            and git(root, 'rev-parse', BETA2_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_FAILED_PROOF_TREE
+            and git(root, 'rev-parse', BETA2_PREVIOUS_PROOF + '^{tree}')
+            .decode().strip() == BETA2_PREVIOUS_PROOF_TREE
+            and git(root, 'rev-parse', BETA2_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_REPAIR_SOURCE_TREE
+            and git(root, 'rev-parse', BETA2_RUNNER_PROOF + '^{tree}')
+            .decode().strip() == BETA2_RUNNER_PROOF_TREE
+            and git(root, 'rev-parse', BETA2_RECEIPT_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_RECEIPT_REPAIR_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_SOURCE)
+            .decode().strip().split() == [BETA2_SOURCE_PARENT]
+            and git(root, 'show', '-s', '--format=%P', BETA2_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SOURCE, BETA2_FAILED_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', BETA2_PREVIOUS_PROOF)
+            .decode().strip().split() == [BETA2_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_FAILED_PROOF, BETA2_PREVIOUS_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SOURCE, BETA2_PREVIOUS_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', BETA2_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_PREVIOUS_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PREVIOUS_PROOF, BETA2_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_REPAIR_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', BETA2_RUNNER_PROOF)
+            .decode().strip().split() == [BETA2_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_REPAIR_SOURCE, BETA2_RUNNER_PROOF).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', BETA2_RECEIPT_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_RUNNER_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RUNNER_PROOF,
+                    BETA2_RECEIPT_REPAIR_SOURCE).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_RECEIPT_REPAIR_PATHS)],
+            'Beta.2 base, source, preserved failures or repair topology changed')
+    modified, additions = beta2_source_paths(root)
+    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    proof_head = beta2_proof_head(root, checkout_head)
+    require(git(root, 'rev-parse', BETA2_FIXTURE_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_FIXTURE_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_FIXTURE_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_RECEIPT_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RECEIPT_REPAIR_SOURCE, BETA2_FIXTURE_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLEANUP_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_CLEANUP_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLEANUP_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_FIXTURE_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_FIXTURE_FAILED_PROOF, BETA2_CLEANUP_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_HTTP_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_HTTP_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_HTTP_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_CLEANUP_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLEANUP_FAILED_PROOF, BETA2_HTTP_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CATALOG_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_CATALOG_REPAIR_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CATALOG_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_HTTP_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_HTTP_FAILED_PROOF, BETA2_CATALOG_REPAIR_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CATALOG_REPAIR_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BILLING_REPAIR_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_CATALOG_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CATALOG_REPAIR_SOURCE, BETA2_BILLING_REPAIR_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PAYMENT_REPAIR_PATHS)]
+            and git(root, 'rev-parse', BETA2_BROWSER_RECEIPT_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_BROWSER_RECEIPT_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BROWSER_RECEIPT_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_BILLING_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_REPAIR_SOURCE, BETA2_BROWSER_RECEIPT_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CATALOG_COMPARISON_PROOF + '^{tree}')
+            .decode().strip() == BETA2_CATALOG_COMPARISON_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CATALOG_COMPARISON_PROOF)
+            .decode().strip().split() == [BETA2_BROWSER_RECEIPT_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BROWSER_RECEIPT_FAILED_PROOF, BETA2_CATALOG_COMPARISON_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CATALOG_DISCLOSURE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_CATALOG_DISCLOSURE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CATALOG_DISCLOSURE_SOURCE)
+            .decode().strip().split() == [BETA2_CATALOG_COMPARISON_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CATALOG_COMPARISON_PROOF, BETA2_CATALOG_DISCLOSURE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CATALOG_DISCLOSURE_PATHS)]
+            and git(root, 'rev-parse', BETA2_IMPORT_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_IMPORT_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_IMPORT_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_CATALOG_DISCLOSURE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CATALOG_DISCLOSURE_SOURCE, BETA2_IMPORT_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_IMPORT_REPAIR_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_IMPORT_REPAIR_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_IMPORT_REPAIR_SOURCE)
+            .decode().strip().split() == [BETA2_IMPORT_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_IMPORT_FAILED_PROOF, BETA2_IMPORT_REPAIR_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_IMPORT_REPAIR_PATHS)]
+            and git(root, 'rev-parse', BETA2_RUNNER_CHECKSUM_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_RUNNER_CHECKSUM_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_RUNNER_CHECKSUM_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_IMPORT_REPAIR_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_IMPORT_REPAIR_SOURCE, BETA2_RUNNER_CHECKSUM_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_RUNNER_PROFILE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_RUNNER_PROFILE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_RUNNER_PROFILE_SOURCE)
+            .decode().strip().split() == [BETA2_RUNNER_CHECKSUM_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RUNNER_CHECKSUM_FAILED_PROOF, BETA2_RUNNER_PROFILE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_RUNNER_PROFILE_PATHS)]
+            and git(root, 'rev-parse', BETA2_ARTIFACT_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_ARTIFACT_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_ARTIFACT_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_RUNNER_PROFILE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RUNNER_PROFILE_SOURCE, BETA2_ARTIFACT_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_ARTIFACT_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_ARTIFACT_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_ARTIFACT_SOURCE)
+            .decode().strip().split() == [BETA2_ARTIFACT_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_ARTIFACT_FAILED_PROOF, BETA2_ARTIFACT_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_ARTIFACT_PATHS)]
+            and git(root, 'rev-parse', BETA2_OWNER_DENIAL_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_OWNER_DENIAL_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_OWNER_DENIAL_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_ARTIFACT_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_ARTIFACT_SOURCE, BETA2_OWNER_DENIAL_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_OWNER_DENIAL_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_OWNER_DENIAL_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_OWNER_DENIAL_SOURCE)
+            .decode().strip().split() == [BETA2_OWNER_DENIAL_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_OWNER_DENIAL_FAILED_PROOF, BETA2_OWNER_DENIAL_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_OWNER_DENIAL_PATHS)]
+            and git(root, 'rev-parse', BETA2_BROWSER_ARTIFACT_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_BROWSER_ARTIFACT_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BROWSER_ARTIFACT_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_OWNER_DENIAL_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_OWNER_DENIAL_SOURCE, BETA2_BROWSER_ARTIFACT_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_BROWSER_ARTIFACT_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BROWSER_ARTIFACT_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BROWSER_ARTIFACT_SOURCE)
+            .decode().strip().split() == [BETA2_BROWSER_ARTIFACT_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BROWSER_ARTIFACT_FAILED_PROOF, BETA2_BROWSER_ARTIFACT_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_BROWSER_ARTIFACT_PATHS)]
+            and git(root, 'rev-parse', BETA2_SANDBOX_HTTPS_FAILED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_SANDBOX_HTTPS_FAILED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_SANDBOX_HTTPS_FAILED_PROOF)
+            .decode().strip().split() == [BETA2_BROWSER_ARTIFACT_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BROWSER_ARTIFACT_SOURCE, BETA2_SANDBOX_HTTPS_FAILED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_SANDBOX_HTTPS_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_SANDBOX_HTTPS_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_SANDBOX_HTTPS_SOURCE)
+            .decode().strip().split() == [BETA2_SANDBOX_HTTPS_FAILED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SANDBOX_HTTPS_FAILED_PROOF, BETA2_SANDBOX_HTTPS_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_SANDBOX_HTTPS_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_HOLD_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_BILLING_HOLD_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_HOLD_PREDECESSOR)
+            .decode().strip().split() == [BETA2_SANDBOX_HTTPS_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SANDBOX_HTTPS_SOURCE, BETA2_BILLING_HOLD_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_HOLD_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BILLING_HOLD_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_HOLD_SOURCE)
+            .decode().strip().split() == [BETA2_BILLING_HOLD_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_HOLD_PREDECESSOR, BETA2_BILLING_HOLD_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_BILLING_HOLD_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_HOLD_STATUS_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BILLING_HOLD_STATUS_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_HOLD_STATUS_SOURCE)
+            .decode().strip().split() == [BETA2_BILLING_HOLD_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_HOLD_SOURCE, BETA2_BILLING_HOLD_STATUS_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_BILLING_HOLD_STATUS_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_ORDER_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_BILLING_ORDER_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_ORDER_PREDECESSOR)
+            .decode().strip().split() == [BETA2_BILLING_HOLD_STATUS_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_HOLD_STATUS_SOURCE, BETA2_BILLING_ORDER_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_ORDER_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BILLING_ORDER_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_ORDER_SOURCE)
+            .decode().strip().split() == [BETA2_BILLING_ORDER_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_ORDER_PREDECESSOR, BETA2_BILLING_ORDER_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_BILLING_ORDER_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_PORTAL_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_BILLING_PORTAL_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_PORTAL_PREDECESSOR)
+            .decode().strip().split() == [BETA2_BILLING_ORDER_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_ORDER_SOURCE, BETA2_BILLING_PORTAL_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_PORTAL_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BILLING_PORTAL_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_PORTAL_SOURCE)
+            .decode().strip().split() == [BETA2_BILLING_PORTAL_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_PORTAL_PREDECESSOR, BETA2_BILLING_PORTAL_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_BILLING_PORTAL_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_CANCEL_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_BILLING_CANCEL_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_CANCEL_PREDECESSOR)
+            .decode().strip().split() == [BETA2_BILLING_PORTAL_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_PORTAL_SOURCE, BETA2_BILLING_CANCEL_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_BILLING_CANCEL_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_BILLING_CANCEL_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_BILLING_CANCEL_SOURCE)
+            .decode().strip().split() == [BETA2_BILLING_CANCEL_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_CANCEL_PREDECESSOR, BETA2_BILLING_CANCEL_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_BILLING_CANCEL_PATHS)]
+            and git(root, 'rev-parse', BETA2_RECEIVER_HTTPS_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_RECEIVER_HTTPS_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_RECEIVER_HTTPS_PREDECESSOR)
+            .decode().strip().split() == [BETA2_BILLING_CANCEL_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_BILLING_CANCEL_SOURCE, BETA2_RECEIVER_HTTPS_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_RECEIVER_HTTPS_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_RECEIVER_HTTPS_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_RECEIVER_HTTPS_SOURCE)
+            .decode().strip().split() == [BETA2_RECEIVER_HTTPS_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RECEIVER_HTTPS_PREDECESSOR, BETA2_RECEIVER_HTTPS_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_RECEIVER_HTTPS_PATHS)]
+            and git(root, 'rev-parse', BETA2_UPGRADE_RETENTION_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_UPGRADE_RETENTION_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_UPGRADE_RETENTION_PREDECESSOR)
+            .decode().strip().split() == [BETA2_RECEIVER_HTTPS_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_RECEIVER_HTTPS_SOURCE, BETA2_UPGRADE_RETENTION_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_UPGRADE_RETENTION_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_UPGRADE_RETENTION_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_UPGRADE_RETENTION_SOURCE)
+            .decode().strip().split() == [BETA2_UPGRADE_RETENTION_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_UPGRADE_RETENTION_PREDECESSOR, BETA2_UPGRADE_RETENTION_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_UPGRADE_RETENTION_PATHS)]
+            and git(root, 'rev-parse', BETA2_NOTIFICATION_MATCH_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_NOTIFICATION_MATCH_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_NOTIFICATION_MATCH_PREDECESSOR)
+            .decode().strip().split() == [BETA2_UPGRADE_RETENTION_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_UPGRADE_RETENTION_SOURCE, BETA2_NOTIFICATION_MATCH_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_NOTIFICATION_MATCH_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_NOTIFICATION_MATCH_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_NOTIFICATION_MATCH_SOURCE)
+            .decode().strip().split() == [BETA2_NOTIFICATION_MATCH_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_NOTIFICATION_MATCH_PREDECESSOR, BETA2_NOTIFICATION_MATCH_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_NOTIFICATION_MATCH_PATHS)]
+            and git(root, 'rev-parse', BETA2_LEDGER_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_LEDGER_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_LEDGER_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_NOTIFICATION_MATCH_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_NOTIFICATION_MATCH_SOURCE, BETA2_LEDGER_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_LEDGER_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_LEDGER_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_LEDGER_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_LEDGER_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_LEDGER_GUIDANCE_PREDECESSOR, BETA2_LEDGER_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_LEDGER_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_LEDGER_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_LEDGER_GUIDANCE_SOURCE, BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_APPOINTMENT_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_APPOINTMENT_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_APPOINTMENT_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_APPOINTMENT_GUIDANCE_PREDECESSOR, BETA2_APPOINTMENT_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_APPOINTMENT_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_PROVIDER_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_PROVIDER_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_PROVIDER_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_APPOINTMENT_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_APPOINTMENT_GUIDANCE_SOURCE, BETA2_PROVIDER_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_PROVIDER_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_PROVIDER_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_PROVIDER_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_PROVIDER_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PROVIDER_GUIDANCE_PREDECESSOR, BETA2_PROVIDER_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROVIDER_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_PROVIDER_RECOVERY_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_PROVIDER_RECOVERY_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_PROVIDER_RECOVERY_PREDECESSOR)
+            .decode().strip().split() == [BETA2_PROVIDER_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PROVIDER_GUIDANCE_SOURCE, BETA2_PROVIDER_RECOVERY_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_PROVIDER_RECOVERY_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_PROVIDER_RECOVERY_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_PROVIDER_RECOVERY_SOURCE)
+            .decode().strip().split() == [BETA2_PROVIDER_RECOVERY_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PROVIDER_RECOVERY_PREDECESSOR, BETA2_PROVIDER_RECOVERY_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROVIDER_RECOVERY_PATHS)]
+            and git(root, 'rev-parse', BETA2_DOMAIN_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_DOMAIN_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_DOMAIN_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_PROVIDER_RECOVERY_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PROVIDER_RECOVERY_SOURCE, BETA2_DOMAIN_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_DOMAIN_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_DOMAIN_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_DOMAIN_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_DOMAIN_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_DOMAIN_GUIDANCE_PREDECESSOR, BETA2_DOMAIN_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_DOMAIN_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLOUD_DUPLICATE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_CLOUD_DUPLICATE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLOUD_DUPLICATE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_DOMAIN_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_DOMAIN_GUIDANCE_SOURCE, BETA2_CLOUD_DUPLICATE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLOUD_DUPLICATE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_CLOUD_DUPLICATE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLOUD_DUPLICATE_SOURCE)
+            .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLOUD_DUPLICATE_PREDECESSOR, BETA2_CLOUD_DUPLICATE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CLOUD_DUPLICATE_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLOUD_DUPLICATE_REJECTED_PROOF + '^{tree}')
+            .decode().strip() == BETA2_CLOUD_DUPLICATE_REJECTED_PROOF_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLOUD_DUPLICATE_REJECTED_PROOF)
+            .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLOUD_DUPLICATE_SOURCE, BETA2_CLOUD_DUPLICATE_REJECTED_PROOF)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_REPLY_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_REPLY_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_REPLY_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_CLOUD_DUPLICATE_REJECTED_PROOF]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLOUD_DUPLICATE_REJECTED_PROOF, BETA2_REPLY_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted({RECEIPT, VERIFIER})]
+            and git(root, 'rev-parse', BETA2_REPLY_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_REPLY_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_REPLY_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_REPLY_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_REPLY_GUIDANCE_PREDECESSOR, BETA2_REPLY_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_REPLY_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLIENT_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_CLIENT_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLIENT_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_REPLY_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_REPLY_GUIDANCE_SOURCE, BETA2_CLIENT_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_CLIENT_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_CLIENT_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_CLIENT_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_CLIENT_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLIENT_GUIDANCE_PREDECESSOR, BETA2_CLIENT_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_CLIENT_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_INVENTORY_COOLDOWN_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_INVENTORY_COOLDOWN_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_INVENTORY_COOLDOWN_PREDECESSOR)
+            .decode().strip().split() == [BETA2_CLIENT_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_CLIENT_GUIDANCE_SOURCE, BETA2_INVENTORY_COOLDOWN_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_INVENTORY_COOLDOWN_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_INVENTORY_COOLDOWN_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_INVENTORY_COOLDOWN_SOURCE)
+            .decode().strip().split() == [BETA2_INVENTORY_COOLDOWN_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_INVENTORY_COOLDOWN_PREDECESSOR, BETA2_INVENTORY_COOLDOWN_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_INVENTORY_COOLDOWN_PATHS)]
+            and git(root, 'rev-parse', BETA2_MOBILE_HEADER_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_MOBILE_HEADER_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_MOBILE_HEADER_PREDECESSOR)
+            .decode().strip().split() == [BETA2_INVENTORY_COOLDOWN_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_INVENTORY_COOLDOWN_SOURCE, BETA2_MOBILE_HEADER_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_MOBILE_HEADER_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_MOBILE_HEADER_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_MOBILE_HEADER_SOURCE)
+            .decode().strip().split() == [BETA2_MOBILE_HEADER_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_MOBILE_HEADER_PREDECESSOR, BETA2_MOBILE_HEADER_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_MOBILE_HEADER_PATHS)]
+            and git(root, 'rev-parse', BETA2_REVISION_CSS_PIN_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_REVISION_CSS_PIN_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_REVISION_CSS_PIN_PREDECESSOR)
+            .decode().strip().split() == [BETA2_MOBILE_HEADER_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_MOBILE_HEADER_SOURCE, BETA2_REVISION_CSS_PIN_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_REVISION_CSS_PIN_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_REVISION_CSS_PIN_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_REVISION_CSS_PIN_SOURCE)
+            .decode().strip().split() == [BETA2_REVISION_CSS_PIN_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_REVISION_CSS_PIN_PREDECESSOR, BETA2_REVISION_CSS_PIN_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_REVISION_CSS_PIN_PATHS)]
+            and git(root, 'rev-parse', BETA2_STACKCP_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_STACKCP_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_STACKCP_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_REVISION_CSS_PIN_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_REVISION_CSS_PIN_SOURCE, BETA2_STACKCP_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_STACKCP_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_STACKCP_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_STACKCP_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_STACKCP_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_STACKCP_GUIDANCE_PREDECESSOR, BETA2_STACKCP_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_STACKCP_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_STACKCP_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_STACKCP_GUIDANCE_SOURCE, BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_LATE_REFUSAL_GUIDANCE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_LATE_REFUSAL_GUIDANCE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_LATE_REFUSAL_GUIDANCE_SOURCE)
+            .decode().strip().split() == [BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_LATE_REFUSAL_GUIDANCE_PREDECESSOR, BETA2_LATE_REFUSAL_GUIDANCE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_LATE_REFUSAL_GUIDANCE_PATHS)]
+            and git(root, 'rev-parse', BETA2_PAYOFF_FIXTURE_PREDECESSOR + '^{tree}')
+            .decode().strip() == BETA2_PAYOFF_FIXTURE_PREDECESSOR_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_PAYOFF_FIXTURE_PREDECESSOR)
+            .decode().strip().split() == [BETA2_LATE_REFUSAL_GUIDANCE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_LATE_REFUSAL_GUIDANCE_SOURCE, BETA2_PAYOFF_FIXTURE_PREDECESSOR)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'rev-parse', BETA2_PAYOFF_FIXTURE_SOURCE + '^{tree}')
+            .decode().strip() == BETA2_PAYOFF_FIXTURE_SOURCE_TREE
+            and git(root, 'show', '-s', '--format=%P', BETA2_PAYOFF_FIXTURE_SOURCE)
+            .decode().strip().split() == [BETA2_PAYOFF_FIXTURE_PREDECESSOR]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PAYOFF_FIXTURE_PREDECESSOR, BETA2_PAYOFF_FIXTURE_SOURCE)
+            .decode().splitlines() == ['M\t' + path for path in sorted(BETA2_PAYOFF_FIXTURE_PATHS)]
+            and git(root, 'show', '-s', '--format=%P', proof_head)
+            .decode().strip().split() == [BETA2_PAYOFF_FIXTURE_SOURCE]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_PAYOFF_FIXTURE_SOURCE, proof_head).decode().splitlines()
+            == ['M\t' + path for path in sorted(BETA2_PROOF_PATHS)]
+            and git(root, 'diff', '--name-status', '--no-renames',
+                    BETA2_SOURCE, proof_head).decode().splitlines()
+            == ['M\t' + path for path in sorted(
+                BETA2_REPAIR_PATHS | BETA2_RECEIPT_REPAIR_PATHS
+                | BETA2_CURRENT_REPAIR_PATHS | BETA2_PROOF_PATHS)],
+            'Beta.2 proof changed implementation or unrelated source')
+    base_entries = entries(root, BETA2_BASE)
+    source_entries = entries(root, BETA2_SOURCE)
+    repair_entries = entries(root, BETA2_REPAIR_SOURCE)
+    receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
+    billing_repair_entries = entries(root, BETA2_PAYOFF_FIXTURE_SOURCE)
+    require(BETA2_RUNNER_PROFILE_PATHS <= BETA2_RECEIPT_REPAIR_PATHS
+            and BETA2_CATALOG_DISCLOSURE_PATHS <= BETA2_BILLING_REPAIR_PATHS
+            and BETA2_IMPORT_REPAIR_PATHS & BETA2_BILLING_REPAIR_PATHS == {INVENTORY}
+            and not BETA2_ARTIFACT_PATHS & (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS)
+            and BETA2_OWNER_DENIAL_PATHS & (BETA2_BILLING_REPAIR_PATHS | BETA2_IMPORT_REPAIR_PATHS
+                                           | BETA2_ARTIFACT_PATHS)
+            == {INVENTORY, 'tests/provider_catalog_import_native.php'}
+            and BETA2_BROWSER_ARTIFACT_PATHS == BETA2_ARTIFACT_PATHS
+            and BETA2_SANDBOX_HTTPS_PATHS & BETA2_OWNER_DENIAL_PATHS == {INVENTORY}
+            and BETA2_NOTIFICATION_MATCH_PATHS == BETA2_RECEIVER_HTTPS_PATHS
+            and BETA2_LEDGER_GUIDANCE_PATHS & BETA2_SANDBOX_HTTPS_PATHS == BETA2_SANDBOX_HTTPS_PATHS
+            and BETA2_APPOINTMENT_GUIDANCE_PATHS & BETA2_LEDGER_GUIDANCE_PATHS == {INVENTORY}
+            and BETA2_PROVIDER_GUIDANCE_PATHS & BETA2_OWNER_DENIAL_PATHS
+            == {INVENTORY, 'site/app/providers/settings.php'}
+            and BETA2_PROVIDER_RECOVERY_PATHS & BETA2_PROVIDER_GUIDANCE_PATHS == {INVENTORY}
+            and BETA2_DOMAIN_GUIDANCE_PATHS & BETA2_PROVIDER_RECOVERY_PATHS == {INVENTORY}
+            and BETA2_CLOUD_DUPLICATE_PATHS & BETA2_DOMAIN_GUIDANCE_PATHS == {INVENTORY}
+            and BETA2_REPLY_GUIDANCE_PATHS & BETA2_CLOUD_DUPLICATE_PATHS == {INVENTORY}
+            and BETA2_CLIENT_GUIDANCE_PATHS & BETA2_REPLY_GUIDANCE_PATHS == {INVENTORY}
+            and BETA2_INVENTORY_COOLDOWN_PATHS & BETA2_CLIENT_GUIDANCE_PATHS == {INVENTORY}
+            and BETA2_MOBILE_HEADER_PATHS & BETA2_INVENTORY_COOLDOWN_PATHS == {INVENTORY}
+            and not BETA2_REVISION_CSS_PIN_PATHS & BETA2_MOBILE_HEADER_PATHS
+            and BETA2_STACKCP_GUIDANCE_PATHS & BETA2_MOBILE_HEADER_PATHS == {INVENTORY}
+            and not BETA2_STACKCP_GUIDANCE_PATHS & BETA2_REVISION_CSS_PIN_PATHS
+            and BETA2_LATE_REFUSAL_GUIDANCE_PATHS & BETA2_STACKCP_GUIDANCE_PATHS == {INVENTORY}
+            and not BETA2_LATE_REFUSAL_GUIDANCE_PATHS & BETA2_REVISION_CSS_PIN_PATHS
+            and not BETA2_PAYOFF_FIXTURE_PATHS & BETA2_LATE_REFUSAL_GUIDANCE_PATHS
+            and len(BETA2_CURRENT_REPAIR_PATHS) == 45
+            and BETA2_CURRENT_REPAIR_PATHS <= set(base_entries)
+            and not BETA2_CURRENT_REPAIR_PATHS & (additions | BETA2_PROOF_PATHS
+                                                | BETA2_RECEIPT_REPAIR_PATHS),
+            'Beta.2 billing repair path scope changed')
+    proof_entries = entries(root, proof_head)
+    live_index = raw_current_index_entries(root)
+    worktree_oids = {}
+    for path in sorted(modified | additions | BETA2_REPAIR_PATHS
+                       | BETA2_RECEIPT_REPAIR_PATHS | BETA2_CURRENT_REPAIR_PATHS):
+        if path in BETA2_CURRENT_REPAIR_PATHS:
+            live_ref = BETA2_PAYOFF_FIXTURE_SOURCE
+            expected_entries = billing_repair_entries
+        elif path in BETA2_RECEIPT_REPAIR_PATHS:
+            live_ref = BETA2_RUNNER_PROFILE_SOURCE
+            expected_entries = receipt_repair_entries
+        elif path in BETA2_REPAIR_PATHS:
+            live_ref = BETA2_REPAIR_SOURCE
+            expected_entries = repair_entries
+        else:
+            live_ref = BETA2_SOURCE
+            expected_entries = source_entries
+        live = git(root, 'cat-file', 'blob', live_ref + ':' + path)
+        expected = expected_entries[path]
+        require(actual_ordinary(root, path) == live
+                and live_index.get(path) == expected
+                and expected[0] in {'100644', '100755'},
+                'Current beta.2 implementation bytes, index or mode changed: ' + path)
+        if (path in modified or path in BETA2_REPAIR_PATHS
+                or path in BETA2_RECEIPT_REPAIR_PATHS
+                or path in BETA2_CURRENT_REPAIR_PATHS):
+            require(path in base_entries,
+                    'Beta.2 modified path lacks its exact base: ' + path)
+        else:
+            require(path not in base_entries,
+                    'Beta.2 addition unexpectedly exists in its base: ' + path)
+        worktree_oids[path] = expected[1]
+    repair_script = git(root, 'cat-file', 'blob', BETA2_REPAIR_SOURCE
+                        + ':.github/scripts/prepare_ubuntu_apt.py')
+    repair_contract = git(root, 'cat-file', 'blob', BETA2_REPAIR_SOURCE
+                          + ':tests/account_notification_workflow_contract.py')
+    acceptance_contract = json.loads(git(
+        root, 'cat-file', 'blob', BETA2_RECEIPT_REPAIR_SOURCE
+        + ':tools/acceptance-contract.json').decode())
+    base_acceptance_contract = json.loads(git(
+        root, 'cat-file', 'blob', BETA2_BASE
+        + ':tools/acceptance-contract.json').decode())
+    require(repair_script.count(b'410 Client Error: Gone') == 2
+            and repair_script.count(b'api-version=2021-08-01&extended=true') == 2
+            and repair_script.count(b'DataSourceAzure [seed=/var/lib/waagent]') == 2
+            and b'AZURE_IMDS_EXTENDED_TRANSIENT_SEQUENCE' in repair_script
+            and repair_contract.count(b'rejects a missing Azure 410 stage warning') == 1
+            and repair_contract.count(b'rejects an extra Azure 410 stage warning') == 1
+            and repair_contract.count(b'rejects reordered Azure 410 stage warnings') == 1
+            and repair_contract.count(b'rejects a changed Azure 410 response') == 1
+            and repair_contract.count(b'rejects a changed Azure 410 endpoint') == 1
+            and repair_contract.count(b'rejects a changed cached Azure seed') == 1
+            and acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            == base_acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']
+            and acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']['site/app/settings/database_schemas.php']
+            == '265bf95b21a5fdb9c91986f12eb884949fb6f820489cfb843aac539be8fefee0'
+            and acceptance_contract['database_schema_native_command_extension']
+            ['source_sha256']['tests/database_schema_action_policy.php']
+            == 'af06296416c48856b3272ae12bf136812cfced28143a9665de8afa3cb67556bd',
+            'Beta.2 repairs no longer bind the exact Azure profile or complete historical database receipt')
+    for path in sorted(BETA2_PROOF_PATHS):
+        proof = git(root, 'cat-file', 'blob', proof_head + ':' + path)
+        expected = proof_entries[path]
+        require(actual_ordinary(root, path) == proof
+                and live_index.get(path) == expected
+                and expected[0] == '100644',
+                'Current beta.2 proof bytes, index or mode changed: ' + path)
+        worktree_oids[path] = expected[1]
+    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
+            'Current beta.2 installer inventory is not canonical')
+    return worktree_oids, proof_head, modified, additions
+
+
+def beta2_projection_active(root):
+    """Return root-bound authority for the exact beta.2 source range."""
+    if not _BETA2_PROJECTION_DEPTH:
+        return False
+    require(root_key(root) == _BETA2_PROJECTION_ROOT_KEY
+            and _BETA2_PROOF_HEAD
+            and set(_BETA2_WORKTREE_OIDS)
+            == set(_BETA2_MODIFIED | _BETA2_ADDITIONS
+                   | BETA2_REPAIR_PATHS | BETA2_RECEIPT_REPAIR_PATHS
+                   | BETA2_CURRENT_REPAIR_PATHS | BETA2_PROOF_PATHS),
+            'Beta.2 projection authority is not authenticated')
+    return True
+
+
+def beta2_projected_bytes(root, path, current):
+    """Project the authenticated beta.2 source to its qualified-main base."""
+    if not beta2_projection_active(root):
+        return current
+    if path in BETA2_PROOF_PATHS:
+        live_ref = _BETA2_PROOF_HEAD
+    elif path in BETA2_CURRENT_REPAIR_PATHS:
+        live_ref = BETA2_PAYOFF_FIXTURE_SOURCE
+    elif path in BETA2_RECEIPT_REPAIR_PATHS:
+        live_ref = BETA2_RUNNER_PROFILE_SOURCE
+    elif path in BETA2_REPAIR_PATHS:
+        live_ref = BETA2_REPAIR_SOURCE
+    elif path in _BETA2_MODIFIED or path in _BETA2_ADDITIONS:
+        live_ref = BETA2_SOURCE
+    else:
+        return current
+    live_entries = entries(root, live_ref)
+    live = git(root, 'cat-file', 'blob', live_ref + ':' + path)
+    raw = actual_ordinary(root, path)
+    require(_BETA2_WORKTREE_OIDS.get(path) == live_entries[path][1]
+            and raw == live,
+            'Current beta.2 source changed before projection: ' + path)
+    if path in _BETA2_ADDITIONS:
+        raise AssertionError('Beta.2 addition is absent from qualified main: ' + path)
+    base = git(root, 'cat-file', 'blob', BETA2_BASE + ':' + path)
+    if current == live:
+        return base
+    if current == base or current != raw:
+        return current
+    require(current == live, 'Beta.2 source changed before projection: ' + path)
+    return base
+
+
 def admin_nav_state_projection_active(root):
     """Return root-bound authority for the reviewed navigation-state correction."""
     if not _ADMIN_NAV_STATE_PROJECTION_DEPTH:
@@ -3513,10 +4572,11 @@ def admin_nav_state_projection_active(root):
 
 def admin_nav_state_projected_bytes(root, path, current):
     """Restore exact failed-head bytes after authenticating the narrow correction."""
+    current = beta2_projected_bytes(root, path, current)
     if (not admin_nav_state_projection_active(root)
             or path not in ADMIN_NAV_STATE_PATHS):
         return current
-    raw = actual_ordinary(root, path)
+    raw = beta2_projected_bytes(root, path, actual_ordinary(root, path))
     source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
     source = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE + ':' + path)
     require(_ADMIN_NAV_STATE_WORKTREE_OIDS.get(path) == source_entries[path][1]
@@ -3539,10 +4599,11 @@ def admin_nav_state_projected_bytes(root, path, current):
 
 def admin_nav_state_historical_proof_bytes(root, path, current):
     """Expose failed-head proof bytes only to inherited exact-source validators."""
+    current = beta2_projected_bytes(root, path, current)
     if (not admin_nav_state_projection_active(root)
             or path not in ADMIN_NAV_STATE_PROOF_PATHS):
         return current
-    raw = actual_ordinary(root, path)
+    raw = beta2_projected_bytes(root, path, actual_ordinary(root, path))
     base_entries = entries(root, ADMIN_NAV_STATE_BASE)
     proof = raw
     if _ADMIN_NAV_STATE_PROOF_HEAD != ADMIN_NAV_STATE_SOURCE:
@@ -3811,6 +4872,14 @@ def revision_history_bootstrap_projected_bytes(root, path, current):
 
 def ordinary(root, path):
     current = actual_ordinary(root, path)
+    if beta2_projection_active(root) and path in BETA2_PROOF_PATHS:
+        proof_entries = entries(root, _BETA2_PROOF_HEAD)
+        require(_BETA2_WORKTREE_OIDS.get(path) == proof_entries[path][1]
+                and current == git(root, 'cat-file', 'blob',
+                                   _BETA2_PROOF_HEAD + ':' + path),
+                'Current beta.2 self-bound proof changed before ordinary projection: '
+                + path)
+        return current
     current = staging_beta_ordinary_projected_bytes(root, path, current)
     current = consultation_date_projected_bytes(root, path, current)
     current = revision_history_projected_bytes(root, path, current)
@@ -3847,6 +4916,10 @@ def application_bootstrap_projected_bytes(root, path, current):
             and path not in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
             and path != contract):
         return current
+    if not beta2_projection_active(root) and beta2_descendant(root):
+        with beta2_projection(root):
+            return application_bootstrap_projected_bytes(root, path, current)
+    current = beta2_projected_bytes(root, path, current)
     if (path in APPLICATION_BOOTSTRAP_RETENTION_MODIFIED
             and not _APPLICATION_BOOTSTRAP_PROJECTION_DEPTH):
         return current
@@ -3928,7 +5001,7 @@ def mail_schema_count_fix_projected_bytes(root, path, current):
         root, 'cat-file', 'blob', ACTIVITY_INVENTORY_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
     if current == source:
-        actual = actual_ordinary(root, path)
+        actual = beta2_projected_bytes(root, path, actual_ordinary(root, path))
         require(actual == source
                 or (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_MODIFIED
@@ -3936,7 +5009,9 @@ def mail_schema_count_fix_projected_bytes(root, path, current):
                         root, path, actual) == source),
                 'Current mail schema-count raw bytes changed before projection: ' + path)
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if (current == base
+            or current != beta2_projected_bytes(
+                root, path, actual_ordinary(root, path))):
         return current
     require(current == source,
             'Current mail schema-count source changed before predecessor projection: '
@@ -3952,7 +5027,7 @@ def project_mail_schema_count_fix_source(root, path, current):
     source = git(root, 'cat-file', 'blob', ACTIVITY_INVENTORY_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', MAIL_SCHEMA_COUNT_FIX_BASE + ':' + path)
     if current == source:
-        actual = actual_ordinary(root, path)
+        actual = beta2_projected_bytes(root, path, actual_ordinary(root, path))
         require(actual == source
                 or (revision_history_projection_active(root)
                     and path in REVISION_HISTORY_MODIFIED
@@ -3961,7 +5036,9 @@ def project_mail_schema_count_fix_source(root, path, current):
                 'Current mail schema-count raw bytes changed before direct projection: '
                 + path)
         return base
-    if current == base or current != actual_ordinary(root, path):
+    if (current == base
+            or current != beta2_projected_bytes(
+                root, path, actual_ordinary(root, path))):
         return current
     require(current == source,
             'Current mail schema-count source changed before direct projection: ' + path)
@@ -4045,11 +5122,58 @@ def raw_current_index_entries(root):
     return index_entries
 
 
+def beta2_projected_index_entries(root, index_entries):
+    """Project an authenticated beta.2 index snapshot to qualified main."""
+    if not beta2_projection_active(root):
+        return dict(index_entries)
+    projected = dict(index_entries)
+    base_entries = entries(root, BETA2_BASE)
+    source_entries = entries(root, BETA2_SOURCE)
+    repair_entries = entries(root, BETA2_REPAIR_SOURCE)
+    receipt_repair_entries = entries(root, BETA2_RUNNER_PROFILE_SOURCE)
+    proof_entries = entries(root, _BETA2_PROOF_HEAD)
+    billing_repair_entries = entries(root, BETA2_PAYOFF_FIXTURE_SOURCE)
+    for path in BETA2_CURRENT_REPAIR_PATHS:
+        require(projected.get(path) == billing_repair_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path)
+                == billing_repair_entries[path][1],
+                'Beta.2 billing-repair index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in BETA2_RECEIPT_REPAIR_PATHS:
+        require(projected.get(path) == receipt_repair_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path)
+                == receipt_repair_entries[path][1],
+                'Beta.2 receipt-repair index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in BETA2_REPAIR_PATHS - BETA2_RECEIPT_REPAIR_PATHS:
+        require(projected.get(path) == repair_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == repair_entries[path][1],
+                'Beta.2 repair index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in (_BETA2_MODIFIED - BETA2_REPAIR_PATHS
+                 - BETA2_RECEIPT_REPAIR_PATHS - BETA2_CURRENT_REPAIR_PATHS):
+        require(projected.get(path) == source_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == source_entries[path][1],
+                'Beta.2 modified index changed: ' + path)
+        projected[path] = base_entries[path]
+    for path in _BETA2_ADDITIONS:
+        require(projected.get(path) == source_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == source_entries[path][1],
+                'Beta.2 addition index changed: ' + path)
+        projected.pop(path, None)
+    for path in BETA2_PROOF_PATHS:
+        require(projected.get(path) == proof_entries[path]
+                and _BETA2_WORKTREE_OIDS.get(path) == proof_entries[path][1],
+                'Beta.2 proof index changed: ' + path)
+        projected[path] = base_entries[path]
+    return projected
+
+
 def admin_nav_state_projected_index_entries(root, index_entries):
     """Project authenticated implementation index entries to the failed head."""
     if not admin_nav_state_projection_active(root):
         return dict(index_entries)
-    projected = dict(index_entries)
+    projected = beta2_projected_index_entries(root, index_entries)
     base_entries = entries(root, ADMIN_NAV_STATE_BASE)
     source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
     for path in ADMIN_NAV_STATE_MODIFIED:
@@ -4575,6 +5699,18 @@ def validate_receipt(data, verifier):
 def validate_ux09_source(root):
     """Bind the complete UX-09 base-to-source range and its current bytes."""
     root = Path(root)
+    if not beta2_projection_active(root) and (root / '.git').exists():
+        ensure_history(root)
+        current_head = application_bootstrap_raw_head(root)
+        beta2_ancestry = subprocess.run(
+            ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+             BETA2_SOURCE, current_head], cwd=root, capture_output=True)
+        require(beta2_ancestry.returncode in {0, 1}
+                and not beta2_ancestry.stdout and not beta2_ancestry.stderr,
+                'Could not classify beta.2 checkout ancestry for UX-09')
+        if beta2_ancestry.returncode == 0:
+            with beta2_projection(root):
+                return validate_ux09_source(root)
     if not revision_history_projection_active(root) and (root / '.git').exists():
         ensure_history(root)
         current_head = git(root, 'rev-parse', 'HEAD').decode().strip()
@@ -5000,7 +6136,8 @@ def validate_application_bootstrap_source(root):
                 | APPLICATION_BOOTSTRAP_RETENTION_MODIFIED),
             'Application bootstrap retained path map changed')
 
-    head_entries = entries(root, checkout_head)
+    head_entries = entries(
+        root, BETA2_BASE if beta2_projection_active(root) else checkout_head)
     live_index_entries = current_index_entries(root)
     live_index_modes = {path: row[0] for path, row in live_index_entries.items()}
     diagnostic_oids, diagnostic_proof_head = (
@@ -5137,6 +6274,18 @@ def application_bootstrap_authentication(root):
         return _APPLICATION_BOOTSTRAP_WORKTREE_OIDS, _APPLICATION_BOOTSTRAP_PROOF_HEAD
     if not (root / '.git').exists():
         return {}, ''
+    if not beta2_projection_active(root):
+        ensure_history(root)
+        current_head = application_bootstrap_raw_head(root)
+        beta2_ancestry = subprocess.run(
+            ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+             BETA2_SOURCE, current_head], cwd=root, capture_output=True)
+        require(beta2_ancestry.returncode in {0, 1}
+                and not beta2_ancestry.stdout and not beta2_ancestry.stderr,
+                'Could not classify beta.2 checkout ancestry for Application')
+        if beta2_ancestry.returncode == 0:
+            with beta2_projection(root):
+                return application_bootstrap_authentication(root)
     if not revision_history_projection_active(root):
         ensure_history(root)
         current_head = application_bootstrap_raw_head(root)
@@ -9698,9 +10847,25 @@ def project_project_progress_source(root, path, current):
 
 def project_release_127_source(root, path, current):
     """Restore exact pre-release bytes for direct historical consumers."""
-    actual = project_project_workflow_source(root, path, actual_ordinary(root, path))
+    root = Path(root)
+    if not beta2_projection_active(root) and beta2_descendant(root):
+        with beta2_projection(root):
+            return project_release_127_source(root, path, current)
+    if (beta2_projection_active(root)
+            and not revision_history_projection_active(root)
+            and path in REL127_MODIFIED
+            and path in REVISION_HISTORY_MODIFIED
+            and path in MAIL_SCHEMA_COUNT_FIX_PATHS):
+        with revision_history_projection(root):
+            return project_release_127_source(root, path, current)
+    actual = actual_ordinary(root, path)
+    if path in PROJECT_WORKFLOW_MODIFIED and path not in PROJECT_WORKFLOW_DOCS_MODIFIED:
+        actual = beta2_projected_bytes(root, path, actual)
+    actual = project_project_workflow_source(root, path, actual)
     actual = project_project_progress_source(root, path, actual)
     actual = release_127_proof_projected_bytes(root, path, actual)
+    if path in PROJECT_WORKFLOW_MODIFIED and path not in PROJECT_WORKFLOW_DOCS_MODIFIED:
+        current = beta2_projected_bytes(root, path, current)
     if not _PROJECT_WORKFLOW_PROJECTION_DEPTH:
         current = project_project_workflow_source(root, path, current)
     current = project_project_progress_source(root, path, current)
@@ -10802,6 +11967,15 @@ def validate_proof_cache_hardening_source(root):
             'Proof-cache hardening implementation or receipt changed')
 
 
+def current_regression_head(root, current):
+    """Recognize the live proof or its exact beta.2 projected predecessor."""
+    return ((current == ordinary(root, REGRESSION)
+             and digest(current) == REGRESSION_SHA256)
+            or (beta2_projection_active(root)
+                and current == git(root, 'cat-file', 'blob',
+                                   BETA2_BASE + ':' + REGRESSION)))
+
+
 def project_proof_cache_hardening_source(root, path, current):
     """Restore the pre-hardening regression bytes for its older proof source."""
     if path not in PROOF_CACHE_HARDENING_PROJECTED:
@@ -10809,8 +11983,7 @@ def project_proof_cache_hardening_source(root, path, current):
     source = git(root, 'cat-file', 'blob', PROOF_CACHE_HARDENING_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob', PROOF_CACHE_HARDENING_BASE + ':' + path)
     if (path == REGRESSION
-            and ((current == ordinary(root, path)
-                  and digest(current) == REGRESSION_SHA256)
+            and (current_regression_head(root, current)
                  or current == git(root, 'cat-file', 'blob',
                                    DIAGNOSTIC_ARTIFACT_BATCH_BASE + ':' + path))):
         current = source
@@ -10877,8 +12050,7 @@ def project_diagnostic_artifact_batch_source(root, path, current):
     current = project_diagnostic_artifact_failure_evidence_source(
         root, path, current)
     if (path == REGRESSION
-            and ((current == ordinary(root, path)
-                  and digest(current) == REGRESSION_SHA256)
+            and (current_regression_head(root, current)
                  or current == git(root, 'cat-file', 'blob',
                                    DIAGNOSTIC_ARTIFACT_FAILURE_EVIDENCE_BASE
                                    + ':' + path))):
@@ -10979,8 +12151,7 @@ def project_diagnostic_blob_batch_source(root, path, current):
                DIAGNOSTIC_BLOB_BATCH_BASE + ':' + path)
     proof_base = git(root, 'cat-file', 'blob',
                      DIAGNOSTIC_BLOB_LIVE_BINDING_BASE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == proof_base:
         current = source
@@ -11051,8 +12222,7 @@ def project_diagnostic_blob_live_binding_source(root, path, current):
                  DIAGNOSTIC_BLOB_LIVE_BINDING_SOURCE + ':' + path)
     base = git(root, 'cat-file', 'blob',
                DIAGNOSTIC_BLOB_LIVE_BINDING_BASE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == source:
         return base
@@ -11116,8 +12286,7 @@ def project_diagnostic_projection_cache_source(root, path, current):
                DIAGNOSTIC_PROJECTION_CACHE_BASE + ':' + path)
     live_binding_source = git(root, 'cat-file', 'blob',
                               DIAGNOSTIC_BLOB_LIVE_BINDING_SOURCE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == source:
         current = base
@@ -11188,8 +12357,7 @@ def project_diagnostic_projection_cache_race_source(root, path, current):
                DIAGNOSTIC_PROJECTION_CACHE_RACE_BASE + ':' + path)
     prior_source = git(root, 'cat-file', 'blob',
                        DIAGNOSTIC_PROJECTION_CACHE_SOURCE + ':' + path)
-    if (current == ordinary(root, path)
-            and digest(current) == REGRESSION_SHA256):
+    if current_regression_head(root, current):
         current = source
     if current == source:
         current = base
@@ -12155,8 +13323,9 @@ def validate_pr391_recovery_successor(root):
             == [RECEIPT],
             'PR #391 recovery proof changed application source')
     git(root, 'merge-base', '--is-ancestor', PR391_RECOVERY_HEAD, 'HEAD')
+    projected_head = BETA2_BASE if beta2_projection_active(root) else 'HEAD'
     require(set(git(root, 'diff', '--name-only', '--no-renames',
-                    PR391_RECOVERY_HEAD, 'HEAD').decode().splitlines())
+                    PR391_RECOVERY_HEAD, projected_head).decode().splitlines())
             == ({VERIFIER, RECEIPT, REGRESSION} | RUNNER_MIRROR_COMPAT_MODIFIED
                 | RUNNER_MIRROR_PHASE_MODIFIED | RUNNER_MIRROR_PHASE_ADDITIONS
                 | RUNNER_APPLICATION_COMPLETION_MODIFIED
@@ -13419,21 +14588,32 @@ def reconstruct_addition(data, path, current):
 
 def canonical_inventory(root):
     rows = []
-    for target in sorted((root / 'site').rglob('*'), key=lambda item: item.relative_to(root / 'site').as_posix()):
-        require(not target.is_symlink(), 'Symlink in current shipping tree')
-        if target.is_file():
-            path = target.relative_to(root / 'site').as_posix()
-            if (revision_history_projection_active(root)
-                    and 'site/' + path in REVISION_HISTORY_ADDITIONS):
-                continue
-            if (_PROJECT_WORKFLOW_PROJECTION_DEPTH
-                    and 'site/' + path in PROJECT_WORKFLOW_ADDITIONS):
-                continue
-            if (_PROJECT_PROGRESS_PROJECTION_DEPTH
-                    and 'site/' + path in PROJECT_PROGRESS_ADDITIONS):
-                continue
-            if path != 'install/inventory.generated.php':
-                rows.append("    '" + path + "'=>'" + digest(ordinary(root, 'site/' + path)) + "',\n")
+    if beta2_projection_active(root):
+        paths = sorted(path[5:] for path in entries(root, BETA2_BASE)
+                       if path.startswith('site/'))
+    else:
+        paths = []
+        for target in sorted(
+                (root / 'site').rglob('*'),
+                key=lambda item: item.relative_to(root / 'site').as_posix()):
+            require(not target.is_symlink(), 'Symlink in current shipping tree')
+            if target.is_file():
+                paths.append(target.relative_to(root / 'site').as_posix())
+    for path in paths:
+        if (not beta2_projection_active(root)
+                and path in BETA2_CUSTOMER_PACKAGE_EXCLUSIONS):
+            continue
+        if (revision_history_projection_active(root)
+                and 'site/' + path in REVISION_HISTORY_ADDITIONS):
+            continue
+        if (_PROJECT_WORKFLOW_PROJECTION_DEPTH
+                and 'site/' + path in PROJECT_WORKFLOW_ADDITIONS):
+            continue
+        if (_PROJECT_PROGRESS_PROJECTION_DEPTH
+                and 'site/' + path in PROJECT_PROGRESS_ADDITIONS):
+            continue
+        if path != 'install/inventory.generated.php':
+            rows.append("    '" + path + "'=>'" + digest(ordinary(root, 'site/' + path)) + "',\n")
     guard = "<?php\ndeclare(strict_types=1);\nif (!defined('CWP_SETUP') || !defined('CWP_BOOT')) { http_response_code(404); exit; }\n"
     return (guard + 'function setup_expected_files(): array { return [\n' + ''.join(rows) + ']; }\n').encode()
 
@@ -13487,6 +14667,8 @@ def actual_paths(root, source_paths):
                     paths.add(target.relative_to(root).as_posix())
     admitted = {path for path in paths - NARRATIVES
                 if path in tracked or not generated_bytecode(root, path, source_paths)}
+    if beta2_projection_active(root):
+        admitted -= _BETA2_ADDITIONS
     if _ADMIN_NAV_STATE_PROJECTION_DEPTH:
         admitted -= ADMIN_NAV_STATE_ADDITIONS
     if _CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH:
@@ -14562,7 +15744,7 @@ def _verify_current(root):
             and ordinary(root, INVENTORY) == canonical_inventory(root), 'Current combined inventory is not canonical')
     require_component_union_index_unchanged(root, preflight_index_entries)
     pin_head(root)
-    require(all(mode(root, path) == '100644' and ordinary(root, path) == value
+    require(all(mode(root, path) == '100644' and actual_ordinary(root, path) == value
                 for path, value in proof_files.items()),
             'Composition proof file changed during verification')
     return [
@@ -15424,8 +16606,9 @@ def validate_notification_acceptance_source(root):
         if (_CLOUD_INIT_DIAGNOSTIC_PROJECTION_DEPTH
                 and path == 'tests/account_notification_workflow_contract.py'):
             diagnostic_entry = entries(root, CLOUD_INIT_DIAGNOSTIC_SOURCE)[path]
+            current = beta2_projected_bytes(root, path, current)
             require(current == git(root, 'cat-file', 'blob',
-                                   CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
+                                    CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
                     and _CLOUD_INIT_DIAGNOSTIC_WORKTREE_OIDS.get(path)
                     == diagnostic_entry[1]
                     and live_index_entries.get(path) == diagnostic_entry,
@@ -15597,8 +16780,10 @@ def validate_cloud_init_terminal_source(root):
     application_oids, application_proof_head = application_bootstrap_authentication(root)
     worktree_oids = {}
     for path in sorted(CLOUD_INIT_TERMINAL_MODIFIED):
-        current = cloud_init_diagnostic_projected_bytes(
+        current = beta2_projected_bytes(
             root, path, actual_ordinary(root, path))
+        current = cloud_init_diagnostic_projected_bytes(
+            root, path, current)
         current = application_bootstrap_projected_bytes(root, path, current)
         current = notification_acceptance_projected_bytes(
             root, path, current)
@@ -15621,12 +16806,16 @@ def validate_cloud_init_terminal_source(root):
                 == source_entries[path][0] == '100644',
                 'Current cloud-init terminal source identity changed: ' + path)
         worktree_oids[path] = source_entries[path][1]
+    script_path = '.github/scripts/prepare_ubuntu_apt.py'
+    script = beta2_projected_bytes(
+        root, script_path, actual_ordinary(root, script_path))
     script = cloud_init_diagnostic_projected_bytes(
-        root, '.github/scripts/prepare_ubuntu_apt.py',
-        actual_ordinary(root, '.github/scripts/prepare_ubuntu_apt.py'))
+        root, script_path, script)
+    contract_path = 'tests/account_notification_workflow_contract.py'
+    raw_contract = beta2_projected_bytes(
+        root, contract_path, actual_ordinary(root, contract_path))
     raw_contract = cloud_init_diagnostic_projected_bytes(
-        root, 'tests/account_notification_workflow_contract.py',
-        actual_ordinary(root, 'tests/account_notification_workflow_contract.py'))
+        root, contract_path, raw_contract)
     raw_contract = application_bootstrap_projected_bytes(
         root, 'tests/account_notification_workflow_contract.py', raw_contract)
     contract = notification_acceptance_projected_bytes(
@@ -16319,7 +17508,9 @@ def validate_cloud_init_diagnostic_source(root):
     for path in sorted(CLOUD_INIT_DIAGNOSTIC_PATHS):
         source = git(root, 'cat-file', 'blob',
                      CLOUD_INIT_DIAGNOSTIC_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        projected_actual = beta2_projected_bytes(
+            root, path, actual_ordinary(root, path))
+        require(projected_actual == source
                 and digest(source) == CLOUD_INIT_DIAGNOSTIC_SOURCE_SHA256[path]
                 and live_index_entries.get(path) == source_entries[path]
                 and mode(root, path, live_index_modes)
@@ -16443,7 +17634,8 @@ def validate_admin_nav_state_source(root):
             and not ADMIN_NAV_STATE_PATHS & ADMIN_NAV_STATE_PROOF_PATHS,
             'Administration navigation-state source path set changed')
 
-    checkout_head = git(root, 'rev-parse', 'HEAD').decode().strip()
+    checkout_head = (BETA2_BASE if beta2_projection_active(root)
+                     else git(root, 'rev-parse', 'HEAD').decode().strip())
     checkout_parents = git(root, 'show', '-s', '--format=%P', checkout_head)
     checkout_parents = checkout_parents.decode().strip().split()
     checkout_tree = git(root, 'rev-parse', checkout_head + '^{tree}').decode().strip()
@@ -16463,7 +17655,8 @@ def validate_admin_nav_state_source(root):
 
     base_entries = entries(root, ADMIN_NAV_STATE_BASE)
     source_entries = entries(root, ADMIN_NAV_STATE_SOURCE)
-    raw_index = raw_current_index_entries(root)
+    raw_index = beta2_projected_index_entries(
+        root, raw_current_index_entries(root))
     raw_modes = {path: row[0] for path, row in raw_index.items()}
     require(not ADMIN_NAV_STATE_ADDITIONS & set(base_entries)
             and ADMIN_NAV_STATE_ADDITIONS <= set(source_entries),
@@ -16471,7 +17664,8 @@ def validate_admin_nav_state_source(root):
     worktree_oids = {}
     for path in sorted(ADMIN_NAV_STATE_PATHS):
         source = git(root, 'cat-file', 'blob', ADMIN_NAV_STATE_SOURCE + ':' + path)
-        require(actual_ordinary(root, path) == source
+        require(beta2_projected_bytes(
+                    root, path, actual_ordinary(root, path)) == source
                 and digest(source) == ADMIN_NAV_STATE_SHA256[path]
                 and raw_index.get(path) == source_entries[path]
                 and mode(root, path, raw_modes)
@@ -16483,7 +17677,10 @@ def validate_admin_nav_state_source(root):
                     'Administration navigation-state modified path lacks base: '
                     + path)
         worktree_oids[path] = source_entries[path][1]
-    proof_oids = worktree_blob_oids(root, ADMIN_NAV_STATE_PROOF_PATHS)
+    proof_oids = (dict((path, entries(root, BETA2_BASE)[path][1])
+                       for path in ADMIN_NAV_STATE_PROOF_PATHS)
+                  if beta2_projection_active(root)
+                  else worktree_blob_oids(root, ADMIN_NAV_STATE_PROOF_PATHS))
     if proof_head != ADMIN_NAV_STATE_SOURCE:
         proof_entries = entries(root, proof_head)
         require(all(raw_index.get(path) == proof_entries[path]
@@ -16492,8 +17689,11 @@ def validate_admin_nav_state_source(root):
                     for path in ADMIN_NAV_STATE_PROOF_PATHS),
                 'Current administration navigation-state proof differs from commit')
     worktree_oids.update(proof_oids)
-    require(actual_ordinary(root, INVENTORY) == canonical_inventory(root),
-            'Administration navigation-state inventory is not canonical')
+    require(beta2_projected_bytes(
+                root, INVENTORY, actual_ordinary(root, INVENTORY))
+            == git(root, 'cat-file', 'blob',
+                   ADMIN_NAV_STATE_SOURCE + ':' + INVENTORY),
+            'Administration navigation-state projected inventory changed')
 
     stylesheet = git(root, 'cat-file', 'blob',
                      ADMIN_NAV_STATE_SOURCE + ':site/assets/css/admin.css')
@@ -16660,8 +17860,9 @@ def validate_admin_foundation_source(root):
     worktree_oids.update(proof_oids)
     require(admin_nav_state_projected_bytes(
                 root, INVENTORY, actual_ordinary(root, INVENTORY))
-            == canonical_inventory(root),
-            'Administration-foundation installer inventory is not canonical')
+            == git(root, 'cat-file', 'blob',
+                   ADMIN_FOUNDATION_SOURCE + ':' + INVENTORY),
+            'Administration-foundation projected installer inventory changed')
     layout = git(root, 'cat-file', 'blob',
                  ADMIN_FOUNDATION_SOURCE + ':site/includes/layout/admin.php')
     script = git(root, 'cat-file', 'blob',
@@ -16771,7 +17972,8 @@ def validate_staging_beta_source(root):
     base_entries = entries(root, STAGING_BETA_BASE)
     source_entries = entries(root, STAGING_BETA_SOURCE)
     raw_index = admin_foundation_projected_index_entries(
-        root, raw_current_index_entries(root))
+        root, admin_nav_state_projected_index_entries(
+            root, raw_current_index_entries(root)))
     require(not STAGING_BETA_ADDITIONS & set(base_entries)
             and STAGING_BETA_ADDITIONS <= set(source_entries),
             'Staging-beta additions do not originate in the exact source range')
@@ -16802,6 +18004,22 @@ def validate_staging_beta_source(root):
                 'Current staging-beta proof differs from its exact commit')
     worktree_oids.update(proof_oids)
     return worktree_oids, proof_head
+
+
+def beta2_descendant(root):
+    """Classify only complete beta.2 ancestry before exact projection entry."""
+    root = Path(root)
+    if not (root / '.git').exists():
+        return False
+    ensure_history(root)
+    head = application_bootstrap_raw_head(root)
+    ancestry = subprocess.run(
+        ['git', '--no-replace-objects', 'merge-base', '--is-ancestor',
+         BETA2_SOURCE, head], cwd=root, capture_output=True)
+    require(ancestry.returncode in {0, 1} and not ancestry.stdout
+            and not ancestry.stderr,
+            'Could not classify beta.2 checkout ancestry')
+    return ancestry.returncode == 0
 
 
 def consultation_date_descendant(root):
@@ -17264,6 +18482,46 @@ def cloud_init_diagnostic_projection(root):
 
 
 @contextmanager
+def beta2_projection(root):
+    """Project the exact beta.2 implementation to qualified resulting main."""
+    global _BETA2_PROJECTION_DEPTH, _BETA2_WORKTREE_OIDS
+    global _BETA2_PROOF_HEAD, _BETA2_PROJECTION_ROOT_KEY
+    global _BETA2_MODIFIED, _BETA2_ADDITIONS, _CURRENT_INDEX_MODES
+    root = Path(root)
+    require(_BETA2_PROJECTION_DEPTH == 0
+            and not _BETA2_WORKTREE_OIDS
+            and not _BETA2_PROOF_HEAD
+            and not _BETA2_PROJECTION_ROOT_KEY
+            and not _BETA2_MODIFIED and not _BETA2_ADDITIONS,
+            'Nested beta.2 projection refused')
+    ensure_history(root)
+    pin_head(root)
+    previous_modes = _CURRENT_INDEX_MODES
+    _CURRENT_INDEX_MODES = current_index_modes(root)
+    try:
+        (_BETA2_WORKTREE_OIDS, _BETA2_PROOF_HEAD,
+         _BETA2_MODIFIED, _BETA2_ADDITIONS) = validate_beta2_source(root)
+        _BETA2_PROJECTION_ROOT_KEY = root_key(root)
+        _BETA2_PROJECTION_DEPTH = 1
+        yield
+        pin_head(root)
+        _BETA2_PROJECTION_DEPTH = 0
+        current = validate_beta2_source(root)
+        require(root_key(root) == _BETA2_PROJECTION_ROOT_KEY
+                and current == (_BETA2_WORKTREE_OIDS, _BETA2_PROOF_HEAD,
+                                _BETA2_MODIFIED, _BETA2_ADDITIONS),
+                'Beta.2 source changed during historical projection')
+    finally:
+        _BETA2_PROJECTION_DEPTH = 0
+        _BETA2_WORKTREE_OIDS = {}
+        _BETA2_PROOF_HEAD = ''
+        _BETA2_PROJECTION_ROOT_KEY = ''
+        _BETA2_MODIFIED = frozenset()
+        _BETA2_ADDITIONS = frozenset()
+        _CURRENT_INDEX_MODES = previous_modes
+
+
+@contextmanager
 def admin_nav_state_projection(root):
     """Project only the exact navigation-state correction to its failed head."""
     global _ADMIN_NAV_STATE_PROJECTION_DEPTH
@@ -17272,6 +18530,13 @@ def admin_nav_state_projection(root):
     global _ADMIN_NAV_STATE_PROJECTION_ROOT_KEY
     global _CURRENT_INDEX_MODES
     root = Path(root)
+    if (not admin_nav_state_projection_active(root)
+            and not beta2_projection_active(root)
+            and beta2_descendant(root)):
+        with beta2_projection(root):
+            with admin_nav_state_projection(root):
+                yield
+        return
     require(_ADMIN_NAV_STATE_PROJECTION_DEPTH == 0
             and not _ADMIN_NAV_STATE_WORKTREE_OIDS
             and not _ADMIN_NAV_STATE_PROOF_HEAD
@@ -17703,22 +18968,29 @@ def release_127_projection(root):
 def verify_current(root):
     with verification_projection_cache(root):
         with immutable_blob_batch(root):
-            with admin_nav_state_projection(root):
-                with admin_foundation_projection(root):
-                    with staging_beta_projection(root):
-                        with consultation_date_projection(root):
-                            with revision_history_projection(root):
-                                with cloud_init_diagnostic_projection(root):
-                                    with application_bootstrap_projection(root):
-                                        with resulting_main_diagnostic_project_progress_projection(root):
-                                            with mail_schema_count_fix_projection(root):
-                                                with project_workflow_projection(root):
-                                                    with notification_acceptance_projection(root):
-                                                        with cloud_init_terminal_projection(root):
-                                                            with project_progress_projection(root):
-                                                                with release_127_projection(root):
-                                                                    checks = _verify_current(root)
+            with beta2_projection(root):
+                with admin_nav_state_projection(root):
+                    with admin_foundation_projection(root):
+                        with staging_beta_projection(root):
+                            with consultation_date_projection(root):
+                                with revision_history_projection(root):
+                                    with cloud_init_diagnostic_projection(root):
+                                        with application_bootstrap_projection(root):
+                                            with resulting_main_diagnostic_project_progress_projection(root):
+                                                with mail_schema_count_fix_projection(root):
+                                                    with project_workflow_projection(root):
+                                                        with notification_acceptance_projection(root):
+                                                            with cloud_init_terminal_projection(root):
+                                                                with project_progress_projection(root):
+                                                                    with release_127_projection(root):
+                                                                        checks = _verify_current(root)
     return [
+        {'name': 'Exact beta.2 successor binds 144 modified paths and 35 additions',
+         'passed': True},
+        {'name': 'Exact beta.2 billing repair binds six modified paths and retains the failed HTTP candidate',
+         'passed': True},
+        {'name': 'The beta.2 proof successor changes only the exact three proof files',
+         'passed': True},
         {'name': 'Exact administration navigation-state successor binds '
                  + str(len(ADMIN_NAV_STATE_MODIFIED)) + ' modified paths and '
                  + str(len(ADMIN_NAV_STATE_ADDITIONS)) + ' disjoint addition',
@@ -17895,6 +19167,17 @@ def account_call(root, module, method, *, path=None, value=None, side=None):
         arguments['path'] = path
     if value is not None:
         require(path is not None and isinstance(value, bytes), 'Malformed comparison bytes')
+        if (module == 'account_notification_fixture_provenance' and method == 'core_input'
+                and path in {'tests/catalog_cases.py', 'tests/provider_catalog_import_cases.py'}):
+            # Only authenticated beta.2 catalog fixtures may enter this
+            # historical comparison; installed tests execute the live file.
+            with beta2_projection(root):
+                require(value == actual_ordinary(root, path),
+                        'Unreviewed current core catalog comparison input: ' + path)
+                value = beta2_projected_bytes(root, path, value)
+                require(value == git(root, 'cat-file', 'blob',
+                                     COMPONENTS['account']['commit'] + ':' + path),
+                        'Core catalog comparison does not retain the exact account component: ' + path)
         if (module == 'account_notification_fixture_provenance' and method == 'core_input'
                 and path == 'tests/payments_cases.py'):
             # The current payment fixture has one reviewed integration repair,

@@ -20,14 +20,14 @@ function mail_drafts_actor():array {
     $actor=mail_accounts_actor();
     // The canonical mailbox decision below still requires both global Send and an exact grant.
     $permissions=json_decode($actor['permissions']??'[]',true);
-    if($actor['role']!=='owner' && (!is_array($permissions) || !in_array('mail.send',$permissions,true)))throw new RuntimeException('Current email Send permission is required.');
-    if(!mail_drafts_ready())throw new RuntimeException('An owner must prepare local email drafts first.');
+    if($actor['role']!=='owner' && (!is_array($permissions) || !in_array('mail.send',$permissions,true)))throw new AdminCorrectiveException('Current email Send permission is required.');
+    if(!mail_drafts_ready())throw new AdminCorrectiveException('An owner must prepare local email drafts first.');
     return $actor;
 }
 function mail_drafts_account(string $id,?int $revision=null):array {
-    if(!mail_accounts_can('mail.send',$id))throw new RuntimeException('Current Send access to this email account is required.');
+    if(!mail_accounts_can('mail.send',$id))throw new AdminCorrectiveException('Current Send access to this email account is required.');
     $row=mail_accounts_load($id);
-    if($revision!==null && ($revision<1 || $revision!==(int)$row['revision']))throw new RuntimeException('The sending account changed. Reload and review the current sender.');
+    if($revision!==null && ($revision<1 || $revision!==(int)$row['revision']))throw new AdminCorrectiveException('The sending account changed. Reload and review the current sender.');
     return ['id'=>$row['id'],'revision'=>(int)$row['revision'],'label'=>$row['label'],'address'=>$row['address']];
 }
 /** Stable pages contain Send-capable accounts only; Read-only grants do not consume sender slots. */
@@ -100,8 +100,8 @@ function mail_drafts_snapshot(array $row,int $actor,string $action):void {
 function mail_drafts_save(string $id,int $revision,string $account,int $accountRevision,DraftContent $content,bool $confirmSenderChange=false):string {
     return staff_locked(fn()=>staff_transaction(function()use($id,$revision,$account,$accountRevision,$content,$confirmSenderChange):string {
         $actor=mail_drafts_actor();mail_drafts_id($id);mail_drafts_account($account,$accountRevision);
-        if(!mail_drafts_html_ready())throw new RuntimeException('An owner must prepare formatted drafts before editing.');
-        if($revision<0 || $revision>=2147483647)throw new RuntimeException('The draft changed. Reload before saving.');
+        if(!mail_drafts_html_ready())throw new AdminCorrectiveException('An owner must prepare formatted drafts before editing.');
+        if($revision<0 || $revision>=2147483647)throw new AdminCorrectiveException('The draft changed. Reload before saving.');
         $data=[json_encode($content->to,JSON_THROW_ON_ERROR),json_encode($content->cc,JSON_THROW_ON_ERROR),json_encode($content->bcc,JSON_THROW_ON_ERROR),$content->subject,$content->body,$content->html];
         $fingerprint=hash('sha256',json_encode([(int)$actor['id'],$account,$accountRevision,...$data],JSON_THROW_ON_ERROR));
         $old=one('SELECT * FROM '.table('mail_drafts').' WHERE id=? FOR UPDATE',[$id]);
@@ -109,9 +109,9 @@ function mail_drafts_save(string $id,int $revision,string $account,int $accountR
         if($old) {
             mail_drafts_account($old['account_id']);
             if($revision===0 && (int)$old['revision']===1 && $old['status']==='draft' && hash_equals($old['create_fingerprint'],$fingerprint))return $id;
-            if((int)$old['revision']!==$revision || $old['status']!=='draft')throw new RuntimeException('The draft changed. Reload before saving.');
-            if(($old['account_id']!==$account || (int)$old['account_revision']!==$accountRevision) && !$confirmSenderChange)throw new RuntimeException('Confirm the current sending account before saving this change.');
-        }elseif($revision!==0)throw new RuntimeException('The draft changed. Reload before saving.');
+            if((int)$old['revision']!==$revision || $old['status']!=='draft')throw new AdminCorrectiveException('The draft changed. Reload before saving.');
+            if(($old['account_id']!==$account || (int)$old['account_revision']!==$accountRevision) && !$confirmSenderChange)throw new AdminCorrectiveException('Confirm the current sending account before saving this change.');
+        }elseif($revision!==0)throw new AdminCorrectiveException('The draft changed. Reload before saving.');
         $now=gmdate('Y-m-d H:i:s');
         if($old)query('UPDATE '.table('mail_drafts').' SET account_id=?,account_revision=?,revision=?,to_json=?,cc_json=?,bcc_json=?,subject=?,body=?,body_html=?,updated_at=? WHERE id=?',[$account,$accountRevision,$revision+1,...$data,$now,$id]);
         else query('INSERT INTO '.table('mail_drafts')." (id,owner_id,account_id,account_revision,revision,status,create_fingerprint,to_json,cc_json,bcc_json,subject,body,body_html,created_at,updated_at) VALUES (?,?,?,?,1,'draft',?,?,?,?,?,?,?,?,?)",[$id,$actor['id'],$account,$accountRevision,$fingerprint,...$data,$now,$now]);
@@ -122,7 +122,7 @@ function mail_drafts_save(string $id,int $revision,string $account,int $accountR
 function mail_drafts_discard(string $id,int $revision):void {
     staff_locked(fn()=>staff_transaction(function()use($id,$revision):void {
         $actor=mail_drafts_actor();$row=mail_drafts_row($id,(int)$actor['id'],true);mail_drafts_account($row['account_id']);
-        if($revision<1 || $revision>=2147483647 || (int)$row['revision']!==$revision || $row['status']!=='draft')throw new RuntimeException('The draft changed. Reload before discarding.');
+        if($revision<1 || $revision>=2147483647 || (int)$row['revision']!==$revision || $row['status']!=='draft')throw new AdminCorrectiveException('The draft changed. Reload before discarding.');
         query('UPDATE '.table('mail_drafts')." SET revision=?,status='discarded',updated_at=? WHERE id=?",[$revision+1,gmdate('Y-m-d H:i:s'),$id]);
         mail_drafts_snapshot(mail_drafts_row($id,(int)$actor['id']),(int)$actor['id'],'discard');
     }));
@@ -132,7 +132,7 @@ function mail_drafts_template(string $account,int $accountRevision,string $id,in
     return staff_locked(function()use($account,$accountRevision,$id,$revision,$samples,$to,$cc,$bcc):DraftContent {
         $actor=mail_drafts_actor();mail_drafts_account($account,$accountRevision);mail_templates_actor();
         $row=mail_templates_row($id,$actor);
-        if($revision<1 || (int)$row['revision']!==$revision)throw new RuntimeException('The template changed. Reload before inserting.');
+        if($revision<1 || (int)$row['revision']!==$revision)throw new AdminCorrectiveException('The template changed. Reload before inserting.');
         $values=['portal_url'=>studio_url()];
         foreach(['client_name','project_name','studio_name'] as $key) {
             if(!is_string($samples[$key]??''))throw new InvalidArgumentException('Template values must be text.');

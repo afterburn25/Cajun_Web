@@ -52,7 +52,7 @@ function mail_accounts_admin_action(string $action): void {
 function mail_accounts_admin_render(string $view,string $error): void {
     try {
         $actor=$view==='mailboxes'?mail_accounts_actor(false):mail_accounts_manager(false);
-        if ($view==='mailboxes' && !mail_accounts_access($actor)) throw new RuntimeException('Your account has no staff email permission.');
+        if ($view==='mailboxes' && !mail_accounts_access($actor)) throw new AdminCorrectiveException('Your account has no staff email permission.');
     } catch (RuntimeException $e) {
         if ($e instanceof PDOException) throw $e;
         http_response_code(403);admin_head('Email access unavailable','security',require_admin());

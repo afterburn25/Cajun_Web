@@ -9,6 +9,7 @@ $GLOBALS['cwp_config']=require __DIR__.'/../test-runtime/config-fixture.php';$GL
 $_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];$_SERVER['DOCUMENT_ROOT']=realpath(__DIR__.'/../site');start_session();
 $checks=[];$password='Synthetic payment owner passphrase';
 function pay_ok(string $name,bool $ok): void {global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new RuntimeException($name);}
+function pay_corrective(string $name,string $message,callable $fn): void {try{$fn();}catch(AdminCorrectiveException $e){pay_ok($name,$e->getMessage()===$message);return;}pay_ok($name,false);}
 function pay_deny(string $name,callable $fn): void {try{$fn();}catch(InvalidArgumentException|RuntimeException $e){if($e instanceof PDOException)throw $e;pay_ok($name,true);return;}pay_ok($name,false);}
 function pay_actor(int $id): void {$u=one('SELECT * FROM '.table('users').' WHERE id=?',[$id]);$_SESSION['uid']=$id;$_SESSION['auth_version']=$u['auth_version'];$_SESSION['login_at']=$_SESSION['last_activity']=time();}
 function pay_request(string $key,string $purpose='full',int $days=7): int {return payments_prepare(1,$purpose,$days,payments_invoice_hash(payments_invoice(1)),$key);}
@@ -42,12 +43,12 @@ try{
     $raw=base64_decode($stored);$raw[30]=chr(ord($raw[30])^1);pay_deny('Ciphertext tampering fails closed',fn()=>payments_unseal('sandbox',base64_encode($raw)));
     rename($storage.'/payment-master.key',$storage.'/payment-master-held.key');pay_deny('Missing master key never silently replaces existing key',fn()=>payments_save('sandbox',1,$creds,$password));
     pay_ok('Missing master leaves ciphertext and revision intact',payments_gateway('sandbox')['revision']===1&&!file_exists($storage.'/payment-master.key'));rename($storage.'/payment-master-held.key',$storage.'/payment-master.key');
-    pay_deny('Stale credential form cannot overwrite saved revision',fn()=>payments_save('sandbox',0,$creds,$password));
+    pay_corrective('Stale credential form cannot overwrite saved revision','These settings changed. Reload before replacing credentials.',fn()=>payments_save('sandbox',0,$creds,$password));
     payments_save('sandbox',1,['public_client_key'=>'ReplacementPublicClientKey'],$password);$changed=payments_unseal('sandbox',one('SELECT credentials FROM '.table('payment_gateways')." WHERE environment='sandbox'")['credentials']);
     pay_ok('Blank secret edits retain old values and replacement resets verification',$changed['transaction_key']===$creds['transaction_key']&&$changed['public_client_key']==='ReplacementPublicClientKey'&&payments_gateway('sandbox')['validation']==='not_verified');
     $prod=array_replace($creds,['api_login_id'=>'ProductionFixture']);payments_save('production',0,$prod,$password);
     pay_ok('Production and sandbox ciphertext sets are separate',payments_unseal('production',one('SELECT credentials FROM '.table('payment_gateways')." WHERE environment='production'")['credentials'])===$prod&&payments_gateway('sandbox')['revision']===2);
-    pay_deny('Production connection is disabled before transport invocation',fn()=>payments_verify('production',1,$password,fn()=>throw new LogicException('Must not call')));
+    pay_corrective('Production connection is disabled before transport invocation','Production connection and charging are disabled in this release.',fn()=>payments_verify('production',1,$password,fn()=>throw new LogicException('Must not call')));
     $seen=null;$transport=function($body) use(&$seen){$seen=json_decode($body,true);return [200,"\xEF\xBB\xBF".json_encode(['messages'=>['resultCode'=>'Ok','message'=>[['code'=>'I00001','text'=>'Ignored synthetic text']]]])];};
     pay_ok('Synthetic authentication response records only authentication status',payments_verify('sandbox',2,$password,$transport)==='authenticated'&&payments_gateway('sandbox')['validation']==='authenticated');
     pay_ok('Authentication body contains no signature public key or payment',array_keys($seen)===['authenticateTestRequest']&&array_keys($seen['authenticateTestRequest']['merchantAuthentication'])===['name','transactionKey']);
@@ -91,11 +92,13 @@ try{
     pay_ok('Preparing request cannot mark invoice paid',one('SELECT * FROM '.table('studio_invoices'))===$original&&payments_request_state($r)==='prepared');
     require_once __DIR__.'/payment_link_view_cases.php';pay_link_view_cases($r);
     pay_ok('Identical retry creates one request',pay_request(str_repeat('1',64),'milestone')===$request&&(int)query('SELECT COUNT(*) FROM '.table('payment_requests'))->fetchColumn()===1);
-    pay_deny('Same request key with changed payload rejected',fn()=>pay_request(str_repeat('1',64),'deposit'));
+    $beforeChangedReplay=all('SELECT * FROM '.table('payment_requests').' ORDER BY id');
+    pay_corrective('Same request key with changed payload rejected','This request was already submitted with different details.',fn()=>pay_request(str_repeat('1',64),'deposit'));
+    pay_ok('Changed payment replay retains all requests and original invoice',all('SELECT * FROM '.table('payment_requests').' ORDER BY id')===$beforeChangedReplay&&one('SELECT * FROM '.table('studio_invoices'))===$original);
     foreach([0,31] as $days)pay_deny('Invalid expiry '.$days,fn()=>pay_request(str_repeat('2',64),'full',$days));
     pay_deny('Unknown payment purpose denied',fn()=>pay_request(str_repeat('2',64),'automatic'));
     $hash=payments_invoice_hash(payments_invoice(1));query('UPDATE '.table('studio_invoices').' SET amount_cents=20000 WHERE id=1');
-    pay_deny('Invoice changed since review cannot be prepared',fn()=>payments_prepare(1,'full',7,$hash,str_repeat('2',64)));
+    pay_corrective('Invoice changed since review cannot be prepared','The invoice changed. Reload and review its current amount.',fn()=>payments_prepare(1,'full',7,$hash,str_repeat('2',64)));
     pay_ok('Changed invoice invalidates earlier prepared record',payments_request_state($r)==='invoice changed');query('UPDATE '.table('studio_invoices').' SET amount_cents=12510 WHERE id=1');
     $next=pay_request(str_repeat('2',64),'deposit');pay_ok('Replacement supersedes prior request without rewriting amount',one('SELECT status FROM '.table('payment_requests').' WHERE id=?',[$request])['status']==='superseded');
     payments_revoke($next);pay_ok('Revocation retains original invoice and request',one('SELECT status FROM '.table('payment_requests').' WHERE id=?',[$next])['status']==='revoked'&&one('SELECT * FROM '.table('studio_invoices'))===$original);
