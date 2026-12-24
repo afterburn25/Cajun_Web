@@ -15,6 +15,16 @@ CANDIDATE_TREE = '9b81997858c0f249f3f30512c78cc7779d046598'
 SEAL = 'tests/recovery_candidate_proof.json'
 ORIGINAL_SEAL = '4a7822cdb5730eb8a50b0c5558477df8d58e77c1'
 REPORT_SEAL = 'tests/recovery_report_proof.json'
+REPORT_HEAD = '74f61904799681bf63742359bdb98ba1c51682de'
+LAYOUT = 'e7179b3b7f0ea35a0cb4792cebc953e8b2dbee84'
+LAYOUT_TREE = '70dc3a6a9ad360e37bbd69c2ad17c00816653cce'
+LAYOUT_SEAL = 'tests/recovery_layout_proof.json'
+LAYOUT_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml',
+    'site/assets/css/admin.css',
+    'site/install/inventory.generated.php',
+    'tests/admin_dashboard_cases.py',
+}
 REGISTRY = 'tools/acceptance-reports.json'
 EMAIL_REPORT = 'admin-email-configuration-native.json'
 COMPOSITION = 'tests/combined_source_composition_test.py'
@@ -55,6 +65,36 @@ def strict_json(data):
     return proof.strict_json_loads(data)
 
 
+def validate_layout(root, head):
+    """Bind the installed layout correction and its sole inventory change."""
+    require(parents(root, LAYOUT) == [REPORT_HEAD]
+            and sha(root, LAYOUT + '^{tree}') == LAYOUT_TREE
+            and changes(root, REPORT_HEAD, LAYOUT) == {'M\t' + path for path in LAYOUT_FILES},
+            'Unexpected dashboard source or ancestry')
+    seal = strict_json(proof.actual_ordinary(root, LAYOUT_SEAL))
+    require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
+            and all(isinstance(value, str) and len(value) == 40
+                    and all(c in '0123456789abcdef' for c in value) for value in seal.values()),
+            'Invalid dashboard proof seal')
+    implementation = seal['implementation']
+    require(parents(root, head) == [implementation] and parents(root, implementation) == [LAYOUT]
+            and sha(root, implementation + '^{tree}') == seal['tree']
+            and changes(root, LAYOUT, implementation) == {'M\ttests/recovery_candidate_proof.py'}
+            and changes(root, implementation, head) == {'A\t' + LAYOUT_SEAL},
+            'Dashboard proof must be a sealed proof-only successor')
+    inventory = 'site/install/inventory.generated.php'
+    css = 'site/assets/css/admin.css'
+    old = git(root, 'cat-file', 'blob', REPORT_HEAD + ':' + inventory)
+    before = proof.digest(git(root, 'cat-file', 'blob', REPORT_HEAD + ':' + css)).encode()
+    after = proof.digest(proof.actual_ordinary(root, css)).encode()
+    require(before != after and old.count(before) == 1
+            and proof.actual_ordinary(root, inventory) == old.replace(before, after, 1),
+            'Only the exact admin stylesheet hash may change in the installer')
+    for file in LAYOUT_FILES:
+        require(proof.actual_ordinary(root, file) == git(root, 'cat-file', 'blob', LAYOUT + ':' + file),
+                'Dashboard source differs from the reviewed layout: ' + file)
+
+
 def validate_envelope(root):
     """Authenticate the exact application tree, proof-only successor and live checkout."""
     proof.ensure_history(root)
@@ -91,11 +131,11 @@ def validate_envelope(root):
                     and all(c in '0123456789abcdef' for c in v) for v in report_seal.values()),
             'Recovery report seal has an invalid schema')
     correction = report_seal['implementation']
-    require(parents(root, head) == [correction] and parents(root, correction) == [ORIGINAL_SEAL]
+    require(parents(root, REPORT_HEAD) == [correction] and parents(root, correction) == [ORIGINAL_SEAL]
             and sha(root, correction + '^{tree}') == report_seal['tree']
             and changes(root, ORIGINAL_SEAL, correction) == {
                 'M\t' + REGISTRY, 'M\ttests/recovery_candidate_proof.py'}
-            and changes(root, correction, head) == {'A\t' + REPORT_SEAL},
+            and changes(root, correction, REPORT_HEAD) == {'A\t' + REPORT_SEAL},
             'Only the sealed native email report correction may follow the original proof')
     registry = strict_json(git(root, 'cat-file', 'blob', ORIGINAL_SEAL + ':' + REGISTRY))
     for lane in ('browser', 'final'):
@@ -103,9 +143,11 @@ def validate_envelope(root):
         registry[lane].insert(1, EMAIL_REPORT)
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
+    validate_layout(root, head)
     head_entries = proof.entries(root, head)
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
+    changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
@@ -172,7 +214,8 @@ def run(root, suite, report=None):
     ])
     if 'count' in result or suite == COMPOSITION:
         result['count'] = len(checks)
-    result['recovery_source'] = {'head': before, 'implementation': CANDIDATE, 'retained_beta2': BASE}
+    result['recovery_source'] = {'head': before, 'implementation': CANDIDATE,
+                                 'retained_beta2': BASE, 'dashboard_layout': LAYOUT}
     if report is not None:
         report.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         print(json.dumps({'passed': True, 'checks': len(checks), 'recovery_source': before}))
