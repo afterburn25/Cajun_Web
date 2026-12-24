@@ -71,7 +71,7 @@ function setup_expected_files(): array { return [
     'admin/views/auth.php'=>'810d3818d3e2faf1e01d601db135089d6041199ed80ec23d0c166eab5dd7fb76',
     'admin/views/catalog_import.php'=>'12fd6799e7f2c1805c245b4ba969fe291a70c5944a93707dc499ca027e9a53eb',
     'admin/views/catalog_variants.php'=>'352e36772c00fa324902aa67a19ddc8a06ef48705ac5731072535da075c40596',
-    'admin/views/dashboard.php'=>'0919ceaec88bc9af0201db13634a0cedce620bbeed61a43c25e79e273dec1c47',
+    'admin/views/dashboard.php'=>'ce81b50061c9e920552e4fd1b2107642dcfcb4a4acb4031ea3e2a1b6f7305749',
     'admin/views/domain_contracts.php'=>'0f8c039689e16d49ac3e0062f25e5fae8fe14fda33e7ba96f656bf9a4827d8c7',
     'admin/views/domain_expiry.php'=>'24b6453f61f4763789238d76e5bb12b6aa329b693c7a3ab2dfd243c6691d0658',
     'admin/views/domain_registration_drafts.php'=>'aec9a94c00c2780e988c389f8ad1fc8b0059e4f61b422cb6dc4ec3c1dd8a5aed',
