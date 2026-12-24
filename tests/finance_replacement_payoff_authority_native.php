@@ -11,7 +11,7 @@ if(($argv[3]??'')==='gateway-writer'){
     $change=(string)($argv[4]??'');
     if(!in_array($change,['disabled','mode_changed','gate_disabled','account_changed','credential_rotated'],true))exit(2);
     rb_staff();staff_locked(fn()=>staff_transaction(function()use($change):void{
-        staff_owner('synthetic');
+        staff_owner('synthetic-owner');
         if($change==='disabled')save_setting('software_gateway_mode','disabled');
         elseif($change==='mode_changed')save_setting('software_gateway_mode','sandbox');
         elseif($change==='gate_disabled')save_setting('finance_gateway_production_reviewed','0');
@@ -28,7 +28,7 @@ if(($argv[3]??'')==='gateway-writer'){
 if(($argv[3]??'')==='auth-writer'){
     $change=(string)($argv[4]??'');if(!in_array($change,['version','deactivated'],true))exit(2);
     rb_staff();staff_locked(fn()=>staff_transaction(function()use($change):void{
-        staff_owner('synthetic');
+        staff_owner('synthetic-owner');
         if($change==='version')query('UPDATE '.table('studio_clients').' SET auth_version=? WHERE id=1',[str_repeat('9',32)]);
         else query('UPDATE '.table('studio_clients').' SET active=0 WHERE id=1');
         license_audit(1,'financing.test.client.revoked','Synthetic native client revocation '.$change);
