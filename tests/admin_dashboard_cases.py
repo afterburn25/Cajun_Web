@@ -58,9 +58,10 @@ def run_browser(env, browser):
     submit(client, root + '?view=login', 'login', {
         'email': 'client-staff@example.invalid', 'password': STAFF})
     client_dashboard = client.get(dashboard, allow_redirects=False, timeout=15)
-    check('Staff without website authority cannot enter the dashboard route',
+    check('Client-only staff are redirected from the dashboard to their authorized client workspace',
           client_dashboard.status_code in (302, 303)
-          and 'view=security' in client_dashboard.headers.get('Location', ''))
+          and urlparse(client_dashboard.headers.get('Location', '')).query == 'view=studio-clients'
+          and 'Email transport test accepted' not in client_dashboard.text)
 
     owner = requests.Session()
     submit(owner, root + '?view=login', 'login', {
