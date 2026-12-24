@@ -30,12 +30,19 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-account-20261224'
+BRANCH = 'qualification/dashboard-account-all-20261224'
 REVISION_HEAD = '1fd1bac7f2a7e71f7430ea4f7bf543354fd4ef01'
 ACCOUNT_HEAD = 'f79b1ddd3dc52e17e8968bb7e3d1e896f65a7db9'
 ACCOUNT_TREE = 'de9437feb1395a915a4c7a2757f6aeffe6bb08f2'
 ACCOUNT_CONTRACT = 'tests/account_notification_workflow_contract.py'
 ACCOUNT_SEAL = 'tests/recovery_account_proof.json'
+ACCOUNT_PROOF_HEAD = '5550e36478880c85d95d6265924a597124da1db4'
+INTEGRATION_SCRIPT_SEAL = 'tests/recovery_account_integration.json'
+INTEGRATION_SCRIPTS = {
+    'tests/account_integration_contract.py',
+    'tests/notification_integration_contract.py',
+    'tests/combined_runtime_repair.py',
+}
 ACCOUNT_SCRIPTS = {
     'tests/account_notification_fixture_provenance.py',
     'tests/core_browser_fixture_contract.py',
@@ -233,10 +240,13 @@ def validate_envelope(root):
             and sha(root, ACCOUNT_HEAD + '^{tree}') == ACCOUNT_TREE
             and changes(root, REVISION_HEAD, ACCOUNT_HEAD) == {'M\t' + ACCOUNT_CONTRACT},
             'Unexpected account workflow contract correction')
-    validate_proof_step(root, source, ACCOUNT_HEAD, ACCOUNT_SEAL, {'M\t' + path for path in ACCOUNT_SCRIPTS})
+    validate_proof_step(root, ACCOUNT_PROOF_HEAD, ACCOUNT_HEAD, ACCOUNT_SEAL,
+                        {'M\t' + path for path in ACCOUNT_SCRIPTS})
+    validate_proof_step(root, source, ACCOUNT_PROOF_HEAD, INTEGRATION_SCRIPT_SEAL,
+                        {'M\t' + path for path in INTEGRATION_SCRIPTS})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
-    for path in ACCOUNT_SCRIPTS:
+    for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS:
         original = git(root, 'cat-file', 'blob', BASE + ':' + path)
         current = proof.actual_ordinary(root, path)
         require(current.count(entry) == 1 and current.replace(entry, b'', 1) == original,
@@ -254,6 +264,7 @@ def validate_envelope(root):
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
+    changed_paths.update(INTEGRATION_SCRIPTS | {INTEGRATION_SCRIPT_SEAL})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
@@ -298,7 +309,7 @@ def retained_checkout(root):
 def run_account(script):
     root = Path(script).resolve().parents[1]
     suite = Path(script).resolve().relative_to(root).as_posix()
-    require(suite in ACCOUNT_SCRIPTS, 'Unreviewed account source proof')
+    require(suite in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS, 'Unreviewed account source proof')
     before = validate_envelope(root)
     with retained_checkout(root) as anchor:
         execution = subprocess.run([sys.executable, '-B', suite], cwd=anchor, stdout=subprocess.PIPE, check=True)
