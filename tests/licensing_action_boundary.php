@@ -10,11 +10,15 @@ function staff_action_permission(string $action):?string{return 'staff.manage';}
 function staff_require(string $permission):array{if(!$GLOBALS['permitted'])throw new RuntimeException('PERMISSION_REFUSED');return require_admin();}
 function support_current():?array{return $GLOBALS['context']?['client'=>['id'=>1]]:null;}
 function studio_admin_action(string $action,array $user):never{throw new RuntimeException('HANDLER_REACHED');}
+function catalog_admin_action(string $action,array $user):never{throw new RuntimeException('HANDLER_REACHED');}
 function db():object{return new class{public function inTransaction():bool{return false;}};}
 function assert_boundary(string $name,bool $ok):void{global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new RuntimeException($name);}
 try{
  $_SERVER['REQUEST_METHOD']='POST';
- foreach(['studio_license_create','studio_domain_add','software_license_review','software_license_issue','software_license_review_clear','software_license_lifecycle'] as $actionName){
+ foreach(['studio_license_create','studio_domain_add','software_license_wizard','software_license_review','software_license_issue','software_license_master_issue','software_license_review_clear','software_license_lifecycle',
+     'catalog_software_prepare','catalog_software_wizard_step','catalog_software_wizard_upload','catalog_software_wizard_create',
+     'catalog_software_wizard_discard','catalog_software_wizard_resume','catalog_software_upload','catalog_software_save',
+     'software_product_release_visibility'] as $actionName){
   foreach([false,true] as $inSupport){
    $_POST=['action'=>$actionName];$_GET=$inSupport?['support'=>'invalid']:[];$error='';
    require CWP_CODE_ROOT.'/admin/controllers/actions.php';
@@ -23,6 +27,8 @@ try{
  }
  $_POST=['action'=>'studio_license_create'];$_GET=['support'=>[]];$error='';require CWP_CODE_ROOT.'/admin/controllers/actions.php';
  assert_boundary('Array support marker is also refused',$error==='Leave client support before managing licenses or software.');
+ $_POST=['action'=>'catalog_software_wizard_create'];$_GET=['support'=>[]];$error='';require CWP_CODE_ROOT.'/admin/controllers/actions.php';
+ assert_boundary('Array support marker is refused for software catalog actions',$error==='Leave client support before managing licenses or software.');
  $_GET=[];$context=true;$error='';require CWP_CODE_ROOT.'/admin/controllers/actions.php';
  assert_boundary('Resolved support context is refused without query marker',$error==='Leave client support before managing licenses or software.');
  $csrfValid=false;$error='';require CWP_CODE_ROOT.'/admin/controllers/actions.php';assert_boundary('CSRF remains the first action check',$error==='CSRF_REFUSED');

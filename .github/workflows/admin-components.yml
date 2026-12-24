@@ -1,0 +1,105 @@
+name: Administration component acceptance
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/includes/layout/admin_components.php'
+      - 'site/includes/layout/admin.php'
+      - 'site/includes/urls.php'
+      - 'site/assets/css/admin-components.css'
+      - 'site/assets/js/admin-components.js'
+      - 'tools/directory-map.json'
+      - 'tests/admin_components_contract.php'
+      - 'tests/admin_components_browser_fixture.php'
+      - 'tests/admin_components_browser.py'
+      - '.github/workflows/admin-components.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'site/includes/layout/admin_components.php'
+      - 'site/includes/layout/admin.php'
+      - 'site/includes/urls.php'
+      - 'site/assets/css/admin-components.css'
+      - 'site/assets/js/admin-components.js'
+      - 'tools/directory-map.json'
+      - 'tests/admin_components_contract.php'
+      - 'tests/admin_components_browser_fixture.php'
+      - 'tests/admin_components_browser.py'
+      - '.github/workflows/admin-components.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-components-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  portable-browser:
+    name: Portable contract and Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Record exact component source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa/admin-components/browser
+          git rev-parse HEAD > qa/admin-components/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/admin-components/tree.txt
+          sha256sum \
+            site/includes/layout/admin_components.php \
+            site/includes/layout/admin.php \
+            site/includes/urls.php \
+            site/assets/css/admin-components.css \
+            site/assets/js/admin-components.js \
+            tools/directory-map.json \
+            tests/admin_components_contract.php \
+            tests/admin_components_browser_fixture.php \
+            tests/admin_components_browser.py \
+            .github/workflows/admin-components.yml \
+            > qa/admin-components/source.sha256
+      - name: Run portable component contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l site/includes/layout/admin_components.php | tee qa/admin-components/component-lint.log
+          php -l tests/admin_components_contract.php | tee qa/admin-components/contract-lint.log
+          php -l tests/admin_components_browser_fixture.php | tee qa/admin-components/fixture-lint.log
+          php tests/admin_components_contract.php | tee qa/admin-components/contract.json
+          php -n tests/admin_components_contract.php | tee qa/admin-components/contract-no-ini.json
+      - name: Install isolated pinned Chromium test dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/admin-components-venv"
+          "$RUNNER_TEMP/admin-components-venv/bin/pip" install --disable-pip-version-check playwright==1.64.1
+          "$RUNNER_TEMP/admin-components-venv/bin/python" -m playwright install --with-deps chromium
+      - name: Run keyboard touch mobile and no-JavaScript acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/admin-components-venv/bin/python" tests/admin_components_browser.py \
+            --output-dir qa/admin-components/browser \
+            | tee qa/admin-components/browser.json
+      - name: Verify source remained unchanged
+        if: always()
+        run: git diff --exit-code
+      - name: Preserve exact reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: admin-components-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}
+          path: qa/admin-components/
+          if-no-files-found: error
+          retention-days: 14

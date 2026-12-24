@@ -107,6 +107,7 @@ function load(storage) {
       return groups;
     },
   };
+  const documentQueries = [];
   const document = {
     querySelector(selector) {
       return {
@@ -119,11 +120,19 @@ function load(storage) {
       }[selector] ?? null;
     },
     querySelectorAll(selector) {
-      assert.equal(selector, 'form[data-software-package-upload]');
+      documentQueries.push(selector);
+      assert.ok([
+        '[data-software-editions]',
+        'form[data-software-package-upload]',
+      ].includes(selector));
       return [];
     },
   };
   vm.runInNewContext(script, {document, localStorage: storage, location: {pathname: '/admin/index.php'}});
+  assert.deepEqual(documentQueries, [
+    '[data-software-editions]',
+    'form[data-software-package-upload]',
+  ]);
   return {groups, search, status};
 }
 
