@@ -1110,6 +1110,21 @@ def run_browser(env, browser):
             p.evaluate('async () => { if (document.fonts) await document.fonts.ready; }')
             check(label+' '+size.lower()+' uses the exact review viewport',
                   p.evaluate('innerWidth')==width and p.evaluate('innerHeight')==height)
+            if label=='Product wizard step 5':
+                rules=p.locator('.software-onboarding-layout > div > h4 + .table-wrap').first
+                check('Product review '+size.lower()+' retains all six licensing columns',
+                      rules.locator('th').count()==6 and rules.locator('th').last.text_content()=='Staging / development')
+                if size=='Desktop':
+                    check('Product review desktop shows every licensing column without horizontal scrolling',
+                          rules.evaluate('''region => {
+                            const box=region.getBoundingClientRect();
+                            return region.clientWidth>0 && region.scrollWidth<=region.clientWidth+1
+                              && [...region.querySelectorAll('th,td')].every(cell => {
+                                const rect=cell.getBoundingClientRect();
+                                return rect.left>=box.left-1 && rect.right<=box.right+1
+                                  && cell.scrollWidth<=cell.clientWidth+1;
+                              });
+                          }'''))
             if label=='Product wizard step 2' and size=='Mobile':
                 pricing_containment=p.evaluate('''() => {
                   const region=document.querySelector('.software-pricing-table');
