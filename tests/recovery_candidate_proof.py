@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,11 @@ LAYOUT_SEAL = 'tests/recovery_layout_proof.json'
 LAYOUT_HEAD = '00da6e17d56fe4d6798dd15a2843dbb8b2ad0882'
 MAIN = '179b52be4fafa617d3717a1a4571e26c138cda6d'
 PR_SEAL = 'tests/recovery_pr_proof.json'
+PR_HEAD = 'b498135f4173958f59fa4a4892a9367cedb107cf'
+INTEGRATION_SEAL = 'tests/recovery_integration_proof.json'
+ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
+BRANCH = 'qualification/dashboard-main-proof-20261224'
+REPOSITORY = 'afterburn25/Cajun_Web'
 LAYOUT_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml',
     'site/assets/css/admin.css',
@@ -99,39 +105,59 @@ def validate_layout(root, head):
 
 
 def checkout_source(root, head):
-    """Authenticate a direct candidate or its exact GitHub PR checkout."""
+    """Bind the workflow's checkout to the exact reviewed candidate."""
     history = parents(root, head)
-    if len(history) == 1:
-        require(os.environ.get('GITHUB_EVENT_NAME') != 'pull_request',
-                'Pull request requires the two-parent checkout')
+    event = os.environ.get('GITHUB_EVENT_NAME')
+    ref = os.environ.get('GITHUB_REF', '')
+    if event == 'pull_request':
+        require(os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                and os.environ.get('GITHUB_BASE_REF') == 'main'
+                and os.environ.get('GITHUB_HEAD_REF') == BRANCH
+                and re.fullmatch(r'refs/pull/[1-9][0-9]*/merge', ref),
+                'Unexpected recovery pull-request identity')
+        workflow = os.environ.get('GITHUB_WORKFLOW_REF')
+        if len(history) == 1:
+            require(workflow == f'{REPOSITORY}/{ACCOUNT}@{ref}'
+                    and os.environ.get('CWP_SOURCE_SHA') == head,
+                    'Only account acceptance may check out the PR head directly')
+            return head
+        require(len(history) == 2 and os.environ.get('CWP_SOURCE_SHA') == history[1]
+                and workflow == f'{REPOSITORY}/{APPLICATION}@{ref}'
+                and os.environ.get('GITHUB_SHA') == head,
+                'Unexpected Application pull-request checkout')
+    elif len(history) == 1:
+        require(ref != 'refs/heads/main', 'Main requires the exact two-parent integration')
         return head
-    require(len(history) == 2 and history[0] == MAIN
-            and os.environ.get('GITHUB_EVENT_NAME') == 'pull_request'
-            and os.environ.get('GITHUB_SHA') == head
-            and os.environ.get('CWP_SOURCE_SHA') == history[1]
-            and os.environ.get('GITHUB_BASE_REF') == 'main'
-            and os.environ.get('GITHUB_HEAD_REF') == 'qualification/dashboard-pr-proof-20261224',
-            'Unexpected recovery pull-request identity or parent order')
+    else:
+        require(event in {'push', 'workflow_dispatch'}
+                and os.environ.get('GITHUB_WORKFLOW_REF') in {
+                    f'{REPOSITORY}/{path}@{ref}' for path in (ACCOUNT, APPLICATION)}
+                and ref == 'refs/heads/main'
+                and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                and os.environ.get('GITHUB_SHA') == head
+                and os.environ.get('CWP_SOURCE_SHA') == head,
+                'Unexpected recovery main checkout')
+    require(len(history) == 2 and history[0] == MAIN, 'Unexpected recovery parent order')
     source = history[1]
     git(root, 'merge-base', '--is-ancestor', MAIN, source)
     require(sha(root, head + '^{tree}') == sha(root, source + '^{tree}'),
-            'Recovery pull-request checkout differs from the exact candidate tree')
+            'Recovery checkout differs from the exact candidate tree')
     return source
 
 
-def validate_pr_proof(root, source):
-    seal = strict_json(proof.actual_ordinary(root, PR_SEAL))
+def validate_proof_step(root, source, base, path, test_change):
+    seal = strict_json(proof.actual_ordinary(root, path))
     require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
             and all(isinstance(value, str) and len(value) == 40
                     and all(c in '0123456789abcdef' for c in value) for value in seal.values()),
             'Invalid pull-request proof seal')
     implementation = seal['implementation']
     require(parents(root, source) == [implementation]
-            and parents(root, implementation) == [LAYOUT_HEAD]
+            and parents(root, implementation) == [base]
             and sha(root, implementation + '^{tree}') == seal['tree']
-            and changes(root, LAYOUT_HEAD, implementation) == {
-                'M\ttests/recovery_candidate_proof.py', 'A\ttests/recovery_pr_proof_test.py'}
-            and changes(root, implementation, source) == {'A\t' + PR_SEAL},
+            and changes(root, base, implementation) == {
+                'M\ttests/recovery_candidate_proof.py', test_change + '\ttests/recovery_pr_proof_test.py'}
+            and changes(root, implementation, source) == {'A\t' + path},
             'Unexpected changes after the sealed dashboard layout')
 
 
@@ -185,12 +211,13 @@ def validate_envelope(root):
             'Recovery must require email evidence in both lanes and preserve every earlier report')
     source = checkout_source(root, head)
     validate_layout(root, LAYOUT_HEAD)
-    validate_pr_proof(root, source)
+    validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, 'A')
+    validate_proof_step(root, source, PR_HEAD, INTEGRATION_SEAL, 'M')
     head_entries = proof.entries(root, head)
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
-    changed_paths.update({PR_SEAL, 'tests/recovery_pr_proof_test.py'})
+    changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
