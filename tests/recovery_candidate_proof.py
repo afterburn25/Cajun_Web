@@ -1,5 +1,6 @@
 """Admit the reviewed recovery tree without changing the retained beta.2 proof."""
 from pathlib import Path
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -29,7 +30,19 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-revision-20261224'
+BRANCH = 'qualification/dashboard-account-20261224'
+REVISION_HEAD = '1fd1bac7f2a7e71f7430ea4f7bf543354fd4ef01'
+ACCOUNT_HEAD = 'f79b1ddd3dc52e17e8968bb7e3d1e896f65a7db9'
+ACCOUNT_TREE = 'de9437feb1395a915a4c7a2757f6aeffe6bb08f2'
+ACCOUNT_CONTRACT = 'tests/account_notification_workflow_contract.py'
+ACCOUNT_SEAL = 'tests/recovery_account_proof.json'
+ACCOUNT_SCRIPTS = {
+    'tests/account_notification_fixture_provenance.py',
+    'tests/core_browser_fixture_contract.py',
+    'tests/provider_browser_fixture_provenance.py',
+    'tests/account_notification_contract.py',
+    'tests/tickets_integration_contract.py',
+}
 REPOSITORY = 'afterburn25/Cajun_Web'
 LAYOUT_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml',
@@ -148,7 +161,7 @@ def checkout_source(root, head):
     return source
 
 
-def validate_proof_step(root, source, base, path, test_change, test_path='tests/recovery_pr_proof_test.py'):
+def validate_proof_step(root, source, base, path, expected):
     seal = strict_json(proof.actual_ordinary(root, path))
     require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
             and all(isinstance(value, str) and len(value) == 40
@@ -158,8 +171,7 @@ def validate_proof_step(root, source, base, path, test_change, test_path='tests/
     require(parents(root, source) == [implementation]
             and parents(root, implementation) == [base]
             and sha(root, implementation + '^{tree}') == seal['tree']
-            and changes(root, base, implementation) == {
-                'M\ttests/recovery_candidate_proof.py', test_change + '\t' + test_path}
+            and changes(root, base, implementation) == {'M\ttests/recovery_candidate_proof.py'} | expected
             and changes(root, implementation, source) == {'A\t' + path},
             'Unexpected changes after the sealed dashboard layout')
 
@@ -214,9 +226,21 @@ def validate_envelope(root):
             'Recovery must require email evidence in both lanes and preserve every earlier report')
     source = checkout_source(root, head)
     validate_layout(root, LAYOUT_HEAD)
-    validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, 'A')
-    validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, 'M')
-    validate_proof_step(root, source, INTEGRATION_HEAD, REVISION_SEAL, 'M', REVISION_CONTRACT)
+    validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
+    validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
+    validate_proof_step(root, REVISION_HEAD, INTEGRATION_HEAD, REVISION_SEAL, {'M\t' + REVISION_CONTRACT})
+    require(parents(root, ACCOUNT_HEAD) == [REVISION_HEAD]
+            and sha(root, ACCOUNT_HEAD + '^{tree}') == ACCOUNT_TREE
+            and changes(root, REVISION_HEAD, ACCOUNT_HEAD) == {'M\t' + ACCOUNT_CONTRACT},
+            'Unexpected account workflow contract correction')
+    validate_proof_step(root, source, ACCOUNT_HEAD, ACCOUNT_SEAL, {'M\t' + path for path in ACCOUNT_SCRIPTS})
+    entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
+             b"    run_account(__file__)\n\n")
+    for path in ACCOUNT_SCRIPTS:
+        original = git(root, 'cat-file', 'blob', BASE + ':' + path)
+        current = proof.actual_ordinary(root, path)
+        require(current.count(entry) == 1 and current.replace(entry, b'', 1) == original,
+                'Account script must preserve the entire original proof: ' + path)
     previous = git(root, 'cat-file', 'blob', INTEGRATION_HEAD + ':' + REVISION_CONTRACT)
     old_css = proof.digest(git(root, 'cat-file', 'blob', BASE + ':site/assets/css/admin.css')).encode()
     new_css = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':site/assets/css/admin.css')).encode()
@@ -229,6 +253,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
+    changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
@@ -254,6 +279,37 @@ def validate_envelope(root):
     return head
 
 
+@contextmanager
+def retained_checkout(root):
+    with tempfile.TemporaryDirectory(prefix='cwp-retained-proof-') as directory:
+        anchor = Path(directory).resolve() / 'anchor'
+        git(root, '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false',
+            'worktree', 'add', '--detach', str(anchor), BASE)
+        try:
+            require(sha(anchor, 'HEAD') == BASE and sha(anchor, 'HEAD^{tree}') == BASE_TREE,
+                    'Historical proof checkout differs from the frozen beta.2 anchor')
+            yield anchor
+        finally:
+            require(anchor.parent == Path(directory).resolve() and anchor.name == 'anchor',
+                    'Unexpected retained proof checkout path')
+            git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
+
+
+def run_account(script):
+    root = Path(script).resolve().parents[1]
+    suite = Path(script).resolve().relative_to(root).as_posix()
+    require(suite in ACCOUNT_SCRIPTS, 'Unreviewed account source proof')
+    before = validate_envelope(root)
+    with retained_checkout(root) as anchor:
+        execution = subprocess.run([sys.executable, '-B', suite], cwd=anchor, stdout=subprocess.PIPE, check=True)
+        require(execution.stdout.strip(), 'Empty historical account proof')
+        require(sha(anchor, 'HEAD') == BASE and not git(anchor, 'status', '--porcelain'),
+                'Historical account checkout changed')
+    require(validate_envelope(root) == before, 'Recovery checkout changed during account proof')
+    sys.stdout.buffer.write(execution.stdout)
+    raise SystemExit(0)
+
+
 def run(root, suite, report=None):
     """Run each original historical suite and append exact live-candidate evidence."""
     root = Path(root).resolve()
@@ -264,32 +320,22 @@ def run(root, suite, report=None):
     before = validate_envelope(root)
     subprocess.run([sys.executable, '-B', 'tests/recovery_pr_proof_test.py'],
                    cwd=root, check=True)
-    with tempfile.TemporaryDirectory(prefix='cwp-retained-proof-') as directory:
-        anchor = Path(directory).resolve() / 'anchor'
+    with retained_checkout(root) as anchor:
         helper_report = anchor.parent / 'helpers.json'
-        git(root, '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false',
-            'worktree', 'add', '--detach', str(anchor), BASE)
-        try:
-            require(sha(anchor, 'HEAD') == BASE and sha(anchor, 'HEAD^{tree}') == BASE_TREE,
-                    'Historical proof checkout differs from the frozen beta.2 anchor')
-            command = [sys.executable, '-B', suite]
-            if suite == HELPERS:
-                command.extend(('--report', str(helper_report)))
-            execution = subprocess.run(command, cwd=anchor, stdout=subprocess.PIPE, check=True)
-            raw = helper_report.read_bytes() if suite == HELPERS else execution.stdout
-            result = strict_json(raw)
-            checks = result.get('checks')
-            require(result.get('passed') is True and isinstance(checks, list) and bool(checks)
-                    and all(row.get('passed') is True and isinstance(row.get('name'), str)
-                            for row in checks),
-                    'An existing retained beta.2 assertion did not pass')
-            require(len({row['name'] for row in checks}) == len(checks)
-                    and (suite != COMPOSITION or result.get('count') == len(checks)),
-                    'Retained beta.2 assertion evidence is incomplete or ambiguous')
-        finally:
-            require(anchor.parent == Path(directory).resolve() and anchor.name == 'anchor',
-                    'Unexpected retained proof checkout path')
-            git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
+        command = [sys.executable, '-B', suite]
+        if suite == HELPERS:
+            command.extend(('--report', str(helper_report)))
+        execution = subprocess.run(command, cwd=anchor, stdout=subprocess.PIPE, check=True)
+        raw = helper_report.read_bytes() if suite == HELPERS else execution.stdout
+        result = strict_json(raw)
+        checks = result.get('checks')
+        require(result.get('passed') is True and isinstance(checks, list) and bool(checks)
+                and all(row.get('passed') is True and isinstance(row.get('name'), str)
+                        for row in checks),
+                'An existing retained beta.2 assertion did not pass')
+        require(len({row['name'] for row in checks}) == len(checks)
+                and (suite != COMPOSITION or result.get('count') == len(checks)),
+                'Retained beta.2 assertion evidence is incomplete or ambiguous')
     require(validate_envelope(root) == before, 'Recovery checkout changed during the historical proof')
     checks.extend([
         {'name': 'Recovery proof retains the complete unchanged beta.2 suite and frozen proof tree', 'passed': True},
