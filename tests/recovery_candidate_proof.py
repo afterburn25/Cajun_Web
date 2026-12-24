@@ -1,6 +1,7 @@
 """Admit the reviewed recovery tree without changing the retained beta.2 proof."""
 from pathlib import Path
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 import re
@@ -32,6 +33,7 @@ REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/dashboard-access-history-20261224'
 COMBINED_HEAD = '9552e53b8b8d9cfd4b0adac84ce5b25fe5d4cea9'
+PATCH_FORMAT_SEAL = 'tests/recovery_patch_format.json'
 HISTORY_SEAL = 'tests/recovery_access_history.json'
 BILLING_HEAD = '4ff309a9051843f88d96e29babb5805303bf3e20'
 ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
@@ -295,7 +297,14 @@ def validate_envelope(root):
     validate_proof_step(root, BILLING_HEAD, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
                         {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, COMBINED_HEAD, COMBINED, COMBINED_SEAL, set())
-    validate_proof_step(root, source, COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
+    PATCH_FORMAT = strict_json(proof.actual_ordinary(root, PATCH_FORMAT_SEAL))['implementation']
+    PATCH_FORMAT_TREE = strict_json(proof.actual_ordinary(root, PATCH_FORMAT_SEAL))['tree']
+    require(parents(root, PATCH_FORMAT) == ['8b65861a91da49929da7ea520f648f88bf08848a']
+            and sha(root, PATCH_FORMAT + '^{tree}') == PATCH_FORMAT_TREE
+            and changes(root, PATCH_FORMAT + '^', PATCH_FORMAT) == {'M	tests/recovery_candidate_proof.py'},
+            'Unexpected follow-up changes')
+    validate_proof_step(root, source, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
+    validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
     for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
@@ -314,6 +323,7 @@ def validate_envelope(root):
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
+    changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
@@ -344,6 +354,24 @@ def validate_envelope(root):
     return head
 
 
+def retained_environment(anchor):
+    """Reproduce the reviewed Git patch format independently of pack size."""
+    env = os.environ.copy()
+    count = int(env.get('GIT_CONFIG_COUNT', '0'))
+    require(0 <= count <= 128, 'Unexpected inherited Git configuration count')
+    env[f'GIT_CONFIG_KEY_{count}'] = 'core.abbrev'
+    env[f'GIT_CONFIG_VALUE_{count}'] = '8'
+    env['GIT_CONFIG_COUNT'] = str(count + 1)
+    path = '.github/workflows/diagnostic-tests.yml'
+    patch = subprocess.check_output([
+        'git', '--no-replace-objects', 'diff', '--binary', '--no-ext-diff', '--no-renames',
+        proof.DIAGNOSTIC_ADDITION_SOURCE, proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR,
+        '--', path], cwd=anchor, env=env)
+    require(hashlib.sha256(patch).hexdigest() == proof.DIAGNOSTIC_ADDITION_SHA256[path]['delta'],
+            'The retained diagnostic patch must match its original digest')
+    return env
+
+
 @contextmanager
 def retained_checkout(root):
     with tempfile.TemporaryDirectory(prefix='cwp-retained-proof-') as directory:
@@ -372,7 +400,8 @@ def run_account(script):
         command = [sys.executable, '-B', suite]
         if args:
             command.extend(['--report', str(anchor.parent / 'billing.json')])
-        execution = subprocess.run(command, cwd=anchor, stdout=subprocess.PIPE, check=True)
+        execution = subprocess.run(command, cwd=anchor, env=retained_environment(anchor),
+                                   stdout=subprocess.PIPE, check=True)
         require(execution.stdout.strip(), 'Empty historical source proof')
         if suite == BILLING:
             result = strict_json(execution.stdout)
@@ -407,7 +436,8 @@ def run(root, suite, report=None):
         command = [sys.executable, '-B', suite]
         if suite == HELPERS:
             command.extend(('--report', str(helper_report)))
-        execution = subprocess.run(command, cwd=anchor, stdout=subprocess.PIPE, check=True)
+        execution = subprocess.run(command, cwd=anchor, env=retained_environment(anchor),
+                                   stdout=subprocess.PIPE, check=True)
         raw = helper_report.read_bytes() if suite == HELPERS else execution.stdout
         result = strict_json(raw)
         checks = result.get('checks')
