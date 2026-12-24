@@ -13,6 +13,10 @@ BASE_TREE = 'a4f2713e7f2af589f981f4ab5aa544e6e6a9b5d9'
 CANDIDATE = 'acaab10059ecd0388e734a3d7e2204aaadc8e38a'
 CANDIDATE_TREE = '9b81997858c0f249f3f30512c78cc7779d046598'
 SEAL = 'tests/recovery_candidate_proof.json'
+ORIGINAL_SEAL = '4a7822cdb5730eb8a50b0c5558477df8d58e77c1'
+REPORT_SEAL = 'tests/recovery_report_proof.json'
+REGISTRY = 'tools/acceptance-reports.json'
+EMAIL_REPORT = 'admin-email-configuration-native.json'
 COMPOSITION = 'tests/combined_source_composition_test.py'
 HELPERS = 'tests/acceptance_artifacts_test.py'
 PROOF_CHANGES = {
@@ -75,15 +79,33 @@ def validate_envelope(root):
                     and all(c in '0123456789abcdef' for c in v) for v in seal.values()),
             'Recovery proof seal has an invalid schema')
     impl = seal['implementation']
-    require(parents(root, head) == [impl] and parents(root, impl) == [CANDIDATE]
+    require(parents(root, ORIGINAL_SEAL) == [impl] and parents(root, impl) == [CANDIDATE]
             and sha(root, impl + '^{tree}') == seal['tree'],
             'Recovery proof requires its exact sealed, consecutive proof-only commits')
     require(changes(root, CANDIDATE, impl) == PROOF_CHANGES
-            and changes(root, impl, head) == {'A\t' + SEAL},
+            and changes(root, impl, ORIGINAL_SEAL) == {'A\t' + SEAL},
             'Recovery proof commits contain unrelated source changes')
+    report_seal = strict_json(proof.actual_ordinary(root, REPORT_SEAL))
+    require(isinstance(report_seal, dict) and set(report_seal) == {'implementation', 'tree'}
+            and all(isinstance(v, str) and len(v) == 40
+                    and all(c in '0123456789abcdef' for c in v) for v in report_seal.values()),
+            'Recovery report seal has an invalid schema')
+    correction = report_seal['implementation']
+    require(parents(root, head) == [correction] and parents(root, correction) == [ORIGINAL_SEAL]
+            and sha(root, correction + '^{tree}') == report_seal['tree']
+            and changes(root, ORIGINAL_SEAL, correction) == {
+                'M\t' + REGISTRY, 'M\ttests/recovery_candidate_proof.py'}
+            and changes(root, correction, head) == {'A\t' + REPORT_SEAL},
+            'Only the sealed native email report correction may follow the original proof')
+    registry = strict_json(git(root, 'cat-file', 'blob', ORIGINAL_SEAL + ':' + REGISTRY))
+    for lane in ('browser', 'final'):
+        require(EMAIL_REPORT not in registry[lane], 'Duplicate native email report')
+        registry[lane].insert(1, EMAIL_REPORT)
+    require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
+            'Recovery must require email evidence in both lanes and preserve every earlier report')
     head_entries = proof.entries(root, head)
     candidate_entries = proof.entries(root, CANDIDATE)
-    changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL}
+    changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
