@@ -24,7 +24,7 @@ function recurring_billing_touch(callable $work,bool $touch):mixed {
 /** Existing project ownership only; unrelated project-history features are not required. */
 function recurring_billing_job(int $id,?int $client=null):array {
     service_plans_actor($id);$row=one('SELECT * FROM '.table('studio_jobs').' WHERE id=? FOR UPDATE',[$id]);
-    if(!$row||($client!==null&&(int)$row['client_id']!==$client))throw new RuntimeException('Project unavailable.');return $row;
+    if(!$row||($client!==null&&(int)$row['client_id']!==$client))throw new AdminCorrectiveException('Project unavailable.');return $row;
 }
 function recurring_billing_ready():bool{
     if((one('SELECT value FROM '.table('settings').' WHERE name=?',['recurring_billing_schema_version'])['value']??'')!=='1')return false;

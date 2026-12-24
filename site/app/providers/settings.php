@@ -12,7 +12,7 @@ function provider_settings_ready(): bool {return (one('SELECT value FROM '.table
 function provider_settings_manager(bool $ready=true): array {
     if (support_current() || array_key_exists('support',$_GET)) throw new RuntimeException('Leave client support before using provider settings.');
     $actor=admin_user();
-    if (!$actor || !staff_ready() || $actor['role']!=='owner' || !staff_can('staff.manage',$actor)) throw new RuntimeException('An active owner account is required for provider settings.');
+    if (!$actor || !staff_ready() || $actor['role']!=='owner' || !staff_can('staff.manage',$actor)) throw new AdminCorrectiveException('An active owner account is required for provider settings.');
     if ($ready && !provider_settings_ready()) throw new RuntimeException('An owner must prepare provider settings first.');
     return $actor;
 }
@@ -51,7 +51,7 @@ function provider_settings_snapshot(array $row,int $actor,string $action): void 
 function provider_settings_save(string $id,int $revision,string $label,bool $enabled,#[\SensitiveParameter] string $secret,#[\SensitiveParameter] string $password): string {
     return staff_locked(fn()=>staff_transaction(function()use($id,$revision,$label,$enabled,$secret,$password):string {
         $actor=provider_settings_owner($password);$old=$id!==''?provider_settings_load($id,true):null;
-        if ($revision<0 || $revision>=2147483647 || (int)($old['revision']??0)!==$revision) throw new RuntimeException('This provider profile changed. Reload before saving.');
+        if ($revision<0 || $revision>=2147483647 || (int)($old['revision']??0)!==$revision) throw new AdminCorrectiveException('This provider profile changed. Reload before saving.');
         if (!$old && one('SELECT id FROM '.table('provider_profiles').' WHERE provider_code=? AND environment=?',['twenty-i','live'])) throw new RuntimeException('The 20i profile already exists. Reload before saving.');
         $label=trim($label);
         if ($label==='' || strlen($label)>120 || preg_match('//u',$label)!==1 || preg_match('/[\x00-\x1F\x7F]/',$label)) throw new InvalidArgumentException('Enter a profile label up to 120 bytes without control characters.');

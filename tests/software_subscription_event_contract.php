@@ -47,6 +47,34 @@ pass(software_subscription_post_payment_status('billing_suspended',false,true)==
 pass(software_subscription_post_payment_status('review',false,false)==='review',
     'Dispute/reversal review is never cleared by a payment alone');
 
+pass(software_subscription_access_suspended(['status'=>'payment_failed','billing_access_hold'=>0]),
+    'An existing failed-payment state immediately blocks access');
+pass(software_subscription_access_suspended(['status'=>'billing_suspended','billing_access_hold'=>'1']),
+    'A stored gateway suspension blocks access');
+pass(software_subscription_access_suspended(['status'=>'cancelled','billing_access_hold'=>1]),
+    'Cancellation cannot lift an existing failed-payment hold');
+pass(software_subscription_access_suspended(['status'=>'review','billing_access_hold'=>1]),
+    'Review cannot lift an existing failed-payment hold');
+pass(!software_subscription_access_suspended(['status'=>'cancelled','billing_access_hold'=>0]),
+    'Cancellation of a paid subscription retains paid-through access');
+pass(!software_subscription_access_suspended(['status'=>'active','billing_access_hold'=>0]),
+    'A verified recovery allows access when the separate license terms permit it');
+pass(software_subscription_gateway_time('2026-07-02T12:05:16.1234567Z')==='2026-07-02 12:05:16.123456',
+    'Gateway event time is normalized to database precision');
+pass(software_subscription_gateway_time('2026-07-02T12:05:16')==='2026-07-02 12:05:16.000000',
+    'UTC gateway submission time without a zone is normalized');
+pass(software_subscription_gateway_time('2026-02-30T12:00:00Z')===null
+    &&software_subscription_gateway_time('2026-07-02T12:05:16-02:00')===null,
+    'Invalid dates and non-UTC representations cannot order billing events');
+$heldAt=['billing_access_hold_at'=>'2026-07-02 12:00:00.000000'];
+pass(!software_subscription_payment_can_clear_hold($heldAt,'2026-07-01 12:00:00.000000')
+    &&!software_subscription_payment_can_clear_hold($heldAt,'2026-07-02 12:00:00.000000')
+    &&!software_subscription_payment_can_clear_hold($heldAt,null),
+    'Older, tied and undated payments cannot clear a dated hold');
+pass(software_subscription_payment_can_clear_hold($heldAt,'2026-07-03 12:00:00.000000')
+    &&software_subscription_payment_can_clear_hold(['billing_access_hold_at'=>null],null),
+    'A newer payment clears a dated hold and undated legacy holds retain supported recovery');
+
 pass(software_subscription_finalized_reconcile_state('active','suspended',false)==='billing_suspended',
     'Gateway suspension moves a finalized local subscription to billing suspension');
 pass(software_subscription_finalized_reconcile_state('billing_suspended','suspended',false)==='same',

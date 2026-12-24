@@ -203,5 +203,9 @@ def _common_release(root, data, current):
 
 
 if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
+if __name__ == '__main__':
     outcomes = validate(Path(__file__).resolve().parents[1])
     print(json.dumps({'passed': True, 'scope': 'Exact fixture composition and retained assertions; not installed acceptance', 'checks': outcomes}, indent=2))

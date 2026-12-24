@@ -15,7 +15,7 @@ function notifications_uuid(mixed $value): bool {return is_string($value)&&preg_
 function notifications_configure(int $revision,int $gatewayRevision,string $webhook,bool $enabled,#[\SensitiveParameter] string $password): void {
     staff_locked(fn()=>staff_transaction(function() use($revision,$gatewayRevision,$webhook,$enabled,$password): void {
         $actor=payments_owner($password);if(!notifications_ready())throw new RuntimeException('Enable the sandbox inbox first.');
-        if(PHP_SAPI!=='cli'&&!https_request())throw new RuntimeException('Receiver configuration requires HTTPS.');
+        if(PHP_SAPI!=='cli'&&!https_request())throw new AdminCorrectiveException('Receiver configuration requires HTTPS.');
         $old=notifications_config();if($old['revision']!==$revision)throw new RuntimeException('Receiver settings changed. Reload this page.');
         $next=$old;$next['revision']=$revision+1;$next['enabled']=$enabled;
         if($enabled){
@@ -77,7 +77,7 @@ function notifications_verify(int $id,int $revision,#[\SensitiveParameter] strin
         $credentials=attempts_credentials($revision);
         if(!hash_equals($n['account_hash'],attempts_account($credentials)))throw new RuntimeException('Restore the original sandbox merchant credentials before verifying this notification.');
         $matches=all('SELECT * FROM '.table('payment_attempts')." WHERE environment='sandbox' AND account_hash=? AND (transaction_id=? OR reference=?)",[$n['account_hash'],$n['transaction_id'],$n['reference']]);
-        if(count($matches)!==1)throw new RuntimeException('No unique sandbox attempt matches this notification. Investigate in the sandbox portal; no payment was changed.');
+        if(count($matches)!==1)throw new AdminCorrectiveException('No unique sandbox attempt matches this notification. Investigate in the sandbox portal; no payment was changed.');
         $a=$matches[0];
         if(($a['transaction_id']!==null&&$a['transaction_id']!==$n['transaction_id'])||($n['reference']!==null&&$a['reference']!==$n['reference']))throw new RuntimeException('Notification identifiers conflict with the retained attempt.');
         if(!consume_rate('sandbox-notification-verify-'.$actor['id'],20,900))throw new RuntimeException('Wait before requesting more sandbox checks.');

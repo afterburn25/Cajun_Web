@@ -65,7 +65,7 @@ function payments_save(string $env,int $revision,#[\SensitiveParameter] array $i
     payments_environment($env);if(!payments_ready())throw new RuntimeException('Enable payment preparation first.');
     staff_locked(fn()=>staff_transaction(function() use($env,$revision,$input,$password,$clear): void {
         $actor=payments_owner($password);$old=one('SELECT * FROM '.table('payment_gateways').' WHERE environment=? FOR UPDATE',[$env]);
-        if((int)($old['revision']??0)!==$revision)throw new RuntimeException('These settings changed. Reload before replacing credentials.');
+        if((int)($old['revision']??0)!==$revision)throw new AdminCorrectiveException('These settings changed. Reload before replacing credentials.');
         $encoded='';if(!$clear){
             $data=payments_unseal($env,$old['credentials']??'');
             foreach(payments_fields() as $field=>$label){$value=$input[$field]??'';if(!is_string($value))throw new InvalidArgumentException('Enter valid credential fields.');$value=trim($value);
@@ -84,7 +84,7 @@ function payments_save(string $env,int $revision,#[\SensitiveParameter] array $i
 }
 /** Optional transport is restricted to CLI fixture tests, never selected by HTTP input. */
 function payments_verify(string $env,int $revision,#[\SensitiveParameter] string $password,?callable $transport=null): string {
-    payments_environment($env);if($env!=='sandbox')throw new RuntimeException('Production connection and charging are disabled in this release.');
+    payments_environment($env);if($env!=='sandbox')throw new AdminCorrectiveException('Production connection and charging are disabled in this release.');
     if(!payments_ready())throw new RuntimeException('Enable payment preparation first.');
     if($transport!==null&&PHP_SAPI!=='cli')throw new LogicException('Fixture transport is CLI-only.');
     $credentials=staff_locked(function() use($env,$revision,$password): array {
@@ -125,8 +125,8 @@ function payments_prepare(int $invoice,string $purpose,int $days,string $fingerp
     return staff_locked(fn()=>staff_transaction(function() use($invoice,$purpose,$days,$fingerprint,$key): int {
         $actor=payments_require();require_once CWP_CODE_ROOT.'/app/providers/domain_renewal_dispatch.php';domain_renewal_dispatch_invoice_guard($invoice);$hash=hash('sha256',json_encode([$invoice,$purpose,$days,$fingerprint],JSON_THROW_ON_ERROR));
         $old=one('SELECT * FROM '.table('payment_requests').' WHERE request_key=? FOR UPDATE',[$key]);
-        if($old){if((int)$old['actor_id']!==(int)$actor['id']||!hash_equals($old['request_hash'],$hash))throw new RuntimeException('This request was already submitted with different details.');return (int)$old['id'];}
-        $i=payments_invoice($invoice);if(!hash_equals(payments_invoice_hash($i),$fingerprint))throw new RuntimeException('The invoice changed. Reload and review its current amount.');
+        if($old){if((int)$old['actor_id']!==(int)$actor['id']||!hash_equals($old['request_hash'],$hash))throw new AdminCorrectiveException('This request was already submitted with different details.');return (int)$old['id'];}
+        $i=payments_invoice($invoice);if(!hash_equals(payments_invoice_hash($i),$fingerprint))throw new AdminCorrectiveException('The invoice changed. Reload and review its current amount.');
         attempts_assert_clear($invoice);
         query('UPDATE '.table('payment_requests')." SET status='superseded' WHERE invoice_id=? AND status='prepared'",[$invoice]);
         $token=bin2hex(random_bytes(32));

@@ -126,9 +126,9 @@ function mail_drafts_admin_action(string $action):?DraftContent {
             $old=$copied?mail_reply_drafts_get($id):mail_drafts_get($id);
             if($old['status']!=='draft'||(int)$old['revision']!==$revision) {
                 // Only save owns the exact initial-create replay rule.
-                if(!($action==='mail_drafts_save'&&$revision===0&&!$copied))throw new RuntimeException('The draft changed. Reload before continuing.');
+                if(!($action==='mail_drafts_save'&&$revision===0&&!$copied))throw new AdminCorrectiveException('The draft changed. Reload before continuing.');
             }
-        }elseif($revision!==0||$copied)throw new RuntimeException('The draft changed. Reload before continuing.');
+        }elseif($revision!==0||$copied)throw new AdminCorrectiveException('The draft changed. Reload before continuing.');
         if(in_array($action,['mail_drafts_accounts','mail_drafts_templates'],true))return null;
         $content=mail_drafts_form_content($_POST);
         if($action==='mail_drafts_preview')return $content;
@@ -210,7 +210,7 @@ function mail_drafts_admin_render(string $view,string $error,?DraftContent $prev
     header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer');
     try {
         $actor=mail_accounts_actor(false);
-        if(!mail_drafts_admin_access($actor))throw new RuntimeException('Current email Send permission is required.');
+        if(!mail_drafts_admin_access($actor))throw new AdminCorrectiveException('Current email Send permission is required.');
     }catch(InvalidArgumentException|RuntimeException $e) {
         if($e instanceof PDOException)throw $e;http_response_code(403);admin_head('Draft access unavailable','mailboxes',require_admin());
         echo '<p class="notice error" role="alert">'.esc($e->getMessage()).'</p>';admin_foot();exit;

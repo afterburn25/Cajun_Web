@@ -2,9 +2,9 @@ name: Native registered domain checks
 on:
   push:
     branches: [main, codex/twentyi-domain-controls]
-    paths: ['site/app/providers/**', 'site/admin/**', 'foundation/twentyi-inventory/**', 'foundation/twentyi-inventory-reader/**', 'tests/twentyi-inventory-reader/**', 'foundation/twentyi/**', 'site/database/**', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_registrar_native.php', '.github/workflows/provider-registrar.yml']
+    paths: ['site/app/providers/**', 'site/admin/**', 'foundation/twentyi-inventory/**', 'foundation/twentyi-inventory-reader/**', 'tests/twentyi-inventory-reader/**', 'foundation/twentyi/**', 'site/database/**', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_registrar_native.php', 'tests/provider_registrar_workflow_contract.py', '.github/workflows/provider-registrar.yml']
   pull_request:
-    paths: ['site/app/providers/**', 'site/admin/**', 'foundation/twentyi-inventory/**', 'foundation/twentyi-inventory-reader/**', 'tests/twentyi-inventory-reader/**', 'foundation/twentyi/**', 'site/database/**', 'site/includes/layout/provider_services.php', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_registrar_native.php', '.github/workflows/provider-registrar.yml']
+    paths: ['site/app/providers/**', 'site/admin/**', 'foundation/twentyi-inventory/**', 'foundation/twentyi-inventory-reader/**', 'tests/twentyi-inventory-reader/**', 'foundation/twentyi/**', 'site/database/**', 'site/includes/layout/provider_services.php', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_registrar_native.php', 'tests/provider_registrar_workflow_contract.py', '.github/workflows/provider-registrar.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,14 +35,13 @@ jobs:
           MYSQL_USER: cwp_test
           MYSQL_PASSWORD: local-ci-only
           MYSQL_ROOT_PASSWORD: synthetic-root-only
-        ports: ['33306:3306']
+        ports: ['3306']
         options: >-
           --health-cmd="mysqladmin ping --silent"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       CWP_TEST_DATABASE: cwp_test
       CWP_TEST_HOST: 127.0.0.1
-      CWP_TEST_PORT: '33306'
       CWP_TEST_USER: cwp_test
       CWP_TEST_PASSWORD: local-ci-only
     steps:
@@ -51,6 +50,8 @@ jobs:
           persist-credentials: false
       - name: Verify generated deployment inventory and documentation
         run: |
+          mkdir -p qa
+          python -B tests/provider_registrar_workflow_contract.py > qa/provider-registrar-workflow-contract.json
           PYTHONPATH=tools python -B -c 'import build; build.generated(False)'
           python -B tools/check_docs.py
       - name: Prepare official PHP with PDO MySQL
@@ -59,6 +60,8 @@ jobs:
         if: matrix.database.label == 'mysql-8.4'
         run: docker exec -e MYSQL_PWD=synthetic-root-only ${{ job.services.database.id }} mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=1'
       - name: Native registrar inventory assignment and recovery tests
+        env:
+          CWP_TEST_PORT: ${{ job.services.database.ports[3306] }}
         run: |
           mkdir -p qa
           docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD:/workspace" \
@@ -77,6 +80,7 @@ jobs:
           name: provider-registrar-${{ matrix.php }}-${{ matrix.database.label }}-${{ github.sha }}
           path: |
             qa/provider-registrar-native-results.json
+            qa/provider-registrar-workflow-contract.json
             qa/registrar-reader-results.json
             qa/registrar-reader-no-ini-results.json
           if-no-files-found: warn

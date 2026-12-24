@@ -2,6 +2,7 @@
 /** Direct mutation-boundary test with an in-memory transaction/query double. No SQL/network. */
 declare(strict_types=1);
 define('CWP_BOOT',true);
+require_once __DIR__.'/../site/includes/errors.php';
 final class PayoffTransactionDouble {
     public bool $active=false;
     public bool $locked=false;

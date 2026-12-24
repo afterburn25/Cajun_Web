@@ -30,5 +30,9 @@ def validate(root):
         elif old.returncode or hashlib.sha256(old.stdout).hexdigest()!=row['before']:raise AssertionError('Changed ticket predecessor: '+path)
     if contents('VERSION')!=subprocess.check_output(['git','show',BASE+':VERSION'],cwd=root):raise AssertionError('Do not replace the already-delivered version')
     return BASE
+if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
 if __name__=='__main__':
     validate(Path(__file__).resolve().parents[1]);print('All ticket shipping changes match their exact reviewed source; the previous combined source remains preserved.')
