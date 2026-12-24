@@ -104,6 +104,20 @@ def run_browser(env, browser):
             '(rows) => rows.map((row) => row.getBoundingClientRect().height)')
         check('Dashboard ' + label + ' checklist targets remain at least 44 CSS pixels',
               bool(heights) and min(heights) >= 44)
+        check('Dashboard ' + label + ' separates every checklist label from its instructions',
+              page.locator('.readiness-row').evaluate_all("""rows => rows.every(row => {
+                  const title = row.querySelector('strong').getBoundingClientRect();
+                  const guidance = row.querySelector('small').getBoundingClientRect();
+                  return title.height > 0 && guidance.height > 0 && guidance.top >= title.bottom + 2;
+              })"""))
+        check('Dashboard ' + label + ' keeps the emblem clear of the action buttons',
+              page.locator('.studio-welcome').evaluate("""panel => {
+                  const emblem = panel.querySelector('.studio-emblem').getBoundingClientRect();
+                  return !emblem.width || [...panel.querySelectorAll('.btn')].every(button => {
+                      const box = button.getBoundingClientRect();
+                      return box.right <= emblem.left || box.bottom <= emblem.top || box.top >= emblem.bottom;
+                  });
+              }"""))
         path = QA / ('Admin-Dashboard-' + label + '.png')
         page.screenshot(path=str(path), full_page=True)
         captures.append(path.name)

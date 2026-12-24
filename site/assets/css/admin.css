@@ -176,3 +176,20 @@
     .admin-topbar .admin-profile{min-width:0;max-width:60%;flex-shrink:1}
     .admin-topbar .admin-profile>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* Keep each setup task distinct from its instructions at narrow widths. */
+.launch-checklist .readiness-row > span:not(.sr-only) {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+.launch-checklist .readiness-row small {
+    font-size: 12px;
+    line-height: 1.5;
+}
+@media (max-width: 600px) {
+    .studio-welcome .studio-emblem { display: none; }
+    .admin-title > .btn { min-width: 88px; word-break: normal; overflow-wrap: normal; }
+}
