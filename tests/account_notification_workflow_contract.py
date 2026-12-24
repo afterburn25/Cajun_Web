@@ -35,6 +35,9 @@ APPLICATION_BOOTSTRAP_MODIFIED = (
 )
 APPLICATION_BOOTSTRAP_WORKFLOW_SHA256 = 'b3b734fd7725a9942f4956bf4d45ab8e5e86c60c3d0b9c768d592a08149b2082'
 APPLICATION_PPA_WORKFLOW_SHA256 = '15d323a74913188287c28abae8bad5f54b18585cc1780bb73f061f1a46d683f4'
+APPLICATION_EMAIL_WORKFLOW_SHA256 = '877cea223d26dc8cea83715f74a9c1405e6edaf4e125c07daecea3e164106115'
+EMAIL_ANCHOR = '          "$PHP_BINARY" tests/mail_templates_native.php\n'
+EMAIL_NATIVE = '          "$PHP_BINARY" tests/admin_email_configuration_native.php\n'
 UPLOAD_ARTIFACT_PIN = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
 DOWNLOAD_ARTIFACT_PIN = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093'
 APT_PREPARATION_SCRIPT = '.github/scripts/prepare_ubuntu_apt.py'
@@ -1073,7 +1076,13 @@ def validate(workflow, legacy, protected, apt_script):
           digest(apt_script) == APT_PREPARATION_SHA256)
     bootstrap_workflow = protected
     validate_application_bootstrap_workflow(bootstrap_workflow, check)
-    protected = project_application_bootstrap_successor(bootstrap_workflow)
+    check('Application retains the exact native email configuration check',
+          digest(bootstrap_workflow) == APPLICATION_EMAIL_WORKFLOW_SHA256
+          and bootstrap_workflow.count(EMAIL_ANCHOR) == 1
+          and bootstrap_workflow.count(EMAIL_NATIVE) == 1
+          and bootstrap_workflow.count(EMAIL_ANCHOR + EMAIL_NATIVE) == 1)
+    predecessor = bootstrap_workflow.replace(EMAIL_ANCHOR + EMAIL_NATIVE, EMAIL_ANCHOR, 1)
+    protected = project_application_bootstrap_successor(predecessor)
     check('Protected Application runs one unchanged full composition proof in a separate required exact-source job',
           protected.count('  composition:\n') == 1
           and protected.count('    timeout-minutes: 360\n') == 2
@@ -1325,6 +1334,9 @@ def self_test(root=ROOT):
         ('lost bounded application build timeout', protected.replace(
             PROTECTED_COMPOSITION_SPLIT_NEW_COMMENT + '    timeout-minutes: 360\n',
             PROTECTED_COMPOSITION_SPLIT_NEW_COMMENT + '    timeout-minutes: 180\n', 1)),
+        ('missing email configuration check', protected.replace(EMAIL_NATIVE, '', 1)),
+        ('duplicated email configuration check', protected.replace(EMAIL_NATIVE, EMAIL_NATIVE * 2, 1)),
+        ('moved email configuration check', protected.replace(EMAIL_ANCHOR + EMAIL_NATIVE, EMAIL_NATIVE + EMAIL_ANCHOR, 1)),
         ('lost canonical application mirror selection', protected.replace(PROTECTED_APT_MIRRORS, '', 1)),
         ('lost APT preparation trigger', protected.replace(PROTECTED_APT_TRIGGER_ADDITION, '', 1)),
         ('lost bounded application reconnect wrapper', protected.replace(PROTECTED_APT_WRAPPER, '', 1)),
