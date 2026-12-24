@@ -25,7 +25,7 @@ function project_progress_migrate(): void
         foreach($schema as $name=>$sql){
             if($existing[$name]){
                 project_progress_validate_schema($name);
-                if($version===''&&(int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn())throw new RuntimeException('Unrecognized project progress exists. No data was adopted.');
+                if($version===''&&(int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn())throw new AdminCorrectiveException('Unrecognized project progress exists. No data was adopted.');
             }
         }
         $workspaceIndex=[];
@@ -44,7 +44,7 @@ function project_progress_migrate(): void
             if(setting('project_progress_schema_version')!==$version)throw new RuntimeException('Project progress storage changed during preparation.');
             project_progress_lock_and_validate($schema);
             if($version===''){
-                foreach(array_keys($schema) as $name)if((int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn())throw new RuntimeException('Unrecognized project progress exists. No data was adopted.');
+                foreach(array_keys($schema) as $name)if((int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn())throw new AdminCorrectiveException('Unrecognized project progress exists. No data was adopted.');
                 save_setting('project_progress_schema_version','1');
             }
             query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',[(int)$actor['id'],'project.progress.setup','Additive project progress storage verified; existing workspace records preserved',gmdate('Y-m-d H:i:s')]);

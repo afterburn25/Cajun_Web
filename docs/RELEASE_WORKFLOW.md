@@ -1,3 +1,9 @@
+## 2026-12-05 — Cajun Web Pro beta.2 private staging successor
+
+CWP `1.28.0-beta.2` is the owner-controlled successor to the retained beta.1 staging record. It adds the first administration-redesign milestone and must preserve the exact private beta.1 baseline as an authenticated upgrade input. The exact merged and resulting-main-qualified commit is the only release source; preparation does not authorize publication or live operations.
+
+Because the source repository is public, an ordinary Actions artifact is not a private delivery channel: [GitHub permits signed-in users with repository read access to download workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). The owner-only staging workflow must upload the actual signed release set only to an unpublished draft release, fetch every draft asset back through authenticated access and verify every byte and signature. Its downloadable Actions artifact must contain only one authenticated AES-256 encrypted bundle plus a ciphertext checksum and public instructions. A new one-time 256-bit key is generated for that run, masked before use, retained only in the unpublished draft body and removed from the runner. The workflow must decrypt and compare every bundled file before upload and must reject a tampered ciphertext. Never upload `dist/*`, the decryption key or the staging signing private key as an Actions artifact.
+
 ## 2026-12-02 — private coordinated beta staging
 
 CWP `1.28.0-beta.1` and Adult Core `1.0.0-beta.1` are private evidence-collection builds, not public stable releases. Exact accepted main commits must build the archives on hosted Linux. A staging-only RSA key outside each source tree signs complete release-set manifests; its public half and fingerprint accompany the assets. The signing records must keep production, public publication and live-operation authorization false.

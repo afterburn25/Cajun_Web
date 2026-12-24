@@ -178,11 +178,15 @@ class Guards(unittest.TestCase):
                 inventory.write_text(json.dumps({'1.25.0':{'files':{}}}))
                 with self.assertRaises(AssertionError):subject.baseline_inputs(root)
 
-    def actual_target(self, mutate=None, source='a'*40):
+    def actual_target(self, mutate=None, source='a'*40, extra_tracked=()):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name);(root/'site/app').mkdir(parents=True);(root/'tools/update').mkdir(parents=True);(root/'dist').mkdir()
             (root/'VERSION').write_text('1.25.0\n');(root/'site/app/code.php').write_bytes(b'<?php exact candidate;')
             (root/'tools/legacy-release-files.json').write_bytes(b'{}');(root/'tools/update/owner-update.php').write_bytes(b'<?php exact owner updater;')
+            (root/'tools/build.py').write_bytes((subject.ROOT/'tools/build.py').read_bytes())
+            exclusions=subject.customer_package_source_exclusions(root)
+            for relative in (*exclusions,*extra_tracked):
+                path=root/'site'/relative;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'nonshipping source')
             payload={'app/code.php':subject.digest(root/'site/app/code.php')}
             manifest={'source_commit':source,'version':'1.25.0','files':payload,'history_sha256':subject.digest(root/'tools/legacy-release-files.json')}
             envelope=b"<?php\nif (!defined('CWP_BOOT')) { http_response_code(404); exit; }\nreturn json_decode(base64_decode('"+base64.b64encode(json.dumps(manifest).encode())+b"'),true,64,JSON_THROW_ON_ERROR);\n"
@@ -196,7 +200,8 @@ class Guards(unittest.TestCase):
             if mutate:mutate(root,descriptor)
             archive.with_suffix('.manifest.json').write_text(json.dumps(descriptor))
             def output(args, **kwargs):
-                return source if args[1]=='rev-parse' else 'site/app/code.php\n'
+                tracked=('app/code.php',*exclusions,*extra_tracked)
+                return source if args[1]=='rev-parse' else ''.join('site/'+relative+'\n' for relative in tracked)
             with patch.object(subject.subprocess,'check_output',side_effect=output),patch.object(subject.subprocess,'check_call',return_value=0):
                 return subject.target_inputs(root)
 
@@ -218,6 +223,18 @@ class Guards(unittest.TestCase):
 
     def test_actual_target_rejects_descriptor_member_map_drift(self):
         with self.assertRaises(AssertionError):self.actual_target(lambda root,d:d['files'].update({'injected':'0'*64}))
+
+    def test_actual_target_accepts_only_exact_reviewed_source_exclusions(self):
+        self.assertEqual(len(subject.customer_package_source_exclusions(subject.ROOT)),17)
+        with self.assertRaises(AssertionError):
+            self.actual_target(extra_tracked=('app/unknown-omission.php',))
+
+    def test_customer_source_exclusion_policy_requires_explicit_review(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);(root/'tools').mkdir()
+            source=(subject.ROOT/'tools/build.py').read_text(encoding='utf-8')
+            (root/'tools/build.py').write_text(source.replace('ClockSensitiveTrait.php','Unreviewed.php'))
+            with self.assertRaises(AssertionError):subject.customer_package_source_exclusions(root)
 
     def test_linked_parent_refusal_is_explicitly_modeled(self):
         with tempfile.TemporaryDirectory() as name:
