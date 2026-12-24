@@ -5,6 +5,40 @@ from unittest.mock import patch
 import recovery_candidate_proof as recovery
 
 
+class AccessHistoryTests(unittest.TestCase):
+    def test_local_object_needs_no_fetch(self):
+        with patch.object(recovery.subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            recovery.ensure_access_history(None)
+            self.assertEqual(run.call_count, 1)
+
+    def test_missing_object_requires_trusted_origin(self):
+        with patch.object(recovery.subprocess, 'run') as run, \
+                patch.object(recovery, 'git', return_value=b'https://example.invalid/repo'):
+            run.return_value.returncode = 1
+            with self.assertRaises(AssertionError):
+                recovery.ensure_access_history(None)
+            self.assertEqual(run.call_count, 1)
+
+    def test_exact_fetch_and_state_guards(self):
+        for status, state in ((0, 'unchanged'), (1, 'unchanged'), (0, 'changed')):
+            with self.subTest(status=status, state=state), \
+                    patch.object(recovery.subprocess, 'run') as run, \
+                    patch.object(recovery, 'git', return_value=recovery.proof.UPSTREAM.encode()), \
+                    patch.object(recovery.proof, 'raw_history_state', side_effect=['unchanged', state]):
+                run.side_effect = [recovery.subprocess.CompletedProcess([], 1),
+                                   recovery.subprocess.CompletedProcess([], status)]
+                if status or state != 'unchanged':
+                    with self.assertRaises(AssertionError):
+                        recovery.ensure_access_history(None)
+                else:
+                    recovery.ensure_access_history(None)
+                command = run.call_args.args[0]
+                self.assertEqual(command[-2:], [recovery.proof.UPSTREAM, recovery.ACCESS_HEAD])
+                self.assertIn('--no-write-fetch-head', command)
+                self.assertIn('--no-tags', command)
+
+
 class CheckoutSourceTests(unittest.TestCase):
     def setUp(self):
         self.head = '1' * 40

@@ -30,7 +30,9 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-combined-20261224'
+BRANCH = 'qualification/dashboard-access-history-20261224'
+COMBINED_HEAD = '9552e53b8b8d9cfd4b0adac84ce5b25fe5d4cea9'
+HISTORY_SEAL = 'tests/recovery_access_history.json'
 BILLING_HEAD = '4ff309a9051843f88d96e29babb5805303bf3e20'
 ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
 ACCESS_TREE = '3ea4d7d95eec36310bed88b94d2181c3baeba7e2'
@@ -107,6 +109,24 @@ def strict_json(data):
     return proof.strict_json_loads(data)
 
 
+def ensure_access_history(root):
+    """Fetch only the pinned sibling commit when the checkout lacks its objects."""
+    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', ACCESS_HEAD + '^{commit}'],
+                             cwd=root, capture_output=True)
+    if present.returncode == 0:
+        return
+    require(proof.github_origin(git(root, 'remote', 'get-url', 'origin').decode().strip()),
+            'Unreviewed accessibility proof origin')
+    before = proof.raw_history_state(root)
+    result = subprocess.run(
+        ['git', '--no-replace-objects', 'fetch', '--no-tags', '--no-write-fetch-head',
+         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, ACCESS_HEAD],
+        cwd=root, capture_output=True, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+    require(proof.raw_history_state(root) == before,
+            'Accessibility fetch changed checkout, refs, index or source')
+    require(result.returncode == 0, 'Could not retrieve the exact accessibility proof commit')
+
+
 def validate_layout(root, head):
     """Bind the installed layout correction and its sole inventory change."""
     require(parents(root, LAYOUT) == [REPORT_HEAD]
@@ -133,6 +153,7 @@ def validate_layout(root, head):
             and git(root, 'cat-file', 'blob', LAYOUT + ':' + inventory) == old.replace(before, after, 1),
             'Only the exact admin stylesheet hash may change in the installer')
     paths = LAYOUT_FILES | {REVISION_CONTRACT}
+    ensure_access_history(root)
     require(sha(root, ACCESS_HEAD + '^{tree}') == ACCESS_TREE
             and parents(root, COMBINED) == [BILLING_HEAD]
             and sha(root, COMBINED + '^{tree}') == COMBINED_TREE
@@ -273,7 +294,8 @@ def validate_envelope(root):
                         {'M\t' + path for path in INTEGRATION_SCRIPTS})
     validate_proof_step(root, BILLING_HEAD, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
                         {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
-    validate_proof_step(root, source, COMBINED, COMBINED_SEAL, set())
+    validate_proof_step(root, COMBINED_HEAD, COMBINED, COMBINED_SEAL, set())
+    validate_proof_step(root, source, COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
     for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
@@ -296,7 +318,7 @@ def validate_envelope(root):
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
     changed_paths.update(INTEGRATION_SCRIPTS | {INTEGRATION_SCRIPT_SEAL})
-    changed_paths.update({BILLING, BILLING_SEAL, COMBINED_SEAL})
+    changed_paths.update({BILLING, BILLING_SEAL, COMBINED_SEAL, HISTORY_SEAL})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
