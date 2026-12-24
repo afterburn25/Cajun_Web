@@ -25,8 +25,11 @@ MAIN = '179b52be4fafa617d3717a1a4571e26c138cda6d'
 PR_SEAL = 'tests/recovery_pr_proof.json'
 PR_HEAD = 'b498135f4173958f59fa4a4892a9367cedb107cf'
 INTEGRATION_SEAL = 'tests/recovery_integration_proof.json'
+INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
+REVISION_SEAL = 'tests/recovery_revision_proof.json'
+REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-main-proof-20261224'
+BRANCH = 'qualification/dashboard-revision-20261224'
 REPOSITORY = 'afterburn25/Cajun_Web'
 LAYOUT_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml',
@@ -145,7 +148,7 @@ def checkout_source(root, head):
     return source
 
 
-def validate_proof_step(root, source, base, path, test_change):
+def validate_proof_step(root, source, base, path, test_change, test_path='tests/recovery_pr_proof_test.py'):
     seal = strict_json(proof.actual_ordinary(root, path))
     require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
             and all(isinstance(value, str) and len(value) == 40
@@ -156,7 +159,7 @@ def validate_proof_step(root, source, base, path, test_change):
             and parents(root, implementation) == [base]
             and sha(root, implementation + '^{tree}') == seal['tree']
             and changes(root, base, implementation) == {
-                'M\ttests/recovery_candidate_proof.py', test_change + '\ttests/recovery_pr_proof_test.py'}
+                'M\ttests/recovery_candidate_proof.py', test_change + '\t' + test_path}
             and changes(root, implementation, source) == {'A\t' + path},
             'Unexpected changes after the sealed dashboard layout')
 
@@ -212,12 +215,20 @@ def validate_envelope(root):
     source = checkout_source(root, head)
     validate_layout(root, LAYOUT_HEAD)
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, 'A')
-    validate_proof_step(root, source, PR_HEAD, INTEGRATION_SEAL, 'M')
+    validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, 'M')
+    validate_proof_step(root, source, INTEGRATION_HEAD, REVISION_SEAL, 'M', REVISION_CONTRACT)
+    previous = git(root, 'cat-file', 'blob', INTEGRATION_HEAD + ':' + REVISION_CONTRACT)
+    old_css = proof.digest(git(root, 'cat-file', 'blob', BASE + ':site/assets/css/admin.css')).encode()
+    new_css = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':site/assets/css/admin.css')).encode()
+    require(previous.count(old_css) == 1 and old_css != new_css
+            and proof.actual_ordinary(root, REVISION_CONTRACT) == previous.replace(old_css, new_css, 1),
+            'Revision contract must change only the exact reviewed dashboard stylesheet digest')
     head_entries = proof.entries(root, head)
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
+    changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
