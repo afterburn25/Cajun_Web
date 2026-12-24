@@ -30,7 +30,13 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-billing-20261224'
+BRANCH = 'qualification/dashboard-combined-20261224'
+BILLING_HEAD = '4ff309a9051843f88d96e29babb5805303bf3e20'
+ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
+ACCESS_TREE = '3ea4d7d95eec36310bed88b94d2181c3baeba7e2'
+COMBINED = '6c38f3490ac86643883d362f62b2a368ce376ada'
+COMBINED_TREE = '4039b315996fc32e25e49bf668de76fcbff630cf'
+COMBINED_SEAL = 'tests/recovery_combined_proof.json'
 INTEGRATION_HEAD_COMPLETE = '177f25459cd12396b047da5d4c02aa7d2d90ba1b'
 BILLING = 'tests/hosting_billing_options_wiring.py'
 BILLING_SEAL = 'tests/recovery_billing_proof.json'
@@ -122,13 +128,25 @@ def validate_layout(root, head):
     css = 'site/assets/css/admin.css'
     old = git(root, 'cat-file', 'blob', REPORT_HEAD + ':' + inventory)
     before = proof.digest(git(root, 'cat-file', 'blob', REPORT_HEAD + ':' + css)).encode()
-    after = proof.digest(proof.actual_ordinary(root, css)).encode()
+    after = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':' + css)).encode()
     require(before != after and old.count(before) == 1
-            and proof.actual_ordinary(root, inventory) == old.replace(before, after, 1),
+            and git(root, 'cat-file', 'blob', LAYOUT + ':' + inventory) == old.replace(before, after, 1),
             'Only the exact admin stylesheet hash may change in the installer')
-    for file in LAYOUT_FILES:
-        require(proof.actual_ordinary(root, file) == git(root, 'cat-file', 'blob', LAYOUT + ':' + file),
-                'Dashboard source differs from the reviewed layout: ' + file)
+    paths = LAYOUT_FILES | {REVISION_CONTRACT}
+    require(sha(root, ACCESS_HEAD + '^{tree}') == ACCESS_TREE
+            and parents(root, COMBINED) == [BILLING_HEAD]
+            and sha(root, COMBINED + '^{tree}') == COMBINED_TREE
+            and changes(root, BILLING_HEAD, COMBINED) == {'M\t' + path for path in paths},
+            'Unexpected dashboard accessibility integration')
+    for path in paths:
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path),
+                'Dashboard differs from hosted accessibility source: ' + path)
+    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    for path in (inventory, REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
+        require(original.count(after) == 1 and current_css != after
+                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                'Only the reviewed stylesheet hash may change: ' + path)
 
 
 def checkout_source(root, head):
@@ -253,8 +271,9 @@ def validate_envelope(root):
                         {'M\t' + path for path in ACCOUNT_SCRIPTS})
     validate_proof_step(root, INTEGRATION_HEAD_COMPLETE, ACCOUNT_PROOF_HEAD, INTEGRATION_SCRIPT_SEAL,
                         {'M\t' + path for path in INTEGRATION_SCRIPTS})
-    validate_proof_step(root, source, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
+    validate_proof_step(root, BILLING_HEAD, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
                         {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
+    validate_proof_step(root, source, COMBINED, COMBINED_SEAL, set())
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
     for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
@@ -266,7 +285,8 @@ def validate_envelope(root):
     old_css = proof.digest(git(root, 'cat-file', 'blob', BASE + ':site/assets/css/admin.css')).encode()
     new_css = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':site/assets/css/admin.css')).encode()
     require(previous.count(old_css) == 1 and old_css != new_css
-            and proof.actual_ordinary(root, REVISION_CONTRACT) == previous.replace(old_css, new_css, 1),
+            and git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + REVISION_CONTRACT)
+            == previous.replace(old_css, new_css, 1),
             'Revision contract must change only the exact reviewed dashboard stylesheet digest')
     head_entries = proof.entries(root, head)
     candidate_entries = proof.entries(root, CANDIDATE)
@@ -276,7 +296,7 @@ def validate_envelope(root):
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
     changed_paths.update(INTEGRATION_SCRIPTS | {INTEGRATION_SCRIPT_SEAL})
-    changed_paths.update({BILLING, BILLING_SEAL})
+    changed_paths.update({BILLING, BILLING_SEAL, COMBINED_SEAL})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
