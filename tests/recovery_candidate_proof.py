@@ -29,7 +29,12 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-access-20261224'
+BRANCH = 'qualification/dashboard-readiness-20261224'
+ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
+READINESS = 'e668d8bb2b17404dedbccbaacafd0295852231d9'
+READINESS_TREE = '585906b80375e9be2719c38de69bd699076877a6'
+READINESS_SEAL = 'tests/recovery_readiness_proof.json'
+NATIVE_DASHBOARD = 'tests/admin_dashboard_native.php'
 REVISION_HEAD = '1fd1bac7f2a7e71f7430ea4f7bf543354fd4ef01'
 ACCESS = 'feb75d638d7d666c3432bd3052ea2e182deb7940'
 ACCESS_TREE = '57608a6967e5264cc049d6ff7dd0e9322ddb0daf'
@@ -119,9 +124,18 @@ def validate_layout(root, head):
             and sha(root, ACCESS_TESTS + '^{tree}') == ACCESS_TESTS_TREE
             and changes(root, ACCESS, ACCESS_TESTS) == {'M\t' + FOCUSED, 'M\t' + CASES},
             'Unexpected accessibility source or test changes')
-    for path in LAYOUT_FILES | {REVISION_CONTRACT}:
-        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', ACCESS_TESTS + ':' + path),
-                'Dashboard source differs from the reviewed accessibility candidate: ' + path)
+    require(parents(root, READINESS) == [ACCESS_HEAD]
+            and sha(root, READINESS + '^{tree}') == READINESS_TREE
+            and changes(root, ACCESS_HEAD, READINESS) == {'M\t' + FOCUSED, 'M\t' + NATIVE_DASHBOARD},
+            'Unexpected dashboard readiness changes')
+    for path in LAYOUT_FILES | {REVISION_CONTRACT, NATIVE_DASHBOARD}:
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', READINESS + ':' + path),
+                'Dashboard source differs from the reviewed readiness candidate: ' + path)
+    previous = git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + FOCUSED)
+    branch = b'qualification/dashboard-access-20261224]'
+    require(previous.count(branch) == 1 and proof.actual_ordinary(root, FOCUSED)
+            == previous.replace(branch, branch[:-1] + b', ' + BRANCH.encode() + b']', 1),
+            'The focused workflow may only add the exact readiness branch')
     new_digest = proof.digest(proof.actual_ordinary(root, CSS)).encode()
     for path in (INVENTORY, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
@@ -239,7 +253,8 @@ def validate_envelope(root):
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, REVISION_HEAD, INTEGRATION_HEAD, REVISION_SEAL, {'M\t' + REVISION_CONTRACT})
-    validate_proof_step(root, source, ACCESS_TESTS, ACCESS_SEAL, set())
+    validate_proof_step(root, ACCESS_HEAD, ACCESS_TESTS, ACCESS_SEAL, set())
+    validate_proof_step(root, source, READINESS, READINESS_SEAL, set())
     previous = git(root, 'cat-file', 'blob', INTEGRATION_HEAD + ':' + REVISION_CONTRACT)
     old_css = proof.digest(git(root, 'cat-file', 'blob', BASE + ':site/assets/css/admin.css')).encode()
     new_css = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':site/assets/css/admin.css')).encode()
@@ -252,7 +267,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
-    changed_paths.update({REVISION_SEAL, REVISION_CONTRACT, ACCESS_SEAL})
+    changed_paths.update({REVISION_SEAL, REVISION_CONTRACT, ACCESS_SEAL, READINESS_SEAL, NATIVE_DASHBOARD})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
