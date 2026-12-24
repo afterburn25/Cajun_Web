@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 require_once CWP_CODE_ROOT.'/app/mail/messages.php';
 require_once CWP_CODE_ROOT.'/app/mail/notices.php';
+require_once CWP_CODE_ROOT.'/app/mail/flags.php';
 function mail_message_route(): array {
     $id=$_GET['account_id']??null;$revision=$_GET['revision']??null;$validity=$_GET['uidvalidity']??null;$uid=$_GET['uid']??null;
     if(!is_string($id)||!is_string($revision)||!preg_match('/\A[1-9][0-9]{0,9}\z/D',$revision)||(float)$revision>4294967295)throw new InvalidArgumentException('Open a message from the current inbox headers.');
@@ -15,9 +16,19 @@ function mail_message_admin_action(string $action): array {
     if($action==='mail_message_setup') {
         mail_messages_migrate(posted('current_password',200));flash('Message request history is ready. No server was contacted.');redirect(admin_url('mail-accounts'));
     }
-    if($action!=='mail_message_read'||($_GET['view']??null)!=='mail-message')throw new InvalidArgumentException('Open the current message form before requesting content.');
+    if($action==='mail_message_flags_setup') {
+        mail_flags_migrate();flash('Message flag history is ready. No server was contacted.');redirect(admin_url('mail-accounts'));
+    }
+    if(!in_array($action,['mail_message_read','mail_message_flag'],true)||($_GET['view']??null)!=='mail-message')throw new InvalidArgumentException('Open the current message form before requesting content.');
     $route=mail_message_route();
     foreach($route as $key=>$value)if(posted($key,32)!==$value)throw new InvalidArgumentException('This message form no longer matches the selected inbox message.');
+    if($action==='mail_message_flag') {
+        if(array_key_exists('folder',$_POST))throw new InvalidArgumentException('This message form no longer matches the selected inbox message.');
+        $mark=posted('mark',32);
+        if(!in_array($mark,['read','unread'],true))throw new InvalidArgumentException('Choose whether to mark the message read or unread.');
+        $flag=mail_message_mark($route['account_id'],(int)$route['revision'],'INBOX',$route['uidvalidity'],$route['uid'],$mark==='read');
+        flash(mail_flag_outcome($flag['code']));redirect(admin_url('mail-message',$route));
+    }
     return mail_message_read($route['account_id'],(int)$route['revision'],$route['uidvalidity'],$route['uid'],null,null,$route['notice']??null);
 }
 /** Caller supplies only BodyDecoder's sanitized output in a currently authorized response. */
