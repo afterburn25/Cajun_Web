@@ -33,6 +33,7 @@ BRANCH = 'qualification/dashboard-readiness-20261224'
 ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
 READINESS = 'e668d8bb2b17404dedbccbaacafd0295852231d9'
 READINESS_TREE = '585906b80375e9be2719c38de69bd699076877a6'
+INSTALL_FIX_SEAL = 'tests/recovery_install_fixture.json'
 READINESS_SEAL = 'tests/recovery_readiness_proof.json'
 NATIVE_DASHBOARD = 'tests/admin_dashboard_native.php'
 REVISION_HEAD = '1fd1bac7f2a7e71f7430ea4f7bf543354fd4ef01'
@@ -129,7 +130,7 @@ def validate_layout(root, head):
             and changes(root, ACCESS_HEAD, READINESS) == {'M\t' + FOCUSED, 'M\t' + NATIVE_DASHBOARD},
             'Unexpected dashboard readiness changes')
     for path in LAYOUT_FILES | {REVISION_CONTRACT, NATIVE_DASHBOARD}:
-        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', READINESS + ':' + path),
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', strict_json(proof.actual_ordinary(root, INSTALL_FIX_SEAL))['implementation'] + ':' + path),
                 'Dashboard source differs from the reviewed readiness candidate: ' + path)
     previous = git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + FOCUSED)
     branch = b'qualification/dashboard-access-20261224]'
@@ -254,7 +255,8 @@ def validate_envelope(root):
     validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, REVISION_HEAD, INTEGRATION_HEAD, REVISION_SEAL, {'M\t' + REVISION_CONTRACT})
     validate_proof_step(root, ACCESS_HEAD, ACCESS_TESTS, ACCESS_SEAL, set())
-    validate_proof_step(root, source, READINESS, READINESS_SEAL, set())
+    validate_proof_step(root, source, '9d8e47177b619f02723ef3d9cba38b98bad88e9d', INSTALL_FIX_SEAL, {'M\t' + NATIVE_DASHBOARD})
+    validate_proof_step(root, '9d8e47177b619f02723ef3d9cba38b98bad88e9d', READINESS, READINESS_SEAL, set())
     previous = git(root, 'cat-file', 'blob', INTEGRATION_HEAD + ':' + REVISION_CONTRACT)
     old_css = proof.digest(git(root, 'cat-file', 'blob', BASE + ':site/assets/css/admin.css')).encode()
     new_css = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':site/assets/css/admin.css')).encode()
@@ -266,6 +268,7 @@ def validate_envelope(root):
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
+    changed_paths.add(INSTALL_FIX_SEAL)
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT, ACCESS_SEAL, READINESS_SEAL, NATIVE_DASHBOARD})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)

@@ -3,6 +3,14 @@
 declare(strict_types=1);
 
 if(PHP_SAPI!=='cli'||getenv('CWP_TEST_DATABASE')!=='cwp_test')exit(2);
+// Model an installed document root independently of the source checkout.
+$installedRoot=sys_get_temp_dir().'/cwp-dashboard-'.bin2hex(random_bytes(16));
+if(!mkdir($installedRoot,0700))throw new RuntimeException('Cannot create installed dashboard fixture');
+register_shutdown_function(static function()use($installedRoot):void{
+    if(is_file($installedRoot.'/install.php'))unlink($installedRoot.'/install.php');
+    rmdir($installedRoot);
+});
+define('CWP_ROOT',$installedRoot);
 define('CWP_BOOT',true);
 require __DIR__.'/../site/includes/bootstrap.php';
 require __DIR__.'/../site/database/schema/base.php';
@@ -233,6 +241,10 @@ try{
     $_SERVER['HTTPS']='on';
     query('INSERT INTO '.table('projects').' (slug,title,category,summary,description,challenge,solution,deliverables,status,is_demo,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
         ['dashboard-readiness','Synthetic client project','Web','Summary','Description','Challenge','Solution','Deliverables','published',0,$now,$now]);
+    if(!touch(CWP_ROOT.'/install.php'))throw new RuntimeException('Cannot stage installer fixture');
+    dashboard_ok('An installer still present keeps the removal task incomplete',
+        !dashboard_checklist_complete(dashboard_render($owner),'Installer removed'));
+    if(!unlink(CWP_ROOT.'/install.php'))throw new RuntimeException('Cannot remove installer fixture');
     $incomplete=dashboard_render($owner);
     dashboard_ok('Only the mismatched email transport remains incomplete',
         str_contains($incomplete,'aria-valuemax="10" aria-valuenow="9"')
