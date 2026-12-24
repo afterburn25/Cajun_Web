@@ -37,6 +37,7 @@ WIZARD_TREE = '54a5da7abd25b723aa9a52773e85338945e8d03e'
 WIZARD_TESTS = 'bd4908be18c4174991d428a2bf1ad059d5511228'
 WIZARD_TESTS_TREE = '89b3ff6d01d31435fe98384dfcb97a35f580c7ce'
 WIZARD_CASES = 'tests/software_commerce_cases.py'
+KEYBOARD_FIX_SEAL = 'tests/recovery_keyboard_fixture.json'
 WIZARD_SEAL = 'tests/recovery_wizard_layout_proof.json'
 BILLING_HEAD = '4ff309a9051843f88d96e29babb5805303bf3e20'
 ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
@@ -163,7 +164,7 @@ def validate_layout(root, head):
             and changes(root, WIZARD_LAYOUT, WIZARD_TESTS) == {'M\t' + WIZARD_CASES},
             'Unexpected product review changes')
     for path in paths | {WIZARD_CASES}:
-        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', WIZARD_TESTS + ':' + path),
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', strict_json(proof.actual_ordinary(root, KEYBOARD_FIX_SEAL))['implementation'] + ':' + path),
                 'Current product review source differs from its reviewed tree: ' + path)
     updated_css = proof.digest(proof.actual_ordinary(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
@@ -298,7 +299,8 @@ def validate_envelope(root):
     validate_proof_step(root, BILLING_HEAD, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
                         {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, COMBINED_HEAD, COMBINED, COMBINED_SEAL, set())
-    validate_proof_step(root, source, WIZARD_TESTS, WIZARD_SEAL, set())
+    validate_proof_step(root, source, '9f3f945b36c1634cdf43d49d427e46b6cf126902', KEYBOARD_FIX_SEAL, {'M\t' + WIZARD_CASES})
+    validate_proof_step(root, '9f3f945b36c1634cdf43d49d427e46b6cf126902', WIZARD_TESTS, WIZARD_SEAL, set())
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
     for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
@@ -317,6 +319,7 @@ def validate_envelope(root):
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
+    changed_paths.add(KEYBOARD_FIX_SEAL)
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})

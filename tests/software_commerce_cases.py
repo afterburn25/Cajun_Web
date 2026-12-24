@@ -1513,6 +1513,9 @@ def run_browser(env, browser):
           all(first_rules.locator(f'.admin-context-help > summary[aria-label="Help: {topic}"]').count()==1
               for topic in rule_help_topics))
     duration_help=first_rules.locator('.admin-context-help > summary[aria-label="Help: License duration"]')
+    # A stationary pointer can land on this control during the step transition.
+    p.mouse.move(0,0)
+    expect(duration_help.locator('..')).not_to_have_attribute('open','')
     duration_help.focus();p.keyboard.press('Enter')
     expect(duration_help.locator('..')).to_have_attribute('open','')
     expect(duration_help.locator('..')).to_contain_text('cannot be combined with a recurring offer')
