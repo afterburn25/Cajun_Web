@@ -30,7 +30,14 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-combined-20261224'
+BRANCH = 'qualification/software-review-layout-20261224'
+COMBINED_HEAD = '9552e53b8b8d9cfd4b0adac84ce5b25fe5d4cea9'
+WIZARD_LAYOUT = '11c4b31cf6baad9284f997bd39bbf9aeeb2fa649'
+WIZARD_TREE = '54a5da7abd25b723aa9a52773e85338945e8d03e'
+WIZARD_TESTS = 'bd4908be18c4174991d428a2bf1ad059d5511228'
+WIZARD_TESTS_TREE = '89b3ff6d01d31435fe98384dfcb97a35f580c7ce'
+WIZARD_CASES = 'tests/software_commerce_cases.py'
+WIZARD_SEAL = 'tests/recovery_wizard_layout_proof.json'
 BILLING_HEAD = '4ff309a9051843f88d96e29babb5805303bf3e20'
 ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
 ACCESS_TREE = '3ea4d7d95eec36310bed88b94d2181c3baeba7e2'
@@ -139,14 +146,31 @@ def validate_layout(root, head):
             and changes(root, BILLING_HEAD, COMBINED) == {'M\t' + path for path in paths},
             'Unexpected dashboard accessibility integration')
     for path in paths:
-        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path),
+        require(git(root, 'cat-file', 'blob', COMBINED + ':' + path)
+                == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', COMBINED + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', COMBINED + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
+    require(parents(root, WIZARD_LAYOUT) == [COMBINED_HEAD]
+            and sha(root, WIZARD_LAYOUT + '^{tree}') == WIZARD_TREE
+            and changes(root, COMBINED_HEAD, WIZARD_LAYOUT) == {'M\t' + path for path in (css, inventory, REVISION_CONTRACT)}
+            and parents(root, WIZARD_TESTS) == [WIZARD_LAYOUT]
+            and sha(root, WIZARD_TESTS + '^{tree}') == WIZARD_TESTS_TREE
+            and changes(root, WIZARD_LAYOUT, WIZARD_TESTS) == {'M\t' + WIZARD_CASES},
+            'Unexpected product review changes')
+    for path in paths | {WIZARD_CASES}:
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', WIZARD_TESTS + ':' + path),
+                'Current product review source differs from its reviewed tree: ' + path)
+    updated_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    for path in (inventory, REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', COMBINED_HEAD + ':' + path)
+        require(original.count(current_css) == 1 and updated_css != current_css
+                and proof.actual_ordinary(root, path) == original.replace(current_css, updated_css, 1),
+                'Product review must update only the exact stylesheet digest: ' + path)
 
 
 def checkout_source(root, head):
@@ -273,7 +297,8 @@ def validate_envelope(root):
                         {'M\t' + path for path in INTEGRATION_SCRIPTS})
     validate_proof_step(root, BILLING_HEAD, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
                         {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
-    validate_proof_step(root, source, COMBINED, COMBINED_SEAL, set())
+    validate_proof_step(root, COMBINED_HEAD, COMBINED, COMBINED_SEAL, set())
+    validate_proof_step(root, source, WIZARD_TESTS, WIZARD_SEAL, set())
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
     for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
@@ -296,7 +321,7 @@ def validate_envelope(root):
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
     changed_paths.update(INTEGRATION_SCRIPTS | {INTEGRATION_SCRIPT_SEAL})
-    changed_paths.update({BILLING, BILLING_SEAL, COMBINED_SEAL})
+    changed_paths.update({BILLING, BILLING_SEAL, COMBINED_SEAL, WIZARD_CASES, WIZARD_SEAL})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
