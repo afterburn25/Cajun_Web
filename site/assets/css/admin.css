@@ -203,3 +203,18 @@
     line-height: 1.5;
     color: #9eb1c3;
 }
+
+/* Give the review tables the full width while keeping pricing steps unchanged. */
+.software-onboarding-layout:has(> div > h4 + .table-wrap) {
+    grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 768px) {
+    .software-onboarding-layout > div > h4 + .table-wrap table {
+        table-layout: fixed;
+    }
+    .software-onboarding-layout > div > h4 + .table-wrap :is(th, td) {
+        padding-inline: 8px;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+}

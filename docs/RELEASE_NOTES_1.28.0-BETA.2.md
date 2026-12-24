@@ -11,6 +11,8 @@ This unpublished staging build delivers the first administration redesign milest
 - A six-step license wizard for one-time, monthly and annual products, including standard, trial, temporary paid-through and owner-only internal staging master licenses.
 - Inline creation of an active customer at license Step 4. This creates no login, invitation, email, notification, payment, license or provider operation.
 - Prepared installed desktop/mobile wizard coverage for open-help captures, stale-tab refusal, duplicate rollback and exact-source focused workflow receipts; final hosted evidence remains required.
+- The administrator dashboard shows setup progress and the next incomplete task. Owner-only checks cover HTTPS, installer removal, email, sandbox payments, licensing, backups and provider connectivity.
+- Saving email settings records a new configuration identifier in the same transaction. A test accepted for an earlier configuration cannot complete the current checklist. Transport acceptance does not confirm inbox delivery.
 
 ## Preserved behavior
 
@@ -23,6 +25,6 @@ The staged database plan records software commerce version 4 so beta.1 version-3
 - Automatic switching among one-time, monthly and annual plans remains unfinished.
 - Hard deletion of used products remains unavailable; retirement preserves durable history.
 - Automated product-level end-of-support policy remains unfinished.
-- Administration redesign milestones planned for beta.3 and beta.4 are not included.
+- The client and project redesign, later catalog and billing improvements, and the administration-wide visual redesign remain future work.
 - Hosted native-database, installed-browser, full Application and resulting-main qualification must pass for the final exact release source before the staging draft is created.
 - No production deployment, public stable publication, live payment, provider provisioning or customer message is authorized.

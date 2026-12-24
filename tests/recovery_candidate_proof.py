@@ -31,7 +31,21 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-access-history-20261224'
+BRANCH = 'qualification/dashboard-release-20261224'
+RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
+RELEASE_SEAL = 'tests/recovery_release_proof.json'
+RELEASE_FILES = {
+    # 6d0bba1b9d83bedffed8073e6b04273e64833694
+    'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
+    'site/install/inventory.generated.php': '45229623f5ad874d98be19010892ef031d772e5514856112c295c02f3e418356',
+    'tests/revisions/workflow_contract.py': '64e939b1107214ecae4a0a331c6fcb52d7cb0ad2e4e8bf65b81f053f5a5fbc9f',
+    'tests/software_commerce_cases.py': '697d7fa044bf1478ff6d315ebc10131797294c76075910f141367ead3aa8e40c',
+    # a775c3ca80e643ec06a685883d0c2be8103bfaa7
+    'tests/admin_dashboard_native.php': '6d6af3f61507521cb0add961534e77e1d1a579edb0b187e7aa6fd5725919c7a1',
+    # 2126efd2924f9048b4969d99b8d7af0c2893f7b7
+    'docs/RELEASE_SCOPE_1.28.0-BETA.2.md': '96cca9527ff1b4f3a410e4c49e7ab5500302c75a3b94b56edf14a520aeb8126d',
+    'docs/RELEASE_NOTES_1.28.0-BETA.2.md': '1db8ddeb5b0797d859dc196105c8611b0c757ad6f79557d32214c2770994c73f',
+}
 COMBINED_HEAD = '9552e53b8b8d9cfd4b0adac84ce5b25fe5d4cea9'
 PATCH_FORMAT_SEAL = 'tests/recovery_patch_format.json'
 HISTORY_SEAL = 'tests/recovery_access_history.json'
@@ -162,7 +176,9 @@ def validate_layout(root, head):
             and changes(root, BILLING_HEAD, COMBINED) == {'M\t' + path for path in paths},
             'Unexpected dashboard accessibility integration')
     for path in paths:
-        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path),
+        retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
+        require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
+                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
     current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
@@ -303,7 +319,12 @@ def validate_envelope(root):
             and sha(root, PATCH_FORMAT + '^{tree}') == PATCH_FORMAT_TREE
             and changes(root, PATCH_FORMAT + '^', PATCH_FORMAT) == {'M	tests/recovery_candidate_proof.py'},
             'Unexpected follow-up changes')
-    validate_proof_step(root, source, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
+    validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
+    validate_proof_step(root, source, RELEASE_PARENT, RELEASE_SEAL,
+                        {'M\t' + path for path in RELEASE_FILES})
+    for path, expected in RELEASE_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
@@ -324,6 +345,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
