@@ -33,6 +33,19 @@ class CheckoutSourceTests(unittest.TestCase):
     def test_exact_pr(self):
         self.assertEqual(self.resolve([recovery.MAIN, self.source]), self.source)
 
+    def test_consolidation_checkout(self):
+        event = self.environment.copy()
+        del event['CWP_SOURCE_SHA']
+        event['GITHUB_WORKFLOW_REF'] = f'{recovery.REPOSITORY}/{recovery.CONSOLIDATION}@refs/pull/123/merge'
+        parents = [recovery.MAIN, self.source]
+        self.assertEqual(self.resolve(parents, environment=event), self.source)
+        with self.assertRaises(AssertionError):
+            self.resolve(parents, tree='different', environment=event)
+        with self.assertRaises(AssertionError):
+            self.resolve(parents, environment={**event, 'CWP_SOURCE_SHA': self.source})
+        with self.assertRaises(AssertionError):
+            self.resolve(parents, environment={**event, 'GITHUB_WORKFLOW_REF': 'other'})
+
     def test_account_checkout(self):
         account = {**self.environment, 'CWP_SOURCE_SHA': self.head,
                    'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.ACCOUNT}@refs/pull/123/merge'}

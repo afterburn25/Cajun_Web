@@ -30,7 +30,11 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-account-all-20261224'
+BRANCH = 'qualification/dashboard-billing-20261224'
+INTEGRATION_HEAD_COMPLETE = '177f25459cd12396b047da5d4c02aa7d2d90ba1b'
+BILLING = 'tests/hosting_billing_options_wiring.py'
+BILLING_SEAL = 'tests/recovery_billing_proof.json'
+CONSOLIDATION = '.github/workflows/consolidation-after-backups.yml'
 REVISION_HEAD = '1fd1bac7f2a7e71f7430ea4f7bf543354fd4ef01'
 ACCOUNT_HEAD = 'f79b1ddd3dc52e17e8968bb7e3d1e896f65a7db9'
 ACCOUNT_TREE = 'de9437feb1395a915a4c7a2757f6aeffe6bb08f2'
@@ -144,21 +148,26 @@ def checkout_source(root, head):
                     and os.environ.get('CWP_SOURCE_SHA') == head,
                     'Only account acceptance may check out the PR head directly')
             return head
-        require(len(history) == 2 and os.environ.get('CWP_SOURCE_SHA') == history[1]
-                and workflow == f'{REPOSITORY}/{APPLICATION}@{ref}'
+        require(len(history) == 2 and (
+                    (workflow == f'{REPOSITORY}/{APPLICATION}@{ref}'
+                     and os.environ.get('CWP_SOURCE_SHA') == history[1])
+                    or (workflow == f'{REPOSITORY}/{CONSOLIDATION}@{ref}'
+                        and not os.environ.get('CWP_SOURCE_SHA')))
                 and os.environ.get('GITHUB_SHA') == head,
-                'Unexpected Application pull-request checkout')
+                'Unexpected two-parent pull-request checkout')
     elif len(history) == 1:
         require(ref != 'refs/heads/main', 'Main requires the exact two-parent integration')
         return head
     else:
         require(event in {'push', 'workflow_dispatch'}
                 and os.environ.get('GITHUB_WORKFLOW_REF') in {
-                    f'{REPOSITORY}/{path}@{ref}' for path in (ACCOUNT, APPLICATION)}
+                    f'{REPOSITORY}/{path}@{ref}' for path in (ACCOUNT, APPLICATION, CONSOLIDATION)}
                 and ref == 'refs/heads/main'
                 and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
                 and os.environ.get('GITHUB_SHA') == head
-                and os.environ.get('CWP_SOURCE_SHA') == head,
+                and (os.environ.get('CWP_SOURCE_SHA') == head
+                     or (os.environ.get('GITHUB_WORKFLOW_REF') == f'{REPOSITORY}/{CONSOLIDATION}@{ref}'
+                         and not os.environ.get('CWP_SOURCE_SHA'))),
                 'Unexpected recovery main checkout')
     require(len(history) == 2 and history[0] == MAIN, 'Unexpected recovery parent order')
     source = history[1]
@@ -242,11 +251,13 @@ def validate_envelope(root):
             'Unexpected account workflow contract correction')
     validate_proof_step(root, ACCOUNT_PROOF_HEAD, ACCOUNT_HEAD, ACCOUNT_SEAL,
                         {'M\t' + path for path in ACCOUNT_SCRIPTS})
-    validate_proof_step(root, source, ACCOUNT_PROOF_HEAD, INTEGRATION_SCRIPT_SEAL,
+    validate_proof_step(root, INTEGRATION_HEAD_COMPLETE, ACCOUNT_PROOF_HEAD, INTEGRATION_SCRIPT_SEAL,
                         {'M\t' + path for path in INTEGRATION_SCRIPTS})
+    validate_proof_step(root, source, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
+                        {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
-    for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS:
+    for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
         original = git(root, 'cat-file', 'blob', BASE + ':' + path)
         current = proof.actual_ordinary(root, path)
         require(current.count(entry) == 1 and current.replace(entry, b'', 1) == original,
@@ -265,6 +276,7 @@ def validate_envelope(root):
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
     changed_paths.update(INTEGRATION_SCRIPTS | {INTEGRATION_SCRIPT_SEAL})
+    changed_paths.update({BILLING, BILLING_SEAL})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
@@ -309,14 +321,31 @@ def retained_checkout(root):
 def run_account(script):
     root = Path(script).resolve().parents[1]
     suite = Path(script).resolve().relative_to(root).as_posix()
-    require(suite in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS, 'Unreviewed account source proof')
+    require(suite in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}, 'Unreviewed source proof')
+    args = sys.argv[1:]
+    require(not args or (suite == BILLING and len(args) == 2 and args[0] == '--report'),
+            'Unexpected historical proof arguments')
     before = validate_envelope(root)
     with retained_checkout(root) as anchor:
-        execution = subprocess.run([sys.executable, '-B', suite], cwd=anchor, stdout=subprocess.PIPE, check=True)
-        require(execution.stdout.strip(), 'Empty historical account proof')
+        command = [sys.executable, '-B', suite]
+        if args:
+            command.extend(['--report', str(anchor.parent / 'billing.json')])
+        execution = subprocess.run(command, cwd=anchor, stdout=subprocess.PIPE, check=True)
+        require(execution.stdout.strip(), 'Empty historical source proof')
+        if suite == BILLING:
+            result = strict_json(execution.stdout)
+            require(result.get('passed') is True and result.get('checks')
+                    and all(row.get('passed') is True for row in result['checks'])
+                    and (not args or (anchor.parent / 'billing.json').read_bytes() == execution.stdout),
+                    'Invalid retained billing proof')
         require(sha(anchor, 'HEAD') == BASE and not git(anchor, 'status', '--porcelain'),
-                'Historical account checkout changed')
-    require(validate_envelope(root) == before, 'Recovery checkout changed during account proof')
+                'Historical source checkout changed')
+    require(validate_envelope(root) == before, 'Recovery checkout changed during retained proof')
+    if args:
+        destination = Path(args[1])
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with destination.open('xb') as output:
+            output.write(execution.stdout)
     sys.stdout.buffer.write(execution.stdout)
     raise SystemExit(0)
 
