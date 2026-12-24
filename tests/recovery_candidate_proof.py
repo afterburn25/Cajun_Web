@@ -19,6 +19,9 @@ REPORT_HEAD = '74f61904799681bf63742359bdb98ba1c51682de'
 LAYOUT = 'e7179b3b7f0ea35a0cb4792cebc953e8b2dbee84'
 LAYOUT_TREE = '70dc3a6a9ad360e37bbd69c2ad17c00816653cce'
 LAYOUT_SEAL = 'tests/recovery_layout_proof.json'
+LAYOUT_HEAD = '00da6e17d56fe4d6798dd15a2843dbb8b2ad0882'
+MAIN = '179b52be4fafa617d3717a1a4571e26c138cda6d'
+PR_SEAL = 'tests/recovery_pr_proof.json'
 LAYOUT_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml',
     'site/assets/css/admin.css',
@@ -95,6 +98,43 @@ def validate_layout(root, head):
                 'Dashboard source differs from the reviewed layout: ' + file)
 
 
+def checkout_source(root, head):
+    """Authenticate a direct candidate or its exact GitHub PR checkout."""
+    history = parents(root, head)
+    if len(history) == 1:
+        require(os.environ.get('GITHUB_EVENT_NAME') != 'pull_request',
+                'Pull request requires the two-parent checkout')
+        return head
+    require(len(history) == 2 and history[0] == MAIN
+            and os.environ.get('GITHUB_EVENT_NAME') == 'pull_request'
+            and os.environ.get('GITHUB_SHA') == head
+            and os.environ.get('CWP_SOURCE_SHA') == history[1]
+            and os.environ.get('GITHUB_BASE_REF') == 'main'
+            and os.environ.get('GITHUB_HEAD_REF') == 'qualification/dashboard-pr-proof-20261224',
+            'Unexpected recovery pull-request identity or parent order')
+    source = history[1]
+    git(root, 'merge-base', '--is-ancestor', MAIN, source)
+    require(sha(root, head + '^{tree}') == sha(root, source + '^{tree}'),
+            'Recovery pull-request checkout differs from the exact candidate tree')
+    return source
+
+
+def validate_pr_proof(root, source):
+    seal = strict_json(proof.actual_ordinary(root, PR_SEAL))
+    require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
+            and all(isinstance(value, str) and len(value) == 40
+                    and all(c in '0123456789abcdef' for c in value) for value in seal.values()),
+            'Invalid pull-request proof seal')
+    implementation = seal['implementation']
+    require(parents(root, source) == [implementation]
+            and parents(root, implementation) == [LAYOUT_HEAD]
+            and sha(root, implementation + '^{tree}') == seal['tree']
+            and changes(root, LAYOUT_HEAD, implementation) == {
+                'M\ttests/recovery_candidate_proof.py', 'A\ttests/recovery_pr_proof_test.py'}
+            and changes(root, implementation, source) == {'A\t' + PR_SEAL},
+            'Unexpected changes after the sealed dashboard layout')
+
+
 def validate_envelope(root):
     """Authenticate the exact application tree, proof-only successor and live checkout."""
     proof.ensure_history(root)
@@ -143,11 +183,14 @@ def validate_envelope(root):
         registry[lane].insert(1, EMAIL_REPORT)
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
-    validate_layout(root, head)
+    source = checkout_source(root, head)
+    validate_layout(root, LAYOUT_HEAD)
+    validate_pr_proof(root, source)
     head_entries = proof.entries(root, head)
     candidate_entries = proof.entries(root, CANDIDATE)
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
+    changed_paths.update({PR_SEAL, 'tests/recovery_pr_proof_test.py'})
     require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
             and {p: e for p, e in head_entries.items() if p not in changed_paths}
             == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
@@ -181,6 +224,8 @@ def run(root, suite, report=None):
     require(suite in {COMPOSITION, HELPERS}, 'Unrecognized recovery verification suite')
     require((suite == HELPERS) == (report is not None), 'Invalid recovery result destination')
     before = validate_envelope(root)
+    subprocess.run([sys.executable, '-B', 'tests/recovery_pr_proof_test.py'],
+                   cwd=root, check=True)
     with tempfile.TemporaryDirectory(prefix='cwp-retained-proof-') as directory:
         anchor = Path(directory).resolve() / 'anchor'
         helper_report = anchor.parent / 'helpers.json'
