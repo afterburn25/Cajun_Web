@@ -226,6 +226,34 @@ try{
     }
     dashboard_ok('A current verified provider outside the first twenty-five identifiers still completes readiness',
         dashboard_checklist_complete(dashboard_render($owner),'Provider connection currently verified'));
+
+    save_setting('contact_email','dashboard@example.invalid');
+    save_setting('phone','555-0100');
+    save_setting('site_published','1');
+    $_SERVER['HTTPS']='on';
+    query('INSERT INTO '.table('projects').' (slug,title,category,summary,description,challenge,solution,deliverables,status,is_demo,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        ['dashboard-readiness','Synthetic client project','Web','Summary','Description','Challenge','Solution','Deliverables','published',0,$now,$now]);
+    $incomplete=dashboard_render($owner);
+    dashboard_ok('Only the mismatched email transport remains incomplete',
+        str_contains($incomplete,'aria-valuemax="10" aria-valuenow="9"')
+        &&substr_count($incomplete,'class="readiness-row"')===10
+        &&substr_count($incomplete,'<i class="done"')===9
+        &&!dashboard_checklist_complete($incomplete,'Email transport test accepted')
+        &&dashboard_checklist_href($incomplete,'Email transport test accepted','email')
+        &&str_contains($incomplete,'<strong>Next:</strong> A saved delivery method is not enough'));
+    save_setting('email_mode','smtp');
+    $complete=dashboard_render($owner);
+    dashboard_ok('All ten owner items complete without another next action or an inbox delivery claim',
+        str_contains($complete,'aria-valuemax="10" aria-valuenow="10"')
+        &&substr_count($complete,'<i class="done"')===10
+        &&!str_contains($complete,'<strong>Next:</strong>')
+        &&str_contains(dashboard_checklist_item($complete,'Email transport test accepted'),'Confirm receipt in the inbox separately.'));
+    save_setting('email_configuration_generation',str_repeat('c',32));
+    $stale=dashboard_render($owner);
+    dashboard_ok('A new email configuration returns the checklist to nine complete items',
+        str_contains($stale,'aria-valuemax="10" aria-valuenow="9"')
+        &&!dashboard_checklist_complete($stale,'Email transport test accepted')
+        &&str_contains($stale,'<strong>Next:</strong> A saved delivery method is not enough'));
 }finally{
     try{
         db()->exec('SET FOREIGN_KEY_CHECKS=0');

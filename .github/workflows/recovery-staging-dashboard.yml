@@ -1,7 +1,7 @@
 name: Recovery staging and dashboard qualification
 on:
   push:
-    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224]
+    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224, qualification/dashboard-readiness-20261224]
 
 permissions:
   contents: read
