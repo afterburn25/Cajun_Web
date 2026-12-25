@@ -2,6 +2,8 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
+require_once CWP_CODE_ROOT.'/database/schema/pipeline_schema.php';
+
 function pipeline_validate_storage(): void {
     $prefix=config()['db']['prefix'];$name=$prefix.'lead_stage_history';
     $engine=one('SELECT ENGINE,TABLE_COLLATION FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',[$name]);

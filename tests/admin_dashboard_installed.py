@@ -104,9 +104,11 @@ def check_pipeline_upgrade(page, root):
     review.locator('input[name=confirm]').check()
     with page.expect_navigation(wait_until='load'):
         review.locator('button').click()
-    check('Reviewed migration preserves the inquiry and creates empty history',
-          release_cases.db(marker_sql) == [{'value': '1'}] and release_cases.db(inquiry_sql) == original
-          and release_cases.db('SELECT id FROM ci_lead_stage_history') == [])
+    check('Reviewed migration preserves the inquiry', release_cases.db(inquiry_sql) == original)
+    check('Reviewed migration creates the history table', len(release_cases.db(table_sql)) == 1)
+    check('Reviewed migration reaches the current marker', release_cases.db(marker_sql) == [{'value': '1'}])
+    check('Existing inquiries do not acquire fabricated transitions',
+          release_cases.db('SELECT id FROM ci_lead_stage_history') == [])
     check('Applied pipeline storage is current and cannot be selected again',
           page.locator('li[data-schema-state=current]').filter(has_text='Pipeline').count() == 1
           and page.locator('input[value=pipeline_schema_version]').count() == 0)

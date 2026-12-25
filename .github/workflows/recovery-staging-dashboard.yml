@@ -65,6 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa test-runtime
+          "$PHP_BINARY" -r 'define("CWP_BOOT",true); define("CWP_CODE_ROOT",getcwd()."/site"); require "site/database/migrations/pipeline_migrate.php"; exit(isset(pipeline_schema("ci_")["lead_stage_history"]) ? 0 : 1);'
           "$PHP_BINARY" tests/pipeline/run.php
           "$PHP_BINARY" tests/database_schema_registry_policy.php > qa/pipeline-registry.json
           "$PHP_BINARY" tests/database_schema_view_policy.php > qa/pipeline-registry-view.json

@@ -486,7 +486,7 @@ function setup_expected_files(): array { return [
     'database/migrations/notification_feed_migrate.php'=>'9ed8f7a87b1262bf496a754e652ea02587ac3e77d6f486f1f81b029614cdd866',
     'database/migrations/notifications_migrate.php'=>'8e14d0831ce6c63c92a18c74b41a555a7a7bb5d358c873d1e0b1540e1e823d74',
     'database/migrations/payments_migrate.php'=>'b4be1d49fb7d88d1c6cea8035e1ecf357c8f926a20e8e205f678a896f722c48a',
-    'database/migrations/pipeline_migrate.php'=>'5dfb1187076dea2a7d3a552eac90a15ceb459f025acd342f68f5794bb7a6c86b',
+    'database/migrations/pipeline_migrate.php'=>'7f4ec0cf84b1deb0ef114ad86e2847d051d8a6b07dcd75b81ea9d59fe3d79da9',
     'database/migrations/project_private_notes_migrate.php'=>'6bedea17f0f9dfd36ef32d88358097f8d915ce5154d426d676f64c132b927898',
     'database/migrations/project_progress_migrate.php'=>'b971e36234bdb44709421fdc84eab4d3996280a625e754bdf08c949bfbb1db19',
     'database/migrations/proposals_migrate.php'=>'89def60c9a4ab5407af20c9542b14c29555c74997380f51d2e7dff62663daf73',

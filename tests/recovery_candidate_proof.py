@@ -42,6 +42,15 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+PIPELINE_MIGRATION_BASE = 'dd0db324c1bfd88282d968cf90ab6bc47d9db024'
+PIPELINE_MIGRATION_SEAL = 'tests/recovery_pipeline_migration.json'
+PIPELINE_MIGRATION = 'site/database/migrations/pipeline_migrate.php'
+PIPELINE_MIGRATION_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml': 'a889b1306b52b45fd540832e06a1994ca061d16e1c635f69d191271740affe24',
+    'tests/admin_dashboard_installed.py': '480903871a04afcd4351e00f7b8c86a49273b371e5d1c50624637e03d9961f11',
+    'site/database/migrations/pipeline_migrate.php': '7f4ec0cf84b1deb0ef114ad86e2847d051d8a6b07dcd75b81ea9d59fe3d79da9',
+    'site/install/inventory.generated.php': '1c0e40183f173afa10b7917e9ebf26bc6f34507d2f579f1f67ee6f03d5bc9636',
+}
 PIPELINE_UPGRADE_BASE = '004a2f6be6f7e36858317c38c3e08b910be70229'
 PIPELINE_UPGRADE_SEAL = 'tests/recovery_pipeline_upgrade.json'
 PIPELINE_UPGRADE_FILES = {
@@ -395,10 +404,15 @@ def validate_envelope(root):
     validate_proof_step(root, PIPELINE_CSP_BASE, PIPELINE_CAPTURE_BASE, PIPELINE_CAPTURE_SEAL, {'M\t' + PIPELINE_CAPTURE})
     validate_proof_step(root, PIPELINE_REGISTRY_BASE, PIPELINE_CSP_BASE, PIPELINE_CSP_SEAL, {'M\t' + PIPELINE_CAPTURE})
     validate_proof_step(root, PIPELINE_UPGRADE_BASE, PIPELINE_REGISTRY_BASE, PIPELINE_REGISTRY_SEAL, {'M\t' + PIPELINE_REGISTRY})
-    validate_proof_step(root, source, PIPELINE_UPGRADE_BASE, PIPELINE_UPGRADE_SEAL,
+    validate_proof_step(root, PIPELINE_MIGRATION_BASE, PIPELINE_UPGRADE_BASE, PIPELINE_UPGRADE_SEAL,
                         {'M\t' + path for path in PIPELINE_UPGRADE_FILES})
-    for path, expected in PIPELINE_UPGRADE_FILES.items():
+    validate_proof_step(root, source, PIPELINE_MIGRATION_BASE, PIPELINE_MIGRATION_SEAL,
+                        {'M\t' + path for path in PIPELINE_MIGRATION_FILES})
+    for path, expected in PIPELINE_MIGRATION_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Pipeline migration correction differs from reviewed source: ' + path)
+    for path, expected in PIPELINE_UPGRADE_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_MIGRATION_BASE + ':' + path)) == expected,
                 'Pipeline upgrade evidence differs from reviewed source: ' + path)
     require(proof.digest(proof.actual_ordinary(root, PIPELINE_REGISTRY)) == PIPELINE_REGISTRY_DIGEST,
             'Pipeline registry view policy differs from reviewed source')
@@ -451,7 +465,17 @@ def validate_envelope(root):
             old = PIPELINE_FILES[path].encode()
             require(updated.count(old) == 1, 'Missing previous installer digest: ' + path)
             updated = updated.replace(old, expected.encode(), 1)
-    require(updated == proof.actual_ordinary(root, inventory), 'Unexpected pipeline correction to installer')
+    require(updated == git(root, 'cat-file', 'blob', PIPELINE_MIGRATION_BASE + ':' + inventory),
+            'Unexpected pipeline correction to installer')
+    old = PIPELINE_FILES[PIPELINE_MIGRATION].encode()
+    require(updated.count(old) == 1
+            and updated.replace(old, PIPELINE_MIGRATION_FILES[PIPELINE_MIGRATION].encode(), 1)
+            == proof.actual_ordinary(root, inventory), 'Only the migration digest may change')
+    migration = git(root, 'cat-file', 'blob', PIPELINE_MIGRATION_BASE + ':' + PIPELINE_MIGRATION)
+    declaration = b"require_once CWP_CODE_ROOT.'/database/schema/pipeline_schema.php';\n\n"
+    corrected = proof.actual_ordinary(root, PIPELINE_MIGRATION)
+    require(corrected.count(declaration) == 1 and corrected.replace(declaration, b'', 1) == migration,
+            'Migration correction must only load the canonical schema')
     additions = [line for line in actual.splitlines(keepends=True) if line not in original.splitlines(keepends=True)]
     require(len(additions) == len(PIPELINE_ADDED) - 1, 'Unexpected installer additions')
     for path in PIPELINE_ADDED:
@@ -488,7 +512,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL})
+    changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL, PIPELINE_MIGRATION_SEAL})
     changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL, PIPELINE_CSP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
