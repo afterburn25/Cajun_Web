@@ -61,6 +61,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/dashboard-venv"
           "$RUNNER_TEMP/dashboard-venv/bin/pip" install requests beautifulsoup4 playwright
           "$RUNNER_TEMP/dashboard-venv/bin/python" -m playwright install --with-deps chromium
+      - name: Enable rollback-test triggers in the disposable MySQL service
+        if: matrix.database == 'mysql'
+        run: |
+          docker exec -e MYSQL_PWD=disposable-recovery-root ${{ job.services.mysql.id }} mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=1'
       - name: Exercise native dashboard and exact-source installed browser
         run: |
           set -euo pipefail

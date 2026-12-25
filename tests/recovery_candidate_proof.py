@@ -42,6 +42,10 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+PIPELINE_MATRIX_BASE = 'bdb1699e23e03af845dfec381a695cfa548109fb'
+PIPELINE_MATRIX_SEAL = 'tests/recovery_pipeline_matrix.json'
+PIPELINE_MATRIX = '.github/workflows/recovery-staging-dashboard.yml'
+PIPELINE_MATRIX_DIGEST = 'b439c9409c653a9cb2c55c376e7dd493dcc9616f734a9cc5be41be263a7e53b1'
 PIPELINE_MIGRATION_BASE = 'dd0db324c1bfd88282d968cf90ab6bc47d9db024'
 PIPELINE_MIGRATION_SEAL = 'tests/recovery_pipeline_migration.json'
 PIPELINE_MIGRATION = 'site/database/migrations/pipeline_migrate.php'
@@ -406,10 +410,14 @@ def validate_envelope(root):
     validate_proof_step(root, PIPELINE_UPGRADE_BASE, PIPELINE_REGISTRY_BASE, PIPELINE_REGISTRY_SEAL, {'M\t' + PIPELINE_REGISTRY})
     validate_proof_step(root, PIPELINE_MIGRATION_BASE, PIPELINE_UPGRADE_BASE, PIPELINE_UPGRADE_SEAL,
                         {'M\t' + path for path in PIPELINE_UPGRADE_FILES})
-    validate_proof_step(root, source, PIPELINE_MIGRATION_BASE, PIPELINE_MIGRATION_SEAL,
+    validate_proof_step(root, PIPELINE_MATRIX_BASE, PIPELINE_MIGRATION_BASE, PIPELINE_MIGRATION_SEAL,
                         {'M\t' + path for path in PIPELINE_MIGRATION_FILES})
+    validate_proof_step(root, source, PIPELINE_MATRIX_BASE, PIPELINE_MATRIX_SEAL, {'M\t' + PIPELINE_MATRIX})
+    require(proof.digest(proof.actual_ordinary(root, PIPELINE_MATRIX)) == PIPELINE_MATRIX_DIGEST,
+            'Pipeline matrix differs from reviewed workflow')
     for path, expected in PIPELINE_MIGRATION_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_MATRIX_BASE + ':' + path)) == expected
+                and (path == PIPELINE_MATRIX or proof.digest(proof.actual_ordinary(root, path)) == expected),
                 'Pipeline migration correction differs from reviewed source: ' + path)
     for path, expected in PIPELINE_UPGRADE_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_MIGRATION_BASE + ':' + path)) == expected,
@@ -512,7 +520,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL, PIPELINE_MIGRATION_SEAL})
+    changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL, PIPELINE_MIGRATION_SEAL, PIPELINE_MATRIX_SEAL})
     changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL, PIPELINE_CSP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
