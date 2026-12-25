@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER, STAFF
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,53 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_health(browser):
+    root = BASE + '/existing/admin/index.php'
+    health = root + '?view=health'
+    anonymous = requests.get(health, allow_redirects=False, timeout=15)
+    check('Anonymous health access is denied before rendering', anonymous.status_code == 403
+          and 'Core systems' not in anonymous.text)
+    with requests.Session() as staff:
+        submit(staff, root + '?view=login', 'login', {'email': 'website-staff@example.invalid', 'password': STAFF})
+        forbidden = staff.get(health, allow_redirects=False, timeout=15)
+        check('Website staff cannot read health diagnostics', forbidden.status_code == 403
+              and 'File ownership' not in forbidden.text and 'Operational freshness' not in forbidden.text)
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        before = release_cases.db('SELECT id,action FROM ci_audit ORDER BY id')
+        response = page.goto(health)
+        check('Owner receives six health sections', response.status == 200 and all(
+            page.locator('#'+name).is_visible() for name in ('core-systems', 'launch-protection',
+            'file-operations', 'housekeeping', 'operational-freshness', 'administration-activity')))
+        check('Health displays three local write probes',
+              page.locator('#file-operations tbody tr').count() == 3)
+        check('Health shows the retained audit records',
+              page.locator('#administration-activity tbody tr').count() == min(30, len(before)))
+        for action in ('storage_repair', 'clear_limits', 'media_cleanup'):
+            form = page.locator(f'form:has(input[name=action][value="{action}"])')
+            check('Health maintenance form requires CSRF '+action,
+                  form.locator('input[name=csrf]').input_value() != '' and form.get_attribute('method') == 'post')
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+            }''')
+            page.screenshot(path=str(QA / f'Health-{width}.png'), full_page=True)
+            check(f'Health fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        check('Viewing system health does not add audit entries',
+              release_cases.db('SELECT id,action FROM ci_audit ORDER BY id') == before)
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +161,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_health(browser)
                 finally:
                     browser.close()
         except Exception as exception:

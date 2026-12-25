@@ -38,6 +38,15 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+HEALTH_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+HEALTH_SEAL = 'tests/recovery_health.json'
+HEALTH_FILES = {
+    'site/admin/views/health.php': '88bc62bf76628067f5ec35633b47ca108524cdb55110bb37cf208bc6d67a6648',
+    'site/install/inventory.generated.php': '86f6c3a620f93744bb8ee982253a5369411f8db0791c27a0550eda440fdffef3',
+    'tests/admin_dashboard_installed.py': '413f7c8c319a8b712d6caa4c948a8dcc24ca8a89313fd3bf55bcab1e92d5903a',
+    'tests/notification_health_view_contract.php': '8ca8c612eddd602628c0b5536c8fc6e64232d8f0b594371c2c666d3fe43ccd6a',
+    '.github/workflows/recovery-staging-dashboard.yml': '86aa172cd94571f75f6ca0dc7bf1d61ada6778f972a47cdd8592c26b7de1f353',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +191,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', HEALTH_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in HEALTH_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', HEALTH_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', HEALTH_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +336,31 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, HEALTH_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, HEALTH_BASE, HEALTH_SEAL,
+                        {'M' + '\t' + path
+                         for path in HEALTH_FILES})
+    for path, expected in HEALTH_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Health qualification differs from the reviewed source: ' + path)
+    view = 'site/admin/views/health.php'
+    for path in (view, 'tests/notification_health_view_contract.php'):
+        require(git(root, 'cat-file', 'blob', '7650de0e4191a967002aa8ea2e8bd84f59af629f:' + path)
+                == proof.actual_ordinary(root, path), 'Recovered health source differs: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    original = git(root, 'cat-file', 'blob', HEALTH_BASE + ':' + inventory)
+    old = proof.digest(git(root, 'cat-file', 'blob', HEALTH_BASE + ':' + view)).encode()
+    require(original.count(old) == 1
+            and proof.actual_ordinary(root, inventory) == original.replace(old, HEALTH_FILES[view].encode(), 1),
+            'Only the health view digest may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', HEALTH_BASE + ':' + path)) == current
+                and (path in HEALTH_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +382,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(HEALTH_FILES) | {HEALTH_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

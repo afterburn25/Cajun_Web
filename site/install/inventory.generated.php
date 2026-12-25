@@ -78,7 +78,7 @@ function setup_expected_files(): array { return [
     'admin/views/domain_renewal_agreements.php'=>'6cd348d3703983af5d307059dd41403637199fb2dd2a7a141c57ec40627303d4',
     'admin/views/domain_renewals.php'=>'b9ec093e2e1fd04b985e8a1fb93878f0a93a92edaa926a55415f7d70e82318b3',
     'admin/views/email.php'=>'68822ce380626737bf48c9b5232bab8d8c92dd879460398c8b0bbd8aabc836a4',
-    'admin/views/health.php'=>'284efdac3c69646c1c24791b58e541f216dc0ae454cc9d9f7d2a4d3313aa5f43',
+    'admin/views/health.php'=>'88bc62bf76628067f5ec35633b47ca108524cdb55110bb37cf208bc6d67a6648',
     'admin/views/hosting_catalog.php'=>'5dd957e0fdc5ade5cf3a5d9e757a6d3d5d4325d847e0d3832f5b84745558e789',
     'admin/views/hosting_purchases.php'=>'47c00f6f09a6fb90a9a9120be0470903f0f3892df4c6368e07cffb5e37f35b5a',
     'admin/views/lead.php'=>'0e7045f16f487f21df5b8b746665102bbc873459fa54d1a89e5fb9f2f1d93cd1',
