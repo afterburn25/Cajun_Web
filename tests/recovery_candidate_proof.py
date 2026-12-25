@@ -42,6 +42,10 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+PIPELINE_TEST_BASE = '2f2763652462d74f261cef527ab80d57f0a10568'
+PIPELINE_TEST_SEAL = 'tests/recovery_pipeline_test.json'
+PIPELINE_TEST = 'tests/pipeline_native.php'
+PIPELINE_TEST_DIGEST = '23d751a35521f2c588f177ac70f40a4ed09bb41b0361c507dec9dfc736f4de29'
 PIPELINE_SOURCE_SEAL = 'tests/recovery_pipeline_source.json'
 PIPELINE_PREVIOUS = 'ee6017117b7b28cf2c07bcb1e85ccff7a4d60fa8'
 PIPELINE_FIX_SEAL = 'tests/recovery_pipeline_fix.json'
@@ -368,19 +372,24 @@ def validate_envelope(root):
     validate_proof_step(root, PIPELINE_PREVIOUS, PIPELINE_BASE, PIPELINE_SEAL,
                         {('A' if path in PIPELINE_ADDED else 'M') + '\t' + path
                          for path in PIPELINE_FILES})
-    validate_proof_step(root, source, PIPELINE_FIX_HEAD, PIPELINE_SOURCE_SEAL, set())
+    validate_proof_step(root, PIPELINE_TEST_BASE, PIPELINE_FIX_HEAD, PIPELINE_SOURCE_SEAL, set())
+    validate_proof_step(root, source, PIPELINE_TEST_BASE, PIPELINE_TEST_SEAL, {'M\t' + PIPELINE_TEST})
+    require(proof.digest(proof.actual_ordinary(root, PIPELINE_TEST)) == PIPELINE_TEST_DIGEST,
+            'Pipeline worker cache test differs from reviewed source')
     ensure_access_history(root, PIPELINE_SOURCE)
     require(sha(root, PIPELINE_SOURCE + '^{tree}') == PIPELINE_SOURCE_TREE,
             'Recovered pipeline source tree differs')
     validate_proof_step(root, PIPELINE_FIX_HEAD, PIPELINE_PREVIOUS, PIPELINE_FIX_SEAL,
                         {'M\t' + path for path in PIPELINE_FIX_FILES})
     for path, expected in PIPELINE_FIX_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_TEST_BASE + ':' + path)) == expected,
                 'Pipeline correction differs from reviewed source: ' + path)
     for path, expected in PIPELINE_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_PREVIOUS + ':' + path)) == expected,
                 'Previous pipeline source differs: ' + path)
         expected = PIPELINE_FIX_FILES.get(path, expected)
+        if path == PIPELINE_TEST:
+            expected = PIPELINE_TEST_DIGEST
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Pipeline qualification differs from the reviewed source: ' + path)
     inventory = 'site/install/inventory.generated.php'
@@ -445,7 +454,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL})
+    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
