@@ -106,6 +106,24 @@ def install_fresh():
     check('Installed homepage loads after cleanup',fresh.get(BASE+'/fresh/').status_code==200)
 
 
+def check_viewport(page, name, screenshot):
+    page.evaluate('''async () => {
+        await document.fonts.ready;
+        await Promise.all(document.getAnimations()
+            .filter(a => a.effect.getTiming().iterations !== Infinity)
+            .map(a => a.finished.catch(() => {})));
+    }''')
+    page.screenshot(path=str(QA / screenshot), full_page=True)
+    bounds = page.evaluate('''() => ({
+        width: innerWidth, scroll: document.documentElement.scrollWidth,
+        offenders: [...document.querySelectorAll('body *')]
+            .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+            .slice(0, 10).map(e => [e.tagName, e.id, e.className, e.getBoundingClientRect().right])
+    })''')
+    fits = bounds['scroll'] <= bounds['width'] + 1
+    check(name if fits else name + ' ' + str(bounds), fits)
+
+
 def check_consultation_views(browser):
     from playwright.sync_api import expect
     from staff_cases import OWNER
@@ -138,8 +156,12 @@ def check_consultation_views(browser):
               and 'appointment-browser@example.invalid' not in table.inner_text())
         for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
             page.set_viewport_size({'width':width,'height':900})
-            check('Consultation list fits '+label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-            page.screenshot(path=str(QA / ('Consultation-List-'+label+'.png')), full_page=True)
+            check_viewport(page, 'Consultation list fits '+label, 'Consultation-List-'+label+'.png')
+            if width < 900:
+                check('All appointment fields fit '+label, table.evaluate('''region =>
+                    region.scrollWidth <= region.clientWidth + 1 &&
+                    [...region.querySelectorAll('td, a')].every(field =>
+                        field.scrollWidth <= field.clientWidth + 1)'''))
         table.get_by_role('link', name='Open consultation').click()
         expect(page.get_by_role('heading', name='Cancelled', exact=True)).to_be_visible()
         page.goto(root + '?view=consultation-settings')
@@ -149,8 +171,7 @@ def check_consultation_views(browser):
               and form.locator('[name="hours[0][end]"]').input_value() == '24:00')
         for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
             page.set_viewport_size({'width':width,'height':900})
-            check('Availability fits '+label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-            page.screenshot(path=str(QA / ('Consultation-Availability-'+label+'.png')), full_page=True)
+            check_viewport(page, 'Availability fits '+label, 'Consultation-Availability-'+label+'.png')
     finally:
         context.close()
 

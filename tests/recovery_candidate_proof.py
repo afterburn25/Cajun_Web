@@ -38,6 +38,14 @@ CONSULTATION_CHECKS = '1c4b9409d3da572be4ffb06d3b6612728119e826'
 CONSULTATION_BROWSER_SEAL = 'tests/recovery_consultations_browser.json'
 CONSULTATION_BROWSER = 'tests/admin_dashboard_installed.py'
 CONSULTATION_BROWSER_HASH = 'f3fa54454348ff573a1cfdb047ee582bcca81e605e0c6d5818cc82212f784744'
+MOBILE_BASE = '598c76cc4141c0bd59940129405aa8b1913c6507'
+MOBILE_SEAL = 'tests/recovery_consultations_mobile.json'
+MOBILE_FILES = {
+    'site/assets/css/admin.css': '12fb6c5d057c52a9abebe98cca50412037fd07b4fd3d06391b992fb7c48bf1d1',
+    'site/install/inventory.generated.php': 'a2fb7f11bd82e535af4ca9393f44ac93f9102c9d171e3ef6f3cbb85a0e3c5fe6',
+    'tests/revisions/workflow_contract.py': '827cbc671948c2c86b4d7a5ea08890db4328393c52ca3fb233f918a3dac663b5',
+    'tests/admin_dashboard_installed.py': '3adc5d3f7d495af4e712c77559dbd289fdab1033d13ada1d949ee6bf81f12085',
+}
 CONSULTATION_FILES = {
     'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
     'site/admin/views/appointments.php': 'ea6f0f471f4defc3de946d5d5835a0081a0de64be26b2e0e9e22757517dd469f',
@@ -203,7 +211,7 @@ def validate_layout(root, head):
                 and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path) == retained)
                 and (path in RELEASE_FILES or path in CONSULTATION_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
@@ -350,11 +358,16 @@ def validate_envelope(root):
     validate_proof_step(root, CONSULTATION_CHECKS, CONSULTATION_BASE, CONSULTATION_SEAL,
                         {('A' if path.endswith('_view_contract.php') else 'M') + '\t' + path
                          for path in CONSULTATION_FILES})
-    validate_proof_step(root, source, CONSULTATION_CHECKS, CONSULTATION_BROWSER_SEAL,
+    validate_proof_step(root, MOBILE_BASE, CONSULTATION_CHECKS, CONSULTATION_BROWSER_SEAL,
                         {'M\t' + CONSULTATION_BROWSER})
+    validate_proof_step(root, source, MOBILE_BASE, MOBILE_SEAL,
+                        {'M\t' + path for path in MOBILE_FILES})
+    for path, expected in MOBILE_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Mobile qualification differs from the reviewed source: ' + path)
     for path, expected in CONSULTATION_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_CHECKS + ':' + path)) == expected
-                and proof.digest(proof.actual_ordinary(root, path))
+                and proof.digest(git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + path))
                 == (CONSULTATION_BROWSER_HASH if path == CONSULTATION_BROWSER else expected),
                 'Consultation recovery differs from the reviewed source: ' + path)
     inventory = 'site/install/inventory.generated.php'
@@ -364,15 +377,22 @@ def validate_envelope(root):
         old = proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path)).encode()
         require(previous.count(old) == 1, 'Missing original consultation inventory entry: ' + path)
         previous = previous.replace(old, CONSULTATION_FILES[path].encode(), 1)
-    require(previous == proof.actual_ordinary(root, inventory),
+    require(previous == git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + inventory),
             'Only the three consultation hashes may change in the installer')
+    css = 'site/assets/css/admin.css'
+    for path in (inventory, REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + path)
+        old = RELEASE_FILES[css].encode()
+        require(original.count(old) == 1
+                and proof.actual_ordinary(root, path) == original.replace(old, MOBILE_FILES[css].encode(), 1),
+                'Only the mobile stylesheet digest may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
         require(proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path)) == current
-                and (path == inventory or proof.digest(proof.actual_ordinary(root, path)) == current),
+                and (path in MOBILE_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -395,7 +415,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
-    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL, CONSULTATION_BROWSER_SEAL})
+    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL, CONSULTATION_BROWSER_SEAL, MOBILE_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
