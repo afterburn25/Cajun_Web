@@ -109,8 +109,11 @@ def check_populated_dashboard(browser):
                   page.locator('.admin-project-tile').count() == 3
                   and page.locator('.admin-project-tile').filter(has_text='Design concept').count() == 3
                   and page.locator('.readiness-row.done').filter(has_text='Published client work').count() == 0)
+            conversations = page.locator('section').filter(
+                has=page.get_by_role('heading', name='Recent conversations', exact=True))
+            rows = conversations.locator('.recent-row')
             check('Only the conversation summaries appear on the dashboard',
-                  page.locator('.recent-row strong').all_inner_texts()
+                  rows.locator('strong').all_inner_texts()
                   == ['Cypress Garden Studio', 'Canal Street Books', 'Reed & Finch']
                   and 'Private planning notes' not in page.locator('main').inner_text())
             for width in (1440, 1024, 390, 320):
@@ -124,7 +127,7 @@ def check_populated_dashboard(browser):
                           'images => images.length === 3 && images.every(img => img.naturalWidth > 0)'))
                 page.evaluate('() => window.scrollTo(0, 0)')
                 page.screenshot(path=str(QA / f'Populated-{width}.png'), full_page=True)
-            page.locator('.recent-row').first.click()
+            rows.first.click()
             check('The newest conversation opens its own saved inquiry',
                   'Cypress Garden Studio' in page.locator('main').inner_text()
                   and 'Private planning notes' in page.locator('main').inner_text())

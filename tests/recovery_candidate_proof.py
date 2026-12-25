@@ -45,6 +45,10 @@ POPULATED_FILES = {
     'tests/admin_dashboard_installed.py': '869532fb5be0460dfc5eceb73aa8ac75845ea3440e164ed1d17a13d2ffe9d793',
     'tests/admin_dashboard_installed_seed.php': '8332745bb14be824ffc80a164db52ab3ef70ced16f609cf4172aeefacc163c10',
 }
+CONVERSATIONS_BASE = 'ede919f105f6a563e34bc0493130c71e6efb3738'
+CONVERSATIONS_SEAL = 'tests/recovery_dashboard_conversations.json'
+CONVERSATIONS_CASE = 'tests/admin_dashboard_installed.py'
+CONVERSATIONS_DIGEST = 'f61820b5bc4578b20e1c37996f8156e164e88b167c49d32ffc02b53f0280f440'
 FIX_BASE = '5764f9e7e5721e009e6160fb826d8e5ca214aa42'
 FIX_SEAL = 'tests/recovery_dashboard_fixture.json'
 FIX_FILES = {
@@ -343,10 +347,13 @@ def validate_envelope(root):
                         {'M\t' + NAVIGATION_CASE})
     validate_proof_step(root, FIX_BASE, POPULATED_BASE, POPULATED_SEAL,
                         {'M\t' + path for path in POPULATED_FILES})
-    validate_proof_step(root, source, FIX_BASE, FIX_SEAL,
+    validate_proof_step(root, CONVERSATIONS_BASE, FIX_BASE, FIX_SEAL,
                         {'M\t' + path for path in FIX_FILES})
+    validate_proof_step(root, source, CONVERSATIONS_BASE, CONVERSATIONS_SEAL, {'M\t' + CONVERSATIONS_CASE})
+    require(proof.digest(proof.actual_ordinary(root, CONVERSATIONS_CASE)) == CONVERSATIONS_DIGEST,
+            'Conversation panel coverage differs from reviewed source')
     for path, expected in FIX_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', CONVERSATIONS_BASE + ':' + path)) == expected,
                 'Dashboard correction differs from the reviewed source: ' + path)
     for path, expected in POPULATED_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', FIX_BASE + ':' + path)) == expected,
@@ -378,7 +385,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(FIX_FILES) | {FIX_SEAL})
+    changed_paths.update(set(FIX_FILES) | {FIX_SEAL, CONVERSATIONS_SEAL})
     changed_paths.update(set(POPULATED_FILES) | {POPULATED_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
