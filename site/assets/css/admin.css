@@ -218,3 +218,56 @@
         white-space: normal;
     }
 }
+
+/* Keep the backup history and its actions together on narrow screens. */
+@media (max-width: 900px) {
+    .admin-body [aria-labelledby="stored-backups-caption"] {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] tr {
+        padding-block: 12px;
+        border-top: 1px solid #5c71894a;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] td {
+        padding: 6px 0;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] .row-link {
+        display: block;
+        white-space: normal;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--admin-type-small);
+        color: #9eb4ca;
+        margin-bottom: 4px;
+    }
+    .admin-body #stored-backups-caption {
+        display: block;
+        width: 100%;
+        text-align: left;
+        padding-bottom: 12px;
+    }
+    .admin-body [aria-labelledby="stored-backups-caption"] .button-row {
+        flex-wrap: wrap;
+    }
+    .admin-body [aria-labelledby="staff-team-title"] :is(form, fieldset, input) {
+        min-width: 0;
+        max-width: 100%;
+    }
+}

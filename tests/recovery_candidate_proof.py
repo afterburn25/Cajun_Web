@@ -38,6 +38,19 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+STAFF_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+STAFF_SEAL = 'tests/recovery_staff_backups.json'
+STAFF_FILES = {
+    'site/admin/controllers/staff.php': '216368964c1924dca05f1b8d4ca9b8190588c24e6459fa5c9d29041e02c937f1',
+    'site/includes/layout/backups.php': '3197bc7cc3a819219c0e852a1458637b1668e451233e302e2dd2e9a8e0a9031a',
+    'site/assets/css/admin.css': 'f55c631c6b78c3722366546c97991a63a88fd1abb7057fa0fe29240e994788c2',
+    'site/install/inventory.generated.php': '7fae838beb49604171906901b3302bae73483cf2510b214ba171cc050569eef7',
+    'tests/admin_dashboard_installed.py': 'c90ec4d4a9df5b64844cac454f21b960491789b23b18d3e911658ec8a4908a5a',
+    'tests/revisions/workflow_contract.py': 'c474b7656264ae226f9a6c72abe1bd23861c0cebf26c6a95d88eafc5995e2994',
+    'tests/admin_staff_list_view_contract.php': 'e34c97324e6b2714c5d40f2ec9bcba3386f7ba7ac2421f1317b9c430030f3622',
+    'tests/admin_backup_history_list_contract.php': 'ddb442cd2ee2ace4c3feab20385d82e38fd543355caf8ab66e94cdc8983036f0',
+    '.github/workflows/recovery-staging-dashboard.yml': '0c88c1c51a1c1c59483f0702d6d00a5b918f7308310144d42f841c5fd58092e7',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +195,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', STAFF_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in STAFF_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', STAFF_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', STAFF_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +340,37 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, STAFF_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, STAFF_BASE, STAFF_SEAL,
+                        {('A' if path.endswith('_contract.php') else 'M') + '\t' + path
+                         for path in STAFF_FILES})
+    for path, expected in STAFF_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Staff and backup qualification differs from the reviewed source: ' + path)
+    for source_ref, view, contract in (
+            ('fffb1e186463933fb67162824dfd2c44d19917bf', 'site/admin/controllers/staff.php', 'tests/admin_staff_list_view_contract.php'),
+            ('e829840f1731040c647b265e4c887aa4c562fa68', 'site/includes/layout/backups.php', 'tests/admin_backup_history_list_contract.php')):
+        for path in (view, contract):
+            require(git(root, 'cat-file', 'blob', source_ref + ':' + path)
+                    == proof.actual_ordinary(root, path), 'Recovered staff and backup source differs: ' + path)
+    css = 'site/assets/css/admin.css'
+    for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', STAFF_BASE + ':' + path)
+        for changed in ([css] if path == REVISION_CONTRACT else [css, 'site/admin/controllers/staff.php',
+                                                                 'site/includes/layout/backups.php']):
+            old = proof.digest(git(root, 'cat-file', 'blob', STAFF_BASE + ':' + changed)).encode()
+            require(original.count(old) == 1, 'Missing original staff and backup digest: ' + changed)
+            original = original.replace(old, STAFF_FILES[changed].encode(), 1)
+        require(proof.actual_ordinary(root, path) == original,
+                'Only the two staff and backup files and stylesheet digests may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', STAFF_BASE + ':' + path)) == current
+                and (path in STAFF_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +392,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(STAFF_FILES) | {STAFF_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER, STAFF
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,61 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_staff_backups(browser):
+    root = BASE + '/existing/admin/index.php'
+    backups = root + '?view=backups'
+    with requests.Session() as staff:
+        submit(staff, root + '?view=login', 'login', {'email': 'website-staff@example.invalid', 'password': STAFF})
+        for view in ('staff', 'backups'):
+            check('Website staff denied '+view, staff.get(root+'?view='+view, timeout=15).status_code == 403)
+    with requests.Session() as owner:
+        submit(owner, root+'?view=login', 'login', {'email': 'owner@example.invalid', 'password': OWNER})
+        submit(owner, backups, 'backups_setup', {'confirm': '1'})
+        check('Backup storage is ready and empty',
+              release_cases.db("SELECT value FROM ci_settings WHERE name='backups_schema_version'") == [{'value': '2'}]
+              and not release_cases.db('SELECT id FROM ci_backups'))
+        submit(owner, backups, 'backups_create', {'confirm': '1', 'notes': 'Dashboard fixture', 'retain_days': '30'})
+        records = release_cases.db('SELECT id,manifest FROM ci_backups')
+        check('Disposable snapshot is stored privately', len(records) == 1
+              and (ROOT / 'test-runtime/private/backups' / ('backup-'+records[0]['id']+'.zip')).is_file()
+              and 'config.php' not in json.loads(records[0]['manifest'])['items'])
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        for view in ('staff', 'backups'):
+            page.goto(root + '?view=' + view)
+            if view == 'staff':
+                check('Team access counts match the three saved accounts',
+                      page.locator('[aria-labelledby=staff-summary-title] dd').all_text_contents() == ['3','3','0','0','1']
+                      and page.locator('[aria-labelledby=staff-team-title] h3').count() == 3)
+            else:
+                table = page.locator('[aria-labelledby=stored-backups-caption]')
+                check('History shows the retained snapshot and its actions',
+                      table.locator('tbody tr').count() == 1 and records[0]['id'][:8] in table.inner_text()
+                      and 'Retained' in table.inner_text() and table.locator('a[href*="download="]').count() == 1)
+            for width in (1440, 390, 320):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.evaluate('''async () => {
+                    await document.fonts.ready;
+                    await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                        .map(a => a.finished.catch(() => {})));
+                    window.scrollTo(0, 0);
+                }''')
+                page.screenshot(path=str(QA / f'{view}-{width}.png'), full_page=True)
+                check(f'{view} fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                      and (view == 'staff' or table.evaluate('region => region.scrollWidth <= region.clientWidth + 1')))
+            page.set_viewport_size({'width': 1440, 'height': 900})
+        check('Browsing account and backup records leaves the snapshot intact',
+              release_cases.db('SELECT id,manifest FROM ci_backups') == records)
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +169,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_staff_backups(browser)
                 finally:
                     browser.close()
         except Exception as exception:
