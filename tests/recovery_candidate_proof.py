@@ -31,7 +31,19 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/license-review-navigation-20261225'
+BRANCH = 'qualification/admin-security-20261225'
+SECURITY_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+SECURITY_PARENT = '2785b1df533ca35120c962153a2c88dbbec36d30'
+SECURITY_VIEW = 'cf0bb76310ca4b1811cb1a1d00d79c41addc740d'
+SECURITY_SEAL = 'tests/recovery_security_proof.json'
+SECURITY_FILES = {
+    'site/admin/views/security.php': '836ac93abef8dc631c113992d2dc2454b523bd4370eaf11b8ccf22327373addb',
+    'site/install/inventory.generated.php': 'b95225f0080ad7587eb2bde7a473a14d1a9de22cd5130df8916d19787c70ab90',
+    'tests/admin_security_view_contract.php': '6358559fa5dd1b0c416b22b31ba8c913023e2787479d9eff17c3ad3a58b9dfb9',
+    'tests/admin_security_cases.py': '4612d4b59e88816af5f3df4d8bae25b56533779638715b5bf0717a96cab6ded7',
+    'tests/admin_dashboard_installed.py': '97ba7e7518004952803279575c3010dc44017a9c4843f138393d3420bed5eb68',
+    '.github/workflows/recovery-staging-dashboard.yml': 'f0f33d3c45a7de5c14b2561f21f8052ec4c2d30e5ecaf939578c2c0619e8b874',
+}
 NAVIGATION_PARENT = '18467269bd20de99b109292d485737ce99caf3c7'
 NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
 NAVIGATION_CASE = 'tests/software_commerce_cases.py'
@@ -182,13 +194,15 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', SECURITY_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in SECURITY_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
     current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', SECURITY_BASE + ':' + path)
+                == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +340,33 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, SECURITY_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    view = 'site/admin/views/security.php'
+    inventory = 'site/install/inventory.generated.php'
+    require(parents(root, SECURITY_VIEW) == [SECURITY_BASE]
+            and changes(root, SECURITY_BASE, SECURITY_VIEW) == {'M\t' + view, 'A\ttests/admin_security_view_contract.php'}
+            and parents(root, SECURITY_PARENT) == [SECURITY_VIEW]
+            and changes(root, SECURITY_VIEW, SECURITY_PARENT) == {'M\t' + inventory},
+            'Unexpected account security history')
+    validate_proof_step(root, source, SECURITY_PARENT, SECURITY_SEAL,
+                        {'A\ttests/admin_security_cases.py', 'M\ttests/admin_dashboard_installed.py',
+                         'M\t.github/workflows/recovery-staging-dashboard.yml'})
+    for path, expected in SECURITY_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Security recovery differs from the reviewed source: ' + path)
+    old = proof.digest(git(root, 'cat-file', 'blob', SECURITY_BASE + ':' + view)).encode()
+    previous = git(root, 'cat-file', 'blob', SECURITY_BASE + ':' + inventory)
+    require(previous.count(old) == 1 and proof.actual_ordinary(root, inventory)
+            == previous.replace(old, SECURITY_FILES[view].encode(), 1),
+            'Only the exact security view hash may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', SECURITY_BASE + ':' + path)) == current
+                and (path == inventory or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -356,6 +389,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
+    changed_paths.update(set(SECURITY_FILES) | {SECURITY_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
