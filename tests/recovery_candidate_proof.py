@@ -37,6 +37,12 @@ NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
 NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
+QUALIFICATION_HEAD = '387ce25074509af4ab3283ec43af885291b80d49'
+SIBLING_SEAL = 'tests/recovery_sibling_sources.json'
+SIBLING_TREES = {
+    '88e47783979605040714d94f24099eadd1107bee': '4242a00efeac491bad4a0cf5c6c53328178f4c06',
+    'aafa1e744768dab82445384a6ac31daf19ae374c': 'b7492268754660bc3ec004ae3e438b72c9cb8d01',
+}
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
 WEBSITE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 WEBSITE_SEAL = 'tests/recovery_website.json'
@@ -143,22 +149,23 @@ def strict_json(data):
     return proof.strict_json_loads(data)
 
 
-def ensure_access_history(root):
+def ensure_access_history(root, target=ACCESS_HEAD):
     """Fetch only the pinned sibling commit when the checkout lacks its objects."""
-    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', ACCESS_HEAD + '^{commit}'],
+    require(target == ACCESS_HEAD or target in SIBLING_TREES, 'Unapproved sibling proof commit')
+    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', target + '^{commit}'],
                              cwd=root, capture_output=True)
     if present.returncode == 0:
         return
     require(proof.github_origin(git(root, 'remote', 'get-url', 'origin').decode().strip()),
-            'Unreviewed accessibility proof origin')
+            'Unreviewed sibling proof origin')
     before = proof.raw_history_state(root)
     result = subprocess.run(
         ['git', '--no-replace-objects', 'fetch', '--no-tags', '--no-write-fetch-head',
-         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, ACCESS_HEAD],
+         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, target],
         cwd=root, capture_output=True, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
     require(proof.raw_history_state(root) == before,
-            'Accessibility fetch changed checkout, refs, index or source')
-    require(result.returncode == 0, 'Could not retrieve the exact accessibility proof commit')
+            'Sibling fetch changed checkout, refs, index or source')
+    require(result.returncode == 0, 'Could not retrieve the exact sibling proof commit')
 
 
 def validate_layout(root, head):
@@ -317,6 +324,11 @@ def validate_envelope(root):
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
     source = checkout_source(root, head)
+    validate_proof_step(root, source, QUALIFICATION_HEAD, SIBLING_SEAL, set())
+    for target, tree in SIBLING_TREES.items():
+        ensure_access_history(root, target)
+        require(sha(root, target + '^{tree}') == tree, 'Recovered source tree differs: ' + target)
+    source = QUALIFICATION_HEAD
     validate_layout(root, LAYOUT_HEAD)
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
@@ -393,6 +405,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.add(SIBLING_SEAL)
     changed_paths.update(set(WEBSITE_FILES) | {WEBSITE_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
