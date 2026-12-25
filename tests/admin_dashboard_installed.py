@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER, STAFF
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]

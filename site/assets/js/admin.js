@@ -73,7 +73,7 @@ if(sidebar&&btn){
  if(closeButton)closeButton.addEventListener('click',()=>close(true));
  document.addEventListener('click',e=>{if(!sidebar.contains(e.target)&&!btn.contains(e.target))close();});
  document.addEventListener('keydown',e=>{
-  if(!mobile.matches||!sidebar.classList.contains('open'))return;
+  if(e.defaultPrevented||!mobile.matches||!sidebar.classList.contains('open'))return;
   if(e.key==='Escape'){e.preventDefault();close(true);return;}
   if(e.key!=='Tab')return;
   const focusable=Array.from(sidebar.querySelectorAll('a[href],button,summary')).filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');

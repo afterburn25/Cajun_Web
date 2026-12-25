@@ -44,6 +44,13 @@ KEYBOARD_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml': '954a4b9245b7998e8dbf6bfd17410ab28e455440c5711a1108899778526299ec',
     'tests/admin_dashboard_installed.py': 'c9a057fcbabd5917ceb04183322c23253e2748d4a424fec1e6ca3001e70fb3b3',
 }
+FIX_BASE = 'f1d6b667009c53c9f6d9cfea1fc32d37bd39fbff'
+FIX_SEAL = 'tests/recovery_dashboard_fixture.json'
+FIX_FILES = {
+    'tests/admin_dashboard_installed.py': '9e462eacc0a7df1d26fa7751b156e74695a5b91d2f2e85b1560062bab8d3d311',
+    'site/assets/js/admin.js': '08a3718d4564e7b39aac48b215c44ef8c60a1528ede78d1794d83280adccb97c',
+    'site/install/inventory.generated.php': 'f77a0d9004566e6892fb88507171ef4728eb77b17ea0b22e72a28df264975ef8',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -195,7 +202,7 @@ def validate_layout(root, head):
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', KEYBOARD_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -335,18 +342,36 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, KEYBOARD_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, KEYBOARD_BASE, KEYBOARD_SEAL,
+    validate_proof_step(root, FIX_BASE, KEYBOARD_BASE, KEYBOARD_SEAL,
                         {'M\t' + path for path in KEYBOARD_FILES})
-    for path, expected in KEYBOARD_FILES.items():
+    validate_proof_step(root, source, FIX_BASE, FIX_SEAL,
+                        {'M\t' + path for path in FIX_FILES})
+    for path, expected in FIX_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Dashboard correction differs from the reviewed source: ' + path)
+    for path, expected in KEYBOARD_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', FIX_BASE + ':' + path)) == expected,
                 'Mobile keyboard evidence differs from reviewed source: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', FIX_BASE + ':' + path)) == current,
+                'Previous release file differs from its reviewed source: ' + path)
+        require(proof.digest(proof.actual_ordinary(root, path)) == FIX_FILES.get(path, current),
                 'Integrated release file differs from its reviewed source: ' + path)
+    script = 'site/assets/js/admin.js'
+    original = git(root, 'cat-file', 'blob', FIX_BASE + ':' + script)
+    before = b"if(!mobile.matches||!sidebar.classList.contains('open'))return;"
+    after = b"if(e.defaultPrevented||!mobile.matches||!sidebar.classList.contains('open'))return;"
+    require(original.count(before) == 1 and original.replace(before, after, 1) == proof.actual_ordinary(root, script),
+            'Only the handled keyboard event guard may change')
+    inventory = 'site/install/inventory.generated.php'
+    retained = git(root, 'cat-file', 'blob', FIX_BASE + ':' + inventory)
+    digest = proof.digest(original).encode()
+    require(retained.count(digest) == 1 and retained.replace(digest, FIX_FILES[script].encode(), 1)
+            == proof.actual_ordinary(root, inventory), 'Only the administration script digest may change')
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
              b"    run_account(__file__)\n\n")
@@ -367,6 +392,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(FIX_FILES) | {FIX_SEAL})
     changed_paths.update(set(KEYBOARD_FILES) | {KEYBOARD_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
