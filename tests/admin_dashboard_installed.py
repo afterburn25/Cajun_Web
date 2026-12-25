@@ -116,6 +116,11 @@ def check_pipeline(browser):
               and 'Stage history' in page.locator('main').inner_text() and 'Dashboard owner' in page.locator('main').inner_text())
         for width in (1440, 390, 320):
             page.set_viewport_size({'width': width, 'height': 900})
+            if width < 760:
+                page.wait_for_function("document.querySelector('.admin-sidebar').getBoundingClientRect().right <= 1")
+                check(f'Inquiry form is clear of the mobile navigation at {width}',
+                      editor.evaluate('form => form.getBoundingClientRect().left > 1'
+                                      ' && form.getBoundingClientRect().right <= innerWidth'))
             page.screenshot(path=str(QA / f'Pipeline-{width}.png'), full_page=True)
             check(f'Inquiry detail fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
     finally:
