@@ -160,6 +160,58 @@ def check_client_permissions(browser):
         context.close()
 
 
+def check_project_workspace(browser):
+    root = BASE + '/existing/admin/index.php'
+    clients = root + '?view=studio-clients'
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(clients + '&new_project=1')
+        form = page.locator('#add-project form:has(input[name=action][value=studio_job])')
+        client_id = release_cases.db("SELECT id FROM ci_studio_clients WHERE email='river@example.invalid'")[0]['id']
+        form.locator('[name=client_id]').select_option(str(client_id))
+        form.locator('[name=title]').fill('River Studio portfolio')
+        form.locator('[name=stage]').select_option('design')
+        form.locator('[name=summary]').fill('Review the first design direction.')
+        form.locator('[name=milestones]').fill('Initial design review')
+        with page.expect_navigation(wait_until='load'):
+            form.get_by_role('button', name='Create project').click()
+        job = release_cases.db("SELECT id,client_id,stage FROM ci_studio_jobs WHERE title='River Studio portfolio'")[0]
+        check('Project retains the selected client and stage', job['client_id'] == client_id and job['stage'] == 'design')
+        summary = page.locator('[data-project-summary]')
+        check('Project summary matches the stored identity', 'River Studio portfolio' in summary.inner_text()
+              and 'River_100% Studio' in summary.inner_text() and 'Design' in summary.inner_text())
+        totals = page.get_by_role('group', name='Project record totals')
+        check('New project totals are empty', totals.locator('.metric strong').all_text_contents() == ['0'] * 4)
+        message = page.locator('[data-project-conversation] form:has(input[name=action][value=studio_message])')
+        message.locator('[name=body]').fill('The design review is ready.')
+        with page.expect_navigation(wait_until='load'):
+            message.locator('button').click()
+        check('New project message survives reload and updates its total',
+              len(release_cases.db('SELECT id FROM ci_studio_messages WHERE job_id=?', [job['id']])) == 1
+              and totals.locator('.metric strong').all_text_contents() == ['0', '1', '0', '0'])
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+                window.scrollTo(0, 0);
+            }''')
+            page.screenshot(path=str(QA / f'Project-{width}.png'), full_page=True)
+            check(f'Project workspace fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        page.get_by_role('link', name='Back to clients').click()
+        check('Client workspace links back to the saved project',
+              page.locator('[data-client-card] a[href*="view=studio-job"]').count() == 1)
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -196,6 +248,7 @@ def main():
                         'submit': submit,
                     }, browser)
                     check_client_permissions(browser)
+                    check_project_workspace(browser)
                 finally:
                     browser.close()
         except Exception as exception:
