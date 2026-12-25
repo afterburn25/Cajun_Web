@@ -94,7 +94,7 @@ PATHS = (
     ".github/workflows/revisions.yml",
 )
 EXPECTED_INVENTORY = {
-    "admin/views/studio/history.php": "f1faabb1d8915d57d96a272d9f1510ef7f116bd74cb15edfb882ede5436fa2da",
+    "admin/views/studio/history.php": "a75bb23a83d43d9c049d2faa5bc5551faa8bbe35b8a5bc46ec0deeaf0ee6775c",
     "app/settings/revisions.php": "d98b5e50b7d299df4dab2c3ae771bd38c581046cf0b41356b9ca2a16b2f1849f",
     "assets/css/admin.css": "af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27",
     "includes/foundation/revisions/ApprovalContext.php": "af34ce558a412986e52b8acd89b431b1e4135d0e48680f7d4bf335ab24281311",
