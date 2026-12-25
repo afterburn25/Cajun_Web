@@ -218,3 +218,37 @@
         white-space: normal;
     }
 }
+
+/* Keep the conversation or template with its action together on narrow screens. */
+@media (max-width: 900px) {
+    .admin-body .filter-form:has(input[name="view"]:is([value="tickets"], [value="mail-templates"])) :is(label, input, select),
+    .admin-body :is([aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .admin-body :is([aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    .admin-body :is([aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .admin-body :is([aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) tr {
+        padding-block: 12px;
+        border-top: 1px solid #5c71894a;
+    }
+    .admin-body :is([aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) td {
+        padding: 6px 0;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+    .admin-body :is([aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) .row-link {
+        display: block;
+        white-space: normal;
+    }
+}

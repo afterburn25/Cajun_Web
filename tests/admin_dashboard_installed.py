@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,64 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_queues(browser):
+    root = BASE + '/existing/admin/index.php'
+    owner = requests.Session()
+    submit(owner, root + '?view=login', 'login', {'email': 'owner@example.invalid', 'password': OWNER})
+    submit(owner, root + '?view=tickets', 'tickets_setup', {'confirm': '1'})
+    submit(owner, root + '?view=mail-templates', 'mail_templates_setup', {'current_password': OWNER})
+    release_cases.chosen_form(owner, root + '?view=studio-clients', 'studio_client', 'id', 0,
+                              {'name': 'River Studio', 'email': 'studio@example.invalid'})
+    client = release_cases.db("SELECT id FROM ci_studio_clients WHERE email='studio@example.invalid'")[0]['id']
+    submit(owner, root + '?view=ticket-new&client=' + str(client), 'tickets_create',
+           {'subject': 'Portfolio revision', 'body': 'Please review the new portfolio.'})
+    editor = root + '?view=mail-template'
+    fields = form_data(soup(owner.get(editor, timeout=15)).select_one('[data-template-editor]'))
+    fields.update({'action': 'mail_templates_create', 'name': 'Welcome_100%', 'subject': 'Welcome to the studio',
+                   'body': 'Welcome to your project.', 'visibility': 'personal'})
+    owner.post(editor, data=fields, timeout=15)
+    check('Saved queue and draft persisted', len(release_cases.db('SELECT id FROM ci_support_tickets')) == 1
+          and len(release_cases.db("SELECT id FROM ci_mail_templates WHERE status='draft'")) == 1)
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        for view, caption, title, status in [
+                ('tickets', 'ticket-queue-title', 'Portfolio revision', 'open'),
+                ('mail-templates', 'email-template-list-caption', 'Welcome_100%', 'draft')]:
+            page.goto(root + '?view=' + view)
+            filters = page.locator('form.filter-form')
+            filters.locator('[name=status]').select_option(status)
+            if view == 'mail-templates':
+                filters.locator('[name=search]').fill('_100%')
+            filters.locator('button').click()
+            table = page.locator('[aria-labelledby="' + caption + '"]')
+            check(view + ' shows the matching saved item', table.locator('tbody tr').count() == 1
+                  and title in table.inner_text() and filters.locator('[name=status]').input_value() == status)
+            for width in (1440, 390, 320):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.evaluate('''async () => {
+                    await document.fonts.ready;
+                    await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                        .map(a => a.finished.catch(() => {})));
+                }''')
+                page.screenshot(path=str(QA / f'{view}-{width}.png'), full_page=True)
+                check(f'{view} fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                      and table.evaluate('''region => region.scrollWidth <= region.clientWidth + 1 &&
+                          [...region.querySelectorAll('td, a')].every(cell => cell.scrollWidth <= cell.clientWidth + 1)'''))
+            table.locator('a.row-link').click()
+            check(view + ' opens the saved record', title in page.locator('main').inner_text()
+                  or title in page.locator('[name=name]').evaluate_all('fields => fields.map(field => field.value)'))
+            page.set_viewport_size({'width': 1440, 'height': 900})
+    finally:
+        context.close()
+        owner.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +172,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_queues(browser)
                 finally:
                     browser.close()
         except Exception as exception:
