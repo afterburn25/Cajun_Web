@@ -34,6 +34,8 @@ ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/license-review-navigation-20261225'
 NOTICE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 NOTICE_SEAL = 'tests/recovery_installer_notice.json'
+NOTICE_PROOF_BASE = 'c842f92ac3d9d9e0d6b8ca1dd0ddfb638bddc1b3'
+NOTICE_PROOF_SEAL = 'tests/recovery_installer_notice_proof.json'
 NOTICE_LAYOUT = 'site/includes/layout/admin.php'
 NOTICE_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml': '6d9d5c38af9811477c6138178b08fe7339bb703fdece20a85c98017a74d10ef5',
@@ -339,13 +341,14 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, NOTICE_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, NOTICE_BASE, NOTICE_SEAL, {'M\t' + path for path in NOTICE_FILES})
+    validate_proof_step(root, source, NOTICE_PROOF_BASE, NOTICE_PROOF_SEAL, set())
+    validate_proof_step(root, NOTICE_PROOF_BASE, NOTICE_BASE, NOTICE_SEAL, {'M\t' + path for path in NOTICE_FILES})
     for path, expected in NOTICE_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Installer notice correction differs from the reviewed source: ' + path)
     original = git(root, 'cat-file', 'blob', NOTICE_BASE + ':' + NOTICE_LAYOUT)
-    previous = b"show_flash();if(is_file(CWP_ROOT+'/install.php')):"
-    replacement = b"show_flash();if(staff_can('staff.manage',$user)&&is_file(CWP_ROOT+'/install.php')):"
+    previous = b"show_flash();if(is_file(CWP_ROOT.'/install.php')):"
+    replacement = b"show_flash();if(staff_can('staff.manage',$user)&&is_file(CWP_ROOT.'/install.php')):"
     require(original.count(previous) == 1
             and original.replace(previous, replacement, 1) == proof.actual_ordinary(root, NOTICE_LAYOUT),
             'Only the installer warning permission may change')
@@ -382,7 +385,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(NOTICE_FILES) | {NOTICE_SEAL})
+    changed_paths.update(set(NOTICE_FILES) | {NOTICE_SEAL, NOTICE_PROOF_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
