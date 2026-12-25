@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER, STAFF
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,77 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_email_settings(browser):
+    root = BASE + '/existing/admin/index.php'
+    url = root + '?view=email'
+    dashboard = root + '?view=dashboard'
+    sql = "SELECT name,value FROM ci_settings WHERE name IN ('email_mode','smtp_host','smtp_user','smtp_password','email_configuration_generation') ORDER BY name"
+    audit = "SELECT user_id,action,detail FROM ci_audit WHERE action IN ('email.configure','email.test') ORDER BY id"
+    original = release_cases.db(sql)
+    history = release_cases.db(audit)
+    with requests.Session() as staff:
+        response = submit(staff, root + '?view=login', 'login', {
+            'email': 'website-staff@example.invalid', 'password': STAFF,
+        })
+        token = soup(response).select_one('input[name=csrf]')['value']
+        denied = staff.post(url, data={'csrf': token, 'action': 'email_save', 'email_mode': 'disabled'}, timeout=15)
+        check('Website-only staff cannot change the owner email configuration',
+              denied.status_code == 403 and release_cases.db(sql) == original and release_cases.db(audit) == history)
+    with requests.Session() as owner:
+        submit(owner, root + '?view=login', 'login', {'email': 'owner@example.invalid', 'password': OWNER})
+        denied = submit(owner, url, 'email_save', {'csrf': 'invalid', 'email_mode': 'disabled'})
+        check('An invalid CSRF token leaves email settings and evidence unchanged',
+              'session expired' in denied.text.lower()
+              and release_cases.db(sql) == original and release_cases.db(audit) == history)
+    context = browser.new_context(viewport={'width': 390, 'height': 844})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(dashboard)
+        page.goto(url)
+        form = page.locator('form:has(input[name=action][value=email_save])')
+        form.locator('[name=email_mode]').select_option('disabled')
+        form.locator('[name=smtp_host]').fill('relay.example.invalid')
+        form.locator('[name=smtp_user]').fill('studio@example.invalid')
+        password = 'Disposable settings fixture password'
+        form.locator('[name=smtp_password]').fill(password)
+        with page.expect_navigation(wait_until='load'):
+            form.locator('button').click()
+        saved = {row['name']: row['value'] for row in release_cases.db(sql)}
+        generation = saved['email_configuration_generation']
+        check('Owner save persists a new configuration and an encrypted password',
+              saved['email_mode'] == 'disabled' and saved['smtp_host'] == 'relay.example.invalid'
+              and saved['smtp_user'] == 'studio@example.invalid' and saved['smtp_password'] != password
+              and bool(saved['smtp_password']) and re.fullmatch('[a-f0-9]{32}', generation) is not None
+              and generation != next(row['value'] for row in original if row['name'] == 'email_configuration_generation'))
+        check('The saved configuration is bound to the owner and transport without secrets',
+              release_cases.db(audit) == history + [{'user_id': 1, 'action': 'email.configure',
+                                                     'detail': 'Configuration ' + generation + '; transport disabled'}])
+        page.reload()
+        check('Reloaded email settings show the saved host without revealing the password',
+              form.locator('[name=smtp_password]').input_value() == ''
+              and form.locator('[name=smtp_host]').input_value() == 'relay.example.invalid'
+              and password not in page.content())
+        check('Delivery is disabled before the send-test refusal probe',
+              form.locator('[name=email_mode]').input_value() == 'disabled'
+              and release_cases.db("SELECT value FROM ci_settings WHERE name='email_mode'") == [{'value': 'disabled'}])
+        with page.expect_navigation(wait_until='load'):
+            page.locator('form:has(input[name=action][value=email_test]) button').click()
+        check('Disabled delivery refuses the test and creates no acceptance evidence',
+              'Select and save an email delivery method first.' in page.locator('main').inner_text()
+              and release_cases.db(audit)[-1]['action'] == 'email.configure'
+              and len(release_cases.db(audit)) == len(history) + 1)
+        page.goto(dashboard)
+        check('The dashboard does not accept an earlier configuration as current evidence',
+              page.locator('.readiness-row').filter(has_text='Email transport test accepted').locator('.done').count() == 0
+              and 'Accepted test retained' not in page.locator('.health-list').inner_text())
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +185,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_email_settings(browser)
                 finally:
                     browser.close()
         except Exception as exception:

@@ -38,6 +38,12 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+EMAIL_HTTP_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+EMAIL_HTTP_SEAL = 'tests/recovery_email_http.json'
+EMAIL_HTTP_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml': '0bf92ef0a4eee84343c4496a89268676e9d9e9f1767940a563db910381822aed',
+    'tests/admin_dashboard_installed.py': 'b1525df384606becebba20fdf1d6434fcfb8599f3dc400e920ad3a2fe237e2b2',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,7 +188,8 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', EMAIL_HTTP_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in EMAIL_HTTP_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
     current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
@@ -326,8 +333,13 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, EMAIL_HTTP_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, EMAIL_HTTP_BASE, EMAIL_HTTP_SEAL,
+                        {'M\t' + path for path in EMAIL_HTTP_FILES})
+    for path, expected in EMAIL_HTTP_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Email HTTP evidence differs from reviewed source: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
@@ -355,6 +367,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(EMAIL_HTTP_FILES) | {EMAIL_HTTP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
