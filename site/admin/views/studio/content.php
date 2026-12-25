@@ -23,7 +23,7 @@ $contentSectionCount=count($contentOverview);
     <div class="table-wrap" role="region" aria-labelledby="content-sections-title" tabindex="0"><table>
         <caption class="sr-only">Public sales-content sections and their currently loaded values</caption>
         <thead><tr><th scope="col">Section</th><th scope="col">Current content</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
-        <tbody><?php foreach($contentOverview as $overview): ?><tr><td><?=esc($overview['title'])?></td><td><?=esc($overview['detail'])?></td><td><a class="row-link" href="#content-<?=esc(str_replace('_','-',$overview['key']))?>" aria-label="<?=esc('Open editor: '.$overview['title'])?>">Open editor ↓</a></td></tr><?php endforeach; ?></tbody>
+        <tbody><?php foreach($contentOverview as $overview): ?><tr><td data-label="Section"><?=esc($overview['title'])?></td><td data-label="Current content"><?=esc($overview['detail'])?></td><td data-label="Action"><a class="row-link" href="#content-<?=esc(str_replace('_','-',$overview['key']))?>" aria-label="<?=esc('Open editor: '.$overview['title'])?>">Open editor ↓</a></td></tr><?php endforeach; ?></tbody>
     </table></div>
 </section>
 <?php foreach($contentSections as $name=>[$heading,$label,$fallback]): $headingId='content-'.str_replace('_','-',$name); ?>

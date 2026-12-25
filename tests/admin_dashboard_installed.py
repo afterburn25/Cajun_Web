@@ -109,7 +109,21 @@ def check_content_history(browser):
                   and release_cases.db("SELECT value FROM ci_settings WHERE name='growth_intro'")[0]['value'] == text)
         for width in (1440, 390, 320):
             page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+                window.scrollTo(0, 0);
+            }''')
             page.screenshot(path=str(QA / f'Content-{width}.png'), full_page=True)
+            check(f'All section links fit {width}', table.evaluate('''region => {
+                const box = region.getBoundingClientRect();
+                return region.scrollWidth <= region.clientWidth + 1 &&
+                    [...region.querySelectorAll('a.row-link')].every(link => {
+                        const rect = link.getBoundingClientRect();
+                        return rect.width > 0 && rect.left >= box.left - 1 && rect.right <= box.right + 1;
+                    });
+            }'''))
             check(f'Content editor fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
         page.goto(history)
         revisions = page.locator('article.workspace-card')
