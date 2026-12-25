@@ -41,6 +41,15 @@ RELEASE_SEAL = 'tests/recovery_release_proof.json'
 CLIENT_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 CLIENT_SEAL = 'tests/recovery_clients.json'
 CLIENT_CONTRACTS = {'tests/admin_clients_workspace_contract.php', 'tests/admin_client_contact_permission_groups_contract.php'}
+MOBILE_BASE = '2cd2359000ec537d9ba1bb6222eb252a5d10a297'
+MOBILE_SEAL = 'tests/recovery_clients_mobile.json'
+MOBILE_FILES = {
+    'site/assets/css/admin.css': '7c61c1d5a4c17b04c76b156788de471f2c5ddbaaf4beaf89b51dd8039a2fad3c',
+    'site/install/inventory.generated.php': '4540613f05783f08e88db8ab1b707abd9bb6e8bc1ba98d3073135e15c343219a',
+    'tests/revisions/workflow_contract.py': '3a0a420b5af84342abb7c853088be1747d5747e3b47d86231b1222e372b1cecb',
+    'tests/admin_dashboard_installed.py': '5cdec1535bbb535e9b6f141fb5d057af39f3bea69670550f7f44db64bc0d3641',
+    'site/admin/views/studio/clients.php': '57b539116e08d6188f61d66bf2156a10d5048245444917c76cbbafdbf516e900',
+}
 CLIENT_FILES = {
     'site/admin/views/studio/clients.php': '1215fbdea4095c1f18d6b367c3990fbc9426110c87134999a75c666aebc75ce4',
     'site/install/inventory.generated.php': '4ae18ee6868fe1eeb683db4eb684b7b9fdd8f3663f410f06876827d1608fdc03',
@@ -341,17 +350,21 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, CLIENT_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, CLIENT_BASE, CLIENT_SEAL,
+    validate_proof_step(root, MOBILE_BASE, CLIENT_BASE, CLIENT_SEAL,
                         {('A' if path in CLIENT_CONTRACTS else 'M') + '\t' + path
                          for path in CLIENT_FILES})
-    for path, expected in CLIENT_FILES.items():
+    validate_proof_step(root, source, MOBILE_BASE, MOBILE_SEAL, {'M\t' + path for path in MOBILE_FILES})
+    for path, expected in MOBILE_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Mobile client qualification differs from the reviewed source: ' + path)
+    for path, expected in CLIENT_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + path)) == expected,
                 'Client qualification differs from the reviewed source: ' + path)
     view = 'site/admin/views/studio/clients.php'
     workspace = 'tests/admin_clients_workspace_contract.php'
     for path in (view, workspace):
         original = git(root, 'cat-file', 'blob', '9f06ebd756d79ac81dd9e829edc987f9f87da2ea:' + path)
-        current = proof.actual_ordinary(root, path)
+        current = git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + path)
         if path == view:
             for name, label in ((b'contact', b'Permissions for '), (b'client', b'New contact permissions for ')):
                 legend = b"echo '<fieldset><legend>" + label + b"'.esc($" + name + b"['name']).'</legend>';"
@@ -369,15 +382,25 @@ def validate_envelope(root):
     original = git(root, 'cat-file', 'blob', CLIENT_BASE + ':' + inventory)
     old = proof.digest(git(root, 'cat-file', 'blob', CLIENT_BASE + ':' + view)).encode()
     require(original.count(old) == 1
-            and proof.actual_ordinary(root, inventory) == original.replace(old, CLIENT_FILES[view].encode(), 1),
+            and git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + inventory)
+            == original.replace(old, CLIENT_FILES[view].encode(), 1),
             'Only the client workspace digest may change in the installer')
+    css = 'site/assets/css/admin.css'
+    for path in (inventory, REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + path)
+        for changed in ([css] if path == REVISION_CONTRACT else [css, view]):
+            old = proof.digest(git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + changed)).encode()
+            require(original.count(old) == 1, 'Missing original mobile digest: ' + changed)
+            original = original.replace(old, MOBILE_FILES[changed].encode(), 1)
+        require(proof.actual_ordinary(root, path) == original,
+                'Only the client view and stylesheet digests may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
         require(proof.digest(git(root, 'cat-file', 'blob', CLIENT_BASE + ':' + path)) == current
-                and (path in CLIENT_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
+                and (path in MOBILE_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -399,7 +422,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(CLIENT_FILES) | {CLIENT_SEAL})
+    changed_paths.update(set(CLIENT_FILES) | {CLIENT_SEAL, MOBILE_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

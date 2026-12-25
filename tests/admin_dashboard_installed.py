@@ -134,8 +134,28 @@ def check_client_permissions(browser):
                     .map(a => a.finished.catch(() => {})));
             }''')
             page.screenshot(path=str(QA / f'Clients-{width}.png'), full_page=True)
-            check(f'Client workspace fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
-                  and saved.evaluate('group => group.scrollWidth <= group.clientWidth + 1'))
+            bounds = page.evaluate('''() => {
+                const region = document.querySelector('[data-client-table]');
+                const group = document.querySelector('[data-client-card] fieldset');
+                return {
+                    width: innerWidth, scroll: document.documentElement.scrollWidth,
+                    table: [region.clientWidth, region.scrollWidth],
+                    group: [group.clientWidth, group.scrollWidth],
+                    offenders: [...document.querySelectorAll('body *')]
+                        .filter(node => node.getBoundingClientRect().right > innerWidth + 1)
+                        .slice(0, 8).map(node => [node.tagName, node.id, node.className, node.getBoundingClientRect().right])
+                };
+            }''')
+            fits = bounds['scroll'] <= width + 1 and all(
+                bounds[key][1] <= bounds[key][0] + 1 for key in ('table', 'group'))
+            check(f'Client workspace fits {width}' + ('' if fits else ' ' + str(bounds)), fits)
+            if width < 900:
+                check(f'Client fields are labelled at {width}', page.locator('[data-client-table]').evaluate('''region => {
+                    const headers = [...region.querySelectorAll('thead th')].map(th => th.textContent.trim());
+                    const cells = [...region.querySelectorAll('tbody td')];
+                    return cells.length > 0 && cells.every((cell, i) => cell.dataset.label === headers[i % headers.length]
+                        && getComputedStyle(cell, '::before').content === JSON.stringify(cell.dataset.label));
+                }'''))
     finally:
         context.close()
 

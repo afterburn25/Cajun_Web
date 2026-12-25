@@ -218,3 +218,61 @@
         white-space: normal;
     }
 }
+
+/* Keep the client record and its action together on narrow screens. */
+@media (max-width: 900px) {
+    .admin-body [data-client-filters] :is(label, input, select),
+    .admin-body [data-client-table] {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .admin-body [data-client-table] :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    .admin-body [data-client-table] thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .admin-body [data-client-table] tr {
+        padding-block: 12px;
+        border-top: 1px solid #5c71894a;
+    }
+    .admin-body [data-client-table] td {
+        padding: 6px 0;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+    .admin-body [data-client-table] .row-link {
+        display: block;
+        white-space: normal;
+    }
+    .admin-body [data-client-table] td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--admin-type-small);
+        color: #9eb4ca;
+        margin-bottom: 4px;
+    }
+    .admin-body [data-client-card] :is(fieldset, form, input, .workspace-version) {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .admin-body [data-client-card] :is(legend, label, button) {
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+    .admin-body [data-client-card] fieldset {
+        padding-inline: 10px;
+    }
+    .admin-body [data-client-card] .workspace-version {
+        padding: 14px;
+    }
+    .admin-body [data-client-card] {
+        padding: 18px;
+    }
+}
