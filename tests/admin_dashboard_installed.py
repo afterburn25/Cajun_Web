@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,53 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_inquiries(browser):
+    root = BASE + '/existing/admin/index.php'
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(root + '?view=leads')
+        filters = page.get_by_role('search', name='Filter inquiries')
+        table = page.locator('[aria-labelledby="inquiry-table-caption"]')
+        filters.locator('[name=status]').select_option('qualified')
+        filters.get_by_role('button', name='Filter').click()
+        check('Inquiry queue shows the first page of saved records',
+              table.locator('tbody tr').count() == 30 and '31 inquiries' in page.locator('[aria-labelledby=inquiry-queue-title]').inner_text())
+        page.get_by_role('link', name='Next').click()
+        check('Pagination retains the status and shows the oldest inquiry',
+              filters.locator('[name=status]').input_value() == 'qualified'
+              and table.locator('tbody tr').count() == 1 and 'Studio prospect 1' in table.inner_text())
+        for literal in ('_', '%', '='):
+            filters.locator('[name=q]').fill(literal)
+            filters.get_by_role('button', name='Filter').click()
+            check('Literal inquiry search '+literal, table.locator('tbody tr').count() == 1
+                  and 'River & Finch' in table.inner_text())
+        filters.get_by_role('link', name='Clear filters').click()
+        check('Clear filters restores the full queue', filters.locator('[name=q]').input_value() == ''
+              and filters.locator('[name=status]').input_value() == '' and table.locator('tbody tr').count() == 30)
+        for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+            }''')
+            page.screenshot(path=str(QA / ('Inquiries-'+label+'.png')), full_page=True)
+            check('Inquiry queue fits '+label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                  and table.evaluate('''region => region.scrollWidth <= region.clientWidth + 1 &&
+                      [...region.querySelectorAll('td, a')].every(cell => cell.scrollWidth <= cell.clientWidth + 1)'''))
+        table.get_by_role('link', name='Open inquiry from River & Finch').click()
+        check('Open inquiry shows the saved contact', 'River & Finch' in page.locator('main').inner_text()
+              and 'view=lead&' in page.url)
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +161,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_inquiries(browser)
                 finally:
                     browser.close()
         except Exception as exception:

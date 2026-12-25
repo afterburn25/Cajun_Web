@@ -53,6 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa test-runtime
+          "$PHP_BINARY" tests/admin_leads_list_view_contract.php
           "$PHP_BINARY" tests/admin_dashboard_contract.php
           "$PHP_BINARY" tests/admin_dashboard_graph_model.php
           "$PHP_BINARY" tests/admin_dashboard_installed_seed.php
