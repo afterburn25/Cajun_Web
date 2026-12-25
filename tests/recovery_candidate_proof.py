@@ -45,6 +45,11 @@ POPULATED_FILES = {
     'tests/admin_dashboard_installed.py': '869532fb5be0460dfc5eceb73aa8ac75845ea3440e164ed1d17a13d2ffe9d793',
     'tests/admin_dashboard_installed_seed.php': '8332745bb14be824ffc80a164db52ab3ef70ced16f609cf4172aeefacc163c10',
 }
+FIX_BASE = '5764f9e7e5721e009e6160fb826d8e5ca214aa42'
+FIX_SEAL = 'tests/recovery_dashboard_fixture.json'
+FIX_FILES = {
+    'tests/admin_dashboard_installed.py': '368314d6063c28804c37af148504c5d5310917b14bc12db5774597145b795db1',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -336,10 +341,15 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, POPULATED_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, POPULATED_BASE, POPULATED_SEAL,
+    validate_proof_step(root, FIX_BASE, POPULATED_BASE, POPULATED_SEAL,
                         {'M\t' + path for path in POPULATED_FILES})
-    for path, expected in POPULATED_FILES.items():
+    validate_proof_step(root, source, FIX_BASE, FIX_SEAL,
+                        {'M\t' + path for path in FIX_FILES})
+    for path, expected in FIX_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Dashboard correction differs from the reviewed source: ' + path)
+    for path, expected in POPULATED_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', FIX_BASE + ':' + path)) == expected,
                 'Populated dashboard evidence differs from reviewed source: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
@@ -368,6 +378,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(FIX_FILES) | {FIX_SEAL})
     changed_paths.update(set(POPULATED_FILES) | {POPULATED_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
