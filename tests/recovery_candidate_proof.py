@@ -46,6 +46,14 @@ MOBILE_FILES = {
     'tests/revisions/workflow_contract.py': '827cbc671948c2c86b4d7a5ea08890db4328393c52ca3fb233f918a3dac663b5',
     'tests/admin_dashboard_installed.py': '3adc5d3f7d495af4e712c77559dbd289fdab1033d13ada1d949ee6bf81f12085',
 }
+AVAILABILITY_BASE = '7c5eb2275ec00ef5d97b1f56ca4416e7ff0edcab'
+AVAILABILITY_SEAL = 'tests/recovery_availability_mobile.json'
+AVAILABILITY_FILES = {
+    'site/assets/css/admin.css': '0fd436df4bc681631eaed1cb6292b9a04a593b3f821e61049dc1279c4f2db259',
+    'site/install/inventory.generated.php': 'dc8bf34bf3ba0d0bd8797bdd40bd4f866f36f14cbb708a69aec6d9c791cfc237',
+    'tests/revisions/workflow_contract.py': '78c5095d55f89a8c22a090e4911a3176f8f947c79deb85dd1a91afe1e8aa521a',
+    'tests/admin_dashboard_installed.py': '7ef8f18a9efbf67f6f07be37e8be92e01f2f9e21ed49239028d8ba1c96048edc',
+}
 CONSULTATION_FILES = {
     'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
     'site/admin/views/appointments.php': 'ea6f0f471f4defc3de946d5d5835a0081a0de64be26b2e0e9e22757517dd469f',
@@ -360,10 +368,15 @@ def validate_envelope(root):
                          for path in CONSULTATION_FILES})
     validate_proof_step(root, MOBILE_BASE, CONSULTATION_CHECKS, CONSULTATION_BROWSER_SEAL,
                         {'M\t' + CONSULTATION_BROWSER})
-    validate_proof_step(root, source, MOBILE_BASE, MOBILE_SEAL,
+    validate_proof_step(root, AVAILABILITY_BASE, MOBILE_BASE, MOBILE_SEAL,
                         {'M\t' + path for path in MOBILE_FILES})
-    for path, expected in MOBILE_FILES.items():
+    validate_proof_step(root, source, AVAILABILITY_BASE, AVAILABILITY_SEAL,
+                        {'M\t' + path for path in AVAILABILITY_FILES})
+    for path, expected in AVAILABILITY_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Availability qualification differs from the reviewed source: ' + path)
+    for path, expected in MOBILE_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', AVAILABILITY_BASE + ':' + path)) == expected,
                 'Mobile qualification differs from the reviewed source: ' + path)
     for path, expected in CONSULTATION_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_CHECKS + ':' + path)) == expected
@@ -384,8 +397,14 @@ def validate_envelope(root):
         original = git(root, 'cat-file', 'blob', MOBILE_BASE + ':' + path)
         old = RELEASE_FILES[css].encode()
         require(original.count(old) == 1
-                and proof.actual_ordinary(root, path) == original.replace(old, MOBILE_FILES[css].encode(), 1),
+                and git(root, 'cat-file', 'blob', AVAILABILITY_BASE + ':' + path)
+                == original.replace(old, MOBILE_FILES[css].encode(), 1),
                 'Only the mobile stylesheet digest may change: ' + path)
+        original = git(root, 'cat-file', 'blob', AVAILABILITY_BASE + ':' + path)
+        old = MOBILE_FILES[css].encode()
+        require(original.count(old) == 1
+                and proof.actual_ordinary(root, path) == original.replace(old, AVAILABILITY_FILES[css].encode(), 1),
+                'Only the availability stylesheet digest may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
@@ -415,7 +434,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
-    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL, CONSULTATION_BROWSER_SEAL, MOBILE_SEAL})
+    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL, CONSULTATION_BROWSER_SEAL, MOBILE_SEAL, AVAILABILITY_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})

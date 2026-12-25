@@ -172,6 +172,19 @@ def check_consultation_views(browser):
         for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
             page.set_viewport_size({'width':width,'height':900})
             check_viewport(page, 'Availability fits '+label, 'Consultation-Availability-'+label+'.png')
+            if width < 900:
+                check('Save panel clears the schedule '+label, form.evaluate('''form => {
+                    const panel = form.querySelector('.sticky-save');
+                    const sections = [...form.querySelectorAll('section')];
+                    return sections.length > 0 && sections.every(section => {
+                        section.scrollIntoView({block: 'start'});
+                        return panel.getBoundingClientRect().top >= section.getBoundingClientRect().bottom;
+                    });
+                }'''))
+                save = form.get_by_role('button', name='Save Availability')
+                save.scroll_into_view_if_needed()
+                save.click(trial=True)
+                page.evaluate('window.scrollTo(0, 0)')
     finally:
         context.close()
 

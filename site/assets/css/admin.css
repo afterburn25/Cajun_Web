@@ -252,3 +252,10 @@
         white-space: normal;
     }
 }
+
+/* Leave room to read the calendar and its help text on small screens. */
+@media (max-width: 900px), (max-height: 540px) {
+    .admin-body [data-appointment-settings] .sticky-save {
+        position: static;
+    }
+}
