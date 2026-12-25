@@ -39,6 +39,9 @@ NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd5
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
 PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+PIPELINE_PREVIOUS = 'ee6017117b7b28cf2c07bcb1e85ccff7a4d60fa8'
+PIPELINE_FIX_SEAL = 'tests/recovery_pipeline_fix.json'
+PIPELINE_FIX_FILES = {'site/app/marketing/pipeline.php': '43932a17cf4003afc5eb0a9445ec37ff42a91bb7c6ce3410fb3c981afe06d09d', 'site/app/marketing/reviews.php': '3da919d701a0e1b64d8e9f285b49abf1cd5467d3315d44462c838dc3c17da659', 'site/install/inventory.generated.php': '913bcc342ba9456f519694fd4dc3e2ba761d2a4a7e1c9f00088e541a5e360f54', 'tests/pipeline_native.php': '19bc87ccabefddf6baffa34f75ce3475afdb610fc6178eb438ac5baa657d8864'}
 PIPELINE_SEAL = 'tests/recovery_pipeline.json'
 PIPELINE_ADDED = {'site/includes/foundation/pipeline/PipelineBoard.php', 'site/includes/foundation/pipeline/LeadRecord.php', 'site/app/marketing/pipeline.php', 'site/database/schema/pipeline_schema.php', 'tests/pipeline_native.php', 'site/database/migrations/pipeline_migrate.php', 'site/includes/foundation/pipeline/PipelineStage.php'}
 PIPELINE_FILES = {
@@ -357,10 +360,18 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, PIPELINE_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, PIPELINE_BASE, PIPELINE_SEAL,
+    validate_proof_step(root, PIPELINE_PREVIOUS, PIPELINE_BASE, PIPELINE_SEAL,
                         {('A' if path in PIPELINE_ADDED else 'M') + '\t' + path
                          for path in PIPELINE_FILES})
+    validate_proof_step(root, source, PIPELINE_PREVIOUS, PIPELINE_FIX_SEAL,
+                        {'M\t' + path for path in PIPELINE_FIX_FILES})
+    for path, expected in PIPELINE_FIX_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Pipeline correction differs from reviewed source: ' + path)
     for path, expected in PIPELINE_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_PREVIOUS + ':' + path)) == expected,
+                'Previous pipeline source differs: ' + path)
+        expected = PIPELINE_FIX_FILES.get(path, expected)
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Pipeline qualification differs from the reviewed source: ' + path)
     inventory = 'site/install/inventory.generated.php'
@@ -370,7 +381,7 @@ def validate_envelope(root):
             continue
         if path in PIPELINE_ADDED:
             require(git(root, 'cat-file', 'blob', 'edbf04407b5b332aa9530f7ff3697959d727b3a5:' + path)
-                    == proof.actual_ordinary(root, path), 'Recovered pipeline source differs: ' + path)
+                    == git(root, 'cat-file', 'blob', PIPELINE_PREVIOUS + ':' + path), 'Recovered pipeline source differs: ' + path)
             continue
         old = proof.digest(git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + path)).encode()
         require(original.count(old) == 1, 'Missing original pipeline digest: ' + path)
@@ -381,7 +392,14 @@ def validate_envelope(root):
                 'Pipeline model mirror differs: ' + name)
     require(proof.actual_ordinary(root, inventory).splitlines()[:2] == original.splitlines()[:2],
             'Pipeline installer format differs')
-    actual = proof.actual_ordinary(root, inventory)
+    actual = git(root, 'cat-file', 'blob', PIPELINE_PREVIOUS + ':' + inventory)
+    updated = actual
+    for path, expected in PIPELINE_FIX_FILES.items():
+        if path.startswith('site/') and path != inventory:
+            old = PIPELINE_FILES[path].encode()
+            require(updated.count(old) == 1, 'Missing previous installer digest: ' + path)
+            updated = updated.replace(old, expected.encode(), 1)
+    require(updated == proof.actual_ordinary(root, inventory), 'Unexpected pipeline correction to installer')
     additions = [line for line in actual.splitlines(keepends=True) if line not in original.splitlines(keepends=True)]
     require(len(additions) == len(PIPELINE_ADDED) - 1, 'Unexpected installer additions')
     for path in PIPELINE_ADDED:
@@ -418,7 +436,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL})
+    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

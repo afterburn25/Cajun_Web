@@ -46,7 +46,8 @@ function pipeline_transition(int $leadId,string $to,string $notes,string $follow
     if ($follow!=='' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$follow) || date('Y-m-d',strtotime($follow))!==$follow)) throw new InvalidArgumentException('Use a valid follow-up date.');
     staff_locked(fn()=>staff_transaction(function() use ($leadId,$to,$notes,$follow): void {
         if ((function_exists('support_current') && support_current()) || array_key_exists('support',$_GET)) throw new RuntimeException('Leave support before changing an inquiry.');
-        $actor=staff_require('website.manage');
+        $actor=admin_user();
+        if (!$actor || !staff_can('website.manage',$actor)) throw new AdminCorrectiveException('Current website and inquiry permission is required.');
         if (!admin_session_matches($actor)) throw new RuntimeException('Your administrator session is no longer valid. Sign in again.');
         $lead=one('SELECT id,status FROM '.table('leads').' WHERE id=? FOR UPDATE',[$leadId]);
         if (!$lead) throw new InvalidArgumentException('Inquiry unavailable.');

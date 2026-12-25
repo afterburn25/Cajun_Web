@@ -116,6 +116,7 @@ function reviews_delete_lead(int $leadId): void {
         $actor=reviews_actor(false);if(appointments_ready())appointments_settings(true);$lead=one('SELECT id FROM '.table('leads').' WHERE id=? FOR UPDATE',[$leadId]);
         if (!$lead) throw new InvalidArgumentException('Inquiry unavailable.');
         query('DELETE FROM '.table('settings').' WHERE name=?',['growth_follow_'.$leadId]);
+        unset($GLOBALS['cwp_settings']);
         query('DELETE FROM '.table('leads').' WHERE id=?',[$leadId]);reviews_audit((int)$actor['id'],'inquiry_delete','Inquiry '.$leadId.' and its dependent review/appointment records deleted');
     }));
 }
