@@ -38,6 +38,9 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+HELP_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+HELP_SEAL = 'tests/recovery_help_viewports.json'
+HELP_DIGEST = '4bd3b7df9cce70c08fe3644cbd3f9e504ace7a98db305ca78a659f885e49da85'
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -326,14 +329,18 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, HELP_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, HELP_BASE, HELP_SEAL, {'M\t' + NAVIGATION_CASE})
+    require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == HELP_DIGEST,
+            'Wizard help viewport evidence differs from reviewed source')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', HELP_BASE + ':' + path)) == current
+                and (path == NAVIGATION_CASE or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +362,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.add(HELP_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

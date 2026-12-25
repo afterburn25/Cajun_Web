@@ -1111,6 +1111,7 @@ def run_browser(env, browser):
     onboarding_zip.unlink();invalid_zip.unlink()
 
     wizard_visual_evidence=[]
+    help_viewports=[]
 
     def capture_admin_wizard(label, slug):
         for size, width, height in (('Desktop',1440,1000),('Mobile',320,800)):
@@ -1285,6 +1286,30 @@ def run_browser(env, browser):
             else:
                 check(label+' desktop retains the primary navigation chrome',
                       p.locator('.admin-sidebar').is_visible())
+            if size=='Mobile' and label.endswith('contextual help'):
+                help_control=p.locator('details[open] > summary[aria-label^="Help: "]:focus')
+                check(label+' keeps keyboard focus on one help control',help_control.count()==1)
+                help_control.evaluate("node => node.scrollIntoView({block:'center',inline:'nearest'})")
+                check(label+' shows the control and its help in the same mobile viewport',
+                      help_control.evaluate('''node => {
+                        const panel=node.parentElement.querySelector('[role=note]');
+                        if(!panel)return false;
+                        const a=node.getBoundingClientRect(), b=panel.getBoundingClientRect();
+                        const header=document.querySelector('.admin-topbar').getBoundingClientRect();
+                        return a.top>=header.bottom && a.bottom<=b.top && b.bottom<=innerHeight
+                          && b.left>=0 && b.right<=innerWidth && b.height>0
+                          && document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)?.closest('summary')===node;
+                      }'''))
+                view=qa/(slug+'-Viewport-Mobile.png')
+                check(label+' mobile viewport target is new',not view.exists())
+                snapshot=p.screenshot(full_page=False,animations='disabled')
+                view.write_bytes(snapshot)
+                check(label+' mobile viewport capture is 320 by 800 pixels',
+                      snapshot.startswith(b'\x89PNG\r\n\x1a\n')
+                      and int.from_bytes(snapshot[16:20],'big')==320
+                      and int.from_bytes(snapshot[20:24],'big')==800)
+                help_viewports.append({'file':view.name,'label':label,'viewport':{'width':width,'height':height},
+                                       'bytes':len(snapshot),'sha256':hashlib.sha256(snapshot).hexdigest()})
             image=p.screenshot(full_page=True,animations='disabled')
             target.write_bytes(image)
             digest=hashlib.sha256(image).hexdigest()
@@ -1684,6 +1709,8 @@ def run_browser(env, browser):
           len(wizard_visual_evidence)==expected_visual_files
           and len({item['file'] for item in wizard_visual_evidence})==expected_visual_files
           and all(item['viewport']['width'] in (320,1440) for item in wizard_visual_evidence))
+    check('Both open-help viewports have distinct supplementary captures',
+          len(help_viewports)==2 and len({item['file'] for item in help_viewports})==2)
     source_commit=subprocess.run(['git','rev-parse','HEAD'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
     source_tree=subprocess.run(['git','rev-parse','HEAD^{tree}'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
     visual_manifest.write_text(json.dumps({
@@ -1692,6 +1719,7 @@ def run_browser(env, browser):
         'source_commit':source_commit,
         'source_tree':source_tree,
         'captures':wizard_visual_evidence,
+        'help_viewports':help_viewports,
     },indent=2,sort_keys=True)+'\n',encoding='utf-8')
     check('Software wizard visual manifest records exact nonempty capture hashes',
           visual_manifest.stat().st_size>0
