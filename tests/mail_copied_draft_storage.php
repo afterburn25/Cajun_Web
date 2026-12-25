@@ -4,6 +4,7 @@ if(PHP_SAPI!=='cli')exit(2);
 
 define('CWP_BOOT',true);
 define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
 
 final class CopiedStorageResult {
     public function __construct(private int|string|null $value=null) {}

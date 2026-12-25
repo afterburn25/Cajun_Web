@@ -1,4 +1,4 @@
-name: Published 1.26.1 and 1.27.0 to 1.28.0-beta.1 upgrade acceptance
+name: Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance
 
 on:
   pull_request:
@@ -23,7 +23,7 @@ jobs:
       matrix:
         php: ['8.2', '8.4']
         database: [mariadb, mysql]
-        baseline: ['1.26.1', '1.27.0']
+        baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']
     services:
       database:
         image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7' || 'mysql:8.4@sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f' }}
@@ -64,12 +64,14 @@ jobs:
         run: echo "CWP_TEST_PORT=${{ job.services.database.ports[3306] }}" >> "$GITHUB_ENV"
       - name: Build exact clean candidate packages
         run: python3 tools/build.py --commit "$CWP_SOURCE_SHA"
-      - name: Fetch and verify exact immutable published baseline
+      - name: Prepare and verify exact immutable baseline
         run: |
           if [ "$CWP_UPGRADE_BASELINE" = '1.26.1' ]; then
             python3 tools/fetch_release_127_baseline.py test-runtime/CajunWebPro-1.26.1-COMPLETE-UPLOAD.zip
           elif [ "$CWP_UPGRADE_BASELINE" = '1.27.0' ]; then
             python3 tools/fetch_release_128_baseline.py test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip
+          elif [ "$CWP_UPGRADE_BASELINE" = '1.28.0-beta.1' ]; then
+            python3 tools/reproduce_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip
           else
             exit 1
           fi
@@ -78,12 +80,19 @@ jobs:
           mkdir -p qa
           if [ "$CWP_UPGRADE_BASELINE" = '1.26.1' ]; then
             python3 tests/release_127_upgrade_input_guards.py --report qa/release127-input-guards-results.json
-          else
+          elif [ "$CWP_UPGRADE_BASELINE" = '1.27.0' ]; then
             python3 tests/release_128_history_guards.py \
               --archive test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip \
               --manifest test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.manifest.json \
               --report qa/release128-history-guards-results.json
+          else
+            python3 tests/release_128_beta1_history_guards.py \
+              --archive test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip \
+              --manifest test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.manifest.json \
+              --report qa/release128-beta1-history-guards-results.json
           fi
+          python3 tests/release_128_beta1_reproduction_guards.py \
+            --report qa/release128-beta1-reproduction-guards-results.json
           python3 tests/release_127_upgrade_guards.py --report qa/release127-upgrade-guards-results.json
       - name: Build isolated PHP runtime and test dependencies
         run: |
@@ -121,22 +130,24 @@ jobs:
           import json, os
           r=json.load(open('qa/release127-populated/results.json'))
           expected={
-            '1.26.1': {'label':'1261','source':'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391','sha256':'7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'},
-            '1.27.0': {'label':'1270','source':'7d9c8aa7d934117a494b19a32c58c071c190d56f','sha256':'928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f'},
+            '1.26.1': {'label':'1261','source':'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391','sha256':'7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3','provenance':{'source_kind':'public-release'}},
+            '1.27.0': {'label':'1270','source':'7d9c8aa7d934117a494b19a32c58c071c190d56f','sha256':'928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f','provenance':{'source_kind':'public-release'}},
+            '1.28.0-beta.1': {'label':'128b1','source':'493eeb7c6b23ee0310d03f14e34f39bea657e41d','sha256':'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a','provenance':{'source_kind':'exact-source-reproduction','source_tree':'556c409764b8ff8f2ff60af997e94e05446c1b8a','source_parents':['0ebe5aad92153000dbc22ca910b2301844a059fb','6099eff51f180ef5b2db8b17457622c24f085f8c'],'matched_release_id':468265097,'matched_archive_asset_id':828773688,'matched_manifest_asset_id':828773691,'manifest_sha256':'d218a2803e18bcfbe8009bc668c3802f114c18554f931584aa5905b558865494'}},
           }[os.environ['CWP_UPGRADE_BASELINE']]
           assert r['source_sha']==os.environ['CWP_SOURCE_SHA']
           assert r['source_tree']==os.environ['CWP_SOURCE_TREE'] and len(r['source_tree'])==40
           assert str(r['run_id'])==os.environ['CWP_RUN_ID'] and str(r['run_attempt'])==os.environ['CWP_RUN_ATTEMPT']=='1'
-          assert r['version']=='1.28.0-beta.1' and r['passed'] is True and len(r['scopes'])==2
+          assert r['version']=='1.28.0-beta.2' and r['passed'] is True and len(r['scopes'])==2
           assert r['baseline_version']==os.environ['CWP_UPGRADE_BASELINE']
           assert r['baseline_source']==expected['source'] and r['baseline_sha256']==expected['sha256']
+          assert r['baseline_provenance']==expected['provenance']
           assert r['candidate']['source_commit']==os.environ['CWP_SOURCE_SHA']
-          assert r['candidate']['version']=='1.28.0-beta.1'
-          assert r['candidate']['artifact']=='CajunWebPro-1.28.0-beta.1-UPDATE.zip'
+          assert r['candidate']['version']=='1.28.0-beta.2'
+          assert r['candidate']['artifact']=='CajunWebPro-1.28.0-beta.2-UPDATE.zip'
           assert len(r['candidate']['sha256'])==64 and len(r['candidate']['manifest_sha256'])==64
           assert {s['scope'] for s in r['scopes']}=={expected['label']+'-root',expected['label']+'-subfolder'}
           assert all(c['passed'] is True for c in r['checks'])
-          print('Published',os.environ['CWP_UPGRADE_BASELINE'],'upgrade evidence verified:',len(r['checks']))
+          print('Exact',os.environ['CWP_UPGRADE_BASELINE'],'upgrade evidence verified:',len(r['checks']))
           PY
       - name: Verify acceptance did not mutate tracked source
         if: always()
@@ -147,7 +158,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-${{ matrix.baseline }}-to-128-beta1-${{ matrix.php }}-${{ matrix.database }}-${{ env.CWP_SOURCE_SHA }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: release-${{ matrix.baseline }}-to-128-beta2-${{ matrix.php }}-${{ matrix.database }}-${{ env.CWP_SOURCE_SHA }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             qa/release127-populated/results.json
             qa/release127-populated/progress.json
@@ -168,12 +179,22 @@ jobs:
             qa/release127-populated/1270-subfolder-database-apply.json
             qa/release127-populated/1270-subfolder-after.json
             qa/release127-populated/1270-subfolder-server.log
+            qa/release127-populated/128b1-root-before.json
+            qa/release127-populated/128b1-root-database-apply.json
+            qa/release127-populated/128b1-root-after.json
+            qa/release127-populated/128b1-root-server.log
+            qa/release127-populated/128b1-subfolder-before.json
+            qa/release127-populated/128b1-subfolder-database-apply.json
+            qa/release127-populated/128b1-subfolder-after.json
+            qa/release127-populated/128b1-subfolder-server.log
             qa/release127-input-guards-results.json
             qa/release128-history-guards-results.json
+            qa/release128-beta1-history-guards-results.json
+            qa/release128-beta1-reproduction-guards-results.json
             qa/release127-upgrade-guards-results.json
             qa/release127-container-package-source-${{ matrix.php }}-${{ matrix.database }}.txt
-            dist/CajunWebPro-1.28.0-beta.1-UPDATE.zip
-            dist/CajunWebPro-1.28.0-beta.1-UPDATE.manifest.json
+            dist/CajunWebPro-1.28.0-beta.2-UPDATE.zip
+            dist/CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json
             dist/manifest.json
             dist/SHA256SUMS.txt
           if-no-files-found: warn
@@ -185,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        baseline: ['1.26.1', '1.27.0']
+        baseline: ['1.26.1', '1.27.0', '1.28.0-beta.1']
     services:
       database:
         image: mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
@@ -255,9 +276,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" qa/ubuntu-apt-*.json
           python3 -m venv "$RUNNER_TEMP/release127-apache-venv"
           "$RUNNER_TEMP/release127-apache-venv/bin/pip" install --disable-pip-version-check --only-binary=:all: --require-hashes -r tools/requirements-release127.txt
-      - name: Build candidate and verify published baseline
+      - name: Build exact clean candidate packages
+        run: python3 tools/build.py --commit "$CWP_SOURCE_SHA"
+      - name: Prepare and verify exact immutable baseline
         run: |
-          python3 tools/build.py --commit "$CWP_SOURCE_SHA"
           if [ "$CWP_UPGRADE_BASELINE" = '1.26.1' ]; then
             python3 tools/fetch_release_127_baseline.py test-runtime/CajunWebPro-1.26.1-COMPLETE-UPLOAD.zip
             "$RUNNER_TEMP/release127-apache-venv/bin/python" tests/release_127_upgrade_input_guards.py --report qa/release127-input-guards-results.json
@@ -267,9 +289,17 @@ jobs:
               --archive test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.zip \
               --manifest test-runtime/CajunWebPro-1.27.0-COMPLETE-UPLOAD.manifest.json \
               --report qa/release128-history-guards-results.json
+          elif [ "$CWP_UPGRADE_BASELINE" = '1.28.0-beta.1' ]; then
+            python3 tools/reproduce_release_128_beta1_baseline.py test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip
+            "$RUNNER_TEMP/release127-apache-venv/bin/python" tests/release_128_beta1_history_guards.py \
+              --archive test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.zip \
+              --manifest test-runtime/CajunWebPro-1.28.0-beta.1-COMPLETE-UPLOAD.manifest.json \
+              --report qa/release128-beta1-history-guards-results.json
           else
             exit 1
           fi
+          "$RUNNER_TEMP/release127-apache-venv/bin/python" tests/release_128_beta1_reproduction_guards.py \
+            --report qa/release128-beta1-reproduction-guards-results.json
           "$RUNNER_TEMP/release127-apache-venv/bin/python" tests/release_127_upgrade_guards.py --report qa/release127-upgrade-guards-results.json
       - name: Install and upgrade all Apache topologies
         run: |
@@ -280,18 +310,20 @@ jobs:
           import json, os
           r=json.load(open('qa/release127-apache/results.json'))
           expected={
-            '1.26.1': {'source':'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391','sha256':'7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3'},
-            '1.27.0': {'source':'7d9c8aa7d934117a494b19a32c58c071c190d56f','sha256':'928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f'},
+            '1.26.1': {'source':'f2d98579b7e18c3dbadf2ad2f2f5a63f757f3391','sha256':'7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3','provenance':{'source_kind':'public-release'}},
+            '1.27.0': {'source':'7d9c8aa7d934117a494b19a32c58c071c190d56f','sha256':'928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f','provenance':{'source_kind':'public-release'}},
+            '1.28.0-beta.1': {'source':'493eeb7c6b23ee0310d03f14e34f39bea657e41d','sha256':'de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a','provenance':{'source_kind':'exact-source-reproduction','source_tree':'556c409764b8ff8f2ff60af997e94e05446c1b8a','source_parents':['0ebe5aad92153000dbc22ca910b2301844a059fb','6099eff51f180ef5b2db8b17457622c24f085f8c'],'matched_release_id':468265097,'matched_archive_asset_id':828773688,'matched_manifest_asset_id':828773691,'manifest_sha256':'d218a2803e18bcfbe8009bc668c3802f114c18554f931584aa5905b558865494'}},
           }[os.environ['CWP_UPGRADE_BASELINE']]
           assert r['passed'] is True and r['source_sha']==os.environ['CWP_SOURCE_SHA']
           assert r['source_tree']==os.environ['CWP_SOURCE_TREE'] and len(r['source_tree'])==40
           assert str(r['run_id'])==os.environ['CWP_RUN_ID'] and str(r['run_attempt'])==os.environ['CWP_RUN_ATTEMPT']=='1'
-          assert r['candidate']['source_commit']==os.environ['CWP_SOURCE_SHA'] and r['candidate']['version']=='1.28.0-beta.1'
+          assert r['candidate']['source_commit']==os.environ['CWP_SOURCE_SHA'] and r['candidate']['version']=='1.28.0-beta.2'
           assert r['baseline_version']==os.environ['CWP_UPGRADE_BASELINE']
           assert r['baseline_source']==expected['source'] and r['baseline_sha256']==expected['sha256']
+          assert r['baseline_provenance']==expected['provenance']
           assert {s['scope'] for s in r['scopes']}=={'root-rewrite','subfolder-rewrite','root-no-rewrite','subfolder-no-rewrite'}
           assert all(c['passed'] is True for c in r['checks'])
-          print('Published',os.environ['CWP_UPGRADE_BASELINE'],'Apache upgrade evidence verified:',len(r['checks']))
+          print('Exact',os.environ['CWP_UPGRADE_BASELINE'],'Apache upgrade evidence verified:',len(r['checks']))
           PY
       - name: Verify acceptance did not mutate tracked source
         if: always()
@@ -302,7 +334,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-${{ matrix.baseline }}-to-128-beta1-apache-${{ env.CWP_SOURCE_SHA }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: release-${{ matrix.baseline }}-to-128-beta2-apache-${{ env.CWP_SOURCE_SHA }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             qa/release127-apache/results.json
             qa/release127-apache/progress.json
@@ -315,12 +347,14 @@ jobs:
             qa/release127-apache/*-launcher.log
             qa/release127-input-guards-results.json
             qa/release128-history-guards-results.json
+            qa/release128-beta1-history-guards-results.json
+            qa/release128-beta1-reproduction-guards-results.json
             qa/release127-upgrade-guards-results.json
             qa/ubuntu-apt-source-preflight.json
             qa/ubuntu-apt-source.json
             qa/ubuntu-apt-release-metadata.json
-            dist/CajunWebPro-1.28.0-beta.1-UPDATE.zip
-            dist/CajunWebPro-1.28.0-beta.1-UPDATE.manifest.json
+            dist/CajunWebPro-1.28.0-beta.2-UPDATE.zip
+            dist/CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json
             dist/manifest.json
             dist/SHA256SUMS.txt
           if-no-files-found: warn

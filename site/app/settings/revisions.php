@@ -19,7 +19,7 @@ function studio_revision_save(string $name,string $value,string $expected): void
         // A permanent settings row provides a lock even for previously absent content.
         query('INSERT IGNORE INTO '.table('settings').' (name,value) VALUES (?,?)',[$name,'']);
         $old=(string)query('SELECT value FROM '.table('settings').' WHERE name=? FOR UPDATE',[$name])->fetchColumn();
-        if(!hash_equals(hash('sha256',$old),$expected))throw new RuntimeException('Another session changed this content. Reload and review the newer version before saving.');
+        if(!hash_equals(hash('sha256',$old),$expected))throw new AdminCorrectiveException('Another session changed this content. Reload and review the newer version before saving.');
         query('INSERT INTO '.table('studio_revisions').' (setting_name,old_value,new_value,author_id,created_at) VALUES (?,?,?,?,?)',[$name,$old,$value,(int)$_SESSION['uid'],gmdate('Y-m-d H:i:s')]);
         save_setting($name,$value);db()->commit();
     }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}

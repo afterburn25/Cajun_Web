@@ -25,7 +25,7 @@ function provider_cloud_link(string $profileId,int $serverId,int $clientId,int $
 function provider_cloud_link_current(string $linkId,int $expected):array {
     if(!preg_match('/^[a-f0-9]{32}$/D',$linkId)||$expected<1)throw new InvalidArgumentException('Reload the current cloud link form.');
     $link=one('SELECT * FROM '.table('provider_cloud_links').' WHERE id=?',[$linkId]);
-    if(!$link||(int)$link['revision']!==$expected)throw new RuntimeException('This cloud assignment changed. Reload and review it before continuing.');
+    if(!$link||(int)$link['revision']!==$expected)throw new AdminCorrectiveException('This cloud assignment changed. Reload and review it before continuing.');
     return provider_cloud_assignment_inspect(function()use($link):array{if(provider_cloud_assignment_ready())provider_cloud_assignment_assignment($link);return $link;});
 }
 

@@ -83,11 +83,11 @@ function license_financing_bind(int $licenseId,string $scheduleId,int $installme
         (bool)($rights['resale']??false),(bool)($rights['distribution']??false),
         (bool)($rights['exclusive_resale']??false),(bool)($rights['exclusive_distribution']??false)
     );
-    if(license_financing_feature_state()!==true)throw new RuntimeException('Enable financed-site licensing first.');
+    if(license_financing_feature_state()!==true)throw new AdminCorrectiveException('Enable financed-site licensing first.');
     if(!preg_match('/^[a-f0-9]{32}$/D',$scheduleId))throw new InvalidArgumentException('Choose a valid recurring billing schedule.');
     if(db()->inTransaction())throw new LogicException('Financing binding owns its transaction.');
     return staff_locked(fn()=>staff_transaction(function()use($licenseId,$scheduleId,$installments,$graceDays,$normalized,$password):array{
-        if(support_current())throw new RuntimeException('Leave support mode before changing financing.');
+        if(support_current())throw new AdminCorrectiveException('Leave support mode before changing financing.');
         $actor=staff_owner($password);recurring_billing_require();
         $license=one('SELECT l.*,c.active AS customer_active FROM '.table('website_licenses').' l JOIN '.table('studio_clients').' c ON c.id=l.customer_id WHERE l.id=? FOR UPDATE',[$licenseId]);
         if(!$license||(int)$license['customer_active']!==1||(int)$license['is_master']===1)throw new InvalidArgumentException('Choose an active customer website license.');
@@ -97,15 +97,15 @@ function license_financing_bind(int $licenseId,string $scheduleId,int $installme
             throw new InvalidArgumentException('Software subscriptions use the software-commerce billing lifecycle, not website financing.');
         }
         if(one('SELECT license_id FROM '.table('license_financing').' WHERE license_id=? FOR UPDATE',[$licenseId])){
-            throw new RuntimeException('This license already has a financing agreement.');
+            throw new AdminCorrectiveException('This license already has a financing agreement.');
         }
         $schedule=recurring_billing_row($scheduleId);$doc=recurring_billing_validate($schedule);
         if((int)$schedule['client_id']!==(int)$license['customer_id']||$doc->phase()!=='active'){
-            throw new RuntimeException('Choose the active recurring financing agreement owned by this license customer.');
+            throw new AdminCorrectiveException('Choose the active recurring financing agreement owned by this license customer.');
         }
         $data=$doc->data();$terms=$data['terms'];
         if(($terms['currency']??'')!=='USD'||!is_int($terms['amount_cents']??null)||(int)$terms['amount_cents']<1){
-            throw new RuntimeException('Financing requires a positive agreed USD installment amount.');
+            throw new AdminCorrectiveException('Financing requires a positive agreed USD installment amount.');
         }
         $now=gmdate('Y-m-d H:i:s');
         query('INSERT INTO '.table('license_financing').' (license_id,schedule_id,terms_sha256,installments,grace_days,state,paid_off_at,allow_resale,allow_distribution,exclusive_resale,exclusive_distribution,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -133,41 +133,41 @@ function license_financing_grant_rights(int $licenseId,array $requested,int $rig
         (bool)($requested['resale']??false),(bool)($requested['distribution']??false),
         (bool)($requested['exclusive_resale']??false),(bool)($requested['exclusive_distribution']??false)
     );
-    if(license_financing_feature_state()!==true)throw new RuntimeException('Enable financed-site licensing first.');
-    if(!license_financing_ready())throw new RuntimeException('Upgrade financed-site licensing before granting paid commercial rights.');
+    if(license_financing_feature_state()!==true)throw new AdminCorrectiveException('Enable financed-site licensing first.');
+    if(!license_financing_ready())throw new AdminCorrectiveException('Upgrade financed-site licensing before granting paid commercial rights.');
     return staff_locked(fn()=>staff_transaction(function()use($licenseId,$next,$rightsInvoiceId,$evidence,$password):array{
-        if(support_current())throw new RuntimeException('Leave support mode before changing license rights.');
+        if(support_current())throw new AdminCorrectiveException('Leave support mode before changing license rights.');
         $actor=staff_owner($password);
         $plan=one('SELECT f.*,l.customer_id FROM '.table('license_financing').' f JOIN '.table('website_licenses').' l ON l.id=f.license_id WHERE f.license_id=? FOR UPDATE',[$licenseId]);
         if(!$plan)throw new InvalidArgumentException('Financing agreement not found.');
-        if(!ledger_ready())throw new RuntimeException('Invoice payments must be prepared before granting paid commercial rights.');
+        if(!ledger_ready())throw new AdminCorrectiveException('Invoice payments must be prepared before granting paid commercial rights.');
         $invoice=ledger_invoice($rightsInvoiceId);$balance=ledger_balance($invoice);
         if((int)$invoice['client_id']!==(int)$plan['customer_id']||$invoice['status']!=='paid'
             ||(int)$invoice['amount_cents']<1||(int)$balance['due_cents']!==0
             ||(int)$balance['paid_cents']!==(int)$invoice['amount_cents']){
-            throw new RuntimeException('Commercial-rights evidence must be a separate fully paid invoice owned by this license customer.');
+            throw new AdminCorrectiveException('Commercial-rights evidence must be a separate fully paid invoice owned by this license customer.');
         }
         if(one('SELECT invoice_id FROM '.table('recurring_billing_invoices').' WHERE schedule_id=? AND invoice_id=?',
             [$plan['schedule_id'],$rightsInvoiceId])){
-            throw new RuntimeException('A normal financing installment cannot be reused as payment for commercial rights.');
+            throw new AdminCorrectiveException('A normal financing installment cannot be reused as payment for commercial rights.');
         }
         $offerTable=(bool)one('SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',
             [config()['db']['prefix'].'license_finance_offers']);
         if($offerTable&&one('SELECT id FROM '.table('license_finance_offers').' WHERE license_id=? AND activation_invoice_id=?',
             [$licenseId,$rightsInvoiceId])){
-            throw new RuntimeException('A financing down payment cannot be reused as payment for commercial rights.');
+            throw new AdminCorrectiveException('A financing down payment cannot be reused as payment for commercial rights.');
         }
         $current=license_financing_rights_from_row($plan);
         foreach(['resale','distribution','exclusive_resale','exclusive_distribution'] as $name){
-            if($current[$name]&&!$next[$name])throw new RuntimeException('Previously granted commercial rights cannot be removed by this workflow.');
+            if($current[$name]&&!$next[$name])throw new AdminCorrectiveException('Previously granted commercial rights cannot be removed by this workflow.');
         }
         $adds=false;
         foreach(['resale','distribution','exclusive_resale','exclusive_distribution'] as $name){
             if(!$current[$name]&&$next[$name]){$adds=true;break;}
         }
-        if(!$adds)throw new RuntimeException('Select at least one new commercial right to grant.');
+        if(!$adds)throw new AdminCorrectiveException('Select at least one new commercial right to grant.');
         if(one('SELECT id FROM '.table('license_financing_rights_grants').' WHERE invoice_id=? FOR UPDATE',[$rightsInvoiceId])){
-            throw new RuntimeException('This paid commercial-rights invoice has already been consumed by a rights grant.');
+            throw new AdminCorrectiveException('This paid commercial-rights invoice has already been consumed by a rights grant.');
         }
         query('INSERT INTO '.table('license_financing_rights_grants').' (license_id,invoice_id,allow_resale,allow_distribution,exclusive_resale,exclusive_distribution,evidence,granted_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
             [$licenseId,$rightsInvoiceId,$next['resale']?1:0,$next['distribution']?1:0,

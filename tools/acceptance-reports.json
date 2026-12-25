@@ -1,6 +1,7 @@
 {
   "browser": [
     "activity-native-results.json",
+    "admin-email-configuration-native.json",
     "appointments-native-results.json",
     "attempts-native-results.json",
     "build-environment-results.json",
@@ -192,6 +193,7 @@
   ],
   "final": [
     "activity-native-results.json",
+    "admin-email-configuration-native.json",
     "apache-cloud-site-requests-upgrade-guards-results.json",
     "apache-cloud-site-requests-upgrade-results.json",
     "apache-environment-results.json",

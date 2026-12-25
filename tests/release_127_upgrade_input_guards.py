@@ -66,7 +66,7 @@ def main(baseline, output):
     history = json.loads((root / 'tools/legacy-release-files.json').read_text(encoding='utf-8'))
     history_entry = history.get('1.26.1')
     check('Updater history binds the exact published 1.26.1 source asset manifest and all members',
-          list(history)[-3:] == ['1.26.0', '1.26.1', '1.27.0']
+          list(history)[-4:-1] == ['1.26.0', '1.26.1', '1.27.0']
           and history_entry == {
               'archive_sha256': fetch.ARCHIVE_SHA256,
               'source_kind': 'published-release',
@@ -334,11 +334,11 @@ def main(baseline, output):
 
         history_copy = temporary / 'legacy-release-files.json'
         predecessor_history = deepcopy(history)
+        predecessor_history.pop('1.28.0-beta.1')
         predecessor_history.pop('1.27.0')
         expected_history_entry = predecessor_history.pop('1.26.1')
-        expected_recorded_history = {
-            key: value for key, value in history.items() if key != '1.27.0'
-        }
+        expected_recorded_history = deepcopy(predecessor_history)
+        expected_recorded_history['1.26.1'] = expected_history_entry
         history_copy.write_text(json.dumps(predecessor_history, indent=2) + '\n', encoding='utf-8')
         command = [sys.executable, str(root / 'tools/record_release_1261_history.py'),
                    str(baseline), str(baseline.with_suffix('.manifest.json')),
