@@ -34,6 +34,10 @@ ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/consultations-20261225'
 CONSULTATION_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 CONSULTATION_SEAL = 'tests/recovery_consultations.json'
+CONSULTATION_CHECKS = '1c4b9409d3da572be4ffb06d3b6612728119e826'
+CONSULTATION_BROWSER_SEAL = 'tests/recovery_consultations_browser.json'
+CONSULTATION_BROWSER = 'tests/admin_dashboard_installed.py'
+CONSULTATION_BROWSER_HASH = 'f3fa54454348ff573a1cfdb047ee582bcca81e605e0c6d5818cc82212f784744'
 CONSULTATION_FILES = {
     'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
     'site/admin/views/appointments.php': 'ea6f0f471f4defc3de946d5d5835a0081a0de64be26b2e0e9e22757517dd469f',
@@ -343,11 +347,15 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, CONSULTATION_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, CONSULTATION_BASE, CONSULTATION_SEAL,
+    validate_proof_step(root, CONSULTATION_CHECKS, CONSULTATION_BASE, CONSULTATION_SEAL,
                         {('A' if path.endswith('_view_contract.php') else 'M') + '\t' + path
                          for path in CONSULTATION_FILES})
+    validate_proof_step(root, source, CONSULTATION_CHECKS, CONSULTATION_BROWSER_SEAL,
+                        {'M\t' + CONSULTATION_BROWSER})
     for path, expected in CONSULTATION_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_CHECKS + ':' + path)) == expected
+                and proof.digest(proof.actual_ordinary(root, path))
+                == (CONSULTATION_BROWSER_HASH if path == CONSULTATION_BROWSER else expected),
                 'Consultation recovery differs from the reviewed source: ' + path)
     inventory = 'site/install/inventory.generated.php'
     previous = git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + inventory)
@@ -387,7 +395,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
-    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL})
+    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL, CONSULTATION_BROWSER_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})

@@ -106,6 +106,55 @@ def install_fresh():
     check('Installed homepage loads after cleanup',fresh.get(BASE+'/fresh/').status_code==200)
 
 
+def check_consultation_views(browser):
+    from playwright.sync_api import expect
+    from staff_cases import OWNER
+    root = BASE + '/existing/admin/index.php'
+    context = browser.new_context(reduced_motion='reduce')
+    page = context.new_page()
+    try:
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url('**/admin/index.php?view=dashboard')
+        page.goto(root + '?view=consultations')
+        table = page.get_by_role('region', name='Consultation appointments')
+        expect(table.locator('tbody tr')).to_have_count(1)
+        for term in ('%', '_', '='):
+            page.locator('[name=q]').fill(term)
+            with page.expect_navigation():
+                page.get_by_role('button', name='Apply filters').click()
+            check('Consultation search treats '+term+' literally',
+                  'No appointments match these filters.' in page.content()
+                  and page.locator('[name=q]').input_value() == term)
+        page.locator('[name=q]').fill('appointment-http@example.invalid')
+        page.locator('[name=status]').select_option('cancelled')
+        with page.expect_navigation():
+            page.get_by_role('button', name='Apply filters').click()
+        expect(table.locator('tbody tr')).to_have_count(1)
+        check('Consultation filters isolate the cancelled inquiry',
+              'appointment-http@example.invalid' in table.inner_text()
+              and 'appointment-browser@example.invalid' not in table.inner_text())
+        for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
+            page.set_viewport_size({'width':width,'height':900})
+            check('Consultation list fits '+label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+            page.screenshot(path=str(QA / ('Consultation-List-'+label+'.png')), full_page=True)
+        table.get_by_role('link', name='Open consultation').click()
+        expect(page.get_by_role('heading', name='Cancelled', exact=True)).to_be_visible()
+        page.goto(root + '?view=consultation-settings')
+        form = page.locator('[data-appointment-settings]')
+        check('Availability shows the saved calendar and its exact revision',
+              form.locator('[name=revision]').input_value() == '2'
+              and form.locator('[name="hours[0][end]"]').input_value() == '24:00')
+        for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
+            page.set_viewport_size({'width':width,'height':900})
+            check('Availability fits '+label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+            page.screenshot(path=str(QA / ('Consultation-Availability-'+label+'.png')), full_page=True)
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -146,6 +195,7 @@ def main():
                     env.update(ROOT=ROOT, WEB=WEB_ROOT, php=php, soup=soup, token=token,
                                form_data=form_data, form_for=form_for)
                     run_appointments(env, browser)
+                    check_consultation_views(browser)
                 finally:
                     browser.close()
         except Exception as exception:
