@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,72 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_website(browser):
+    root = BASE + '/existing/admin/index.php'
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(root + '?view=settings')
+        form = page.locator('form[aria-labelledby=website-settings-heading]')
+        headline = 'Design for River Studio'
+        form.locator('[name=hero_line1]').fill(headline)
+        form.locator('[name=contact_email]').fill('invalid-address')
+        form.evaluate('form => form.noValidate = true')
+        with page.expect_navigation(wait_until='load'):
+            form.locator('button[type=submit]').click()
+        check('Rejected settings retain the submitted headline without saving',
+              form.locator('[name=hero_line1]').input_value() == headline and
+              release_cases.db("SELECT value FROM ci_settings WHERE name='hero_line1'")[0]['value'] != headline)
+        form.locator('[name=contact_email]').fill('studio@example.invalid')
+        check('Indexing stays disabled', not form.locator('[name=site_published]').is_checked())
+        with page.expect_navigation(wait_until='load'):
+            form.locator('button[type=submit]').click()
+        check('Saved website headline persists with indexing disabled',
+              release_cases.db("SELECT value FROM ci_settings WHERE name='hero_line1'")[0]['value'] == headline
+              and release_cases.db("SELECT value FROM ci_settings WHERE name='site_published'")[0]['value'] == '0')
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+                window.scrollTo(0, 0);
+            }''')
+            page.screenshot(path=str(QA / f'Settings-{width}.png'), full_page=True)
+            check(f'Website settings fit {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+            if width < 900:
+                check(f'Save panel clears settings {width}', form.evaluate('''form =>
+                    form.querySelector('.sticky-save').getBoundingClientRect().top >=
+                    form.querySelector('.settings-grid').getBoundingClientRect().bottom'''))
+        page.goto(root + '?view=studio-portfolio')
+        preview = page.locator('form:has(input[name=action][value=studio_portfolio])')
+        preview.locator('[name=caption]').fill('First design study')
+        with page.expect_navigation(wait_until='load'):
+            preview.locator('button[type=submit]').click()
+        saved = release_cases.db("SELECT value FROM ci_settings WHERE name='growth_portfolio_1'")[0]['value']
+        check('Portfolio caption persists without publishing the draft',
+              json.loads(saved)['caption'] == 'First design study'
+              and preview.locator('[name=caption]').input_value() == 'First design study'
+              and release_cases.db('SELECT status FROM ci_projects WHERE id=1')[0]['status'] == 'draft')
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+                window.scrollTo(0, 0);
+            }''')
+            page.screenshot(path=str(QA / f'Portfolio-{width}.png'), full_page=True)
+            check(f'Portfolio fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +180,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_website(browser)
                 finally:
                     browser.close()
         except Exception as exception:

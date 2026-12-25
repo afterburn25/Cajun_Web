@@ -218,3 +218,10 @@
         white-space: normal;
     }
 }
+
+/* Keep website settings readable above the save action on small screens. */
+@media (max-width: 900px), (max-height: 540px) {
+    .admin-body [aria-labelledby="website-settings-heading"] .sticky-save {
+        position: static;
+    }
+}

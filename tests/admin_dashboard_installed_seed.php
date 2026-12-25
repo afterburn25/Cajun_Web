@@ -49,5 +49,9 @@ query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES 
 query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (1,?,?,?)',[
     'email.test','Configuration '.str_repeat('a',32),$now,
 ]);
+query('INSERT INTO '.table('projects').' (slug,title,category,summary,description,challenge,solution,deliverables,status,is_demo,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[
+    'river-studio','River Studio','Design','A new portfolio','Studio portfolio','Showcase the work',
+    'A project index','Homepage and gallery','draft',0,$now,$now,
+]);
 file_put_contents(__DIR__.'/../test-runtime/config-fixture.php','<?php return '.var_export($config,true).';');
 echo json_encode(['passed'=>true,'scope'=>'Synthetic loopback dashboard fixture only'],JSON_THROW_ON_ERROR).PHP_EOL;
