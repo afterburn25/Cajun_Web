@@ -1,7 +1,7 @@
-name: Recovery staging and dashboard qualification
+name: Exact PR 466 dashboard and staging qualification
 on:
   push:
-    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224]
+    branches: [qualification/verify-466-dashboard-20261225]
 
 permissions:
   contents: read
@@ -10,6 +10,9 @@ concurrency:
   group: recovery-staging-dashboard-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CANDIDATE: 243b37d977b616ef00d64581c8d1bbe91f719911
+  CANDIDATE_TREE: 56099405cd39ad0eeefe14f875b053a722cf9134
 jobs:
   dashboard:
     runs-on: ubuntu-24.04
@@ -34,16 +37,18 @@ jobs:
       PHP_BINARY: /usr/bin/php8.3
       CWP_TEST_USER: cwp_test
       CWP_TEST_PASSWORD: disposable-recovery-fixture
-      CWP_SOURCE_SHA: ${{ github.sha }}
+      CWP_SOURCE_SHA: ${{ env.CANDIDATE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.CANDIDATE }}
           persist-credentials: false
       - name: Prepare disposable dashboard runtime
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          test -z "$(git status --porcelain)"
           sudo apt-get update -q
           sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-gd php8.3-zip
           python3 -m venv "$RUNNER_TEMP/dashboard-venv"
@@ -53,6 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa test-runtime
+          git rev-parse HEAD 'HEAD^{tree}' > qa/identity.txt
           "$PHP_BINARY" tests/admin_dashboard_contract.php
           "$PHP_BINARY" tests/admin_dashboard_graph_model.php
           "$PHP_BINARY" tests/admin_dashboard_installed_seed.php
@@ -64,12 +70,13 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: dashboard-qualification-${{ github.sha }}
+          name: dashboard-qualification-${{ env.CANDIDATE }}
           if-no-files-found: ignore
           path: |
             qa/admin-dashboard-installed/*.png
             qa/admin-dashboard-installed/*results.json
             qa/admin-email-configuration-native.json
+            qa/identity.txt
 
   staging:
     runs-on: ubuntu-24.04
@@ -77,28 +84,30 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.CANDIDATE }}
           fetch-depth: 0
           persist-credentials: false
       - name: Build and verify a test-signed exact-source set
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          test -z "$(git status --porcelain)"
           python3 -B tests/private_staging_artifact_test.py
           python3 -B tests/private_staging_draft_body_test.py
           python3 -B tests/staging_release_set_test.py
           python3 -B tests/release_128_history_guards.py
           python3 -B tests/build_guards.py
-          python3 -B tools/build.py --commit "$GITHUB_SHA"
+          python3 -B tools/build.py --commit "$CANDIDATE"
           temp="$RUNNER_TEMP/recovery-staging"
           umask 077
           mkdir -p "$temp/upload"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$temp/test-key.pem" 2>/dev/null
           openssl pkey -in "$temp/test-key.pem" -pubout -outform DER | sha256sum | cut -d ' ' -f 1 > "$temp/key-pin"
-          python3 -B tools/staging_release_set.py assemble --dist dist --commit "$GITHUB_SHA" \
+          python3 -B tools/staging_release_set.py assemble --dist dist --commit "$CANDIDATE" \
             --private-key "$temp/test-key.pem" --expected-public-key-sha256 "$(cat "$temp/key-pin")"
           rm "$temp/test-key.pem"
-          python3 -B tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA" \
+          python3 -B tools/staging_release_set.py verify --dist dist --commit "$CANDIDATE" \
             --expected-public-key-sha256 "$(cat "$temp/key-pin")"
           openssl rand -hex 32 > "$temp/passphrase"
           tar -cf "$temp/source.tar" -C dist .
@@ -110,7 +119,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: upload
         with:
-          name: encrypted-staging-qualification-${{ github.sha }}
+          name: encrypted-staging-qualification-${{ env.CANDIDATE }}
           path: ${{ runner.temp }}/recovery-staging/upload/*
           if-no-files-found: error
           compression-level: 0
@@ -139,7 +148,7 @@ jobs:
           cmp "$temp/source.tar" "$temp/received.tar"
           mkdir "$temp/received"
           tar -xf "$temp/received.tar" -C "$temp/received"
-          python3 -B tools/staging_release_set.py verify --dist "$temp/received" --commit "$GITHUB_SHA" \
+          python3 -B tools/staging_release_set.py verify --dist "$temp/received" --commit "$CANDIDATE" \
             --expected-public-key-sha256 "$(cat "$temp/key-pin")"
           git diff --exit-code
           git diff --cached --exit-code
