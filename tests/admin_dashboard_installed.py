@@ -288,6 +288,12 @@ def check_queues(browser):
                 check(f'{view} fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                       and table.evaluate('''region => region.scrollWidth <= region.clientWidth + 1 &&
                           [...region.querySelectorAll('td, a')].every(cell => cell.scrollWidth <= cell.clientWidth + 1)'''))
+                if view == 'mail-templates' and width < 900:
+                    check(f'Template caption spans the table at {width}', table.evaluate('''region => {
+                        const caption = region.querySelector('caption');
+                        return caption.clientWidth >= region.clientWidth - 2 &&
+                            caption.scrollWidth <= caption.clientWidth + 1;
+                    }'''))
             table.locator('a.row-link').click()
             check(view + ' opens the saved record', title in page.locator('main').inner_text()
                   or title in page.locator('[name=name]').evaluate_all('fields => fields.map(field => field.value)'))

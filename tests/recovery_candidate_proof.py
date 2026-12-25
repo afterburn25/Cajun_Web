@@ -66,6 +66,14 @@ OPS_CHECKS = 'fb1270fe7ab6343af5878a50a581d055fddf1974'
 OPS_FIX_SEAL = 'tests/recovery_operations_fixture.json'
 OPS_BROWSER = 'tests/admin_dashboard_installed.py'
 OPS_BROWSER_HASH = '2752735e76fde2cdd35b84eb927d71eeb7f35e846836b53b366eb6d2e3bd29a6'
+CAPTION_BASE = '344f7891ba50d87b0aff66a02dab72178a41e08b'
+CAPTION_SEAL = 'tests/recovery_operations_caption.json'
+CAPTION_FILES = {
+    'site/assets/css/admin.css': 'dd1962183cc78455663dbee36d2dce0c497c3e9e39faafbc3406ed3c6665f059',
+    'site/install/inventory.generated.php': '7cbf54ce2d32692fd7a1eff2ce55db118d3f8620a489aa4e72dbcee6ca39e01e',
+    'tests/revisions/workflow_contract.py': 'd805f5755ffedf0bdd63b154f7b066d6cc99bb26089f2d5c841db10b13c43c8f',
+    'tests/admin_dashboard_installed.py': '362578c582be0bfe1b9f40bc822adb9cb67c357de6aa5b92769b0ae77b50ad9d',
+}
 OPS_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml': '6d5be06a7ca2f671fd6a9ead4ef495d915707877dc113c414d29734a607da46a',
     'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
@@ -386,16 +394,21 @@ def validate_envelope(root):
     validate_proof_step(root, OPS_CHECKS, OPS_BASE, OPS_SEAL,
                         {('A' if path in OPS_ADDED else 'M') + '\t' + path
                          for path in OPS_FILES})
+    validate_proof_step(root, source, CAPTION_BASE, CAPTION_SEAL,
+                        {'M\t' + path for path in CAPTION_FILES})
+    for path, expected in CAPTION_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Caption qualification differs from the reviewed source: ' + path)
     for path, origin in OPS_SOURCES.items():
         require(git(root, 'cat-file', 'blob', origin + ':' + path) == proof.actual_ordinary(root, path),
                 'Recovered source differs from its exact branch: ' + path)
-    validate_proof_step(root, source, OPS_CHECKS, OPS_FIX_SEAL, {'M\t' + OPS_BROWSER})
+    validate_proof_step(root, CAPTION_BASE, OPS_CHECKS, OPS_FIX_SEAL, {'M\t' + OPS_BROWSER})
     for path, expected in OPS_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', OPS_CHECKS + ':' + path)) == expected,
                 'Original operations qualification differs from the reviewed source: ' + path)
         if path == OPS_BROWSER:
             expected = OPS_BROWSER_HASH
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', CAPTION_BASE + ':' + path)) == expected,
                 'Operations qualification differs from the reviewed source: ' + path)
     css = 'site/assets/css/admin.css'
     for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
@@ -404,8 +417,12 @@ def validate_envelope(root):
             old = proof.digest(git(root, 'cat-file', 'blob', OPS_BASE + ':' + changed)).encode()
             require(original.count(old) == 1, 'Missing original digest: ' + changed)
             original = original.replace(old, OPS_FILES[changed].encode(), 1)
-        require(proof.actual_ordinary(root, path) == original,
+        require(git(root, 'cat-file', 'blob', CAPTION_BASE + ':' + path) == original,
                 'Only approved view and stylesheet digests may change: ' + path)
+        old = OPS_FILES[css].encode()
+        require(original.count(old) == 1
+                and proof.actual_ordinary(root, path) == original.replace(old, CAPTION_FILES[css].encode(), 1),
+                'Only the caption stylesheet digest may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
@@ -434,7 +451,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL})
+    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
