@@ -30,7 +30,7 @@ SOURCE_PATHS = (
  'site/app/billing/catalog_browse.php',
  'site/app/plans/documents.php','site/app/hosting/catalog_offers_document.php',
  'site/includes/layout/admin.php','site/includes/layout/hosting_catalog.php',
- 'site/includes/security/input.php','site/includes/security/csrf.php','site/includes/security/http.php',
+ 'site/includes/errors.php','site/includes/security/input.php','site/includes/security/csrf.php','site/includes/security/http.php',
  'site/assets/css/site.css','site/assets/css/admin.css','site/assets/css/premium.css','site/assets/css/growth.css','site/assets/css/hosting-comparison.css','site/includes/layout/public.php',
 )
 
@@ -222,15 +222,17 @@ def run(php, executable, checks, preview_dir=None):
                 for label, values, error in (
                     ('unchecked confirmation', {**create, 'confirm': ''}, 'Confirm this billing option action'),
                     ('bad CSRF', {**create, 'csrf': 'wrong'}, 'Your session expired.'),
-                    ('stale review', {**create, 'variant_review_sha256': '0' * 64}, 'This product review changed.'),
+                    ('stale review', {**create, 'variant_review_sha256': '0' * 64}, 'The administration action could not be completed. Contact support with reference: synthetic-reference'),
                     ('malformed original identity', {**create, 'variant_request_id': '<broken>'}, 'Review the original billing option values.'),
                     ('unsupported period', {**create, 'term': 'once'}, 'Review the original billing option values.'),
                     ('hostile period', {**create, 'term': '<x>'}, 'Review the original billing option values.'),
                     ('malformed source', {**create, 'source_product_id': '01'}, 'Reload the original product'),
-                    ('duplicate SKU', {**create, 'sku': 'BASE-MONTH'}, 'That SKU already exists.'),
+                    ('duplicate SKU', {**create, 'sku': 'BASE-MONTH'}, 'The administration action could not be completed. Contact support with reference: synthetic-reference'),
                 ):
                     status, _, html = owner.request(owner_path, values)
-                    check('Actual failed POST retains original proof and refuses writes: ' + label, status == 200 and error in html and retained(html, values) and business(owner) == baseline)
+                    check('Actual failed POST retains original proof and refuses writes: ' + label, status == 200 and error in html and not any(detail in html for detail in (
+                        'This product review changed.', 'That SKU already exists.', 'Original billing option input differs.'))
+                          and retained(html, values) and business(owner) == baseline)
                     if label in ('unsupported period', 'hostile period'):
                         from html import escape
                         check('Malformed period remains escaped and selected for review: ' + label, 'value="' + escape(values['term'], quote=True) + '" selected' in html and 'Previously entered:' in html)
@@ -253,11 +255,11 @@ def run(php, executable, checks, preview_dir=None):
                 status, headers, _ = owner.request(owner_path, create)
                 check('Same original POST reaches exact modeled replay without duplicates or commercial reset', status == 303 and headers.get('Location') == '/owner?view=catalog&id=103' and business(owner) == edited)
                 status, _, html = owner.request(owner_path, {**create, 'sku': 'CHANGED-YEAR'})
-                check('Changed payload on retained request ID is not implicit new creation', status == 200 and 'Original billing option input differs.' in html and business(owner) == edited)
+                check('Changed payload on retained request ID is not implicit new creation', status == 200 and 'The administration action could not be completed. Contact support with reference: synthetic-reference' in html and 'Original billing option input differs.' not in html and business(owner) == edited)
                 owner.request('/__scenario?name=edit-source')
                 changed = business(owner)
                 status, _, html = owner.request(owner_path, {**create, 'variant_request_id': '7' * 32})
-                check('Changed source revision preserves stale original proof and creates nothing', '<button class="btn gold" disabled>Create billing option</button>' in html and 'Reload product review</a>' in html and status == 200 and 'This product review changed.' in html and retained(html, {**create, 'variant_request_id': '7' * 32}) and business(owner) == changed)
+                check('Changed source revision preserves stale original proof and creates nothing', '<button class="btn gold" disabled>Create billing option</button>' in html and 'Reload product review</a>' in html and status == 200 and 'The administration action could not be completed. Contact support with reference: synthetic-reference' in html and 'This product review changed.' not in html and retained(html, {**create, 'variant_request_id': '7' * 32}) and business(owner) == changed)
                 before_browser = business(owner)
                 with loopback_driver(), sync_playwright() as playwright, closed_browser(playwright, executable) as browser:
                     context = browser.new_context(viewport={'width': 1440, 'height': 1000})

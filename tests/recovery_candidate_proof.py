@@ -38,6 +38,19 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+BILLING_VIEW_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+BILLING_VIEW_SEAL = 'tests/recovery_billing_views.json'
+BILLING_VIEW_FILES = {
+    'site/admin/views/payment-notifications.php': '25367b8816e2a9f2ded3dee468a1379923c0dbe881c7f0dc2b6318970e6c5aa6',
+    'site/admin/views/catalog_variants.php': '756de01f60d4ac09979c9f35be7b51b7446f192416b04b2a3bf0d5a06b8d5410',
+    'site/install/inventory.generated.php': '6c4b274a8f6ffcb10ab724c1f03056b590b804b4da611eca47a6eb11a723217c',
+    'tests/admin_dashboard_installed.py': '318277764ae215b918a036fe4f3fbddada2d5672375103443ddc35969ca987ca',
+    'tests/admin_payment_notifications_view_contract.php': '8feb07e36bd39ed802e79bf6b665cfcc8896607ca8340b5d2f72fbc72cce19b7',
+    'tests/catalog_variant_admin_usability.php': '89485134c0ade95192ce6806048b874ca5daa23c7991fa472eee8a73739eef2d',
+    'tests/hosting_catalog_variants_browser.py': 'bdb9afdd9c3b8995c9576decc24b3e3d20de7fd555cfc521abcf7c5381486772',
+    'tests/hosting_catalog_variants_http_fixture.php': 'cd7a40d63735a0bc54bb5a2f45afaed3b478f89e1f2b51869e30db4ed951b572',
+    '.github/workflows/recovery-staging-dashboard.yml': 'b0348e12a6719152d2ece7f9ca53ee13c5c2cd1d1de7eee72e3f63f738a7fb76',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +195,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', BILLING_VIEW_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in BILLING_VIEW_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', BILLING_VIEW_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', BILLING_VIEW_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +340,34 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, BILLING_VIEW_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, BILLING_VIEW_BASE, BILLING_VIEW_SEAL,
+                        {('A' if path in ('tests/admin_payment_notifications_view_contract.php', 'tests/catalog_variant_admin_usability.php') else 'M') + '\t' + path
+                         for path in BILLING_VIEW_FILES})
+    for path, expected in BILLING_VIEW_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Billing qualification differs from the reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    original = git(root, 'cat-file', 'blob', BILLING_VIEW_BASE + ':' + inventory)
+    for source_ref, view, contract in (
+            ('97d9d890be5bd18fd35b79e637fe47b43e86075d', 'site/admin/views/payment-notifications.php', 'tests/admin_payment_notifications_view_contract.php'),
+            ('f46ee5224f9feac5665bdff4ca32dc4903d1b72e', 'site/admin/views/catalog_variants.php', 'tests/catalog_variant_admin_usability.php')):
+        for path in (view, contract):
+            require(git(root, 'cat-file', 'blob', source_ref + ':' + path)
+                    == proof.actual_ordinary(root, path), 'Recovered billing source differs: ' + path)
+        old = proof.digest(git(root, 'cat-file', 'blob', BILLING_VIEW_BASE + ':' + view)).encode()
+        require(original.count(old) == 1, 'Missing original billing digest')
+        original = original.replace(old, BILLING_VIEW_FILES[view].encode(), 1)
+    require(proof.actual_ordinary(root, inventory) == original,
+            'Only the two billing view digests may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', BILLING_VIEW_BASE + ':' + path)) == current
+                and (path in BILLING_VIEW_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +389,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(BILLING_VIEW_FILES) | {BILLING_VIEW_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

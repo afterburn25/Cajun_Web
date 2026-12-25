@@ -2,6 +2,21 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
+/** Keep internal catalog states understandable without changing their stored values. */
+function provider_catalog_variant_status_presentation(string $status): array {
+    return match($status){
+        'draft'=>['label'=>'Draft · needs review','class'=>'warning'],
+        'retired'=>['label'=>'Retired','class'=>''],
+        default=>['label'=>'Review required','class'=>'warning'],
+    };
+}
+
+function provider_catalog_variant_next_step(array $option): string {
+    if(($option['status']??'')==='retired')return 'This option is no longer available for a new hosting offer.';
+    if(($option['amount_cents']??null)===null)return 'Set the USD price and review the product details.';
+    return 'Review the product details before publishing its hosting offer.';
+}
+
 /** Errors retain original nonsecret identity and choices, never a freshly substituted review. */
 function provider_catalog_variant_form(array $data, bool $available): void {
     $retry=($_POST['action']??null)==='catalog_import_variant_create';
@@ -47,12 +62,20 @@ function provider_catalog_variant_admin_view(array $product,array $user): void {
         if($retry){echo '<p>Your previous selection is retained until billing options are ready.</p><p><a href="'.esc(admin_url('catalog',['id'=>(int)$product['id']])).'">Reload product review</a></p>';provider_catalog_variant_form($data,false);}
         echo '</section>';return;
     }
-    ?><p>Hosting plan: <a href="<?=esc(admin_url('catalog',['id'=>(int)$data['origin_product']['id']]))?>"><?=esc($data['origin_product']['title'])?></a></p><div class="table-wrap"><table><thead><tr><th>Product</th><th>Service period</th><th>Price</th><th>Status</th></tr></thead><tbody><?php
-    foreach($data['variants'] as $option){
-        $price=$option['amount_cents']===null?'Not configured':'$'.gmoney((int)$option['amount_cents']).' USD';
-        ?><tr><td><a href="<?=esc(admin_url('catalog',['id'=>(int)$option['product_id']]))?>"><?=esc($option['sku'].' · '.$option['title'])?></a></td><td><?=esc(catalog_terms()[$option['term']]??$option['term'])?></td><td><?=esc($price)?></td><td><?=esc($option['status'])?></td></tr><?php
+    $guidanceId='catalog-variant-guidance-'.(int)$product['id'];
+    ?><p>Hosting plan: <a href="<?=esc(admin_url('catalog',['id'=>(int)$data['origin_product']['id']]))?>"><?=esc($data['origin_product']['title'])?></a></p><p id="<?=esc($guidanceId)?>">Each billing option is a separate hosting draft. Open an option to finish its price, description, image and service terms; creating an option does not publish it or contact the provider.</p><?php
+    if(!$data['variants']){
+        admin_component_empty_state('No billing options yet','Reload this imported hosting plan before adding its first monthly or annual option.',admin_url('catalog',['id'=>(int)$product['id']]),'Reload product review');
+    }else{
+        ?><div class="table-wrap" role="region" aria-label="Billing options for <?=esc($data['origin_product']['title'])?>" tabindex="0"><table aria-describedby="<?=esc($guidanceId)?>"><caption class="sr-only">Billing options for <?=esc($data['origin_product']['title'])?></caption><thead><tr><th scope="col">Product</th><th scope="col">Service period</th><th scope="col">Price</th><th scope="col">Status and next step</th></tr></thead><tbody><?php
+        foreach($data['variants'] as $option){
+            $price=$option['amount_cents']===null?'Not configured':'$'.gmoney((int)$option['amount_cents']).' USD';
+            $status=provider_catalog_variant_status_presentation(is_string($option['status']??null)?$option['status']:'');
+            ?><tr><td data-label="Product"><a href="<?=esc(admin_url('catalog',['id'=>(int)$option['product_id']]))?>"><?=esc($option['sku'].' · '.$option['title'])?></a></td><td data-label="Service period"><?=esc(catalog_terms()[$option['term']]??$option['term'])?></td><td data-label="Price"><?=esc($price)?></td><td data-label="Status and next step"><span class="status-badge<?= $status['class']!==''?' '.esc($status['class']):'' ?>"><?=esc($status['label'])?></span><small><?=esc(provider_catalog_variant_next_step($option))?></small></td></tr><?php
+        }
+        ?></tbody></table></div><?php
     }
-    ?></tbody></table></div><details class="catalog-variant-create"<?= $retry?' open':'' ?>><summary>Add a billing option</summary><?php
+    ?><details class="catalog-variant-create"<?= $retry?' open':'' ?>><summary>Add a billing option</summary><?php
     $available=true;
     if($retry){
         $available=($_POST['source_product_id']??null)===(string)$data['selected_product']['id']

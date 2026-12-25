@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER, STAFF
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,57 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_notifications(browser):
+    root = BASE + '/existing/admin/index.php'
+    inbox = root + '?view=payment-notifications'
+    with requests.Session() as staff:
+        submit(staff, root+'?view=login', 'login', {'email': 'website-staff@example.invalid', 'password': STAFF})
+        check('Website staff cannot read sandbox events', staff.get(inbox, timeout=15).status_code == 403)
+    with requests.Session() as owner:
+        submit(owner, root+'?view=login', 'login', {'email': 'owner@example.invalid', 'password': OWNER})
+        for view, action in [('payments', 'payments_migrate'), ('payment-trials', 'payments_trial_setup'),
+                             ('payment-notifications', 'payments_notification_setup')]:
+            submit(owner, root+'?view='+view, action, {'owner_password': OWNER, 'confirm': '1'})
+        check('Sandbox inbox storage is ready and empty',
+              release_cases.db("SELECT value FROM ci_settings WHERE name='payment_notifications_schema_version'") == [{'value': '1'}]
+              and not release_cases.db('SELECT id FROM ci_payment_notifications'))
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(inbox)
+        check('Notification inbox explains the sandbox boundary and disabled receiver',
+              'Receipt is not payment evidence.' in page.locator('main').inner_text()
+              and 'Disabled' in page.locator('[aria-labelledby=sandbox-receiver-title]').inner_text()
+              and 'No sandbox notifications yet' in page.locator('main').inner_text())
+        filters = page.get_by_role('search', name='Filter sandbox notifications')
+        filters.locator('[name=status]').select_option('queued')
+        with page.expect_navigation(wait_until='load'):
+            filters.locator('button').click()
+        check('Queued filter keeps its status and displays the empty page',
+              filters.locator('[name=status]').input_value() == 'queued'
+              and 'No queued notifications on this page' in page.locator('main').inner_text())
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+                window.scrollTo(0, 0);
+            }''')
+            page.screenshot(path=str(QA / f'Notifications-{width}.png'), full_page=True)
+            check(f'Notification inbox fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        check('Reviewing sandbox settings creates no gateway or notifications',
+              not release_cases.db('SELECT id FROM ci_payment_notifications')
+              and not release_cases.db('SELECT id FROM ci_payment_gateways'))
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +165,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_notifications(browser)
                 finally:
                     browser.close()
         except Exception as exception:

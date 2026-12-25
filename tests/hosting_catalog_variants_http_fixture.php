@@ -5,6 +5,7 @@ if(PHP_SAPI!=='cli-server'||getenv('CWP_VARIANTS_HTTP_FIXTURE')!=='1'||!in_array
 $root=realpath((string)getenv('CWP_VARIANTS_SOURCE'));$private=realpath((string)getenv('CWP_VARIANTS_TEMP'));
 if(!$root||!$private||!is_file($root.'/site/admin/views/catalog_variants.php')||!is_dir($private.'/sessions')){http_response_code(500);exit;}
 define('CWP_BOOT',true);define('CWP_CODE_ROOT',$root.'/site');define('CWP_ROOT',$private);
+require CWP_CODE_ROOT.'/includes/errors.php';
 require CWP_CODE_ROOT.'/includes/security/input.php';require CWP_CODE_ROOT.'/includes/security/csrf.php';require CWP_CODE_ROOT.'/includes/security/http.php';
 ini_set('display_errors','0');session_save_path($private.'/sessions');session_name('cwp_variants_http');session_start();security_headers();
 /** Extract and execute exact function bodies; no rewritten production predicate or database bootstrap. */
