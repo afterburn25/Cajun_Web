@@ -273,10 +273,15 @@ def check_queues(browser):
             filters.locator('[name=status]').select_option(status)
             if view == 'mail-templates':
                 filters.locator('[name=search]').fill('_100%')
-            filters.locator('button').click()
+            with page.expect_navigation(wait_until='load'):
+                filters.locator('button').click()
             table = page.locator('[aria-labelledby="' + caption + '"]')
-            check(view + ' shows the matching saved item', table.locator('tbody tr').count() == 1
-                  and title in table.inner_text() and filters.locator('[name=status]').input_value() == status)
+            page.screenshot(path=str(QA / f'{view}-filtered.png'), full_page=True)
+            count = table.locator('tbody tr').count()
+            selected = filters.locator('[name=status]').input_value()
+            matches = count == 1 and title in table.inner_text()
+            check(f'{view} shows the matching saved item (rows={count}, status={selected})',
+                  matches and selected == status)
             for width in (1440, 390, 320):
                 page.set_viewport_size({'width': width, 'height': 900})
                 page.evaluate('''async () => {
@@ -294,7 +299,8 @@ def check_queues(browser):
                         return caption.clientWidth >= region.clientWidth - 2 &&
                             caption.scrollWidth <= caption.clientWidth + 1;
                     }'''))
-            table.locator('a.row-link').click()
+            with page.expect_navigation(wait_until='load'):
+                table.locator('a.row-link').click()
             check(view + ' opens the saved record', title in page.locator('main').inner_text()
                   or title in page.locator('[name=name]').evaluate_all('fields => fields.map(field => field.value)'))
             page.set_viewport_size({'width': 1440, 'height': 900})

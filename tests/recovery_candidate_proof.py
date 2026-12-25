@@ -66,6 +66,9 @@ OPS_CHECKS = 'fb1270fe7ab6343af5878a50a581d055fddf1974'
 OPS_FIX_SEAL = 'tests/recovery_operations_fixture.json'
 OPS_BROWSER = 'tests/admin_dashboard_installed.py'
 OPS_BROWSER_HASH = '2752735e76fde2cdd35b84eb927d71eeb7f35e846836b53b366eb6d2e3bd29a6'
+FILTER_BASE = '3d3f5d556089f24f0aa4c70f83813f9d386c1da4'
+FILTER_SEAL = 'tests/recovery_operations_filter.json'
+FILTER_HASH = 'ec74a1eb80c6f3752c93ce0d0504cb97304b3aa74b8a6da2b7c079991d30bd3c'
 CAPTION_BASE = '344f7891ba50d87b0aff66a02dab72178a41e08b'
 CAPTION_SEAL = 'tests/recovery_operations_caption.json'
 CAPTION_FILES = {
@@ -394,9 +397,16 @@ def validate_envelope(root):
     validate_proof_step(root, OPS_CHECKS, OPS_BASE, OPS_SEAL,
                         {('A' if path in OPS_ADDED else 'M') + '\t' + path
                          for path in OPS_FILES})
-    validate_proof_step(root, source, CAPTION_BASE, CAPTION_SEAL,
+    validate_proof_step(root, FILTER_BASE, CAPTION_BASE, CAPTION_SEAL,
                         {'M\t' + path for path in CAPTION_FILES})
+    validate_proof_step(root, source, FILTER_BASE, FILTER_SEAL, {'M\t' + OPS_BROWSER})
+    require(proof.digest(proof.actual_ordinary(root, OPS_BROWSER)) == FILTER_HASH,
+            'Filter qualification differs from the reviewed source')
     for path, expected in CAPTION_FILES.items():
+        if path == OPS_BROWSER:
+            require(proof.digest(git(root, 'cat-file', 'blob', FILTER_BASE + ':' + path)) == expected,
+                    'Original caption check differs from the reviewed source')
+            continue
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Caption qualification differs from the reviewed source: ' + path)
     for path, origin in OPS_SOURCES.items():
@@ -451,7 +461,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL})
+    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL, FILTER_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
