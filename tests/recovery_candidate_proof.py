@@ -42,6 +42,9 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+PIPELINE_CSP_BASE = 'f92ecce8ad3b259616369f52ed314dea77e3e568'
+PIPELINE_CSP_SEAL = 'tests/recovery_pipeline_csp.json'
+PIPELINE_CSP_DIGEST = '39d9079d0978cb13fa4412a65fe1bc6431920b3fe435d5bb92d797ebe2e98be8'
 PIPELINE_CAPTURE_BASE = '5c3908fc669c4763de0e63e26544e7af1820a00d'
 PIPELINE_CAPTURE_SEAL = 'tests/recovery_pipeline_capture.json'
 PIPELINE_CAPTURE = 'tests/admin_dashboard_installed.py'
@@ -378,8 +381,11 @@ def validate_envelope(root):
                          for path in PIPELINE_FILES})
     validate_proof_step(root, PIPELINE_TEST_BASE, PIPELINE_FIX_HEAD, PIPELINE_SOURCE_SEAL, set())
     validate_proof_step(root, PIPELINE_CAPTURE_BASE, PIPELINE_TEST_BASE, PIPELINE_TEST_SEAL, {'M\t' + PIPELINE_TEST})
-    validate_proof_step(root, source, PIPELINE_CAPTURE_BASE, PIPELINE_CAPTURE_SEAL, {'M\t' + PIPELINE_CAPTURE})
-    require(proof.digest(proof.actual_ordinary(root, PIPELINE_CAPTURE)) == PIPELINE_CAPTURE_DIGEST,
+    validate_proof_step(root, PIPELINE_CSP_BASE, PIPELINE_CAPTURE_BASE, PIPELINE_CAPTURE_SEAL, {'M\t' + PIPELINE_CAPTURE})
+    validate_proof_step(root, source, PIPELINE_CSP_BASE, PIPELINE_CSP_SEAL, {'M\t' + PIPELINE_CAPTURE})
+    require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_CSP_BASE + ':' + PIPELINE_CAPTURE))
+            == PIPELINE_CAPTURE_DIGEST, 'Previous mobile evidence differs from reviewed source')
+    require(proof.digest(proof.actual_ordinary(root, PIPELINE_CAPTURE)) == PIPELINE_CSP_DIGEST,
             'Pipeline mobile evidence differs from reviewed source')
     require(proof.digest(proof.actual_ordinary(root, PIPELINE_TEST)) == PIPELINE_TEST_DIGEST,
             'Pipeline worker cache test differs from reviewed source')
@@ -396,7 +402,7 @@ def validate_envelope(root):
                 'Previous pipeline source differs: ' + path)
         expected = PIPELINE_FIX_FILES.get(path, expected)
         if path == PIPELINE_CAPTURE:
-            expected = PIPELINE_CAPTURE_DIGEST
+            expected = PIPELINE_CSP_DIGEST
         if path == PIPELINE_TEST:
             expected = PIPELINE_TEST_DIGEST
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
@@ -463,7 +469,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL})
+    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL, PIPELINE_CSP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

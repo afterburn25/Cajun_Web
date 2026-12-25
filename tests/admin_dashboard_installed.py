@@ -117,7 +117,10 @@ def check_pipeline(browser):
         for width in (1440, 390, 320):
             page.set_viewport_size({'width': width, 'height': 900})
             if width < 760:
-                page.wait_for_function("document.querySelector('.admin-sidebar').getBoundingClientRect().right <= 1")
+                sidebar = page.locator('.admin-sidebar')
+                sidebar.wait_for(state='hidden')
+                check(f'Mobile navigation is offscreen at {width}',
+                      sidebar.evaluate('nav => nav.getBoundingClientRect().right <= 1'))
                 check(f'Inquiry form is clear of the mobile navigation at {width}',
                       editor.evaluate('form => form.getBoundingClientRect().left > 1'
                                       ' && form.getBoundingClientRect().right <= innerWidth'))
