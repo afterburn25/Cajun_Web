@@ -22,6 +22,7 @@ MIGRATION_TARGETS = {
     'mail_drafts_html_ready': '1', 'mail_files_schema_version': '1',
     'mail_flags_schema_version': '1', 'mail_inbox_schema_version': '2',
     'mail_messages_schema_version': '2', 'mail_replies_schema_version': '1',
+    'pipeline_schema_version': '1',
 }
 MARKERS = set(MIGRATION_TARGETS)
 
@@ -230,6 +231,13 @@ def main(output):
           list(release_migrations.items()) == list(MIGRATION_TARGETS.items())
           and release_state_markers == list(release_migrations)
           and len(release_state_markers) == len(set(release_state_markers)))
+    check('Pipeline history is absent on every baseline and the retained inquiry is checked after migration',
+          all(markers['pipeline_schema_version'] == '' for markers in
+              (baseline_markers, baseline_127_markers, baseline_128_beta1_markers))
+          and "markers_before['pipeline_history_count'] is None" in acceptance
+          and "release_state['pipeline_history_count'] == 0" in acceptance
+          and "release_state['legacy_inquiry'] == markers_before['legacy_inquiry']" in acceptance
+          and "SELECT status,notes FROM " in probe and "table('lead_stage_history')" in probe)
     check('Published notification baseline is absent and its reviewed target is version 1',
           isinstance(baseline_markers, dict)
           and set(baseline_markers) == MARKERS
@@ -250,6 +258,7 @@ def main(output):
               'software_onboarding_version', 'hosting_storefront_version',
               'gateway_receipts_schema_version', 'notification_feed_version',
               'hosting_payments_schema_version', 'mail_replies_schema_version',
+              'pipeline_schema_version',
           }))
     check('Private beta.1 fixture marker state is exact and pending migrations are derived',
           isinstance(baseline_128_beta1_markers, dict)

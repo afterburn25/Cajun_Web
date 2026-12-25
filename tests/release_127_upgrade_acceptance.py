@@ -67,6 +67,7 @@ MIGRATIONS = {
     'mail_files_schema_version': '1', 'mail_flags_schema_version': '1',
     'mail_inbox_schema_version': '2', 'mail_messages_schema_version': '2',
     'mail_replies_schema_version': '1',
+    'pipeline_schema_version': '1',
 }
 BASELINE_MARKERS = {marker: ('1' if marker in {'mail_inbox_schema_version', 'mail_messages_schema_version'} else '')
                     for marker in MIGRATIONS}
@@ -497,6 +498,10 @@ def main():
                         check(label + ' beta.1 licensing relationships and private package survive the file update exactly',
                               probe(installed, 'beta1-software-state') == beta1_software)
                     markers_before = probe(installed, 'release-state')
+                    check(label + ' file update retains the inquiry and private note before pipeline setup',
+                          markers_before['pipeline_history_count'] is None
+                          and markers_before['legacy_inquiry'] == {
+                              'status': 'new', 'notes': 'Private follow-up for the retained inquiry'})
                     check(label + ' reviewed release schema state matches the exact published baseline',
                           markers_before['markers'] == baseline_markers
                           and markers_before['side_effect_rows'] == 0
@@ -567,6 +572,10 @@ def main():
                         check(label + ' actual reviewed release migrations succeed',
                               assert_no_error(response) and 'Database updates completed:' in response.text)
                         release_state = probe(installed, 'release-state')
+                        check(label + ' pipeline setup creates empty history and preserves the original inquiry and note',
+                              release_state['markers']['pipeline_schema_version'] == '1'
+                              and release_state['pipeline_history_count'] == 0
+                              and release_state['legacy_inquiry'] == markers_before['legacy_inquiry'])
                         check(label + ' every release marker reaches its exact current version with no commercial or messaging rows',
                               release_state['markers'] == MIGRATIONS
                               and release_state['side_effect_rows'] == 0
