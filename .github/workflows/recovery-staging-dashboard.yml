@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           mkdir -p qa test-runtime
           "$PHP_BINARY" tests/notification_health_view_contract.php
-          "$PHP_BINARY" -n tests/notification_health_view_contract.php
+          "$PHP_BINARY" -n -d extension=tokenizer tests/notification_health_view_contract.php
           "$PHP_BINARY" tests/admin_dashboard_contract.php
           "$PHP_BINARY" tests/admin_dashboard_graph_model.php
           "$PHP_BINARY" tests/admin_dashboard_installed_seed.php

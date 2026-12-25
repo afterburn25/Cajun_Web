@@ -40,6 +40,10 @@ RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
 HEALTH_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 HEALTH_SEAL = 'tests/recovery_health.json'
+HEALTH_CHECKS = 'eb24f56fcf72988ba337fbe9363f9c3d42d46d2f'
+HEALTH_FIX_SEAL = 'tests/recovery_health_tokenizer.json'
+HEALTH_WORKFLOW = '.github/workflows/recovery-staging-dashboard.yml'
+HEALTH_WORKFLOW_HASH = '77394d6edebe97044f6a053897c407b035a5e3faa7a8a6638252510d0a3850e4'
 HEALTH_FILES = {
     'site/admin/views/health.php': '88bc62bf76628067f5ec35633b47ca108524cdb55110bb37cf208bc6d67a6648',
     'site/install/inventory.generated.php': '86f6c3a620f93744bb8ee982253a5369411f8db0791c27a0550eda440fdffef3',
@@ -338,10 +342,15 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, HEALTH_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, HEALTH_BASE, HEALTH_SEAL,
+    validate_proof_step(root, HEALTH_CHECKS, HEALTH_BASE, HEALTH_SEAL,
                         {'M' + '\t' + path
                          for path in HEALTH_FILES})
+    validate_proof_step(root, source, HEALTH_CHECKS, HEALTH_FIX_SEAL, {'M\t' + HEALTH_WORKFLOW})
     for path, expected in HEALTH_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', HEALTH_CHECKS + ':' + path)) == expected,
+                'Original health qualification differs from the reviewed source: ' + path)
+        if path == HEALTH_WORKFLOW:
+            expected = HEALTH_WORKFLOW_HASH
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Health qualification differs from the reviewed source: ' + path)
     view = 'site/admin/views/health.php'
@@ -382,7 +391,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(HEALTH_FILES) | {HEALTH_SEAL})
+    changed_paths.update(set(HEALTH_FILES) | {HEALTH_SEAL, HEALTH_FIX_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
