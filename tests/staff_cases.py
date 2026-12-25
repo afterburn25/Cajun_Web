@@ -3,7 +3,7 @@ import hashlib, json, shutil, subprocess, zipfile
 from urllib.parse import parse_qs, urlparse
 import requests
 from playwright.sync_api import expect
-from release_cases import db, chosen_form
+from release_cases import db, chosen_form, check_pipeline_after_staff_setup, check_pipeline_browser
 from owner_browser_forms import refuse_owner_action, assert_no_owner_reprompt
 
 OWNER='Synthetic owner passphrase 2026'
@@ -49,6 +49,7 @@ def run_http(env):
     marker=WEB/'existing/.installed.php'
     check('SQL-seeded browser fixture begins without a fabricated installation marker',not marker.exists())
     marker.write_bytes(b'<?php exit; ?>synthetic migrated browser fixture')
+    check_pipeline_after_staff_setup()
     create={'id':'0','name':'Website staff','email':'website-staff@example.invalid','role':'administrator','enabled':'1','permissions[]':['website.manage'],'owner_password':OWNER}
     r=submit(admin,url,'staff_save',dict(create,csrf='bad'))
     check('HTTP staff create rejects bad CSRF','session expired' in r.text.lower() and not db('SELECT id FROM ci_users WHERE email=?',[create['email']]))
@@ -78,6 +79,7 @@ def run_browser(env,browser):
     owner=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce');p=owner.new_page();errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(BASE+'/existing/admin/index.php?view=login');p.locator('[name=email]').fill('owner@example.invalid');p.locator('[name=password]').fill(OWNER);p.locator('form button').click();p.wait_for_url('**/admin/index.php?view=dashboard')
+    check_pipeline_browser(p)
     p.goto(url);p.screenshot(path=str(QA/'Administrators-Desktop.png'),full_page=True)
     check('Administrator desktop fits',p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
     p.set_viewport_size({'width':320,'height':800});p.screenshot(path=str(QA/'Administrators-Narrow.png'),full_page=True)

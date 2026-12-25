@@ -28,6 +28,48 @@ def chosen_form(session,url,action,field,value,changes):
             return session.post(urljoin(url,form.get('action') or url),data=data)
     raise AssertionError('No matching '+action+' form for '+str(value))
 
+def check_pipeline_after_staff_setup():
+    # The legacy fixture enables administrator access separately in staff_cases.
+    upgrade=BASE+'/existing/admin/index.php?view=studio-upgrade'
+    marker='pipeline_schema_version'
+    original=db('SELECT status,notes FROM ci_leads WHERE id=1')
+    planned,location,review=database_plan(admin,upgrade,[marker],soup,form_for)
+    check('Owner reviews only the pipeline migration before any history is created',
+          planned.status_code==303 and 'Review selected database updates' in review.text
+          and [node['value'] for node in form_for(review,'studio_database_apply').select('input[name="database_updates[]"]')]==[marker]
+          and not db("SHOW TABLES LIKE 'ci_lead_stage_history'"))
+    result=database_apply(admin,location,review,form_for,True)
+    check('Reviewed pipeline setup retains existing notes and starts with empty history',
+          'Database updates completed:' in result.text
+          and db("SELECT value FROM ci_settings WHERE name='pipeline_schema_version'")==[{'value':'1'}]
+          and db('SELECT status,notes FROM ci_leads WHERE id=1')==original
+          and not db('SELECT id FROM ci_lead_stage_history'))
+    pipeline=BASE+'/existing/admin/index.php?view=studio-pipeline'
+    for stage in ('contacted', 'qualified'):
+        chosen_form(admin,pipeline,'studio_pipeline','id',1,{'status':stage,'notes':'Saved pipeline note','follow_up':future_preference_date()})
+    check('Pipeline stage and notes persisted',db('SELECT status,notes FROM ci_leads WHERE id=1')[0]=={'status':'qualified','notes':'Saved pipeline note'})
+    submit(admin,BASE+'/existing/admin/index.php?view=lead&id=1','lead_save',{'status':'proposal','notes':'Legacy lead editor works'})
+    check('Lead editor records the next stage',db('SELECT status FROM ci_leads WHERE id=1')[0]['status']=='proposal')
+    check('Both inquiry editors retain the transition sequence',
+          db('SELECT from_stage,to_stage FROM ci_lead_stage_history WHERE lead_id=1 ORDER BY id')==
+          [{'from_stage':'new','to_stage':'contacted'},{'from_stage':'contacted','to_stage':'qualified'},
+           {'from_stage':'qualified','to_stage':'proposal'}])
+
+def check_pipeline_browser(p):
+    p.goto(BASE+'/existing/admin/index.php?view=studio-pipeline')
+    form=p.locator('form').filter(has=p.locator('[name=action][value=studio_pipeline]'))
+    form=form.filter(has=p.locator('[name=id][value="1"]'))
+    form.locator('[name=status]').select_option('proposal')
+    form.locator('[name=notes]').fill('Browser saved pipeline note.')
+    form.locator('button').click()
+    expect(form.locator('[name=notes]')).to_have_value('Browser saved pipeline note.')
+    check('Browser pipeline edit persisted',
+          db('SELECT status,notes FROM ci_leads WHERE id=1')[0]
+          =={'status':'proposal','notes':'Browser saved pipeline note.'})
+    check('Editing notes at the same stage adds no transition',
+          db('SELECT COUNT(*) AS n FROM ci_lead_stage_history WHERE lead_id=1')==[{'n':3}])
+
+
 def run_http(env):
     globals().update({key:env[key] for key in ['ROOT','WEB','BASE','QA','check','soup','token','form_data','form_for','submit','php','admin','alice','bob']})
     check('PHP acceptance worker is not root',os.geteuid()!=0)
@@ -63,15 +105,16 @@ def run_http(env):
     r=chosen_form(admin,history,'studio_restore_content','id',revision,{'confirm':'1'})
     check('Deliberate HTTP restore persists as history',db("SELECT value FROM ci_settings WHERE name='growth_intro'")[0]['value']=='Synthetic release acceptance introduction.')
     pipeline=BASE+'/existing/admin/index.php?view=studio-pipeline'
-    for stage in ('contacted', 'qualified'):
-        chosen_form(admin,pipeline,'studio_pipeline','id',1,{'status':stage,'notes':'Saved pipeline note','follow_up':'2026-12-01'})
-    check('Pipeline stage and notes persisted',db('SELECT status,notes FROM ci_leads WHERE id=1')[0]=={'status':'qualified','notes':'Saved pipeline note'})
-    submit(admin,BASE+'/existing/admin/index.php?view=lead&id=1','lead_save',{'status':'proposal','notes':'Legacy lead editor works'})
-    check('Lead editor records the next stage',db('SELECT status FROM ci_leads WHERE id=1')[0]['status']=='proposal')
-    check('Both inquiry editors retain the transition sequence',
-          db('SELECT from_stage,to_stage FROM ci_lead_stage_history WHERE lead_id=1 ORDER BY id')==
-          [{'from_stage':'new','to_stage':'contacted'},{'from_stage':'contacted','to_stage':'qualified'},
-           {'from_stage':'qualified','to_stage':'proposal'}])
+    original=db('SELECT status,notes FROM ci_leads WHERE id=1')
+    check('Legacy inquiry starts without optional history',
+          original==[{'status':'new','notes':'Original note'}]
+          and not db("SELECT value FROM ci_settings WHERE name='pipeline_schema_version'")
+          and not db("SHOW TABLES LIKE 'ci_lead_stage_history'"))
+    refused=chosen_form(admin,pipeline,'studio_pipeline','id',1,
+                        {'status':'contacted','notes':'Must be refused','follow_up':future_preference_date()})
+    check('Legacy pipeline rejects an unrecorded transition without changing the inquiry',
+          refused.status_code==200 and db('SELECT status,notes FROM ci_leads WHERE id=1')==original
+          and not db("SELECT value FROM ci_settings WHERE name='growth_follow_1'"))
     prices=BASE+'/existing/admin/index.php?view=studio-prices'
     p=form_data(form_for(admin.get(prices),'studio_prices'));p.pop('enabled',None);admin.post(prices,data=p)
     prospect=requests.Session();url=BASE+'/existing/index.php?page=estimate';r=prospect.get(url);calc=form_data(soup(r).select_one('[data-growth-form]'));calc.update(action='calculate',pages='7')
@@ -397,7 +440,6 @@ def run_browser(env,browser,fixture):
     p.set_viewport_size({'width':1440,'height':1000});p.goto(BASE+'/existing/admin/index.php?view=studio-content');form=p.locator('form').filter(has=p.locator('[name=setting_name][value=growth_intro]'));form.locator('[name=value]').fill('Browser-saved studio introduction.');form.locator('button').click();expect(form.locator('[name=value]')).to_have_value('Browser-saved studio introduction.');check('Browser content edit persisted',db("SELECT value FROM ci_settings WHERE name='growth_intro'")[0]['value']=='Browser-saved studio introduction.')
     p.goto(BASE+'/existing/admin/index.php?view=studio-prices');p.locator('[name=business_min]').fill('1000.00');p.locator('[name=enabled]').uncheck();p.get_by_role('button',name='Save price rules').click();expect(p.locator('[name=enabled]')).not_to_be_checked();check('Browser price-disabled state persisted',json.loads(db("SELECT value FROM ci_settings WHERE name='growth_prices'")[0]['value'])['enabled'] is False)
     public=owner.new_page();public.goto(BASE+'/existing/index.php?page=estimate');public.locator('[data-estimate]').click();expect(public.locator('[data-estimate-label]')).to_contain_text('scope your project together');check('Browser unpublished pricing offers consultation',True);public.close();p.locator('[name=enabled]').check();p.get_by_role('button',name='Save price rules').click();expect(p.locator('[name=enabled]')).to_be_checked()
-    p.goto(BASE+'/existing/admin/index.php?view=studio-pipeline');form=p.locator('form').filter(has=p.locator('[name=action][value=studio_pipeline]')).filter(has=p.locator('[name=id][value="1"]'));form.locator('[name=status]').select_option('proposal');form.locator('[name=notes]').fill('Browser saved pipeline note.');form.locator('button').click();expect(form.locator('[name=notes]')).to_have_value('Browser saved pipeline note.');check('Browser pipeline edit persisted',db('SELECT status,notes FROM ci_leads WHERE id=1')[0]=={'status':'proposal','notes':'Browser saved pipeline note.'})
     p.goto(BASE+'/existing/admin/index.php?view=studio-clients');form=p.locator('form').filter(has=p.locator('[name=action][value=studio_client]')).filter(has=p.locator('[name=id][value="0"]'));form.locator('[name=name]').fill('Browser-created synthetic client');form.locator('[name=email]').fill('admin-browser-client@example.invalid');form.locator('button').click();expect(p.locator('[name=email][value="admin-browser-client@example.invalid"]')).to_be_visible();check('Browser admin client create persisted',bool(db('SELECT id FROM ci_studio_clients WHERE email=?',['admin-browser-client@example.invalid'])))
     p.goto(BASE+'/existing/admin/index.php?view=studio-portfolio');before=db('SELECT COUNT(*) AS n FROM ci_media')[0]['n'];p.locator('[name=image]').set_input_files(str(ROOT/'site/images/icons/favicon.png'));p.get_by_role('button',name='Upload capture').click();expect(p.locator('.notice.success')).to_be_visible();p.wait_for_load_state('networkidle');check('Browser admin GD media upload persisted',db('SELECT COUNT(*) AS n FROM ci_media')[0]['n']==before+1)
     owner_unexpected=[r for r in owner_failed if not ((r['url'].startswith(BASE+'/existing/api/activity.php?audience=') or r['url']==BASE+'/existing/api/mail-notices.php') and r['failure']=='net::ERR_ABORTED' and r['status']==204)]

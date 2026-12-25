@@ -42,6 +42,12 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+HTTP_BASE = 'a5485f38632b350b1d77d1465667562a9eef3b46'
+HTTP_SEAL = 'tests/recovery_pipeline_http.json'
+HTTP_FILES = {
+    'tests/release_cases.py': 'a27fb69b481746f0dd6d7c3d99126543e7ae41cfef1ebe98c889765a45a72f7e',
+    'tests/staff_cases.py': '92ec87933cd630fac0422c5c2d446787e8489418f070e2a51975d62b285e4804',
+}
 PACKAGE_BASE = 'dde01945f0225d005663ef234ddb12efe84e8a34'
 PACKAGE_SEAL = 'tests/recovery_pipeline_package.json'
 PACKAGE_FILES = {
@@ -420,8 +426,12 @@ def validate_envelope(root):
     validate_proof_step(root, PIPELINE_MATRIX_BASE, PIPELINE_MIGRATION_BASE, PIPELINE_MIGRATION_SEAL,
                         {'M\t' + path for path in PIPELINE_MIGRATION_FILES})
     validate_proof_step(root, PACKAGE_BASE, PIPELINE_MATRIX_BASE, PIPELINE_MATRIX_SEAL, {'M\t' + PIPELINE_MATRIX})
-    validate_proof_step(root, source, PACKAGE_BASE, PACKAGE_SEAL,
+    validate_proof_step(root, HTTP_BASE, PACKAGE_BASE, PACKAGE_SEAL,
                         {'M\t' + path for path in PACKAGE_FILES})
+    validate_proof_step(root, source, HTTP_BASE, HTTP_SEAL, {'M\t' + path for path in HTTP_FILES})
+    for path, expected in HTTP_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Pipeline HTTP qualification differs from the reviewed source: ' + path)
     for path, expected in PACKAGE_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Pipeline package qualification differs from the reviewed source: ' + path)
@@ -533,6 +543,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(PACKAGE_FILES) | {PACKAGE_SEAL})
+    changed_paths.add(HTTP_SEAL)
     changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL, PIPELINE_MIGRATION_SEAL, PIPELINE_MATRIX_SEAL})
     changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL, PIPELINE_CSP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
