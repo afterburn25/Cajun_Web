@@ -25,8 +25,15 @@ $config=[
 ];
 $GLOBALS['cwp_config']=$config;
 if(all('SHOW TABLES'))throw new RuntimeException('Dashboard fixture requires an empty disposable database.');
-foreach(schema_statements('ci_') as $sql)db()->exec($sql);
-foreach(default_settings() as $key=>$value)save_setting($key,$value);
+$upgrade=getenv('CWP_PIPELINE_SCENARIO')==='upgrade';
+$schema=schema_statements('ci_');
+$settings=default_settings();
+if($upgrade){
+    // Reproduce an existing inquiry installation before the optional history migration.
+    unset($schema['lead_stage_history'],$settings['pipeline_schema_version']);
+}
+foreach($schema as $sql)db()->exec($sql);
+foreach($settings as $key=>$value)save_setting($key,$value);
 save_setting('email_mode','smtp');
 save_setting('email_configuration_generation',str_repeat('b',32));
 save_setting('staff_schema_version','1');
@@ -51,7 +58,7 @@ query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES 
 ]);
 query('INSERT INTO '.table('leads').' (reference,request_key,name,email,service,budget,timeline,message,consent,ip_hash,status,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[
     'CWP-PIPELINE',str_repeat('c',64),'River Studio','river@example.invalid','Website review','Flexible','Next month',
-    'Please review our portfolio.',1,str_repeat('a',64),'new','',$now,
+    'Please review our portfolio.',1,str_repeat('a',64),'new',$upgrade?'Preserve this existing inquiry note':'',$now,
 ]);
 file_put_contents(__DIR__.'/../test-runtime/config-fixture.php','<?php return '.var_export($config,true).';');
 echo json_encode(['passed'=>true,'scope'=>'Synthetic loopback dashboard fixture only'],JSON_THROW_ON_ERROR).PHP_EOL;

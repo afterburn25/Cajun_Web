@@ -42,6 +42,13 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+PIPELINE_UPGRADE_BASE = '004a2f6be6f7e36858317c38c3e08b910be70229'
+PIPELINE_UPGRADE_SEAL = 'tests/recovery_pipeline_upgrade.json'
+PIPELINE_UPGRADE_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml': 'f44063458238bbb9bf10c0577dcf5f9f6ec03ad9781582946c9a00b6232b3d6e',
+    'tests/admin_dashboard_installed.py': '90913eb42147e51e48fdf4a20dc8696474f8a622ca63a069abe82af8467c52b9',
+    'tests/admin_dashboard_installed_seed.php': '0bdcf42875379e761c17cca73ffdc61cdb6e12dbd9d758ad09a085668ab4116a',
+}
 PIPELINE_REGISTRY_BASE = '5e7de277c398d90057df5e93c5fa9ab2557a7559'
 PIPELINE_REGISTRY_SEAL = 'tests/recovery_pipeline_registry.json'
 PIPELINE_REGISTRY = 'tests/database_schema_view_policy.php'
@@ -387,12 +394,17 @@ def validate_envelope(root):
     validate_proof_step(root, PIPELINE_CAPTURE_BASE, PIPELINE_TEST_BASE, PIPELINE_TEST_SEAL, {'M\t' + PIPELINE_TEST})
     validate_proof_step(root, PIPELINE_CSP_BASE, PIPELINE_CAPTURE_BASE, PIPELINE_CAPTURE_SEAL, {'M\t' + PIPELINE_CAPTURE})
     validate_proof_step(root, PIPELINE_REGISTRY_BASE, PIPELINE_CSP_BASE, PIPELINE_CSP_SEAL, {'M\t' + PIPELINE_CAPTURE})
-    validate_proof_step(root, source, PIPELINE_REGISTRY_BASE, PIPELINE_REGISTRY_SEAL, {'M\t' + PIPELINE_REGISTRY})
+    validate_proof_step(root, PIPELINE_UPGRADE_BASE, PIPELINE_REGISTRY_BASE, PIPELINE_REGISTRY_SEAL, {'M\t' + PIPELINE_REGISTRY})
+    validate_proof_step(root, source, PIPELINE_UPGRADE_BASE, PIPELINE_UPGRADE_SEAL,
+                        {'M\t' + path for path in PIPELINE_UPGRADE_FILES})
+    for path, expected in PIPELINE_UPGRADE_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Pipeline upgrade evidence differs from reviewed source: ' + path)
     require(proof.digest(proof.actual_ordinary(root, PIPELINE_REGISTRY)) == PIPELINE_REGISTRY_DIGEST,
             'Pipeline registry view policy differs from reviewed source')
     require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_CSP_BASE + ':' + PIPELINE_CAPTURE))
             == PIPELINE_CAPTURE_DIGEST, 'Previous mobile evidence differs from reviewed source')
-    require(proof.digest(proof.actual_ordinary(root, PIPELINE_CAPTURE)) == PIPELINE_CSP_DIGEST,
+    require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_UPGRADE_BASE + ':' + PIPELINE_CAPTURE)) == PIPELINE_CSP_DIGEST,
             'Pipeline mobile evidence differs from reviewed source')
     require(proof.digest(proof.actual_ordinary(root, PIPELINE_TEST)) == PIPELINE_TEST_DIGEST,
             'Pipeline worker cache test differs from reviewed source')
@@ -412,7 +424,7 @@ def validate_envelope(root):
             expected = PIPELINE_CSP_DIGEST
         if path == PIPELINE_TEST:
             expected = PIPELINE_TEST_DIGEST
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_UPGRADE_BASE + ':' + path)) == expected,
                 'Pipeline qualification differs from the reviewed source: ' + path)
     inventory = 'site/install/inventory.generated.php'
     original = git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + inventory)
@@ -476,7 +488,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL})
+    changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL})
     changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL, PIPELINE_CSP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})

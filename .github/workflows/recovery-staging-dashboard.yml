@@ -1,7 +1,7 @@
 name: Recovery staging and dashboard qualification
 on:
   push:
-    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224, qualification/pipeline-history-20261225]
+    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224, qualification/pipeline-history-20261225, qualification/pipeline-upgrade-20261225]
 
 permissions:
   contents: read
@@ -14,10 +14,21 @@ jobs:
   dashboard:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {scenario: fresh, database: mariadb, image: 'mariadb:10.11'}
+          - {scenario: upgrade, database: mariadb, image: 'mariadb:10.11'}
+          - {scenario: upgrade, database: mysql, image: 'mysql:8.4'}
     services:
       mysql:
-        image: mariadb:10.11
+        image: ${{ matrix.image }}
         env:
+          MYSQL_ROOT_PASSWORD: disposable-recovery-root
+          MYSQL_DATABASE: cwp_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: disposable-recovery-fixture
           MARIADB_ROOT_PASSWORD: disposable-recovery-root
           MARIADB_DATABASE: cwp_test
           MARIADB_USER: cwp_test
@@ -25,9 +36,10 @@ jobs:
         ports:
           - 33306:3306
         options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-cmd="mysqladmin ping --silent"
           --health-interval=5s --health-timeout=5s --health-retries=12
     env:
+      CWP_PIPELINE_SCENARIO: ${{ matrix.scenario }}
       CWP_TEST_DATABASE: cwp_test
       CWP_TEST_HOST: 127.0.0.1
       CWP_TEST_PORT: 33306
@@ -55,6 +67,8 @@ jobs:
           mkdir -p qa test-runtime
           "$PHP_BINARY" tests/pipeline/run.php
           "$PHP_BINARY" tests/database_schema_registry_policy.php > qa/pipeline-registry.json
+          "$PHP_BINARY" tests/database_schema_view_policy.php > qa/pipeline-registry-view.json
+          "$PHP_BINARY" tests/database_schema_action_policy.php > qa/pipeline-registry-action.json
           "$PHP_BINARY" tests/admin_dashboard_contract.php
           "$PHP_BINARY" tests/admin_dashboard_graph_model.php
           "$PHP_BINARY" tests/admin_dashboard_installed_seed.php
@@ -67,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: dashboard-qualification-${{ github.sha }}
+          name: dashboard-qualification-${{ github.sha }}-${{ matrix.database }}-${{ matrix.scenario }}
           if-no-files-found: ignore
           path: |
             qa/admin-dashboard-installed/*.png

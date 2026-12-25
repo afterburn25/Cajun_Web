@@ -79,6 +79,43 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_pipeline_upgrade(page, root):
+    upgrade = root + '?view=studio-upgrade'
+    marker = 'pipeline_schema_version'
+    marker_sql = "SELECT value FROM ci_settings WHERE name='pipeline_schema_version'"
+    table_sql = "SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='ci_lead_stage_history'"
+    inquiry_sql = 'SELECT id,reference,status,notes FROM ci_leads WHERE id=1'
+    original = release_cases.db(inquiry_sql)
+    check('Existing inquiry has a private note and no pipeline storage',
+          original[0]['notes'] == 'Preserve this existing inquiry note'
+          and not release_cases.db(marker_sql) and not release_cases.db(table_sql))
+    page.goto(upgrade)
+    selection = page.locator('form:has(input[name=action][value=studio_database_plan])')
+    option = selection.locator('input[value=pipeline_schema_version]')
+    check('Owner must explicitly select the optional pipeline upgrade', not option.is_checked())
+    option.check()
+    with page.expect_navigation(wait_until='load'):
+        selection.locator('button').click()
+    review = page.locator('[data-database-review]')
+    check('Review binds only the selected migration and leaves storage untouched',
+          review.locator('input[name="database_updates[]"]').evaluate_all('rows => rows.map(row => row.value)') == [marker]
+          and not release_cases.db(table_sql) and not release_cases.db(marker_sql))
+    page.screenshot(path=str(QA / 'Pipeline-upgrade-review.png'), full_page=True)
+    review.locator('input[name=confirm]').check()
+    with page.expect_navigation(wait_until='load'):
+        review.locator('button').click()
+    check('Reviewed migration preserves the inquiry and creates empty history',
+          release_cases.db(marker_sql) == [{'value': '1'}] and release_cases.db(inquiry_sql) == original
+          and release_cases.db('SELECT id FROM ci_lead_stage_history') == [])
+    check('Applied pipeline storage is current and cannot be selected again',
+          page.locator('li[data-schema-state=current]').filter(has_text='Pipeline').count() == 1
+          and page.locator('input[value=pipeline_schema_version]').count() == 0)
+    check('Owner review and completion are recorded',
+          [row['action'] for row in release_cases.db(
+              "SELECT action FROM ci_audit WHERE action LIKE 'database.update.%' ORDER BY id")]
+          == ['database.update.started', 'database.update.completed'])
+
+
 def check_pipeline(browser):
     root = BASE + '/existing/admin/index.php'
     pipeline = root + '?view=studio-pipeline'
@@ -91,6 +128,8 @@ def check_pipeline(browser):
         page.locator('[name=password]').fill(OWNER)
         page.locator('form button').click()
         page.wait_for_url(root + '?view=dashboard')
+        if os.environ.get('CWP_PIPELINE_SCENARIO') == 'upgrade':
+            check_pipeline_upgrade(page, root)
         page.goto(pipeline)
         form = page.locator('form:has(input[name=action][value=studio_pipeline])')
         check('The new inquiry cannot skip to proposal',
