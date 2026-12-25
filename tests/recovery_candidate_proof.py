@@ -38,6 +38,56 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+OPS_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+OPS_SEAL = 'tests/recovery_operations.json'
+OPS_SOURCES = {
+    'site/admin/views/appointment.php': 'e19483b09e53b3a5277d4bfff2e49f07408cfefc',
+    'site/admin/views/appointment_settings.php': 'e19483b09e53b3a5277d4bfff2e49f07408cfefc',
+    'site/admin/views/appointments.php': 'e19483b09e53b3a5277d4bfff2e49f07408cfefc',
+    'site/admin/views/leads.php': 'f90b0a797f09d7905531cbbaa065aa132aa03e99',
+    'site/admin/views/mail_templates.php': '21667211b6d9d3c576300ee5dbd680d2577279d0',
+    'site/admin/views/security.php': 'd44c7d02520914bc9a453815ee5031b9deb07523',
+    'site/admin/views/tickets.php': '21667211b6d9d3c576300ee5dbd680d2577279d0',
+    'site/includes/layout/activity.php': 'd44c7d02520914bc9a453815ee5031b9deb07523',
+    'tests/admin_activity_cases.py': 'd44c7d02520914bc9a453815ee5031b9deb07523',
+    'tests/admin_activity_history_list_contract.php': 'd44c7d02520914bc9a453815ee5031b9deb07523',
+    'tests/admin_appointment_settings_view_contract.php': 'e19483b09e53b3a5277d4bfff2e49f07408cfefc',
+    'tests/admin_consultation_detail_view_contract.php': 'e19483b09e53b3a5277d4bfff2e49f07408cfefc',
+    'tests/admin_consultations_list_view_contract.php': 'e19483b09e53b3a5277d4bfff2e49f07408cfefc',
+    'tests/admin_email_template_list_contract.php': '21667211b6d9d3c576300ee5dbd680d2577279d0',
+    'tests/admin_leads_list_view_contract.php': 'f90b0a797f09d7905531cbbaa065aa132aa03e99',
+    'tests/admin_security_cases.py': 'd44c7d02520914bc9a453815ee5031b9deb07523',
+    'tests/admin_security_view_contract.php': 'd44c7d02520914bc9a453815ee5031b9deb07523',
+    'tests/admin_support_tickets_list_view_contract.php': '21667211b6d9d3c576300ee5dbd680d2577279d0',
+}
+OPS_VIEWS = {path for path in OPS_SOURCES if path.startswith('site/')}
+OPS_ADDED = set(OPS_SOURCES) - OPS_VIEWS
+OPS_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml': '6d5be06a7ca2f671fd6a9ead4ef495d915707877dc113c414d29734a607da46a',
+    'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
+    'site/admin/views/appointment_settings.php': 'af9ba71de5f10b8a39d0b99b5c5e0c443cc7630c2f3226f5de6e53590dd951ea',
+    'site/admin/views/appointments.php': 'ea6f0f471f4defc3de946d5d5835a0081a0de64be26b2e0e9e22757517dd469f',
+    'site/admin/views/leads.php': '67e5b95436b82b1ca9ba4dfefce4123adf7a03fb126f0a9096706ceabe93ab50',
+    'site/admin/views/mail_templates.php': '5a6a19142cacf4e53f3ee63eac2bbaae5e43ed72f99e6b582bdfaf48220be123',
+    'site/admin/views/security.php': '836ac93abef8dc631c113992d2dc2454b523bd4370eaf11b8ccf22327373addb',
+    'site/admin/views/tickets.php': 'bdb0a9e045aeb9cf6006f61ae668e0ffa7e736500a912456d8256f6fd56c8089',
+    'site/assets/css/admin.css': '2b697de86f602084dca6c45fa6f87febb0992c42aab62731606f03580e2508de',
+    'site/includes/layout/activity.php': '02b27078fb7727886197aea095a721aeae66e928d954652a0a8cc49c655f9eec',
+    'site/install/inventory.generated.php': 'd506d27d07efe33950b2a0548287b5a07f54458e87dad6398ece89e78f649625',
+    'tests/admin_activity_cases.py': '717e5fb15959b94290f1dad00348f5441f0fa4006421628fed8d326f82c4a812',
+    'tests/admin_activity_history_list_contract.php': '0c29608197ecb84575dad9b35af9511a2c7bfdbeab3607f6f6817e963f7492e1',
+    'tests/admin_appointment_settings_view_contract.php': 'e0647b5bca393abcaa5f39e564b8319df7fbc4c37e62c0adfc7f418e9ef3aef7',
+    'tests/admin_consultation_detail_view_contract.php': '772ac8449717632520dfdc4b4606f037acd4d1cb738ad1aa14921ae45207446c',
+    'tests/admin_consultations_list_view_contract.php': '1296a892b5ea496e9cc54e2cb92e35207a1aa2a08d7cdf42402408a23567ffb8',
+    'tests/admin_dashboard_installed.py': 'b093b1cb51b57e91b7e42ca59a08d7f4cab25db68b2a591ecf1b1eba36a53533',
+    'tests/admin_dashboard_installed_seed.php': 'b6295f68efc98e19bf9dd31cb33eac897bb57725bf5ac67125dcce89f973cc26',
+    'tests/admin_email_template_list_contract.php': '30fcd5d2e60c70edfc9b881362438dc2d9bd7f12e95c042305e1ad7d3a5ae5e1',
+    'tests/admin_leads_list_view_contract.php': '5a305d61196be50d68ec4132578392f6a05cab6261a07d6494dd3365fa7205e5',
+    'tests/admin_security_cases.py': '4612d4b59e88816af5f3df4d8bae25b56533779638715b5bf0717a96cab6ded7',
+    'tests/admin_security_view_contract.php': '6358559fa5dd1b0c416b22b31ba8c913023e2787479d9eff17c3ad3a58b9dfb9',
+    'tests/admin_support_tickets_list_view_contract.php': 'fa4235dc582263a09e0a6094fbaf27dc41a25547f7ec23c97b425bc50ff71773',
+    'tests/revisions/workflow_contract.py': '0c57635f79d7c9bc86ec2ce94082c292743bc19a9934111cae051ecb88bbdfff',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +232,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', OPS_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in OPS_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', OPS_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', OPS_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +377,33 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, OPS_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, OPS_BASE, OPS_SEAL,
+                        {('A' if path in OPS_ADDED else 'M') + '\t' + path
+                         for path in OPS_FILES})
+    for path, origin in OPS_SOURCES.items():
+        require(git(root, 'cat-file', 'blob', origin + ':' + path) == proof.actual_ordinary(root, path),
+                'Recovered source differs from its exact branch: ' + path)
+    for path, expected in OPS_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Operations qualification differs from the reviewed source: ' + path)
+    css = 'site/assets/css/admin.css'
+    for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', OPS_BASE + ':' + path)
+        for changed in ([css] if path == REVISION_CONTRACT else [css, *OPS_VIEWS]):
+            old = proof.digest(git(root, 'cat-file', 'blob', OPS_BASE + ':' + changed)).encode()
+            require(original.count(old) == 1, 'Missing original digest: ' + changed)
+            original = original.replace(old, OPS_FILES[changed].encode(), 1)
+        require(proof.actual_ordinary(root, path) == original,
+                'Only approved view and stylesheet digests may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', OPS_BASE + ':' + path)) == current
+                and (path in OPS_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +425,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(OPS_FILES) | {OPS_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

@@ -1,7 +1,7 @@
 name: Recovery staging and dashboard qualification
 on:
   push:
-    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224]
+    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224, qualification/admin-operations-20261225]
 
 permissions:
   contents: read
@@ -53,12 +53,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa test-runtime
+          "$PHP_BINARY" tests/admin_security_view_contract.php > qa/admin-security-view.json
+          "$PHP_BINARY" tests/admin_session_no_reentry.php > qa/admin-session-policy.json
+          "$PHP_BINARY" tests/admin_activity_history_list_contract.php
+          "$PHP_BINARY" tests/admin_consultations_list_view_contract.php
+          "$PHP_BINARY" tests/admin_consultation_detail_view_contract.php
+          "$PHP_BINARY" tests/admin_appointment_settings_view_contract.php
+          "$PHP_BINARY" tests/admin_leads_list_view_contract.php
+          "$PHP_BINARY" tests/admin_support_tickets_list_view_contract.php
+          "$PHP_BINARY" tests/admin_email_template_list_contract.php
           "$PHP_BINARY" tests/admin_dashboard_contract.php
           "$PHP_BINARY" tests/admin_dashboard_graph_model.php
           "$PHP_BINARY" tests/admin_dashboard_installed_seed.php
           "$RUNNER_TEMP/dashboard-venv/bin/python" -B tests/admin_dashboard_installed.py
           "$PHP_BINARY" tests/admin_email_configuration_native.php
           "$PHP_BINARY" tests/admin_dashboard_native.php
+          "$PHP_BINARY" tests/activity_native.php
+          "$PHP_BINARY" tests/appointments_native.php
           git diff --exit-code
           git diff --cached --exit-code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -69,6 +80,10 @@ jobs:
           path: |
             qa/admin-dashboard-installed/*.png
             qa/admin-dashboard-installed/*results.json
+            qa/activity-native-results.json
+            qa/admin-security-view.json
+            qa/admin-session-policy.json
+            qa/appointments-native-results.json
             qa/admin-email-configuration-native.json
 
   staging:

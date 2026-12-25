@@ -12,8 +12,28 @@ function activity_post(string $audience): never {
     }else throw new InvalidArgumentException('Unknown activity action.');
     flash($action==='activity_setup'?'Workspace activity is enabled. Existing updates start unread.':'Your activity read status was saved.');redirect(activity_url($audience));
 }
-function activity_form(string $audience,array $keys,string $state,string $label): void {
-    echo '<form method="post" action="'.esc(activity_url($audience)).'">'.csrf_field().'<input type="hidden" name="action" value="activity_mark"><input type="hidden" name="keys" value="'.esc(json_encode($keys,JSON_THROW_ON_ERROR)).'"><input type="hidden" name="state" value="'.esc($state).'"><button class="btn outline small">'.esc($label).'</button></form>';
+function activity_form(string $audience,array $keys,string $state,string $label,string $accessibleName=''): void {
+    echo '<form method="post" action="'.esc(activity_url($audience)).'">'.csrf_field().'<input type="hidden" name="action" value="activity_mark"><input type="hidden" name="keys" value="'.esc(json_encode($keys,JSON_THROW_ON_ERROR)).'"><input type="hidden" name="state" value="'.esc($state).'"><button class="btn outline small"'.($accessibleName!==''?' aria-label="'.esc($accessibleName).'"':'').'>'.esc($label).'</button></form>';
+}
+function activity_admin_history(array $feed,int $count,bool $unread): void {
+    $rows=is_array($feed['rows']??null)?$feed['rows']:[];
+    $next=is_string($feed['next']??null)?$feed['next']:'';
+    $labels=['progress'=>'Project updated','message'=>'Client message','file'=>'Private file added','review'=>'Review published','invoice'=>'Invoice issued','payment'=>'Payment history updated','release'=>'Website release published','decision'=>'Client review decision'];
+    echo '<section class="admin-card" aria-labelledby="project-updates-title"><div class="card-header"><div><h2 id="project-updates-title">Project updates</h2><p class="hint">Dated project changes, messages, reviews, files and client decisions. Opening an update keeps its personal read status until explicitly changed. All times are UTC.</p></div><span class="chip" aria-label="'.esc(($count>=100?'99 or more':(string)$count).' unread project updates').'">'.esc($count>=100?'99+':(string)$count).' UNREAD</span></div>';
+    echo '<div class="admin-toolbar"><nav aria-label="Project activity filter"><a class="btn outline small" href="'.esc(activity_url('admin')).'"'.(!$unread?' aria-current="page"':'').'>All updates</a><a class="btn outline small" href="'.esc(activity_url('admin',['filter'=>'unread'])).'"'.($unread?' aria-current="page"':'').'>Unread only</a></nav>';
+    if($rows)activity_form('admin',array_column($rows,'event_key'),'read','Mark visible project updates read');
+    echo '</div>';
+    if($rows){
+        echo '<div class="table-wrap" role="region" aria-labelledby="project-updates-caption" tabindex="0"><table><caption id="project-updates-caption">Saved project updates in this authorized view</caption><thead><tr><th scope="col">Status</th><th scope="col">Project update</th><th scope="col">Recorded (UTC)</th><th scope="col">Read control</th></tr></thead><tbody>';
+        foreach($rows as $row){$read=$row['read_at']!==null;$occurred=(string)$row['occurred_at'];$eventKey=(string)$row['event_key'];$kindLabel=$labels[$row['kind']];$eventName=$kindLabel.' for '.$row['project_title'].' recorded '.$occurred.' UTC ('.$eventKey.')';
+            echo '<tr data-event-key="'.esc($eventKey).'"><td data-label="Status"><span class="workspace-status">'.($read?'Read':'Unread').'</span></td><td data-label="Project update"><span class="eyebrow">'.esc($kindLabel).'</span><a class="row-link" href="'.esc(activity_url('admin',['open'=>$eventKey])).'" aria-label="'.esc('Open '.$eventName).'">'.esc($row['project_title']).'</a>';
+            if($row['item_title']!=='')echo '<small>'.esc($row['item_title']).'</small>';
+            echo '</td><td data-label="Recorded (UTC)"><time datetime="'.esc(str_replace(' ','T',$occurred).'Z').'">'.esc($occurred).' UTC</time></td><td data-label="Read control">';activity_form('admin',[$eventKey],$read?'unread':'read',$read?'Mark unread':'Mark read',($read?'Mark unread: ':'Mark read: ').$eventName);echo '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }else admin_component_empty_state($unread?'No unread project updates in this view':'No project updates in this view',$unread?'This page contains no unread project updates. Newer or older authorized pages may contain other activity.':'This page contains no authorized project updates. Newer or older pages may contain other activity.');
+    if($next!=='')echo '<div class="pagination"><span>Showing the newest authorized project updates in this view.</span><a href="'.esc(activity_url('admin',['filter'=>$unread?'unread':'all','before'=>$next])).'">Older updates →</a></div>';
+    echo '</section>';
 }
 function activity_render(string $audience,string $error=''): never {
     header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer');
@@ -37,22 +57,25 @@ function activity_render(string $audience,string $error=''): never {
         activity_actor($audience);
         if(isset($_GET['open']))redirect(activity_destination($audience,is_string($_GET['open'])?$_GET['open']:''));
         $unread=($_GET['filter']??'')==='unread';$before=is_string($_GET['before']??null)?$_GET['before']:'';
-        $feed=activity_feed($audience,$unread,$before);$count=workspace_activity_summary($audience)['count'];
+        $feed=activity_feed($audience,$unread,$before);$count=activity_count($audience);
     }catch(PDOException $e){report_error($e);fail_page('Workspace activity is temporarily unavailable. Your project records are unchanged.',503);}
     catch(InvalidArgumentException|RuntimeException){fail_page('Activity unavailable. Sign in with an authorized account or return to the activity center and refresh.',403);}
     if($audience==='admin')admin_head('Workspace activity','activity',staff_require('clients.manage'));
     else{site_head('Workspace activity','portal');echo '<section class="section"><div class="container"><span class="eyebrow">YOUR PROJECT UPDATES</span><h1>Workspace activity</h1><p><a href="'.esc(studio_url()).'">← All projects</a></p>';show_flash();}
     if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
     if($ticketFeed!==null)support_tickets_activity_section($audience,$ticketFeed);
-    echo '<h2>Project updates</h2><p>Dated project changes, messages, reviews, files'.($audience==='client'?', invoices, payments and website releases':' and client decisions').'. Opening an update keeps its read status until you change it. All times are UTC.</p><div class="activity-toolbar"><strong>'.($count>=100?'99+':$count).' unread</strong><nav aria-label="Activity filter"><a href="'.esc(activity_url($audience)).'"'.(!$unread?' aria-current="page"':'').'>All updates</a><a href="'.esc(activity_url($audience,['filter'=>'unread'])).'"'.($unread?' aria-current="page"':'').'>Unread</a></nav>';
-    if($feed['rows'])activity_form($audience,array_column($feed['rows'],'event_key'),'read','Mark visible project updates read');echo '</div><div class="activity-list">';
-    $labels=['progress'=>'Project updated','message'=>$audience==='client'?'Studio message':'Client message','file'=>'Private file added','review'=>'Review published','invoice'=>'Invoice issued','payment'=>'Payment history updated','release'=>'Website release published','decision'=>'Client review decision'];
-    foreach($feed['rows'] as $r){$read=$r['read_at']!==null;
-        echo '<article class="workspace-card activity-item" data-event-key="'.esc($r['event_key']).'"><div><span class="workspace-status">'.($read?'Read':'Unread').'</span><span class="eyebrow">'.esc($labels[$r['kind']]).'</span><h2><a href="'.esc(activity_url($audience,['open'=>$r['event_key']])).'">'.esc($r['project_title']).'</a></h2>';
-        if($r['item_title']!=='')echo '<p>'.esc($r['item_title']).'</p>';
-        echo '<time>'.esc($r['occurred_at']).' UTC</time></div>';activity_form($audience,[$r['event_key']],$read?'unread':'read',$read?'Mark unread':'Mark read');echo '</article>';
+    if($audience==='admin')activity_admin_history($feed,$count,$unread);
+    else{
+        echo '<h2>Project updates</h2><p>Dated project changes, messages, reviews, files'.($audience==='client'?', invoices, payments and website releases':' and client decisions').'. Opening an update keeps its read status until you change it. All times are UTC.</p><div class="activity-toolbar"><strong>'.($count>=100?'99+':$count).' unread</strong><nav aria-label="Activity filter"><a href="'.esc(activity_url($audience)).'"'.(!$unread?' aria-current="page"':'').'>All updates</a><a href="'.esc(activity_url($audience,['filter'=>'unread'])).'"'.($unread?' aria-current="page"':'').'>Unread</a></nav>';
+        if($feed['rows'])activity_form($audience,array_column($feed['rows'],'event_key'),'read','Mark visible project updates read');echo '</div><div class="activity-list">';
+        $labels=['progress'=>'Project updated','message'=>$audience==='client'?'Studio message':'Client message','file'=>'Private file added','review'=>'Review published','invoice'=>'Invoice issued','payment'=>'Payment history updated','release'=>'Website release published','decision'=>'Client review decision'];
+        foreach($feed['rows'] as $r){$read=$r['read_at']!==null;
+            echo '<article class="workspace-card activity-item" data-event-key="'.esc($r['event_key']).'"><div><span class="workspace-status">'.($read?'Read':'Unread').'</span><span class="eyebrow">'.esc($labels[$r['kind']]).'</span><h2><a href="'.esc(activity_url($audience,['open'=>$r['event_key']])).'">'.esc($r['project_title']).'</a></h2>';
+            if($r['item_title']!=='')echo '<p>'.esc($r['item_title']).'</p>';
+            echo '<time>'.esc($r['occurred_at']).' UTC</time></div>';activity_form($audience,[$r['event_key']],$read?'unread':'read',$read?'Mark unread':'Mark read');echo '</article>';
+        }
+        if(!$feed['rows'])echo '<section class="workspace-card"><h2>'.($unread?'You’re all caught up.':'No updates yet.').'</h2><p>New project activity will appear here.</p></section>';
+        echo '</div>';if($feed['next']!=='')echo '<p><a class="btn outline" href="'.esc(activity_url($audience,['filter'=>$unread?'unread':'all','before'=>$feed['next']])).'">Older updates →</a></p>';
     }
-    if(!$feed['rows'])echo '<section class="workspace-card"><h2>'.($unread?'You’re all caught up.':'No updates yet.').'</h2><p>New project activity will appear here.</p></section>';
-    echo '</div>';if($feed['next']!=='')echo '<p><a class="btn outline" href="'.esc(activity_url($audience,['filter'=>$unread?'unread':'all','before'=>$feed['next']])).'">Older updates →</a></p>';
     if($audience==='admin')admin_foot();else{echo '</div></section>';site_foot(false);}exit;
 }
