@@ -127,6 +127,19 @@ def check_viewport(page, name, screenshot):
     check(name if fits else name + ' ' + str(bounds), fits)
 
 
+def check_mobile_labels(table, name):
+    check(name + ' mobile labels match column headings', table.evaluate('''region => {
+        const headers = [...region.querySelectorAll('thead th')].map(th => th.textContent.trim());
+        const cells = [...region.querySelectorAll('tbody td')];
+        return headers.length > 0 && cells.length > 0 && cells.every((cell, index) => {
+            const label = cell.dataset.label;
+            const style = getComputedStyle(cell, '::before');
+            return label === headers[index % headers.length] && style.display === 'block'
+                && style.content === JSON.stringify(label);
+        });
+    }'''))
+
+
 def check_consultation_views(browser):
     from playwright.sync_api import expect
     from staff_cases import OWNER
@@ -161,6 +174,7 @@ def check_consultation_views(browser):
             page.set_viewport_size({'width':width,'height':900})
             check_viewport(page, 'Consultation list fits '+label, 'Consultation-List-'+label+'.png')
             if width < 900:
+                check_mobile_labels(table, 'Consultation '+label)
                 check('All appointment fields fit '+label, table.evaluate('''region =>
                     region.scrollWidth <= region.clientWidth + 1 &&
                     [...region.querySelectorAll('td, a')].every(field =>
@@ -229,6 +243,8 @@ def check_inquiries(browser):
                     .map(a => a.finished.catch(() => {})));
             }''')
             page.screenshot(path=str(QA / ('Inquiries-'+label+'.png')), full_page=True)
+            if width < 900:
+                check_mobile_labels(table, 'Inquiry '+label)
             check('Inquiry queue fits '+label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                   and table.evaluate('''region => region.scrollWidth <= region.clientWidth + 1 &&
                       [...region.querySelectorAll('td, a')].every(cell => cell.scrollWidth <= cell.clientWidth + 1)'''))
@@ -293,6 +309,8 @@ def check_queues(browser):
                 check(f'{view} fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                       and table.evaluate('''region => region.scrollWidth <= region.clientWidth + 1 &&
                           [...region.querySelectorAll('td, a')].every(cell => cell.scrollWidth <= cell.clientWidth + 1)'''))
+                if width < 900:
+                    check_mobile_labels(table, f'{view} {width}')
                 if view == 'mail-templates' and width < 900:
                     check(f'Template caption spans the table at {width}', table.evaluate('''region => {
                         const caption = region.querySelector('caption');

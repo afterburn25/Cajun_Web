@@ -46,12 +46,12 @@ else: ?>
     <caption class="sr-only" id="inquiry-table-caption">Saved inquiries, requested projects, statuses and notification outcomes</caption>
     <thead><tr><th scope="col">Name / Business</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Notification</th><th scope="col">Received</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody><?php foreach($rows as $l):?><tr>
-        <td><strong><?=esc($l['name'])?></strong><small><?=esc($l['company']?:$l['email'])?></small></td>
-        <td><?=esc($l['service'])?><small><?=esc($l['budget'])?></small></td>
-        <td><?=badge($l['status'])?></td>
-        <td><?=badge($l['notification_status'])?></td>
-        <td><?=esc(format_date($l['created_at']))?></td>
-        <td><a class="row-link" href="<?=esc(admin_url('lead',['id'=>$l['id']]))?>" aria-label="Open inquiry from <?=esc($l['name'])?>, record <?=esc($l['id'])?>">Open ↗</a></td>
+        <td data-label="Name / Business"><strong><?=esc($l['name'])?></strong><small><?=esc($l['company']?:$l['email'])?></small></td>
+        <td data-label="Project"><?=esc($l['service'])?><small><?=esc($l['budget'])?></small></td>
+        <td data-label="Status"><?=badge($l['status'])?></td>
+        <td data-label="Notification"><?=badge($l['notification_status'])?></td>
+        <td data-label="Received"><?=esc(format_date($l['created_at']))?></td>
+        <td data-label="Actions"><a class="row-link" href="<?=esc(admin_url('lead',['id'=>$l['id']]))?>" aria-label="Open inquiry from <?=esc($l['name'])?>, record <?=esc($l['id'])?>">Open ↗</a></td>
     </tr><?php endforeach;?></tbody>
 </table></div>
 <nav class="pagination" aria-label="Inquiry pages"><span><?=$countLabel?> · Page <?=$pg?> of <?=$pages?></span><?php if($pg>1):?><a href="<?=esc(admin_url('leads',['status'=>$status,'q'=>$search,'p'=>$pg-1]))?>">← Previous</a><?php endif;if($pg<$pages):?><a href="<?=esc(admin_url('leads',['status'=>$status,'q'=>$search,'p'=>$pg+1]))?>">Next →</a><?php endif;?></nav>

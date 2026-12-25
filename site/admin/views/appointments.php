@@ -23,11 +23,11 @@ $visible=array_slice($rows,0,25);$requested=count(array_filter($visible,static f
     <caption class="sr-only">Consultation appointments matching the selected filters</caption>
     <thead><tr><th scope="col">Prospect</th><th scope="col">Appointment</th><th scope="col">Status</th><th scope="col">Inquiry</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody><?php foreach ($visible as $row): ?><tr>
-        <td><strong><?=esc($row['name'])?></strong><small><?=esc($row['email'])?></small></td>
-        <td><?=esc(appointments_label((int)$row['starts_at'],(int)$row['ends_at'],$row['timezone']))?><small><?=esc($row['timezone'])?></small></td>
-        <td><?=badge($row['status'])?></td>
-        <td><?=esc($row['reference'])?></td>
-        <td><a class="row-link" href="<?=esc(admin_url('consultation',['id'=>$row['lead_id']]))?>" aria-label="Open consultation for <?=esc($row['name'])?>, inquiry <?=esc($row['reference'])?>">Open ↗</a></td>
+        <td data-label="Prospect"><strong><?=esc($row['name'])?></strong><small><?=esc($row['email'])?></small></td>
+        <td data-label="Appointment"><?=esc(appointments_label((int)$row['starts_at'],(int)$row['ends_at'],$row['timezone']))?><small><?=esc($row['timezone'])?></small></td>
+        <td data-label="Status"><?=badge($row['status'])?></td>
+        <td data-label="Inquiry"><?=esc($row['reference'])?></td>
+        <td data-label="Actions"><a class="row-link" href="<?=esc(admin_url('consultation',['id'=>$row['lead_id']]))?>" aria-label="Open consultation for <?=esc($row['name'])?>, inquiry <?=esc($row['reference'])?>">Open ↗</a></td>
     </tr><?php endforeach; ?></tbody>
 </table></div>
 <?php endif; ?>

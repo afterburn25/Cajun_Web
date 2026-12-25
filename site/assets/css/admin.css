@@ -294,7 +294,7 @@
         text-align: left;
         padding: 12px;
     }
-    .admin-body [aria-labelledby="email-template-list-caption"] td[data-label]::before {
+    .admin-body :is([aria-label="Consultation appointments"], [aria-labelledby="inquiry-table-caption"], [aria-labelledby="ticket-queue-title"], [aria-labelledby="email-template-list-caption"]) td[data-label]::before {
         content: attr(data-label);
         display: block;
         font-size: var(--admin-type-small);

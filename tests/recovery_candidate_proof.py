@@ -66,6 +66,17 @@ OPS_CHECKS = 'fb1270fe7ab6343af5878a50a581d055fddf1974'
 OPS_FIX_SEAL = 'tests/recovery_operations_fixture.json'
 OPS_BROWSER = 'tests/admin_dashboard_installed.py'
 OPS_BROWSER_HASH = '2752735e76fde2cdd35b84eb927d71eeb7f35e846836b53b366eb6d2e3bd29a6'
+FIELD_BASE = 'f8034f06a1f859dfeac1cfe3196aff5ddcc812da'
+FIELD_SEAL = 'tests/recovery_operations_labels.json'
+FIELD_FILES = {
+    'site/assets/css/admin.css': 'bd83158cf0e6ce062402a5f51f3ac90cd49d8f8f9b4513759815be9428f8251d',
+    'site/install/inventory.generated.php': '68fe8b26133e9e4b4732fc324f60a3b11b13bd1cb0c550111277d611a0401bbb',
+    'tests/revisions/workflow_contract.py': 'cc5b80e364c128b91e4b858ffceb1cacd99adf107503d94fa08bfab0acc145c2',
+    'tests/admin_dashboard_installed.py': 'b156ddbac4afb3e9c2ecdb042308de30c9f2d44cd79a494be22830cd8862b680',
+    'site/admin/views/tickets.php': '94363d0fc060da5f2a29d50daac43a8e2b2bf699e9feb1df86f33ed177d7be1a',
+    'site/admin/views/appointments.php': '66369ea4313b014a77a111e1038d3b8f47b75db92dcffda1cef125550237f395',
+    'site/admin/views/leads.php': '3e1366828852ae175ff970ce7dd060fd28a59f30fa011bf4a2d0a957c400930c',
+}
 FILTER_BASE = '3d3f5d556089f24f0aa4c70f83813f9d386c1da4'
 FILTER_SEAL = 'tests/recovery_operations_filter.json'
 FILTER_HASH = 'ec74a1eb80c6f3752c93ce0d0504cb97304b3aa74b8a6da2b7c079991d30bd3c'
@@ -399,18 +410,23 @@ def validate_envelope(root):
                          for path in OPS_FILES})
     validate_proof_step(root, FILTER_BASE, CAPTION_BASE, CAPTION_SEAL,
                         {'M\t' + path for path in CAPTION_FILES})
-    validate_proof_step(root, source, FILTER_BASE, FILTER_SEAL, {'M\t' + OPS_BROWSER})
-    require(proof.digest(proof.actual_ordinary(root, OPS_BROWSER)) == FILTER_HASH,
+    validate_proof_step(root, FIELD_BASE, FILTER_BASE, FILTER_SEAL, {'M\t' + OPS_BROWSER})
+    validate_proof_step(root, source, FIELD_BASE, FIELD_SEAL, {'M\t' + path for path in FIELD_FILES})
+    for path, expected in FIELD_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Field labels differ from the reviewed source: ' + path)
+    require(proof.digest(git(root, 'cat-file', 'blob', FIELD_BASE + ':' + OPS_BROWSER)) == FILTER_HASH,
             'Filter qualification differs from the reviewed source')
     for path, expected in CAPTION_FILES.items():
         if path == OPS_BROWSER:
             require(proof.digest(git(root, 'cat-file', 'blob', FILTER_BASE + ':' + path)) == expected,
                     'Original caption check differs from the reviewed source')
             continue
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', FIELD_BASE + ':' + path)) == expected,
                 'Caption qualification differs from the reviewed source: ' + path)
     for path, origin in OPS_SOURCES.items():
-        require(git(root, 'cat-file', 'blob', origin + ':' + path) == proof.actual_ordinary(root, path),
+        require(git(root, 'cat-file', 'blob', origin + ':' + path) == git(root, 'cat-file', 'blob', FIELD_BASE + ':' + path)
+                and (path in FIELD_FILES or git(root, 'cat-file', 'blob', origin + ':' + path) == proof.actual_ordinary(root, path)),
                 'Recovered source differs from its exact branch: ' + path)
     validate_proof_step(root, CAPTION_BASE, OPS_CHECKS, OPS_FIX_SEAL, {'M\t' + OPS_BROWSER})
     for path, expected in OPS_FILES.items():
@@ -431,8 +447,16 @@ def validate_envelope(root):
                 'Only approved view and stylesheet digests may change: ' + path)
         old = OPS_FILES[css].encode()
         require(original.count(old) == 1
-                and proof.actual_ordinary(root, path) == original.replace(old, CAPTION_FILES[css].encode(), 1),
+                and git(root, 'cat-file', 'blob', FIELD_BASE + ':' + path)
+                == original.replace(old, CAPTION_FILES[css].encode(), 1),
                 'Only the caption stylesheet digest may change: ' + path)
+        original = git(root, 'cat-file', 'blob', FIELD_BASE + ':' + path)
+        for changed in ([css] if path == REVISION_CONTRACT else [css, *(OPS_VIEWS & FIELD_FILES.keys())]):
+            old = proof.digest(git(root, 'cat-file', 'blob', FIELD_BASE + ':' + changed)).encode()
+            require(original.count(old) == 1, 'Missing preceding field digest: ' + changed)
+            original = original.replace(old, FIELD_FILES[changed].encode(), 1)
+        require(proof.actual_ordinary(root, path) == original,
+                'Only the labelled views and stylesheet digests may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
@@ -461,7 +485,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL, FILTER_SEAL})
+    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL, FILTER_SEAL, FIELD_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
