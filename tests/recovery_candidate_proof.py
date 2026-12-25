@@ -31,7 +31,17 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/admin-activity-20261225'
+BRANCH = 'qualification/admin-security-activity-20261225'
+ADMIN_BASE = '45db05e6031ba5850dbf3ad8efe40e387e090740'
+ADMIN_SEAL = 'tests/recovery_admin_combined.json'
+ADMIN_FILES = {
+    'site/admin/views/security.php': '836ac93abef8dc631c113992d2dc2454b523bd4370eaf11b8ccf22327373addb',
+    'site/install/inventory.generated.php': '4febd3c3ffb93f09668271e9119bc6b5c43f0382578c758f999ff7cf0caef3ba',
+    'tests/admin_security_cases.py': '4612d4b59e88816af5f3df4d8bae25b56533779638715b5bf0717a96cab6ded7',
+    'tests/admin_security_view_contract.php': '6358559fa5dd1b0c416b22b31ba8c913023e2787479d9eff17c3ad3a58b9dfb9',
+    'tests/admin_dashboard_installed.py': 'd46a1d6890ee7bb7b094717a93b3bb86038e45a233815a5a4f561671d3dcb0d1',
+    '.github/workflows/recovery-staging-dashboard.yml': '00be2f0013c4a58437234b25b5ceed5cc7d0f148d2aa0085e83c23a8a3aa450a',
+}
 ACTIVITY_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 ACTIVITY_PARENT = '6067fa0eab0133a2a0e2825bb85269771ceed9c5'
 ACTIVITY_VIEW = '2c10f72aa37a32aacb21d2d939c27c6463441162'
@@ -203,7 +213,8 @@ def validate_layout(root, head):
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
                 and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', ACTIVITY_BASE + ':' + path) == retained)
-                and (path in RELEASE_FILES or path in ACTIVITY_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or path in ACTIVITY_FILES
+                     or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
     current_css = proof.digest(git(root, 'cat-file', 'blob', ACTIVITY_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
@@ -359,14 +370,29 @@ def validate_envelope(root):
     validate_proof_step(root, RESPONSIVE_BASE, ACTIVITY_PARENT, ACTIVITY_SEAL,
                         {'A\ttests/admin_activity_cases.py', 'M\ttests/admin_dashboard_installed.py',
                          'M\t.github/workflows/recovery-staging-dashboard.yml'})
-    validate_proof_step(root, source, RESPONSIVE_BASE, RESPONSIVE_SEAL,
+    validate_proof_step(root, ADMIN_BASE, RESPONSIVE_BASE, RESPONSIVE_SEAL,
                         {'M\t' + path for path in RESPONSIVE_FILES})
-    for path, expected in RESPONSIVE_FILES.items():
+    additions = {'tests/admin_security_cases.py', 'tests/admin_security_view_contract.php'}
+    validate_proof_step(root, source, ADMIN_BASE, ADMIN_SEAL,
+                        {('A' if path in additions else 'M') + '\t' + path for path in ADMIN_FILES})
+    for path, expected in ADMIN_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Combined administration source differs from the reviewed bytes: ' + path)
+    security = 'site/admin/views/security.php'
+    previous_security = proof.digest(git(root, 'cat-file', 'blob', ADMIN_BASE + ':' + security)).encode()
+    previous_inventory = git(root, 'cat-file', 'blob', ADMIN_BASE + ':' + inventory)
+    require(previous_inventory.count(previous_security) == 1
+            and proof.actual_ordinary(root, inventory)
+            == previous_inventory.replace(previous_security, ADMIN_FILES[security].encode(), 1),
+            'Only the account security view hash may change in the activity installer')
+    for path, expected in RESPONSIVE_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', ADMIN_BASE + ':' + path)) == expected
+                and (path in ADMIN_FILES or proof.digest(proof.actual_ordinary(root, path)) == expected),
                 'Activity layout differs from the tested source: ' + path)
     for path, expected in ACTIVITY_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', RESPONSIVE_BASE + ':' + path)) == expected
-                and (path in RESPONSIVE_FILES or proof.digest(proof.actual_ordinary(root, path)) == expected),
+                and (path in RESPONSIVE_FILES or path in ADMIN_FILES
+                     or proof.digest(proof.actual_ordinary(root, path)) == expected),
                 'Activity recovery differs from the reviewed source: ' + path)
     old = proof.digest(git(root, 'cat-file', 'blob', ACTIVITY_BASE + ':' + view)).encode()
     previous = git(root, 'cat-file', 'blob', ACTIVITY_BASE + ':' + inventory)
@@ -378,7 +404,7 @@ def validate_envelope(root):
     new_css = RESPONSIVE_FILES[css].encode()
     for path in (inventory, REVISION_CONTRACT):
         prior = git(root, 'cat-file', 'blob', RESPONSIVE_BASE + ':' + path)
-        require(prior.count(old_css) == 1 and proof.actual_ordinary(root, path) == prior.replace(old_css, new_css, 1),
+        require(prior.count(old_css) == 1 and git(root, 'cat-file', 'blob', ADMIN_BASE + ':' + path) == prior.replace(old_css, new_css, 1),
                 'Only the activity stylesheet digest may change: ' + path)
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
@@ -410,6 +436,7 @@ def validate_envelope(root):
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update(set(ACTIVITY_FILES) | {ACTIVITY_SEAL, RESPONSIVE_SEAL})
+    changed_paths.update(set(ADMIN_FILES) | {ADMIN_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})

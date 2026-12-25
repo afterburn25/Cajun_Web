@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
 from admin_activity_cases import run_activity
+from admin_security_cases import run_security
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,6 +117,7 @@ def main():
                     }
                     run_browser(env, browser)
                     run_activity(env, browser)
+                    run_security(env, browser)
                 finally:
                     browser.close()
         except Exception as exception:
