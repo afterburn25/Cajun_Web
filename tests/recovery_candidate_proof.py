@@ -37,6 +37,15 @@ NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
 NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
+QUALIFICATION_HEAD = '571e180649b0ec71aef03de12d687d13b080cc43'
+SIBLING_SEAL = 'tests/recovery_sibling_sources.json'
+SIBLING_TREES = {
+    'af431625188e1598b2f4822b3e353d33bc5036ba': '50b0f249a9cd6b9bdcb2b4fd60fb17d3aeeb11c9',
+    '4c1dc79f90152ec0da34b7c5e30d8022fe8a62dc': '5a26c5aa07f5d36a1beebba87b15e89d5f8e7d56',
+    '57dcdabb4e10a22877e218bf1c87f8ca2a855e11': '23418a7c01a88dee25cf539d5ecc6b46988abc00',
+    '41ad5816dac2a2fb1c31d1b8c27525b3f6ab91ef': 'a78f6bcee0f256798c194c3fe3ebc6dbc2b67da6',
+    '5228ebbaf25b13f8d9601e55b54f3feb491f5332': '2d1b76d0c310205c7b161790b937e7e14b239d92',
+}
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
 PROVIDER_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PROVIDER_SEAL = 'tests/recovery_provider.json'
@@ -146,22 +155,23 @@ def strict_json(data):
     return proof.strict_json_loads(data)
 
 
-def ensure_access_history(root):
+def ensure_access_history(root, target=ACCESS_HEAD):
     """Fetch only the pinned sibling commit when the checkout lacks its objects."""
-    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', ACCESS_HEAD + '^{commit}'],
+    require(target == ACCESS_HEAD or target in SIBLING_TREES, 'Unapproved sibling proof commit')
+    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', target + '^{commit}'],
                              cwd=root, capture_output=True)
     if present.returncode == 0:
         return
     require(proof.github_origin(git(root, 'remote', 'get-url', 'origin').decode().strip()),
-            'Unreviewed accessibility proof origin')
+            'Unreviewed sibling proof origin')
     before = proof.raw_history_state(root)
     result = subprocess.run(
         ['git', '--no-replace-objects', 'fetch', '--no-tags', '--no-write-fetch-head',
-         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, ACCESS_HEAD],
+         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, target],
         cwd=root, capture_output=True, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
     require(proof.raw_history_state(root) == before,
-            'Accessibility fetch changed checkout, refs, index or source')
-    require(result.returncode == 0, 'Could not retrieve the exact accessibility proof commit')
+            'Sibling fetch changed checkout, refs, index or source')
+    require(result.returncode == 0, 'Could not retrieve the exact sibling proof commit')
 
 
 def validate_layout(root, head):
@@ -320,6 +330,11 @@ def validate_envelope(root):
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
     source = checkout_source(root, head)
+    validate_proof_step(root, source, QUALIFICATION_HEAD, SIBLING_SEAL, set())
+    for target, tree in SIBLING_TREES.items():
+        ensure_access_history(root, target)
+        require(sha(root, target + '^{tree}') == tree, 'Recovered source tree differs: ' + target)
+    source = QUALIFICATION_HEAD
     validate_layout(root, LAYOUT_HEAD)
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
@@ -397,6 +412,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.add(SIBLING_SEAL)
     changed_paths.update(set(PROVIDER_FILES) | {PROVIDER_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
