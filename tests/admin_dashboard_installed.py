@@ -338,11 +338,11 @@ def main():
                     run_browser(env, browser)
                     env.update(ROOT=ROOT, WEB=WEB_ROOT, php=php, soup=soup, token=token,
                                form_data=form_data, form_for=form_for)
+                    run_activity(env, browser)
                     check_inquiries(browser)
                     run_appointments(env, browser)
                     check_consultation_views(browser)
                     check_queues(browser)
-                    run_activity(env, browser)
                     run_security(env, browser)
                 finally:
                     browser.close()

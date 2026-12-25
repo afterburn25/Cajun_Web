@@ -62,6 +62,10 @@ OPS_SOURCES = {
 }
 OPS_VIEWS = {path for path in OPS_SOURCES if path.startswith('site/')}
 OPS_ADDED = set(OPS_SOURCES) - OPS_VIEWS
+OPS_CHECKS = 'fb1270fe7ab6343af5878a50a581d055fddf1974'
+OPS_FIX_SEAL = 'tests/recovery_operations_fixture.json'
+OPS_BROWSER = 'tests/admin_dashboard_installed.py'
+OPS_BROWSER_HASH = '2752735e76fde2cdd35b84eb927d71eeb7f35e846836b53b366eb6d2e3bd29a6'
 OPS_FILES = {
     '.github/workflows/recovery-staging-dashboard.yml': '6d5be06a7ca2f671fd6a9ead4ef495d915707877dc113c414d29734a607da46a',
     'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
@@ -379,13 +383,18 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, OPS_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, OPS_BASE, OPS_SEAL,
+    validate_proof_step(root, OPS_CHECKS, OPS_BASE, OPS_SEAL,
                         {('A' if path in OPS_ADDED else 'M') + '\t' + path
                          for path in OPS_FILES})
     for path, origin in OPS_SOURCES.items():
         require(git(root, 'cat-file', 'blob', origin + ':' + path) == proof.actual_ordinary(root, path),
                 'Recovered source differs from its exact branch: ' + path)
+    validate_proof_step(root, source, OPS_CHECKS, OPS_FIX_SEAL, {'M\t' + OPS_BROWSER})
     for path, expected in OPS_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', OPS_CHECKS + ':' + path)) == expected,
+                'Original operations qualification differs from the reviewed source: ' + path)
+        if path == OPS_BROWSER:
+            expected = OPS_BROWSER_HASH
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Operations qualification differs from the reviewed source: ' + path)
     css = 'site/assets/css/admin.css'
@@ -425,7 +434,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(OPS_FILES) | {OPS_SEAL})
+    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
