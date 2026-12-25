@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,67 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_client_permissions(browser):
+    root = BASE + '/existing/admin/index.php'
+    clients = root + '?view=studio-clients'
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(clients + '&new_client=1')
+        form = page.locator('form:has(input[name=action][value=studio_client])')
+        form.locator('[name=name]').fill('River_100% Studio')
+        form.locator('[name=email]').fill('river@example.invalid')
+        with page.expect_navigation(wait_until='load'):
+            form.locator('button[type=submit],button:not([type])').first.click()
+        client_id = release_cases.db("SELECT id FROM ci_studio_clients WHERE email='river@example.invalid'")[0]['id']
+        page.goto(clients + '&client=' + str(client_id))
+        filters = page.locator('[data-client-filters]')
+        filters.locator('[name=q]').fill('_100%')
+        filters.locator('[name=status]').select_option('active')
+        with page.expect_navigation(wait_until='load'):
+            filters.locator('button').click()
+        check('Client search retains the literal query and status', page.locator('[data-client-card]').count() == 1
+              and filters.locator('[name=q]').input_value() == '_100%'
+              and filters.locator('[name=status]').input_value() == 'active')
+        card = page.locator('[data-client-card]')
+        if not card.evaluate('node => node.open'):
+            card.locator(':scope > summary').click()
+        card.get_by_text('Add a contact for River_100% Studio', exact=True).click()
+        group = card.get_by_role('group', name='New contact permissions for River_100% Studio')
+        check('New contact permissions start unselected', group.locator('[name="perms[]"]').count() == 3
+              and group.locator('input:checked').count() == 0)
+        form = card.locator('form:has(input[name=action][value=studio_contact])')
+        form.locator('[name=name]').fill('Jordan & Reed')
+        form.locator('[name=email]').fill('jordan@example.invalid')
+        group.locator('[value=projects]').check()
+        with page.expect_navigation(wait_until='load'):
+            form.get_by_role('button', name='Create a contact').click()
+        rows = release_cases.db("SELECT client_id,permissions FROM ci_studio_contacts WHERE email='jordan@example.invalid'")
+        check('Contact save retains only the selected project permission',
+              len(rows) == 1 and rows[0]['client_id'] == client_id and json.loads(rows[0]['permissions']) == ['projects'])
+        page.goto(clients + '&client=' + str(client_id))
+        saved = page.get_by_role('group', name='Permissions for Jordan & Reed')
+        check('Stored contact permissions remain scoped after reload',
+              saved.locator('[value=projects]').is_checked() and saved.locator('input:checked').count() == 1)
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.evaluate('''async () => {
+                await document.fonts.ready;
+                await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => {})));
+            }''')
+            page.screenshot(path=str(QA / f'Clients-{width}.png'), full_page=True)
+            check(f'Client workspace fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                  and saved.evaluate('group => group.scrollWidth <= group.clientWidth + 1'))
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +175,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_client_permissions(browser)
                 finally:
                     browser.close()
         except Exception as exception:

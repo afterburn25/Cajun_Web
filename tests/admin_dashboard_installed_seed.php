@@ -49,5 +49,7 @@ query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES 
 query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (1,?,?,?)',[
     'email.test','Configuration '.str_repeat('a',32),$now,
 ]);
+// Prepare the disposable contact storage for the installed client-workspace checks.
+save_setting('contacts_schema_version','1');
 file_put_contents(__DIR__.'/../test-runtime/config-fixture.php','<?php return '.var_export($config,true).';');
 echo json_encode(['passed'=>true,'scope'=>'Synthetic loopback dashboard fixture only'],JSON_THROW_ON_ERROR).PHP_EOL;
