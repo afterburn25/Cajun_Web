@@ -31,7 +31,11 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/dashboard-release-20261224'
+BRANCH = 'qualification/license-review-navigation-20261225'
+NAVIGATION_PARENT = '18467269bd20de99b109292d485737ce99caf3c7'
+NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
+NAVIGATION_CASE = 'tests/software_commerce_cases.py'
+NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
 RELEASE_FILES = {
@@ -320,10 +324,16 @@ def validate_envelope(root):
             and changes(root, PATCH_FORMAT + '^', PATCH_FORMAT) == {'M	tests/recovery_candidate_proof.py'},
             'Unexpected follow-up changes')
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
-    validate_proof_step(root, source, RELEASE_PARENT, RELEASE_SEAL,
+    validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
+    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+                        {'M\t' + NAVIGATION_CASE})
     for path, expected in RELEASE_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
+        require(proof.digest(retained) == expected,
+                'The integrated release parent differs from its reviewed source: ' + path)
+        current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
+        require(proof.digest(proof.actual_ordinary(root, path)) == current,
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -345,7 +355,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL})
+    changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})

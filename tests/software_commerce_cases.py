@@ -1014,6 +1014,16 @@ def run_browser(env, browser):
         try:expect(locator).to_be_focused()
         except AssertionError as error:raise AssertionError(label+'; active_element='+json.dumps(active_element(),sort_keys=True)) from error
         active=active_element();check(label+' active element evidence '+json.dumps(active,sort_keys=True),active['id']==locator.get_attribute('id'))
+    def submit_license_review(button, *, redirected):
+        # Large installed histories can take longer to render than the default locator timeout.
+        with p.expect_navigation(wait_until='domcontentloaded', timeout=40000) as navigation:
+            button.click()
+        response=navigation.value
+        expected=licenses+'&license_review=1' if redirected else licenses
+        check('License review completes the expected '+('redirect' if redirected else 'validation response'),
+              response is not None and response.status==200 and response.url==expected
+              and response.request.method==('GET' if redirected else 'POST'))
+
     def advanced_quick_issue():
         details=p.locator('#license-create > details').filter(has_text='Advanced quick issue for experienced administrators')
         expect(details).to_have_count(1)
@@ -1085,7 +1095,7 @@ def run_browser(env, browser):
     no_release_quick.locator('[name=product_id]').select_option('SOFTWARE-INSTALLED-CAPTURE')
     no_release_quick.locator('[name=customer_id]').select_option('1')
     no_release_quick.locator('[name=domain]').fill('no-release.example')
-    no_release_quick.get_by_role('button',name='Review customer license').click()
+    submit_license_review(no_release_quick.get_by_role('button',name='Review customer license'), redirected=True)
     expect(p.get_by_text('License issuance is unavailable until a customer release is approved.')).to_be_visible()
     p.get_by_role('link',name='Add another version').click()
     onboarding=p.locator('#software-existing-package-tools');legacy_tools=onboarding.locator('details').first
@@ -1556,7 +1566,7 @@ def run_browser(env, browser):
     quick_issue.locator('[name=product_id]').select_option('SOFTWARE-HTTP-ACCEPT')
     quick_issue.locator('[name=customer_id]').select_option('1')
     quick_issue.locator('[name=domain]').fill('invalid domain')
-    quick_issue.get_by_role('button',name='Review customer license').click()
+    submit_license_review(quick_issue.get_by_role('button',name='Review customer license'), redirected=False)
     license_wizard=p.locator('#license-create');quick_issue=advanced_quick_issue()
     expect(p.get_by_role('alert')).to_contain_text('Invalid installation domain.')
     check('Quick-issue validation overrides the stale stored review and reopens current corrective values',
@@ -1653,7 +1663,7 @@ def run_browser(env, browser):
     expect(license_wizard.get_by_role('heading',name='Step 6 of 6',exact=False)).to_be_visible()
     expect(license_wizard.get_by_text('wizard-acceptance.example',exact=True)).to_be_visible()
     capture_admin_wizard('License wizard step 6','Software-License-Wizard-Step-6')
-    guided_license_form(6).get_by_role('button',name='Continue to exact policy review').click()
+    submit_license_review(guided_license_form(6).get_by_role('button',name='Continue to exact policy review'), redirected=True)
     issue=license_wizard.locator('form').filter(has=p.locator('input[name=action][value="software_license_issue"]'))
     expect(issue.get_by_role('button',name='5. Issue reviewed license')).to_be_visible()
     issue.locator('[name=confirm]').check();issue.get_by_role('button',name='5. Issue reviewed license').click()
