@@ -2999,7 +2999,7 @@ function setup_expected_files(): array { return [
     'includes/foundation/webmail/MailboxAssignment.php'=>'a884e5852ff151a04801e038a527f11b255607126181276d4072aa7b55279ce1',
     'includes/foundation/webmail/MailboxProfile.php'=>'cace780aa11733e031004a1f43871840a2c16517d283d86c4190d9152d069223',
     'includes/foundation/webmail/UnifiedInbox.php'=>'8a995a7b28de49b030aec5ff0f6440dd7c9904e71404484774f3bbb3a62d74c9',
-    'includes/layout/activity.php'=>'04d43233beb038bc593b14f2462e22c239e77fcb033351234d8f7fc908732666',
+    'includes/layout/activity.php'=>'02b27078fb7727886197aea095a721aeae66e928d954652a0a8cc49c655f9eec',
     'includes/layout/admin.php'=>'50502a2ac3170c22e3ebb2e515792282c7939c2b41c2e9e2748e51275f79993f',
     'includes/layout/admin_components.php'=>'4f16fa58b39bb407b47492aacdc1455e8a16541de41f0fe33c510ee65e8fdf45',
     'includes/layout/backups.php'=>'af38a01582b4fc6628673654d11717a2b79a06e8d22e9b084f90d4f358c2688f',
