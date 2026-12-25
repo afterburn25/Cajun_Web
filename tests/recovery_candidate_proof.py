@@ -38,6 +38,19 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+MAIL_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+MAIL_SEAL = 'tests/recovery_mail.json'
+MAIL_FILES = {
+    'site/admin/views/mail_accounts.php': 'dbffde66ce0d18dbdac77cb12c9e935c0bfa816247cc4e80943bebed0621c3cb',
+    'site/admin/views/mail_drafts.php': 'b7b9ed63cc93df72adc7c1b20fc6d899e1808f1024e8d0d0fbbf3ca05ff2e5a9',
+    'site/admin/views/mail_message.php': '45834156092c5d4b1f45fbde1ccfdde03c0544c9c434f5094768b2b5fb72ad00',
+    'site/install/inventory.generated.php': 'c75d34f97c8a4226b415cea110423d13aa649eece22a4874ce11a95f632205a7',
+    'tests/admin_dashboard_installed.py': '8b0cf69bc477d7ac7c121e24cfa63af7c9af77733b935673f44c4c617b27054a',
+    'tests/admin_mail_accounts_list_view_contract.php': 'e9e452e8667868c7b79eaa1555c62771ef328892aa67a09aaae87748445e8e25',
+    'tests/admin_mail_drafts_view_contract.php': '771411cd6bf02473a0adaaae92cd646467ef1a1fb25f99f05b2f880f8708ae40',
+    'tests/admin_mail_message_view_contract.php': '3bcd32657c4525f445af2158d340842ca766799b54a4107e884d60674799bcd6',
+    '.github/workflows/recovery-staging-dashboard.yml': '81153609221cd33bb904d81241fa8d25660d760c6de9d4ddac6c7b770ddc8b4a',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +195,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in MAIL_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', MAIL_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +340,35 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, MAIL_BASE, MAIL_SEAL,
+                        {('A' if path.endswith('_contract.php') else 'M') + '\t' + path
+                         for path in MAIL_FILES})
+    for path, expected in MAIL_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Mail qualification differs from the reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    original = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + inventory)
+    for source_ref, view, contract in (
+            ('8e57e03e167bd9980f0a2aea45d905ceb1b022b7', 'site/admin/views/mail_accounts.php', 'tests/admin_mail_accounts_list_view_contract.php'),
+            ('39db6a859e7f325a817a106939d5bc40773da3de', 'site/admin/views/mail_drafts.php', 'tests/admin_mail_drafts_view_contract.php'),
+            ('e4643893853b42d9bfd3e2c9ea2f12a2b32077a7', 'site/admin/views/mail_message.php', 'tests/admin_mail_message_view_contract.php')):
+        for path in (view, contract):
+            require(git(root, 'cat-file', 'blob', source_ref + ':' + path)
+                    == proof.actual_ordinary(root, path), 'Recovered mail source differs: ' + path)
+        old = proof.digest(git(root, 'cat-file', 'blob', MAIL_BASE + ':' + view)).encode()
+        require(original.count(old) == 1, 'Missing original mail digest')
+        original = original.replace(old, MAIL_FILES[view].encode(), 1)
+    require(proof.actual_ordinary(root, inventory) == original,
+            'Only the three mail view digests may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path)) == current
+                and (path in MAIL_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +390,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

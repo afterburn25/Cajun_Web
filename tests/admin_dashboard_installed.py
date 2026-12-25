@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,90 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_mail_workspace(browser):
+    root = BASE + '/existing/admin/index.php'
+    library = root + '?view=mail-accounts'
+    account = root + '?view=mail-account'
+    with requests.Session() as owner:
+        submit(owner, root+'?view=login', 'login', {'email': 'owner@example.invalid', 'password': OWNER})
+        for action in ('mail_accounts_setup', 'mail_inbox_setup', 'mail_message_setup'):
+            submit(owner, library, action, {'current_password': OWNER})
+        submit(owner, root+'?view=mail-drafts', 'mail_drafts_setup')
+        form = soup(owner.get(account, timeout=15)).select_one('[data-mail-account-editor]')
+        fields = form_data(form)
+        fields.update({'label': 'Studio mailbox', 'address': 'studio@example.invalid',
+                       'imap_host': 'imap.example.invalid', 'imap_port': '993', 'imap_encryption': 'ssl',
+                       'imap_username': 'fixture-incoming', 'smtp_host': 'smtp.example.invalid',
+                       'smtp_port': '587', 'smtp_encryption': 'starttls', 'smtp_username': 'fixture-outgoing',
+                       'imap_password': 'Synthetic incoming secret', 'smtp_password': 'Synthetic outgoing secret',
+                       'enabled': '1', 'current_password': OWNER})
+        owner.post(account, data=fields, timeout=15)
+        record = release_cases.db("SELECT id,revision FROM ci_mail_accounts WHERE label='Studio mailbox'")[0]
+        aid = record['id']
+        detail = account + '&account_id=' + aid
+        csrf = soup(owner.get(detail, timeout=15)).select_one('input[name=csrf]')['value']
+        owner.post(detail, data={'csrf': csrf, 'action': 'mail_accounts_grant', 'account_id': aid,
+                  'revision': '0', 'user_id': '1', 'can_read': '1', 'can_send': '1',
+                  'enabled': '1', 'days': '0', 'current_password': OWNER}, timeout=15)
+        check('Mailbox setup retains only local metadata and the assigned account',
+              'Studio mailbox' in owner.get(root+'?view=mailboxes', timeout=15).text
+              and not release_cases.db('SELECT * FROM ci_mail_message_reads'))
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    external = []
+    def guard(route):
+        if route.request.url.startswith(BASE + '/'):
+            route.continue_()
+        else:
+            external.append(route.request.url)
+            route.abort()
+    context.route('**/*', guard)
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(root + '?view=mail-draft&account_id=' + aid)
+        editor = page.locator('[data-mail-draft-editor]')
+        editor.locator('[name=to]').fill('review@example.invalid')
+        editor.locator('[name=subject]').fill('Project schedule')
+        editor.locator('[name=body]').fill('The first review is ready.')
+        with page.expect_navigation(wait_until='load'):
+            editor.locator('button[value=mail_drafts_save]').click()
+        saved = release_cases.db("SELECT id,owner_id,subject FROM ci_mail_drafts")
+        check('One private draft persists for the owner', len(saved) == 1 and saved[0]['owner_id'] == 1
+              and saved[0]['subject'] == 'Project schedule')
+        for view in ('mail-accounts', 'mailboxes', 'mail-drafts', 'mail-message'):
+            route = root + '?view=' + view
+            if view == 'mail-drafts':
+                route += '&account_id=' + aid
+            if view == 'mail-message':
+                route += '&account_id=' + aid + '&revision=' + str(record['revision']) + '&uidvalidity=1234&uid=82&folder=INBOX'
+            page.goto(route)
+            check('Mail workspace renders '+view,
+                  ('Project schedule' if view == 'mail-drafts' else 'Studio mailbox') in page.locator('main').inner_text()
+                  and 'Synthetic incoming secret' not in page.content() and 'Synthetic outgoing secret' not in page.content())
+            if view == 'mail-message':
+                check('Message form binds the exact route without loading mail',
+                      page.locator('[data-message-read] [name=uid]').input_value() == '82'
+                      and page.locator('[data-message-read] [name=account_id]').input_value() == aid)
+            for width in (1440, 390, 320):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.evaluate('''async () => {
+                    await document.fonts.ready;
+                    await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+                        .map(a => a.finished.catch(() => {})));
+                    window.scrollTo(0, 0);
+                }''')
+                page.screenshot(path=str(QA / f'{view}-{width}.png'), full_page=True)
+                check(f'{view} fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+        check('Browsing does not retrieve or send a message', not external
+              and not release_cases.db('SELECT * FROM ci_mail_message_reads'))
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +198,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_mail_workspace(browser)
                 finally:
                     browser.close()
         except Exception as exception:
