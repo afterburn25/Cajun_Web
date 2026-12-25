@@ -269,7 +269,7 @@ function setup_expected_files(): array { return [
     'app/mail/inbox.php'=>'8618bc2021bf5553d9eece08ac0d82c796ff6027ba321a5a69a322552a014f2d',
     'app/mail/messages.php'=>'b45af7fcccbebfdaa23485b61d17feb26e445e89d9260c69b61ae5901beab180',
     'app/mail/notices.php'=>'610e0cbdc4d5c31d08856e96a253a5e398d4f5c1dc569a59bea0289c5ced02fd',
-    'app/mail/replies.php'=>'3c08cbde764c56bfc54513441a6a368455c2b243794c27c35ce693f0d4cb5c1f',
+    'app/mail/replies.php'=>'4bf8e2193efa81443470a003dfcf7932f396bf78500ae94d39cb3b8c804279cb',
     'app/mail/submission_dispatch.php'=>'1a79d3e85698dd9a65f81c80f669337d87fbd9597e3643128c3bd3b6fb1edad0',
     'app/mail/submission_views.php'=>'35ce5ac132a85872331f2e2af43ece1349555e3199d9734cc97498fa14ad8cd1',
     'app/mail/submissions.php'=>'adbcd91c0832a473bea2594086dc06b8b887404880cffbae2854e3f1c82ed748',

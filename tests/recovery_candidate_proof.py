@@ -32,6 +32,15 @@ REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/license-review-navigation-20261225'
+MAIL_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+MAIL_SEAL = 'tests/recovery_mail_draft_correction.json'
+MAIL_REPLY = 'site/app/mail/replies.php'
+MAIL_FILES = {
+    '.github/workflows/mail-copied-draft-native.yml': 'b611c88b452473fd2f09fbef7281f51f080aac6c2363fb8ab9489288893e07a3',
+    'site/app/mail/replies.php': '4bf8e2193efa81443470a003dfcf7932f396bf78500ae94d39cb3b8c804279cb',
+    'site/install/inventory.generated.php': '18a13182237bd260596613c6f3539b802529895a8cbd9470535d3582092db8f2',
+    'tests/mail_copied_draft_native_workflow_contract.py': '21ea9e8377ae98c4aa68b45442f18ef0baf6234c31419114e870fa23e7065996',
+}
 NAVIGATION_PARENT = '18467269bd20de99b109292d485737ce99caf3c7'
 NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
 NAVIGATION_CASE = 'tests/software_commerce_cases.py'
@@ -188,7 +197,8 @@ def validate_layout(root, head):
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path)
+                == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +336,30 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
+    for path, expected in MAIL_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Mail draft correction differs from the reviewed source: ' + path)
+    original = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + MAIL_REPLY)
+    previous = b'This draft request was already used for a different message or sender.'
+    replacement = b'This draft belongs to a different message or sender. Reopen the message and start a new draft.'
+    require(original.count(previous) == 1
+            and original.replace(previous, replacement, 1) == proof.actual_ordinary(root, MAIL_REPLY),
+            'Only the draft identity guidance may change')
+    inventory = 'site/install/inventory.generated.php'
+    previous_inventory = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + inventory)
+    prior_digest = proof.digest(original).encode()
+    require(previous_inventory.count(prior_digest) == 1
+            and previous_inventory.replace(prior_digest, MAIL_FILES[MAIL_REPLY].encode(), 1)
+            == proof.actual_ordinary(root, inventory), 'Unexpected mail installer change')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path)) == current,
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +381,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

@@ -37,7 +37,12 @@ def validate(text):
           and text.count("'tests/database_schema_registry_policy.php'") == 2
           and text.count("'tests/mail_message_cases.py'") == 3
           and text.count("'.github/workflows/mail-copied-draft-native.yml'") == 2
-          and text.count('branches: [main]') == 2)
+          and text.count('branches: [main, qualification/mail-draft-correction-20261225]') == 1
+          and text.count('branches: [main]') == 1
+          and 'push:\n    branches: [main, qualification/mail-draft-correction-20261225]' in text
+          and 'pull_request:\n    branches: [main]' in text)
+    check('The public error boundary runs on the exact mail source',
+          text.count('php tests/admin_action_error_boundary.php > qa/mail-copied-draft-native/source/admin-action-error-boundary.log') == 1)
     check('Manual redispatch cannot masquerade as a new first source run',
           'workflow_dispatch:' not in text)
     immutable = '${{ github.event.pull_request.head.sha || github.sha }}'
@@ -155,6 +160,7 @@ def self_test(text):
         ('lost genuine no-INI run', 'php_flags="-n"', 'php_flags=""'),
         ('lost isolated MySQL trigger admission', "SET GLOBAL log_bin_trust_function_creators=1", 'SELECT 1'),
         ('added hosted APT dependency', 'mkdir -p "$cell"', 'sudo apt-get update\n          mkdir -p "$cell"'),
+        ('missing corrective error check', 'php tests/admin_action_error_boundary.php', 'php -l tests/admin_action_error_boundary.php'),
         ('lost source message compilation', "compile(Path(path).read_bytes(), path, 'exec')", ': # source message compilation removed'),
         ('softened failure', 'git diff --exit-code', 'git diff --exit-code || true'),
         ('lost report gate', "assert report['passed'] is True", 'assert True'),
