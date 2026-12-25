@@ -66,6 +66,8 @@ OPS_CHECKS = 'fb1270fe7ab6343af5878a50a581d055fddf1974'
 OPS_FIX_SEAL = 'tests/recovery_operations_fixture.json'
 OPS_BROWSER = 'tests/admin_dashboard_installed.py'
 OPS_BROWSER_HASH = '2752735e76fde2cdd35b84eb927d71eeb7f35e846836b53b366eb6d2e3bd29a6'
+HISTORY_BASE = 'c7ee53d1dc6045fb31c090808d95aed462b635d6'
+HISTORY_FETCH_SEAL = 'tests/recovery_operations_history.json'
 FIELD_BASE = 'f8034f06a1f859dfeac1cfe3196aff5ddcc812da'
 FIELD_SEAL = 'tests/recovery_operations_labels.json'
 FIELD_FILES = {
@@ -205,22 +207,23 @@ def strict_json(data):
     return proof.strict_json_loads(data)
 
 
-def ensure_access_history(root):
+def ensure_access_history(root, target=ACCESS_HEAD):
     """Fetch only the pinned sibling commit when the checkout lacks its objects."""
-    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', ACCESS_HEAD + '^{commit}'],
+    require(target in {ACCESS_HEAD, *OPS_SOURCES.values()}, 'Unapproved sibling proof commit')
+    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', target + '^{commit}'],
                              cwd=root, capture_output=True)
     if present.returncode == 0:
         return
     require(proof.github_origin(git(root, 'remote', 'get-url', 'origin').decode().strip()),
-            'Unreviewed accessibility proof origin')
+            'Unreviewed sibling proof origin')
     before = proof.raw_history_state(root)
     result = subprocess.run(
         ['git', '--no-replace-objects', 'fetch', '--no-tags', '--no-write-fetch-head',
-         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, ACCESS_HEAD],
+         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, target],
         cwd=root, capture_output=True, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
     require(proof.raw_history_state(root) == before,
-            'Accessibility fetch changed checkout, refs, index or source')
-    require(result.returncode == 0, 'Could not retrieve the exact accessibility proof commit')
+            'Sibling fetch changed checkout, refs, index or source')
+    require(result.returncode == 0, 'Could not retrieve the exact sibling proof commit')
 
 
 def validate_layout(root, head):
@@ -411,7 +414,10 @@ def validate_envelope(root):
     validate_proof_step(root, FILTER_BASE, CAPTION_BASE, CAPTION_SEAL,
                         {'M\t' + path for path in CAPTION_FILES})
     validate_proof_step(root, FIELD_BASE, FILTER_BASE, FILTER_SEAL, {'M\t' + OPS_BROWSER})
-    validate_proof_step(root, source, FIELD_BASE, FIELD_SEAL, {'M\t' + path for path in FIELD_FILES})
+    validate_proof_step(root, HISTORY_BASE, FIELD_BASE, FIELD_SEAL, {'M\t' + path for path in FIELD_FILES})
+    validate_proof_step(root, source, HISTORY_BASE, HISTORY_FETCH_SEAL, set())
+    for origin in sorted(set(OPS_SOURCES.values())):
+        ensure_access_history(root, origin)
     for path, expected in FIELD_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Field labels differ from the reviewed source: ' + path)
@@ -485,7 +491,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL, FILTER_SEAL, FIELD_SEAL})
+    changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL, FILTER_SEAL, FIELD_SEAL, HISTORY_FETCH_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
