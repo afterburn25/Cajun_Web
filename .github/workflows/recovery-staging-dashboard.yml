@@ -37,7 +37,6 @@ jobs:
       PHP_BINARY: /usr/bin/php8.3
       CWP_TEST_USER: cwp_test
       CWP_TEST_PASSWORD: disposable-recovery-fixture
-      CWP_SOURCE_SHA: ${{ env.CANDIDATE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -57,6 +56,7 @@ jobs:
       - name: Exercise native dashboard and exact-source installed browser
         run: |
           set -euo pipefail
+          export CWP_SOURCE_SHA="$CANDIDATE"
           mkdir -p qa test-runtime
           git rev-parse HEAD 'HEAD^{tree}' > qa/identity.txt
           "$PHP_BINARY" tests/admin_dashboard_contract.php
