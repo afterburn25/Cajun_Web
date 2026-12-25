@@ -78,6 +78,59 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_populated_dashboard(browser):
+    root = BASE + '/existing/admin/index.php'
+    for owner, email, password in (
+        (True, 'owner@example.invalid', OWNER),
+        (False, 'website-staff@example.invalid', STAFF),
+    ):
+        context = browser.new_context(viewport={'width': 1440, 'height': 1000}, reduced_motion='reduce')
+        try:
+            page = context.new_page()
+            page.goto(root + '?view=login')
+            page.locator('[name=email]').fill(email)
+            page.locator('[name=password]').fill(password)
+            page.locator('form button').click()
+            page.wait_for_url(root + '?view=dashboard')
+            status = page.locator('.health-list').inner_text()
+            if not owner:
+                check('Website staff cannot see private client totals, review work or owner setup evidence',
+                      'Active clients' not in status and 'Active projects' not in status
+                      and page.get_by_text('Pending client reviews', exact=True).count() == 0
+                      and page.locator('.launch-checklist').count() == 0)
+                continue
+            check('Owner website metrics reflect the installed records',
+                  page.locator('.metric-grid .metric strong').all_inner_texts() == ['3', '2', '5', '0'])
+            check('Owner sees private project counts and pending design work',
+                  'Active clients' in status and 'Active projects' in status
+                  and page.get_by_text('Pending client reviews', exact=True).is_visible())
+            check('Portfolio examples remain design concepts and do not satisfy the launch checklist',
+                  page.locator('.admin-project-tile').count() == 3
+                  and page.locator('.admin-project-tile').filter(has_text='Design concept').count() == 3
+                  and page.locator('.readiness-row.done').filter(has_text='Published client work').count() == 0)
+            check('Only the conversation summaries appear on the dashboard',
+                  page.locator('.recent-row strong').all_inner_texts()
+                  == ['Cypress Garden Studio', 'Canal Street Books', 'Reed & Finch']
+                  and 'Private planning notes' not in page.locator('main').inner_text())
+            for width in (1440, 1024, 390, 320):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.locator('.admin-project-tile').last.scroll_into_view_if_needed()
+                page.locator('.admin-project-tile').first.scroll_into_view_if_needed()
+                page.evaluate("() => Promise.all([...document.querySelectorAll('.admin-project-tile img')].map(img => img.decode()))")
+                check(f'Populated dashboard fits {width} with three loaded project covers',
+                      page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                      and page.locator('.admin-project-tile img').evaluate_all(
+                          'images => images.length === 3 && images.every(img => img.naturalWidth > 0)'))
+                page.evaluate('() => window.scrollTo(0, 0)')
+                page.screenshot(path=str(QA / f'Populated-{width}.png'), full_page=True)
+            page.locator('.recent-row').first.click()
+            check('The newest conversation opens its own saved inquiry',
+                  'Cypress Garden Studio' in page.locator('main').inner_text()
+                  and 'Private planning notes' in page.locator('main').inner_text())
+        finally:
+            context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +166,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_populated_dashboard(browser)
                 finally:
                     browser.close()
         except Exception as exception:

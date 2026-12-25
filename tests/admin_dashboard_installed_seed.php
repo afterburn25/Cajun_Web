@@ -49,5 +49,24 @@ query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES 
 query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (1,?,?,?)',[
     'email.test','Configuration '.str_repeat('a',32),$now,
 ]);
+// Keep the supplied design concepts distinct from real client work.
+foreach(default_projects() as $i=>$project){
+    query('INSERT INTO '.table('projects')." (slug,title,category,summary,description,challenge,solution,deliverables,cover,status,is_demo,featured,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'published',1,1,?,?,?)",[...$project,$i,$now,$now]);
+}
+foreach(default_services() as $i=>$service){
+    query('INSERT INTO '.table('services').' (slug,title,summary,body,icon,sort_order) VALUES (?,?,?,?,?,?)',[...$service,$i]);
+}
+foreach([
+    ['Reed & Finch','reeds@example.invalid','Website redesign','new'],
+    ['Canal Street Books','books@example.invalid','Online bookstore','contacted'],
+    ['Cypress Garden Studio','garden@example.invalid','Portfolio','new'],
+] as $i=>[$name,$email,$service,$status]){
+    query('INSERT INTO '.table('leads')." (reference,request_key,name,email,service,budget,timeline,message,consent,ip_hash,status,notes,created_at) VALUES (?,?,?,?,?,'Discuss','Next month',?,1,?,?,?,?)",[
+        'DEMO-'.($i+1),hash('sha256',$email),$name,$email,$service,'Please send a project outline.',str_repeat('a',64),$status,'Private planning notes',$now,
+    ]);
+}
+query('INSERT INTO '.table('studio_clients').' (name,email,auth_version,created_at) VALUES (?,?,?,?)',['Bayou Print Shop','print@example.invalid',str_repeat('b',32),$now]);
+query('INSERT INTO '.table('studio_jobs').' (client_id,title,summary,milestones,created_at,updated_at) VALUES (1,?,?,?,?,?)',['Print shop website','Local print services','Review the new portfolio',$now,$now]);
+query('INSERT INTO '.table('studio_versions')." (job_id,kind,version_no,title,body,decision,feedback,created_at) VALUES (1,'design',1,'Portfolio layout','Draft gallery','pending','',?)",[$now]);
 file_put_contents(__DIR__.'/../test-runtime/config-fixture.php','<?php return '.var_export($config,true).';');
 echo json_encode(['passed'=>true,'scope'=>'Synthetic loopback dashboard fixture only'],JSON_THROW_ON_ERROR).PHP_EOL;
