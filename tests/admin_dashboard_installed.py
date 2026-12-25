@@ -95,10 +95,14 @@ def check_populated_dashboard(browser):
             page.wait_for_url(root + '?view=dashboard')
             status = page.locator('.health-list').inner_text()
             if not owner:
-                check('Website staff cannot see private client totals, review work or owner setup evidence',
-                      'Active clients' not in status and 'Active projects' not in status
-                      and page.get_by_text('Pending client reviews', exact=True).count() == 0
-                      and page.locator('.launch-checklist').count() == 0)
+                check('Website staff cannot see private client totals or pending reviews',
+                      all(label not in status for label in ('Active clients', 'Active projects',
+                                                           'Outstanding invoices', 'Pending client invitations'))
+                      and page.get_by_text('Pending client reviews', exact=True).count() == 0)
+                check('Website staff see exactly the three website setup items and no owner evidence',
+                      page.locator('.launch-checklist .readiness-row strong').all_inner_texts()
+                      == ['Business contact details', 'Published client work', 'Search indexing']
+                      and 'Email transport' not in status and 'Configured; test not retained' not in status)
                 continue
             check('Owner website metrics reflect the installed records',
                   page.locator('.metric-grid .metric strong').all_inner_texts() == ['3', '2', '5', '0'])
