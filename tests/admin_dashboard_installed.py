@@ -78,6 +78,49 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_mobile_navigation(browser):
+    root = BASE + '/existing/admin/index.php'
+    for label, email, password, route, destination in (
+        ('website', 'website-staff@example.invalid', STAFF, 'dashboard', 'Portfolio'),
+        ('client', 'client-staff@example.invalid', STAFF, 'studio-clients', 'Client workspace'),
+        ('owner', 'owner@example.invalid', OWNER, 'dashboard', 'Administrators'),
+    ):
+        context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+        try:
+            page = context.new_page()
+            page.goto(root + '?view=login')
+            page.locator('[name=email]').fill(email)
+            page.locator('[name=password]').fill(password)
+            page.locator('form button').click()
+            page.wait_for_url(root + '?view=' + route)
+            toggle = page.locator('.sidebar-toggle')
+            toggle.focus()
+            toggle.press('Enter')
+            nav = page.locator('[data-admin-navigation]')
+            search = page.locator('[data-admin-nav-search]')
+            search.wait_for(state='visible')
+            if label != 'owner':
+                search.fill('Administrators')
+                check(label + ' search cannot reveal the owner-only route',
+                      nav.locator('a[href*="view=staff"]').count() == 0
+                      and page.locator('[data-admin-nav-empty]').is_visible())
+            search.fill(destination)
+            check(label + ' search finds the authorized destination',
+                  nav.get_by_role('link', name=destination, exact=True).is_visible())
+            search.press('Escape')
+            check(label + ' first Escape clears only the search and keeps focus',
+                  search.input_value() == '' and search.is_visible()
+                  and search.evaluate('node => node === document.activeElement')
+                  and toggle.get_attribute('aria-expanded') == 'true')
+            search.press('Escape')
+            check(label + ' second Escape closes navigation and restores focus',
+                  toggle.get_attribute('aria-expanded') == 'false'
+                  and toggle.evaluate('node => node === document.activeElement')
+                  and page.locator('.admin-sidebar').evaluate('node => node.inert'))
+        finally:
+            context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +156,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_mobile_navigation(browser)
                 finally:
                     browser.close()
         except Exception as exception:
