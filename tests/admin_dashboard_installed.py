@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from admin_activity_cases import run_activity
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,12 +108,14 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 try:
-                    run_browser({
+                    env = {
                         'BASE': BASE,
                         'QA': QA,
                         'check': check,
                         'submit': submit,
-                    }, browser)
+                    }
+                    run_browser(env, browser)
+                    run_activity(env, browser)
                 finally:
                     browser.close()
         except Exception as exception:
