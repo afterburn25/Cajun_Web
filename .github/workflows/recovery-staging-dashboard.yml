@@ -1,7 +1,7 @@
 name: Recovery staging and dashboard qualification
 on:
   push:
-    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224]
+    branches: [qualification/recovery-staging-email-20261223, qualification/dashboard-layout-20261224, qualification/dashboard-access-20261224, qualification/provider-views-20261225]
 
 permissions:
   contents: read
@@ -53,6 +53,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa test-runtime
+          "$PHP_BINARY" tests/admin_provider_connection_settings_group_contract.php
+          "$PHP_BINARY" tests/admin_provider_inventory_refresh_history_contract.php
+          "$PHP_BINARY" tests/admin_provider_operation_history_summary_contract.php
+          "$PHP_BINARY" tests/admin_provider_schedule_approval_group_contract.php
+          "$PHP_BINARY" tests/admin_service_observations_page_landmark_contract.php
           "$PHP_BINARY" tests/admin_dashboard_contract.php
           "$PHP_BINARY" tests/admin_dashboard_graph_model.php
           "$PHP_BINARY" tests/admin_dashboard_installed_seed.php

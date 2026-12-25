@@ -38,6 +38,23 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+PROVIDER_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+PROVIDER_SEAL = 'tests/recovery_provider.json'
+PROVIDER_FILES = {
+    'site/install/inventory.generated.php': 'bf5cc09c57e166a037576e2de92719941f8b27c371d8aeff7ee9619dffcca41d',
+    'tests/admin_dashboard_installed.py': '81d3f4cfc9714f805d4c7c5b83ebc2fb060fb59fcd101e5e20744fea4d50a3c2',
+    '.github/workflows/recovery-staging-dashboard.yml': 'bea2c3fb59b71987c983b91ac21e930d88b76378393596d339f031e12fd5e034',
+    'tests/admin_provider_schedule_approval_group_contract.php': 'dba67904a13599854005f17d69c6ba48fae32e43fae8f6b56f099fac357214c0',
+    'site/admin/views/provider_schedule.php': '893817e9d07880f3394c4becbaf65c80dcce12aca362e961fb97eec3f78a8ff8',
+    'tests/admin_service_observations_page_landmark_contract.php': '8948f538ce7591090f26f09d94762b0e4706b6e84c1ed4306b9bb832dc7ab3a7',
+    'site/admin/views/service_observations.php': '0108d7cea7e16eacdb3ab276ca9e732b5ab0a2d3e8693e825c3a90e8c495914d',
+    'tests/admin_provider_operation_history_summary_contract.php': 'd64395fc7daf3e5d66c155676a3f20a75d197d184a46698eaf3f38f96ad55a7a',
+    'site/admin/views/operations.php': '5f6fcbca3ae8687637228b435d2f75b2bdd632bc8311267d14e21151f8d1b2eb',
+    'tests/admin_provider_inventory_refresh_history_contract.php': 'e64b06b3cb05aeeae1953f81cdc81d76d409555b58d48710b4e97072ecd876f0',
+    'site/admin/views/provider_workspace/services.php': '66e8b2d025ee93cfec3cba482afd408fd4a835c0a67f2318c4fc965816f5420b',
+    'tests/admin_provider_connection_settings_group_contract.php': 'c8db7b948c77b8f902c1d7944be9afe762487e3165ce44455fcf0319694947fd',
+    'site/admin/views/provider_workspace/connection.php': 'cc829cc4a3c0b66d8cce3b0991608ea101ae3e26f07d02a565609ee3ad42449a',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +199,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', PROVIDER_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in PROVIDER_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', PROVIDER_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', PROVIDER_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +344,38 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, PROVIDER_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, PROVIDER_BASE, PROVIDER_SEAL,
+                        {('A' if path.endswith('_contract.php') else 'M') + '\t' + path
+                         for path in PROVIDER_FILES})
+    for path, expected in PROVIDER_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Provider qualification differs from the reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    original = git(root, 'cat-file', 'blob', PROVIDER_BASE + ':' + inventory)
+    for source_ref, view, contract in (
+            ('af431625188e1598b2f4822b3e353d33bc5036ba', 'site/admin/views/provider_schedule.php', 'tests/admin_provider_schedule_approval_group_contract.php'),
+            ('4c1dc79f90152ec0da34b7c5e30d8022fe8a62dc', 'site/admin/views/service_observations.php', 'tests/admin_service_observations_page_landmark_contract.php'),
+            ('57dcdabb4e10a22877e218bf1c87f8ca2a855e11', 'site/admin/views/operations.php', 'tests/admin_provider_operation_history_summary_contract.php'),
+            ('41ad5816dac2a2fb1c31d1b8c27525b3f6ab91ef', 'site/admin/views/provider_workspace/services.php', 'tests/admin_provider_inventory_refresh_history_contract.php'),
+            ('5228ebbaf25b13f8d9601e55b54f3feb491f5332', 'site/admin/views/provider_workspace/connection.php', 'tests/admin_provider_connection_settings_group_contract.php'),
+    ):
+        for path in (view, contract):
+            require(git(root, 'cat-file', 'blob', source_ref + ':' + path)
+                    == proof.actual_ordinary(root, path), 'Recovered provider source differs: ' + path)
+        old = proof.digest(git(root, 'cat-file', 'blob', PROVIDER_BASE + ':' + view)).encode()
+        require(original.count(old) == 1, 'Missing original provider digest')
+        original = original.replace(old, PROVIDER_FILES[view].encode(), 1)
+    require(proof.actual_ordinary(root, inventory) == original,
+            'Only the five provider view digests may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', PROVIDER_BASE + ':' + path)) == current
+                and (path in PROVIDER_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +397,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(PROVIDER_FILES) | {PROVIDER_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
