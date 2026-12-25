@@ -34,6 +34,7 @@ $now=gmdate('Y-m-d H:i:s');
 foreach([
     [1,'Dashboard owner','owner@example.invalid','Synthetic owner passphrase 2026','owner',[]],
     [2,'Website administrator','website-staff@example.invalid','Synthetic staff browser passphrase','administrator',['website.manage']],
+    [4,'Scheduling staff','request-staff@example.invalid','Synthetic staff browser passphrase','administrator',[]],
     [3,'Client administrator','client-staff@example.invalid','Synthetic staff browser passphrase','administrator',['clients.manage']],
 ] as [$id,$name,$email,$password,$role,$permissions]){
     query('INSERT INTO '.table('users').' (id,name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?,?)',[

@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from appointments_cases import run_browser as run_appointments
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,8 +54,8 @@ def form_data(form):
     return data
 
 
-def submit(session, url, action, overrides=None, files=None):
-    response = session.get(url, timeout=15)
+def form_for(response, action):
+    url = response.url
     form = None
     for candidate in soup(response).select('form'):
         marker = candidate.select_one('input[name=action]')
@@ -63,6 +64,16 @@ def submit(session, url, action, overrides=None, files=None):
             break
     if form is None:
         raise AssertionError('Form missing ' + action + ' at ' + response.url)
+    return form
+
+
+def token(response):
+    field = soup(response).select_one('input[name=csrf],meta[name=csrf-token]')
+    return field.get('value', field.get('content'))
+
+
+def submit(session, url, action, overrides=None, files=None):
+    form = form_for(session.get(url, timeout=15), action)
     data = form_data(form)
     data.update(overrides or {})
     return session.post(urljoin(url, form.get('action') or url), data=data, files=files, timeout=25)
@@ -76,6 +87,23 @@ def prepare_installation():
     WEB_ROOT.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / 'site', INSTALLED)
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
+    (INSTALLED / '.installed.php').write_text('<?php exit; ?>', encoding='utf-8')
+    shutil.copytree(ROOT / 'site', WEB_ROOT / 'fresh')
+
+
+def install_fresh():
+    WEB = WEB_ROOT
+    # Fresh installation is a real combined POST using native PDO MySQL and GD.
+    fresh=requests.Session();r=fresh.get(BASE+'/fresh/install.php');check('Fresh setup shows one form',len(soup(r).select('#install-form'))==1 and 'Unlock your installation' not in r.text and 'data-back=' not in r.text)
+    data=form_data(soup(r).select_one('#install-form'));data.update({'db_host':os.getenv('CWP_TEST_HOST','127.0.0.1'),'db_port':os.getenv('CWP_TEST_PORT','3306'),'db_name':'cwp_test','db_user':os.getenv('CWP_TEST_USER','cwp_test'),'db_password':os.getenv('CWP_TEST_PASSWORD','local-ci-only'),'db_prefix':'fresh_','owner_name':'Fresh owner','owner_email':'fresh@example.invalid','owner_password':'Fresh synthetic passphrase 2026','owner_confirm':'Fresh synthetic passphrase 2026','site_url':BASE+'/fresh','business_email':'','private_parent':'','confirm_install':'1','preview':'1'})
+    r=fresh.post(BASE+'/fresh/install.php',data=data,headers={'Accept':'application/json'},timeout=90)
+    try:result=r.json()
+    except ValueError:raise AssertionError('Fresh install returned non-JSON: '+r.text[:500])
+    (QA/'fresh-install-result.json').write_text(json.dumps(result,indent=2))
+    check('Native one-request fresh installation succeeds',r.status_code==200 and result.get('ok'))
+    check('Fresh configuration exists',(WEB/'fresh/config.php').is_file())
+    check('Installer physically removed after successful setup',not (WEB/'fresh/install.php').exists())
+    check('Installed homepage loads after cleanup',fresh.get(BASE+'/fresh/').status_code==200)
 
 
 def main():
@@ -104,15 +132,20 @@ def main():
                     time.sleep(0.2)
             else:
                 raise RuntimeError('Installed dashboard server did not become ready.')
+            install_fresh()
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 try:
-                    run_browser({
+                    env = {
                         'BASE': BASE,
                         'QA': QA,
                         'check': check,
                         'submit': submit,
-                    }, browser)
+                    }
+                    run_browser(env, browser)
+                    env.update(ROOT=ROOT, WEB=WEB_ROOT, php=php, soup=soup, token=token,
+                               form_data=form_data, form_for=form_for)
+                    run_appointments(env, browser)
                 finally:
                     browser.close()
         except Exception as exception:

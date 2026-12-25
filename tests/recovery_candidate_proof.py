@@ -31,7 +31,21 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/license-review-navigation-20261225'
+BRANCH = 'qualification/consultations-20261225'
+CONSULTATION_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+CONSULTATION_SEAL = 'tests/recovery_consultations.json'
+CONSULTATION_FILES = {
+    'site/admin/views/appointment.php': '4f682939b741b1953f4631992df04ce72643dadfbd3f0f1ee0498488528cbf3d',
+    'site/admin/views/appointments.php': 'ea6f0f471f4defc3de946d5d5835a0081a0de64be26b2e0e9e22757517dd469f',
+    'site/admin/views/appointment_settings.php': 'af9ba71de5f10b8a39d0b99b5c5e0c443cc7630c2f3226f5de6e53590dd951ea',
+    'site/install/inventory.generated.php': 'f95c70f0e34ae3731c35570ef6407914f59c7a01f4be3720286c88ab93140e17',
+    'tests/admin_consultation_detail_view_contract.php': '772ac8449717632520dfdc4b4606f037acd4d1cb738ad1aa14921ae45207446c',
+    'tests/admin_consultations_list_view_contract.php': '1296a892b5ea496e9cc54e2cb92e35207a1aa2a08d7cdf42402408a23567ffb8',
+    'tests/admin_appointment_settings_view_contract.php': 'e0647b5bca393abcaa5f39e564b8319df7fbc4c37e62c0adfc7f418e9ef3aef7',
+    'tests/admin_dashboard_installed.py': '276e6aa6bcc02537018bf22988975b054a3712f0b2938ea90287f899e29dac65',
+    'tests/admin_dashboard_installed_seed.php': '6368468307b00b146888e438965f4af90f437d207118d983b134ad0de1591307',
+    '.github/workflows/recovery-staging-dashboard.yml': 'b2d0fdc4bbf749d8d01c376d1be8aae285bcc6cedb4f7118ac47112df89653d3',
+}
 NAVIGATION_PARENT = '18467269bd20de99b109292d485737ce99caf3c7'
 NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
 NAVIGATION_CASE = 'tests/software_commerce_cases.py'
@@ -182,13 +196,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in CONSULTATION_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
     current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +341,30 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, CONSULTATION_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, CONSULTATION_BASE, CONSULTATION_SEAL,
+                        {('A' if path.endswith('_view_contract.php') else 'M') + '\t' + path
+                         for path in CONSULTATION_FILES})
+    for path, expected in CONSULTATION_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Consultation recovery differs from the reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + inventory)
+    for path in ('site/admin/views/appointment.php', 'site/admin/views/appointments.php',
+                 'site/admin/views/appointment_settings.php'):
+        old = proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path)).encode()
+        require(previous.count(old) == 1, 'Missing original consultation inventory entry: ' + path)
+        previous = previous.replace(old, CONSULTATION_FILES[path].encode(), 1)
+    require(previous == proof.actual_ordinary(root, inventory),
+            'Only the three consultation hashes may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', CONSULTATION_BASE + ':' + path)) == current
+                and (path == inventory or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -356,6 +387,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
+    changed_paths.update(set(CONSULTATION_FILES) | {CONSULTATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
     changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
