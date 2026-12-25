@@ -1,0 +1,73 @@
+name: Recovery source audit
+on:
+  push:
+    branches: [qualification/sibling-proof-audit-20261225]
+
+permissions:
+  contents: read
+concurrency:
+  group: recovery-source-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    if: github.repository == 'afterburn25/Cajun_Web'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - branch: qualification/billing-source-20261225
+            revision: b1e1a8754e819418635199e7520f45c1b06c287b
+          - branch: qualification/content-source-20261225
+            revision: 2d7e42ab9585ed3085807be1acfac26618942df8
+          - branch: qualification/health-source-20261225
+            revision: 3a579c9190082ef61a03f74ed352e10c51f24910
+          - branch: qualification/mail-source-20261225
+            revision: 2714f483b2057d03a5db797bda6e0a1d631be0f2
+          - branch: qualification/projects-source-20261225
+            revision: 466772b5f93df257553e67271a9507eaf74daaed
+          - branch: qualification/provider-source-20261225
+            revision: c41305c7a2e8fc0279134c8bd2cf90463da01e30
+          - branch: qualification/staff-backups-source-20261225
+            revision: cec4ea7b26d74d48ee1106de060bb1af4c8a35b2
+          - branch: qualification/website-source-20261225
+            revision: b124977ec92c2af80384146818fa5deeaa476337
+    steps:
+      - name: Check the pinned source in a single-branch clone
+        shell: bash
+        env:
+          BRANCH: ${{ matrix.branch }}
+          REVISION: ${{ matrix.revision }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          git clone --single-branch --no-tags --branch "$BRANCH" https://github.com/afterburn25/Cajun_Web.git source
+          cd source
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          python3 -B tests/recovery_pr_proof_test.py
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          sys.path.insert(0, 'tests')
+          import recovery_candidate_proof as proof
+
+          def present(sha):
+              check = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', sha + '^{commit}'],
+                                     capture_output=True)
+              return check.returncode == 0
+
+          missing = [sha for sha in proof.SIBLING_TREES if not present(sha)]
+          if not missing:
+              raise SystemExit('The clone already has all sibling objects')
+          source = proof.validate_envelope(Path.cwd())
+          if source != os.environ['REVISION'] or not all(present(sha) for sha in missing):
+              raise SystemExit('Source or recovered object mismatch')
+          print(f'Verified {source} with {len(missing)} initially missing recovery commits')
+          PY
+          test -z "$(git status --porcelain)"
