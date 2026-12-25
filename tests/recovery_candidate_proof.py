@@ -66,6 +66,9 @@ OPS_CHECKS = 'fb1270fe7ab6343af5878a50a581d055fddf1974'
 OPS_FIX_SEAL = 'tests/recovery_operations_fixture.json'
 OPS_BROWSER = 'tests/admin_dashboard_installed.py'
 OPS_BROWSER_HASH = '2752735e76fde2cdd35b84eb927d71eeb7f35e846836b53b366eb6d2e3bd29a6'
+WIZARD_BASE = 'f37c7dab0e05fbb81f5c39b364d63c2c955db02f'
+WIZARD_SEAL = 'tests/recovery_operations_wizard.json'
+WIZARD_DIGEST = 'd50ced87abcb7185d720f0f227e3a5d798f937bb94f08c3fd92a54f9360eade6'
 HISTORY_BASE = 'c7ee53d1dc6045fb31c090808d95aed462b635d6'
 HISTORY_FETCH_SEAL = 'tests/recovery_operations_history.json'
 FIELD_BASE = 'f8034f06a1f859dfeac1cfe3196aff5ddcc812da'
@@ -415,7 +418,10 @@ def validate_envelope(root):
                         {'M\t' + path for path in CAPTION_FILES})
     validate_proof_step(root, FIELD_BASE, FILTER_BASE, FILTER_SEAL, {'M\t' + OPS_BROWSER})
     validate_proof_step(root, HISTORY_BASE, FIELD_BASE, FIELD_SEAL, {'M\t' + path for path in FIELD_FILES})
-    validate_proof_step(root, source, HISTORY_BASE, HISTORY_FETCH_SEAL, set())
+    validate_proof_step(root, WIZARD_BASE, HISTORY_BASE, HISTORY_FETCH_SEAL, set())
+    validate_proof_step(root, source, WIZARD_BASE, WIZARD_SEAL, {'M\t' + NAVIGATION_CASE})
+    require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == WIZARD_DIGEST,
+            'License wizard navigation evidence differs from the reviewed source')
     for origin in sorted(set(OPS_SOURCES.values())):
         ensure_access_history(root, origin)
     for path, expected in FIELD_FILES.items():
@@ -469,7 +475,8 @@ def validate_envelope(root):
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
         require(proof.digest(git(root, 'cat-file', 'blob', OPS_BASE + ':' + path)) == current
-                and (path in OPS_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
+                and (path in OPS_FILES
+                     or proof.digest(git(root, 'cat-file', 'blob', WIZARD_BASE + ':' + path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -491,6 +498,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.add(WIZARD_SEAL)
     changed_paths.update(set(OPS_FILES) | {OPS_SEAL, OPS_FIX_SEAL, CAPTION_SEAL, FILTER_SEAL, FIELD_SEAL, HISTORY_FETCH_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
