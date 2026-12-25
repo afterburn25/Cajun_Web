@@ -63,10 +63,15 @@ def run_http(env):
     r=chosen_form(admin,history,'studio_restore_content','id',revision,{'confirm':'1'})
     check('Deliberate HTTP restore persists as history',db("SELECT value FROM ci_settings WHERE name='growth_intro'")[0]['value']=='Synthetic release acceptance introduction.')
     pipeline=BASE+'/existing/admin/index.php?view=studio-pipeline'
-    chosen_form(admin,pipeline,'studio_pipeline','id',1,{'status':'proposal','notes':'Saved pipeline note','follow_up':'2026-12-01'})
-    check('Pipeline stage and notes persisted',db('SELECT status,notes FROM ci_leads WHERE id=1')[0]=={'status':'proposal','notes':'Saved pipeline note'})
-    submit(admin,BASE+'/existing/admin/index.php?view=lead&id=1','lead_save',{'status':'qualified','notes':'Legacy lead editor works'})
-    check('Seven-status legacy lead editor regression',db('SELECT status FROM ci_leads WHERE id=1')[0]['status']=='qualified')
+    for stage in ('contacted', 'qualified'):
+        chosen_form(admin,pipeline,'studio_pipeline','id',1,{'status':stage,'notes':'Saved pipeline note','follow_up':'2026-12-01'})
+    check('Pipeline stage and notes persisted',db('SELECT status,notes FROM ci_leads WHERE id=1')[0]=={'status':'qualified','notes':'Saved pipeline note'})
+    submit(admin,BASE+'/existing/admin/index.php?view=lead&id=1','lead_save',{'status':'proposal','notes':'Legacy lead editor works'})
+    check('Lead editor records the next stage',db('SELECT status FROM ci_leads WHERE id=1')[0]['status']=='proposal')
+    check('Both inquiry editors retain the transition sequence',
+          db('SELECT from_stage,to_stage FROM ci_lead_stage_history WHERE lead_id=1 ORDER BY id')==
+          [{'from_stage':'new','to_stage':'contacted'},{'from_stage':'contacted','to_stage':'qualified'},
+           {'from_stage':'qualified','to_stage':'proposal'}])
     prices=BASE+'/existing/admin/index.php?view=studio-prices'
     p=form_data(form_for(admin.get(prices),'studio_prices'));p.pop('enabled',None);admin.post(prices,data=p)
     prospect=requests.Session();url=BASE+'/existing/index.php?page=estimate';r=prospect.get(url);calc=form_data(soup(r).select_one('[data-growth-form]'));calc.update(action='calculate',pages='7')

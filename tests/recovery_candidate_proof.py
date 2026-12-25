@@ -38,6 +38,34 @@ NAVIGATION_CASE = 'tests/software_commerce_cases.py'
 NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
 RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
+PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+PIPELINE_SEAL = 'tests/recovery_pipeline.json'
+PIPELINE_ADDED = {'site/includes/foundation/pipeline/PipelineBoard.php', 'site/includes/foundation/pipeline/LeadRecord.php', 'site/app/marketing/pipeline.php', 'site/database/schema/pipeline_schema.php', 'tests/pipeline_native.php', 'site/database/migrations/pipeline_migrate.php', 'site/includes/foundation/pipeline/PipelineStage.php'}
+PIPELINE_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml': 'd1cd61dd72abdda609e42bfa162154ec9dd1dd59d0e3b2db34bdc8b9432b63e9',
+    'foundation/pipeline/LeadRecord.php': '171f56c04c041253efff7294f29e900ca4164f526432aca36374b8c17281d58c',
+    'site/admin/controllers/inquiries.php': 'b8934d5bab8c7b033a5eb90927b7d22d4cf80a0a965ce7d989cfc019b51e3d60',
+    'site/admin/controllers/studio.php': 'cd2b403727f795a618318424e18b698cf97b3b7fcb2d6c8f93e254f365fc8948',
+    'site/admin/views/lead.php': '9ef02d35186431ff1720f1cd93681e3b6fb58a76ecf5b2a92d11b7aba864a1ae',
+    'site/admin/views/studio/pipeline.php': 'c98b7bbc3e5c814818357b7ae6324b50e269e5ad96b11da139306f6160ee76bb',
+    'site/app/marketing/pipeline.php': 'e32c0863fabd50288a7e23eeaea8f1196bf9b78aa966c3492683fd8e3166e0a8',
+    'site/app/marketing/reviews.php': '20b5365db2a953852d686e029028d0759440df9b48d6bd38fd9e3d5979ac5b4f',
+    'site/app/settings/database_schemas.php': 'f1a52762679174e1dfc39ec1a67252478daa46b7852c0d5c1bf5c59fa53ac3d2',
+    'site/database/migrations/pipeline_migrate.php': '5dfb1187076dea2a7d3a552eac90a15ceb459f025acd342f68f5794bb7a6c86b',
+    'site/database/schema/base.php': 'fb6b709356c7142c0b7a61ef2b0147f57ca53a5518b44bdd297a0db76bd40740',
+    'site/database/schema/pipeline_schema.php': 'd74672a7c000ef3215d5ed38bc2437630b4d5483a5d98de134a15643d7ea5508',
+    'site/includes/foundation/pipeline/LeadRecord.php': '171f56c04c041253efff7294f29e900ca4164f526432aca36374b8c17281d58c',
+    'site/includes/foundation/pipeline/PipelineBoard.php': 'c5e8191f0dde4809bea366574b1e9cd6b1d42269c044c87ad43096a90ca71608',
+    'site/includes/foundation/pipeline/PipelineStage.php': '51f294446e795792fa5279efb05afc6af166980d6c6381ebbb375d8f87b36db3',
+    'site/install/actions/deploy.php': '08b12e426ef7a8c277f23a0903056eeb3fbd16ffa4e6b5293fe1cc3e611eb57d',
+    'site/install/inventory.generated.php': 'f041129bf132992307c2dc872e5ebb85d810a3dd66d0df3622d4b452442c8263',
+    'tests/admin_dashboard_installed.py': '819020e6864b2f511b4ed2493981116ff9eff5f331b8fb387a7f1d3143d11b8f',
+    'tests/admin_dashboard_installed_seed.php': '64d5b602def9ca455e9753ab32d7e712a8e32402413b674bc3d33c5d1341bfce',
+    'tests/database_schema_registry_policy.php': 'c3593d10de8e1fc8cd176b8ecff0d0be764b0b0db4e5ba8ea02f09bd27d56bf0',
+    'tests/pipeline_native.php': 'fecfc87bd453ae2d2e62f15186be70f0d96dee71bd4df7df5d05d66355947860',
+    'tests/release_cases.py': 'f4f389e6a664b72e06c205dd325ef49bacf6dca8bc030070909e4181b7b4185c',
+    'tests/staff_cases.py': '2d1a4f65bad61230d79f64a194a301c69e667376e926613ded2fc8b43b3a1f8f',
+}
 RELEASE_FILES = {
     # 6d0bba1b9d83bedffed8073e6b04273e64833694
     'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
@@ -182,13 +210,14 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in PIPELINE_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
-                and proof.actual_ordinary(root, path) == original.replace(after, current_css, 1),
+                and git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + path) == original.replace(after, current_css, 1),
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
@@ -326,14 +355,48 @@ def validate_envelope(root):
     validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
     validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
                         {'M\t' + path for path in RELEASE_FILES})
-    validate_proof_step(root, source, NAVIGATION_PARENT, NAVIGATION_SEAL,
+    validate_proof_step(root, PIPELINE_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, PIPELINE_BASE, PIPELINE_SEAL,
+                        {('A' if path in PIPELINE_ADDED else 'M') + '\t' + path
+                         for path in PIPELINE_FILES})
+    for path, expected in PIPELINE_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Pipeline qualification differs from the reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    original = git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + inventory)
+    for path in sorted(PIPELINE_FILES):
+        if not path.startswith('site/') or path == inventory:
+            continue
+        if path in PIPELINE_ADDED:
+            require(git(root, 'cat-file', 'blob', 'edbf04407b5b332aa9530f7ff3697959d727b3a5:' + path)
+                    == proof.actual_ordinary(root, path), 'Recovered pipeline source differs: ' + path)
+            continue
+        old = proof.digest(git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + path)).encode()
+        require(original.count(old) == 1, 'Missing original pipeline digest: ' + path)
+        original = original.replace(old, PIPELINE_FILES[path].encode(), 1)
+    for name in ('LeadRecord.php', 'PipelineStage.php', 'PipelineBoard.php'):
+        canonical = 'foundation/pipeline/' + name
+        require(proof.actual_ordinary(root, canonical) == proof.actual_ordinary(root, 'site/includes/' + canonical),
+                'Pipeline model mirror differs: ' + name)
+    require(proof.actual_ordinary(root, inventory).splitlines()[:2] == original.splitlines()[:2],
+            'Pipeline installer format differs')
+    actual = proof.actual_ordinary(root, inventory)
+    additions = [line for line in actual.splitlines(keepends=True) if line not in original.splitlines(keepends=True)]
+    require(len(additions) == len(PIPELINE_ADDED) - 1, 'Unexpected installer additions')
+    for path in PIPELINE_ADDED:
+        if path.startswith('site/'):
+            require(any(path[5:].encode() in line and PIPELINE_FILES[path].encode() in line for line in additions),
+                    'Missing new pipeline hash: ' + path)
+    require(b''.join(line for line in actual.splitlines(keepends=True) if line not in additions) == original,
+            'Only the expected pipeline paths may change in the installer')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
-        require(proof.digest(proof.actual_ordinary(root, path)) == current,
+        require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_BASE + ':' + path)) == current
+                and (path in PIPELINE_FILES or proof.digest(proof.actual_ordinary(root, path)) == current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -355,6 +418,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})

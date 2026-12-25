@@ -50,6 +50,7 @@ function database_schema_versions(): array {
         'payment_attempts_schema_version'=>'1',
         'payment_notifications_schema_version'=>'1',
         'payments_schema_version'=>'2',
+        'pipeline_schema_version'=>'1',
         'proposals_schema_version'=>'1',
         'project_private_notes_schema_version'=>'1',
         'project_progress_schema_version'=>'1',
@@ -117,6 +118,7 @@ function database_schema_upgrade_sources(): array {
 function database_schema_recovery_sources(): array {
     return [
         'recurring_billing_checkout_schema_version'=>['preparing-1'],
+        'pipeline_schema_version'=>['preparing-1'],
         'service_plans_checkout_schema_version'=>['preparing-1'],
     ];
 }
@@ -219,6 +221,7 @@ function database_schema_migrations(): array {
         'invoice_ledger_schema_version'=>['depends'=>['payments_schema_version'],'note'=>'Imports supported retained paid-invoice balances; it does not send or verify a new payment.','file'=>'database/migrations/ledger_migrate.php','function'=>'ledger_migrate','arguments'=>'password'],
         'gateway_receipts_schema_version'=>['depends'=>['payments_schema_version','invoice_ledger_schema_version'],'note'=>'Creates immutable production gateway receipts; it sends no charge and adopts no prior payment.','file'=>'database/migrations/gateway_receipts_migrate.php','function'=>'gateway_receipts_prepare','arguments'=>'password'],
         'payment_attempts_schema_version'=>['depends'=>['payments_schema_version'],'file'=>'database/migrations/attempts_migrate.php','function'=>'attempts_migrate','arguments'=>'password'],
+        'pipeline_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version'],'note'=>'Creates append-only inquiry stage history. Existing inquiries and private notes are preserved.','file'=>'database/migrations/pipeline_migrate.php','function'=>'pipeline_migrate','arguments'=>'password'],
         'payment_notifications_schema_version'=>['depends'=>['payment_attempts_schema_version'],'file'=>'database/migrations/notifications_migrate.php','function'=>'notifications_migrate','arguments'=>'password'],
         'service_plans_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version'],'file'=>'database/migrations/service_plans_migrate.php','function'=>'service_plans_migrate','arguments'=>'password'],
         'recurring_billing_schema_version'=>['depends'=>['staff_schema_version','service_plans_schema_version','invoice_ledger_schema_version','payments_schema_version'],'file'=>'database/migrations/recurring_billing_migrate.php','function'=>'recurring_billing_migrate','arguments'=>'password'],

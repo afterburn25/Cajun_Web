@@ -49,5 +49,9 @@ query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES 
 query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (1,?,?,?)',[
     'email.test','Configuration '.str_repeat('a',32),$now,
 ]);
+query('INSERT INTO '.table('leads').' (reference,request_key,name,email,service,budget,timeline,message,consent,ip_hash,status,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[
+    'CWP-PIPELINE',str_repeat('c',64),'River Studio','river@example.invalid','Website review','Flexible','Next month',
+    'Please review our portfolio.',1,str_repeat('a',64),'new','',$now,
+]);
 file_put_contents(__DIR__.'/../test-runtime/config-fixture.php','<?php return '.var_export($config,true).';');
 echo json_encode(['passed'=>true,'scope'=>'Synthetic loopback dashboard fixture only'],JSON_THROW_ON_ERROR).PHP_EOL;

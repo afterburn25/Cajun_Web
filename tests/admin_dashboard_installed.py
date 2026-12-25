@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
+from staff_cases import OWNER
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,49 @@ def prepare_installation():
     shutil.copyfile(ROOT / 'test-runtime' / 'config-fixture.php', INSTALLED / 'config.php')
 
 
+def check_pipeline(browser):
+    root = BASE + '/existing/admin/index.php'
+    pipeline = root + '?view=studio-pipeline'
+    detail = root + '?view=lead&id=1'
+    context = browser.new_context(viewport={'width': 1440, 'height': 900})
+    try:
+        page = context.new_page()
+        page.goto(root + '?view=login')
+        page.locator('[name=email]').fill('owner@example.invalid')
+        page.locator('[name=password]').fill(OWNER)
+        page.locator('form button').click()
+        page.wait_for_url(root + '?view=dashboard')
+        page.goto(pipeline)
+        form = page.locator('form:has(input[name=action][value=studio_pipeline])')
+        check('The new inquiry cannot skip to proposal',
+              form.locator('[name=status] option[value=proposal]').count() == 0)
+        for stage in ('contacted', 'qualified'):
+            form.locator('[name=status]').select_option(stage)
+            form.locator('[name=notes]').fill('Review for River Studio')
+            form.locator('[name=follow_up]').fill('2030-01-15')
+            with page.expect_navigation(wait_until='load'):
+                form.locator('button').click()
+            check('Pipeline persists the '+stage+' stage',
+                  release_cases.db('SELECT status FROM ci_leads WHERE id=1') == [{'status':stage}])
+        page.goto(detail)
+        editor = page.locator('form:has(input[name=action][value=lead_save])')
+        check('Detail retains the follow-up date', editor.locator('[name=follow_up]').input_value() == '2030-01-15')
+        editor.locator('[name=status]').select_option('proposal')
+        with page.expect_navigation(wait_until='load'):
+            editor.locator('button').click()
+        expected = [{'from_stage':'new','to_stage':'contacted'}, {'from_stage':'contacted','to_stage':'qualified'},
+                    {'from_stage':'qualified','to_stage':'proposal'}]
+        check('Both editors retain ordered history and show the actor',
+              release_cases.db('SELECT from_stage,to_stage FROM ci_lead_stage_history WHERE lead_id=1 ORDER BY id') == expected
+              and 'Stage history' in page.locator('main').inner_text() and 'Dashboard owner' in page.locator('main').inner_text())
+        for width in (1440, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 900})
+            page.screenshot(path=str(QA / f'Pipeline-{width}.png'), full_page=True)
+            check(f'Inquiry detail fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    finally:
+        context.close()
+
+
 def main():
     QA.mkdir(parents=True, exist_ok=True)
     prepare_installation()
@@ -113,6 +157,7 @@ def main():
                         'check': check,
                         'submit': submit,
                     }, browser)
+                    check_pipeline(browser)
                 finally:
                     browser.close()
         except Exception as exception:
