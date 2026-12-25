@@ -115,7 +115,7 @@ def check_populated_dashboard(browser):
             check('Only the conversation summaries appear on the dashboard',
                   rows.locator('strong').all_inner_texts()
                   == ['Cypress Garden Studio', 'Canal Street Books', 'Reed & Finch']
-                  and 'Private planning notes' not in page.locator('main').inner_text())
+                  and 'Private planning notes' not in page.locator('main').text_content())
             for width in (1440, 1024, 390, 320):
                 page.set_viewport_size({'width': width, 'height': 900})
                 page.locator('.admin-project-tile').last.scroll_into_view_if_needed()
@@ -127,10 +127,12 @@ def check_populated_dashboard(browser):
                           'images => images.length === 3 && images.every(img => img.naturalWidth > 0)'))
                 page.evaluate('() => window.scrollTo(0, 0)')
                 page.screenshot(path=str(QA / f'Populated-{width}.png'), full_page=True)
-            rows.first.click()
+            with page.expect_navigation(wait_until='load'):
+                rows.first.click()
+            check('The conversation links to inquiry number three', page.url == root + '?view=lead&id=3')
             check('The newest conversation opens its own saved inquiry',
                   'Cypress Garden Studio' in page.locator('main').inner_text()
-                  and 'Private planning notes' in page.locator('main').inner_text())
+                  and page.locator('textarea[name=notes]').input_value() == 'Private planning notes')
         finally:
             context.close()
 
