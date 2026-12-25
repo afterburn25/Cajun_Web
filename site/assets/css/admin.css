@@ -218,3 +218,37 @@
         white-space: normal;
     }
 }
+
+/* Keep each update's timestamp and read control together on narrow screens. */
+@media (max-width: 900px) {
+    .admin-body [aria-labelledby="project-updates-caption"] :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    .admin-body [aria-labelledby="project-updates-caption"] thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .admin-body [aria-labelledby="project-updates-caption"] tr {
+        padding-block: 12px;
+        border-top: 1px solid #5c71894a;
+    }
+    .admin-body [aria-labelledby="project-updates-caption"] td {
+        padding: 6px 0;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+    .admin-body [aria-labelledby="project-updates-caption"] .row-link {
+        display: block;
+        white-space: normal;
+    }
+    .admin-body [aria-labelledby="project-updates-caption"] caption {
+        display: block;
+        text-align: left;
+        padding-bottom: 12px;
+    }
+}

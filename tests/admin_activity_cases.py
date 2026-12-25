@@ -49,6 +49,16 @@ def run_activity(env, browser):
         for width, label in [(1440, 'Desktop'), (390, 'Mobile'), (320, 'Narrow')]:
             page.set_viewport_size({'width': width, 'height': 900})
             check('Activity list fits ' + label, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+            check('Activity timestamps, titles and read controls fit ' + label,
+                  table.evaluate('''region => {
+                      const box = region.getBoundingClientRect();
+                      return region.scrollWidth <= region.clientWidth + 1 &&
+                          [...region.querySelectorAll('caption,td,button')].every(node => {
+                              const cell = node.getBoundingClientRect();
+                              return cell.width > 0 && cell.left >= box.left - 1 &&
+                                  cell.right <= box.right + 1 && node.scrollWidth <= node.clientWidth + 1;
+                          });
+                  }'''))
             page.screenshot(path=str(env['QA'] / ('Admin-Activity-' + label + '.png')), full_page=True)
         table.focus()
         check('Keyboard users can focus the history region', table.evaluate('e => e === document.activeElement'))
