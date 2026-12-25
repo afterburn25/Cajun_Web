@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from admin_dashboard_cases import run_browser
-from staff_cases import OWNER
+from staff_cases import OWNER, STAFF
 import release_cases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +118,33 @@ def check_pipeline_upgrade(page, root):
           == ['database.update.started', 'database.update.completed'])
 
 
+def check_pipeline_guidance(browser, owner_page, root):
+    routes = [root + '?view=studio-pipeline', root + '?view=lead&id=1']
+    context = browser.new_context(viewport={'width': 390, 'height': 844})
+    try:
+        staff = context.new_page()
+        staff.goto(root + '?view=login')
+        staff.locator('[name=email]').fill('website-staff@example.invalid')
+        staff.locator('[name=password]').fill(STAFF)
+        staff.locator('form button').click()
+        staff.wait_for_url(root + '?view=dashboard')
+        for page, role in [(owner_page, 'Owner'), (staff, 'Website staff')]:
+            for url in routes:
+                page.goto(url)
+                notice = page.locator('[data-pipeline-setup]')
+                check(role + ' sees guidance on ' + url.split('view=')[-1],
+                      notice.is_visible() and 'You can still save notes and follow-up dates.' in notice.inner_text()
+                      and ('Version & database' in notice.inner_text()
+                           and notice.locator('a').get_attribute('href').endswith('?view=studio-upgrade')
+                           if role == 'Owner' else 'Ask an owner' in notice.inner_text()
+                           and notice.locator('a').count() == 0))
+            page.screenshot(path=str(QA / ('Pipeline-setup-' + role.replace(' ', '-') + '.png')), full_page=True)
+        check('Website staff cannot open the database setup route',
+              staff.goto(root + '?view=studio-upgrade').status == 403)
+    finally:
+        context.close()
+
+
 def check_pipeline(browser):
     root = BASE + '/existing/admin/index.php'
     pipeline = root + '?view=studio-pipeline'
@@ -131,9 +158,11 @@ def check_pipeline(browser):
         page.locator('form button').click()
         page.wait_for_url(root + '?view=dashboard')
         if os.environ.get('CWP_PIPELINE_SCENARIO') == 'upgrade':
+            check_pipeline_guidance(browser, page, root)
             check_pipeline_upgrade(page, root)
         page.goto(pipeline)
         form = page.locator('form:has(input[name=action][value=studio_pipeline])')
+        check('The setup prompt disappears after preparation', page.locator('[data-pipeline-setup]').count() == 0)
         check('The new inquiry cannot skip to proposal',
               form.locator('[name=status] option[value=proposal]').count() == 0)
         for stage in ('contacted', 'qualified'):

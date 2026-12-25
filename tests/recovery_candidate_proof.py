@@ -42,6 +42,19 @@ PIPELINE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 PIPELINE_SOURCE = 'edbf04407b5b332aa9530f7ff3697959d727b3a5'
 PIPELINE_SOURCE_TREE = 'a19a846ea609a39286c06dfb84a6f73d17b42ca5'
 PIPELINE_FIX_HEAD = 'cf5f5387271e68b74313b1ea24df8eececf22fbd'
+GUIDANCE_BASE = '8b6a242d7210dd791b4f4f2135005b7c52730650'
+GUIDANCE_SEAL = 'tests/recovery_pipeline_guidance.json'
+GUIDANCE_VIEW = 'site/admin/views/pipeline_setup.php'
+GUIDANCE_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml': 'c3da362422be33ac463db99bcb50bd5746c28072fcc41bb921a24418ef5f2a7b',
+    'site/admin/views/lead.php': '91a785ce3725192df4e6d542536e52ef04acc3189bb7c84fd824f343a85bf554',
+    'site/admin/views/studio/pipeline.php': 'c85f169e8b36997c513f834cffe14e9d5f0fc0c6337456b261816fe05c3704af',
+    'site/admin/views/pipeline_setup.php': '0d4681ad87363e9c746f1a2cad49ae6f109523f7b6e9c4c1076a530ff2cf41e7',
+    'site/app/marketing/pipeline.php': '8506dcd55dde62f7d1109e7e039650c5c6af41596515a4be470695035e578bae',
+    'site/install/inventory.generated.php': '226b8b4b1ca813f4f223578e6f5cc73033f6a258a05522e8e7a3f435228cff0f',
+    'tests/admin_dashboard_installed.py': 'c70f4aa8ab9d9b9687e4cd427a8988fe7a623c159ef452f63a2f62b460853983',
+    'tests/release_cases.py': 'e2551580557e1dcbc11a0eaefac4a69c53702e94f1a5c86cc113da89711bd3a1',
+}
 HTTP_BASE = 'a5485f38632b350b1d77d1465667562a9eef3b46'
 HTTP_SEAL = 'tests/recovery_pipeline_http.json'
 HTTP_FILES = {
@@ -428,18 +441,25 @@ def validate_envelope(root):
     validate_proof_step(root, PACKAGE_BASE, PIPELINE_MATRIX_BASE, PIPELINE_MATRIX_SEAL, {'M\t' + PIPELINE_MATRIX})
     validate_proof_step(root, HTTP_BASE, PACKAGE_BASE, PACKAGE_SEAL,
                         {'M\t' + path for path in PACKAGE_FILES})
-    validate_proof_step(root, source, HTTP_BASE, HTTP_SEAL, {'M\t' + path for path in HTTP_FILES})
-    for path, expected in HTTP_FILES.items():
+    validate_proof_step(root, GUIDANCE_BASE, HTTP_BASE, HTTP_SEAL, {'M\t' + path for path in HTTP_FILES})
+    validate_proof_step(root, source, GUIDANCE_BASE, GUIDANCE_SEAL,
+                        {('A\t' if path == GUIDANCE_VIEW else 'M\t') + path for path in GUIDANCE_FILES})
+    for path, expected in GUIDANCE_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Pipeline setup guidance differs from the reviewed source: ' + path)
+    for path, expected in HTTP_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', GUIDANCE_BASE + ':' + path)) == expected,
                 'Pipeline HTTP qualification differs from the reviewed source: ' + path)
     for path, expected in PACKAGE_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Pipeline package qualification differs from the reviewed source: ' + path)
-    require(proof.digest(proof.actual_ordinary(root, PIPELINE_MATRIX)) == PIPELINE_MATRIX_DIGEST,
+    require(proof.digest(git(root, 'cat-file', 'blob', GUIDANCE_BASE + ':' + PIPELINE_MATRIX))
+            == PIPELINE_MATRIX_DIGEST,
             'Pipeline matrix differs from reviewed workflow')
     for path, expected in PIPELINE_MIGRATION_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_MATRIX_BASE + ':' + path)) == expected
-                and (path == PIPELINE_MATRIX or proof.digest(proof.actual_ordinary(root, path)) == expected),
+                and (path == PIPELINE_MATRIX
+                     or proof.digest(git(root, 'cat-file', 'blob', GUIDANCE_BASE + ':' + path)) == expected),
                 'Pipeline migration correction differs from reviewed source: ' + path)
     for path, expected in PIPELINE_UPGRADE_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', PIPELINE_MIGRATION_BASE + ':' + path)) == expected,
@@ -500,7 +520,22 @@ def validate_envelope(root):
     old = PIPELINE_FILES[PIPELINE_MIGRATION].encode()
     require(updated.count(old) == 1
             and updated.replace(old, PIPELINE_MIGRATION_FILES[PIPELINE_MIGRATION].encode(), 1)
-            == proof.actual_ordinary(root, inventory), 'Only the migration digest may change')
+            == git(root, 'cat-file', 'blob', GUIDANCE_BASE + ':' + inventory),
+            'Only the migration digest may change in the previous inventory')
+    previous_inventory = git(root, 'cat-file', 'blob', GUIDANCE_BASE + ':' + inventory)
+    revised = previous_inventory
+    for path, expected in GUIDANCE_FILES.items():
+        if not path.startswith('site/') or path in {inventory, GUIDANCE_VIEW}:
+            continue
+        prior = proof.digest(git(root, 'cat-file', 'blob', GUIDANCE_BASE + ':' + path)).encode()
+        require(revised.count(prior) == 1, 'Missing previous setup guidance digest: ' + path)
+        revised = revised.replace(prior, expected.encode(), 1)
+    current_inventory = proof.actual_ordinary(root, inventory)
+    new_entry = [line for line in current_inventory.splitlines(keepends=True)
+                 if GUIDANCE_VIEW[5:].encode() in line]
+    require(len(new_entry) == 1 and GUIDANCE_FILES[GUIDANCE_VIEW].encode() in new_entry[0]
+            and current_inventory.replace(new_entry[0], b'', 1) == revised,
+            'Unexpected pipeline setup installer changes')
     migration = git(root, 'cat-file', 'blob', PIPELINE_MIGRATION_BASE + ':' + PIPELINE_MIGRATION)
     declaration = b"require_once CWP_CODE_ROOT.'/database/schema/pipeline_schema.php';\n\n"
     corrected = proof.actual_ordinary(root, PIPELINE_MIGRATION)
@@ -544,6 +579,7 @@ def validate_envelope(root):
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(PACKAGE_FILES) | {PACKAGE_SEAL})
     changed_paths.add(HTTP_SEAL)
+    changed_paths.update(set(GUIDANCE_FILES) | {GUIDANCE_SEAL})
     changed_paths.update({PIPELINE_REGISTRY, PIPELINE_REGISTRY_SEAL, PIPELINE_UPGRADE_SEAL, PIPELINE_MIGRATION_SEAL, PIPELINE_MATRIX_SEAL})
     changed_paths.update(set(PIPELINE_FILES) | {PIPELINE_SEAL, PIPELINE_FIX_SEAL, PIPELINE_SOURCE_SEAL, PIPELINE_TEST_SEAL, PIPELINE_CAPTURE_SEAL, PIPELINE_CSP_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})

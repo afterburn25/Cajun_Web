@@ -28,6 +28,12 @@ function pipeline_board(): PipelineBoard {
 
 function pipeline_ready(): bool { return setting('pipeline_schema_version')==='1'; }
 
+function pipeline_setup_message(): string {
+    return staff_can('staff.manage')
+        ? 'Enable pipeline history under Version & database before changing an inquiry stage.'
+        : 'Ask an owner to enable pipeline history before changing an inquiry stage.';
+}
+
 function pipeline_choices(string $current): array {
     $board=pipeline_board();$stage=$board->stage($current);
     $choices=[$current=>$stage?->label??$current];
@@ -53,7 +59,7 @@ function pipeline_transition(int $leadId,string $to,string $notes,string $follow
         if (!$lead) throw new InvalidArgumentException('Inquiry unavailable.');
         $from=(string)$lead['status'];$moved=!hash_equals($from,$to);
         if ($moved && !pipeline_board()->canTransition($from,$to)) throw new InvalidArgumentException('That inquiry cannot move from its current stage to the selected stage.');
-        if ($moved && !pipeline_ready()) throw new RuntimeException('Prepare pipeline history under Version & database before changing an inquiry stage.');
+        if ($moved && !pipeline_ready()) throw new AdminCorrectiveException(pipeline_setup_message());
         query('UPDATE '.table('leads').' SET status=?,notes=? WHERE id=?',[$to,$notes,$leadId]);
         save_setting('growth_follow_'.$leadId,$follow);
         if ($moved) query('INSERT INTO '.table('lead_stage_history').' (lead_id,from_stage,to_stage,actor_id,created_at) VALUES (?,?,?,?,?)',[$leadId,$from,$to,(int)$actor['id'],gmdate('Y-m-d H:i:s')]);

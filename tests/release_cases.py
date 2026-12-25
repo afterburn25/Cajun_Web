@@ -113,7 +113,9 @@ def run_http(env):
     refused=chosen_form(admin,pipeline,'studio_pipeline','id',1,
                         {'status':'contacted','notes':'Must be refused','follow_up':future_preference_date()})
     check('Legacy pipeline rejects an unrecorded transition without changing the inquiry',
-          refused.status_code==200 and db('SELECT status,notes FROM ci_leads WHERE id=1')==original
+          refused.status_code==200 and 'Enable pipeline history under Version &amp; database' in refused.text
+          and 'Contact support with reference' not in refused.text
+          and db('SELECT status,notes FROM ci_leads WHERE id=1')==original
           and not db("SELECT value FROM ci_settings WHERE name='growth_follow_1'"))
     prices=BASE+'/existing/admin/index.php?view=studio-prices'
     p=form_data(form_for(admin.get(prices),'studio_prices'));p.pop('enabled',None);admin.post(prices,data=p)
