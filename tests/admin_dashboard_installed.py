@@ -145,6 +145,8 @@ def main():
         raise RuntimeError('PHP runtime is unavailable.')
     release_cases.ROOT = ROOT
     release_cases.php = php
+    release_cases.soup = soup
+    release_cases.form_data = form_data
     log_path = QA / 'http-server.log'
     error = None
     with log_path.open('w', encoding='utf-8') as log:

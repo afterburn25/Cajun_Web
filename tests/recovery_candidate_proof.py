@@ -40,6 +40,10 @@ RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
 RELEASE_SEAL = 'tests/recovery_release_proof.json'
 QUEUE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 QUEUE_SEAL = 'tests/recovery_queues.json'
+QUEUE_CHECKS = '58a8e61de572b66764a3cc306c1dfd2179917516'
+QUEUE_FIX_SEAL = 'tests/recovery_queues_fixture.json'
+QUEUE_BROWSER = 'tests/admin_dashboard_installed.py'
+QUEUE_BROWSER_HASH = 'b9db321ab85686c66e8fd6fa4810d60db635239911d5327ed0f0f80ba25a3a10'
 QUEUE_FILES = {
     'site/admin/views/tickets.php': 'bdb0a9e045aeb9cf6006f61ae668e0ffa7e736500a912456d8256f6fd56c8089',
     'site/admin/views/mail_templates.php': '5a6a19142cacf4e53f3ee63eac2bbaae5e43ed72f99e6b582bdfaf48220be123',
@@ -342,10 +346,15 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, QUEUE_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, QUEUE_BASE, QUEUE_SEAL,
+    validate_proof_step(root, QUEUE_CHECKS, QUEUE_BASE, QUEUE_SEAL,
                         {('A' if path.endswith('_list_view_contract.php') or path == 'tests/admin_email_template_list_contract.php' else 'M') + '\t' + path
                          for path in QUEUE_FILES})
+    validate_proof_step(root, source, QUEUE_CHECKS, QUEUE_FIX_SEAL, {'M\t' + QUEUE_BROWSER})
     for path, expected in QUEUE_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', QUEUE_CHECKS + ':' + path)) == expected,
+                'Original queue qualification differs from the reviewed source: ' + path)
+        if path == QUEUE_BROWSER:
+            expected = QUEUE_BROWSER_HASH
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
                 'Queue qualification differs from the reviewed source: ' + path)
     css = 'site/assets/css/admin.css'
@@ -385,7 +394,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(QUEUE_FILES) | {QUEUE_SEAL})
+    changed_paths.update(set(QUEUE_FILES) | {QUEUE_SEAL, QUEUE_FIX_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
     changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
