@@ -218,3 +218,48 @@
         white-space: normal;
     }
 }
+
+/* Keep the mail record and its actions together on narrow screens. */
+@media (max-width: 900px) {
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) tr {
+        padding-block: 12px;
+        border-top: 1px solid #5c71894a;
+    }
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) td {
+        padding: 6px 0;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) .row-link {
+        display: block;
+        white-space: normal;
+    }
+    .admin-body :is([aria-labelledby="saved-mail-title"][role="region"], [aria-labelledby="assigned-mail-title"][role="region"], [data-mail-drafts-workspace] .table-wrap) td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--admin-type-small);
+        color: #9eb4ca;
+        margin-bottom: 4px;
+    }
+    .admin-body :is([data-mail-message], [data-mail-drafts-workspace]) :is(.editor-layout, section, form, input, select) {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+}

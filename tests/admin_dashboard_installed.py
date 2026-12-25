@@ -156,7 +156,21 @@ def check_mail_workspace(browser):
                     window.scrollTo(0, 0);
                 }''')
                 page.screenshot(path=str(QA / f'{view}-{width}.png'), full_page=True)
-                check(f'{view} fits {width}', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+                bounds = page.evaluate('''() => ({
+                    width: innerWidth, scroll: document.documentElement.scrollWidth,
+                    tables: [...document.querySelectorAll('main .table-wrap')].map(t => [t.clientWidth, t.scrollWidth]),
+                    offenders: [...document.querySelectorAll('body *')]
+                        .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+                        .slice(0, 8).map(e => [e.tagName, e.id, e.className, e.getBoundingClientRect().right])
+                })''')
+                fits = bounds['scroll'] <= width + 1 and all(size <= visible + 1 for visible, size in bounds['tables'])
+                check(f'{view} fits {width}' + ('' if fits else ' ' + str(bounds)), fits)
+                if width < 900 and view != 'mail-message':
+                    check(f'{view} shows mobile field labels at {width}', page.evaluate('''() => {
+                        const cells = [...document.querySelectorAll('main .table-wrap tbody td')];
+                        return cells.length > 0 && cells.every(cell =>
+                            cell.dataset.label && getComputedStyle(cell, '::before').content === JSON.stringify(cell.dataset.label));
+                    }'''))
         check('Browsing does not retrieve or send a message', not external
               and not release_cases.db('SELECT * FROM ci_mail_message_reads'))
     finally:
