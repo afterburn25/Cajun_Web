@@ -1,4 +1,11 @@
 """Regression pins for reviewed sandbox workflow and credential-boundary bytes."""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
 from hashlib import sha256
 from pathlib import Path
 
@@ -8,7 +15,7 @@ CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
 UPLOAD = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 DOWNLOAD = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
 REVIEWED_FILES = {
-    ".github/workflows/software-authorize-sandbox.yml": "140a984b6905bfe73e7c98e9619e066f9547972fc9d40fba3473db57b0a1c41a",
+    ".github/workflows/software-authorize-sandbox.yml": "c7d37f997090a448e52abd4fdfb2e2bfdc1fa478c03962d560c20e9a98fa64fd",
     ".github/workflows/license-financing-authorize-sandbox.yml": "16141d459e7b2de6881dbc0f6fb992bfdc4ca567fe36d74e0409db903677fa85",
     ".github/workflows/sandbox-workflow-security.yml": "4ab277ea2d9d50387093d4202c18b299cddab6e54fbe93f95e4842d0ad7d6175",
     "tests/software_anet_sandbox_acceptance.py": "04f896bec4cdfe79cd6d5a2dc3491c0eb38ce6f9232ea40ad6f48a6f20c5b8ac",
@@ -73,6 +80,42 @@ if ("--count 4 --output sandbox-handoff/software-tokens.json" not in software_wo
         or '"arb_annual_interval_months":12' not in software_workflow
         or '"arb_annual_cancel_readback_passed"' not in software_workflow):
     raise AssertionError("Software acceptance must require both cadences and confirmed annual cleanup")
+
+# Exercise the actual sanitizer with synthetic data and no gateway access.
+
+source = software_workflow.split('path=pathlib.Path("qa/software-anet-sandbox-acceptance.json")', 1)[1]
+source = textwrap.dedent('          import base64,json,os,pathlib\n'
+                         '          path=pathlib.Path("qa/software-anet-sandbox-acceptance.json")'
+                         + source.split('          PY', 1)[0])
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "qa" / "software-anet-sandbox-acceptance.json"
+    path.parent.mkdir()
+    output = Path(folder) / "output"
+    for cleanup, readback, confirmed in [
+        ("ok", "voided", True), ("ok", "couldNotVoid", False),
+        ("ok", "settledSuccessfully", False), ("not_voidable", "not_attempted", False),
+        ("transport_or_state_error", "not_attempted", False), ("ok", "unknown", None),
+    ]:
+        path.write_text(json.dumps({
+            "passed": True, "credentials_or_nonce_recorded": False,
+            "arb_monthly_interval_months": 1, "arb_annual_interval_months": 12,
+            "arb_annual_readback_passed": True, "arb_annual_cancel_readback_passed": True,
+            "one_time_cleanup": cleanup, "one_time_cleanup_readback": readback,
+            "unexpected": "synthetic-private-value",
+        }), encoding="utf-8")
+        output.write_text("", encoding="utf-8")
+        run = subprocess.run([sys.executable, "-B", "-c", source], cwd=folder,
+                             env={**os.environ, "GITHUB_OUTPUT": str(output), "CWP_GATEWAY_RESULT": "success"},
+                             capture_output=True, timeout=15)
+        if confirmed is None:
+            if run.returncode == 0 or output.read_bytes():
+                raise AssertionError("Unexpected cleanup states must fail closed")
+            continue
+        run.check_returncode()
+        data = json.loads(base64.b64decode(output.read_text().strip().split("=", 1)[1], validate=True))
+        if (data.get("passed") is not confirmed or data.get("one_time_void_confirmed") is not confirmed
+                or data.get("one_time_cleanup_readback") != readback or "unexpected" in data):
+            raise AssertionError("Sandbox evidence must distinguish a request from a verified void")
 
 runtime = (ROOT / "tests" / "anet_sandbox_runtime.py").read_text(encoding="utf-8")
 if "import requests" in runtime or "playwright" in runtime or "https://api.authorize.net" in runtime:

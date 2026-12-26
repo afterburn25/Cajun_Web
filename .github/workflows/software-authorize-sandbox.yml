@@ -134,11 +134,20 @@ jobs:
               annual=("arb_annual_readback_passed","arb_annual_cancel_readback_passed")
               valid=all(type(report.get(k)) is int and report[k]==v for k,v in intervals.items())
               valid=valid and all(report.get(k) is True for k in annual)
-              safe["passed"]=report.get("passed") is True and safe["job_result"]=="success" and valid
+              cleanup=report.get("one_time_cleanup")
+              readback=report.get("one_time_cleanup_readback")
+              if cleanup not in ("ok","not_voidable","transport_or_state_error"):
+                  raise RuntimeError("Unknown cleanup outcome")
+              if readback not in ("voided","declined","couldNotVoid","settledSuccessfully","not_attempted"):
+                  raise RuntimeError("Unknown void readback state")
+              safe["one_time_cleanup"]=cleanup
+              safe["one_time_cleanup_readback"]=readback
+              safe["one_time_void_confirmed"]=cleanup=="ok" and readback=="voided"
+              safe["passed"]=report.get("passed") is True and safe["job_result"]=="success" and valid and safe["one_time_void_confirmed"]
               if valid:
                   safe.update(intervals)
                   safe.update({k:True for k in annual})
-              for key in ["tokenization_passed","transaction_approved","transaction_readback_passed","decline_shape_passed","arb_created","arb_readback_passed","arb_cancelled","arb_cancel_readback_passed","one_time_cleanup"]:
+              for key in ["tokenization_passed","transaction_approved","transaction_readback_passed","decline_shape_passed","arb_created","arb_readback_passed","arb_cancelled","arb_cancel_readback_passed"]:
                   value=report.get(key)
                   if type(value) in (bool,int) or (isinstance(value,str) and len(value)<120):
                       safe[key]=value
