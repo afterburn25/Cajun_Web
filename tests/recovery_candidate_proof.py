@@ -34,6 +34,8 @@ ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/license-review-navigation-20261225'
 CORRECTIONS_BASE = '29b14dcb17ca48c46292c6ca675c800ab0ebf95b'
 CORRECTIONS_SEAL = 'tests/recovery_beta2_corrections.json'
+CORRECTIONS_PROOF_BASE = '79f89d40d37c0b822ac4cb034d7ffbdf2a500e0c'
+CORRECTIONS_PROOF_SEAL = 'tests/recovery_beta2_corrections_proof.json'
 NOTICE_SOURCE = '6b8fcc0d2b4517eca00f03b64c35e6914f2b5579'
 NOTICE_TREE = '48c49b88f8f98c5f5fb6280ae1bafc4ebc845529'
 NOTICE_LAYOUT = 'site/includes/layout/admin.php'
@@ -205,7 +207,8 @@ def validate_layout(root, head):
     for path in paths:
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
-                and (path in RELEASE_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in CORRECTIONS_FILES or proof.actual_ordinary(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
     current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
@@ -353,7 +356,8 @@ def validate_envelope(root):
     validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
     validate_proof_step(root, CORRECTIONS_BASE, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
-    validate_proof_step(root, source, CORRECTIONS_BASE, CORRECTIONS_SEAL,
+    validate_proof_step(root, source, CORRECTIONS_PROOF_BASE, CORRECTIONS_PROOF_SEAL, set())
+    validate_proof_step(root, CORRECTIONS_PROOF_BASE, CORRECTIONS_BASE, CORRECTIONS_SEAL,
                         {'M\t' + path for path in CORRECTIONS_FILES})
     ensure_access_history(root, NOTICE_SOURCE)
     require(sha(root, NOTICE_SOURCE + '^{tree}') == NOTICE_TREE, 'Unexpected installer notice tree')
@@ -418,7 +422,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL})
+    changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
