@@ -218,3 +218,18 @@
         white-space: normal;
     }
 }
+
+/* Keep licensing actions readable when the overview cannot fit both columns. */
+#licensing-overview > .card-header {
+    flex-wrap: wrap;
+}
+#licensing-overview > .card-header > :first-child {
+    flex: 1 1 22rem;
+}
+#licensing-overview .admin-page-actions {
+    justify-content: flex-start;
+}
+#licensing-overview .admin-page-actions > .btn {
+    overflow-wrap: normal;
+    word-break: normal;
+}

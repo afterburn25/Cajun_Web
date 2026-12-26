@@ -32,6 +32,15 @@ REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/license-review-navigation-20261225'
+ACTIONS_BASE = 'a890daf5af69ca859d9ebe7a219f880e502e13df'
+ACTIONS_TREE = '32980dcae345228d0bc012e822a7d784116705fc'
+ACTIONS_SEAL = 'tests/recovery_licensing_actions.json'
+ACTIONS_FILES = {
+    'site/assets/css/admin.css': '583cf769af20187caa8678988807456e85fa7567119d451e3df2c6e122c3c7c3',
+    'site/install/inventory.generated.php': '9e63cf78801db6e94d3c8a94715eec1bced708b9cb1e32d8d2d38e1a66089722',
+    'tests/revisions/workflow_contract.py': 'be505c30358025af009a9e52a4ce66fedb9a5b6908b41991b5dd401705244243',
+    'tests/software_commerce_cases.py': '444cad5c00fb85a8fd19ec7537326f7853d385eef4fff58122fa8799c22f8ccf',
+}
 CORRECTIONS_BASE = '29b14dcb17ca48c46292c6ca675c800ab0ebf95b'
 CORRECTIONS_SEAL = 'tests/recovery_beta2_corrections.json'
 CORRECTIONS_PROOF_BASE = '79f89d40d37c0b822ac4cb034d7ffbdf2a500e0c'
@@ -172,6 +181,30 @@ def ensure_access_history(root, target=ACCESS_HEAD):
     require(result.returncode == 0, 'Could not retrieve the exact accessibility proof commit')
 
 
+def prior_correction(root, path):
+    # Compare superseded files with the exact combined candidate, never a mutable ref.
+    if path in ACTIONS_FILES:
+        return git(root, 'cat-file', 'blob', ACTIONS_BASE + ':' + path)
+    return proof.actual_ordinary(root, path)
+
+
+def validate_licensing_actions(root, source):
+    require(sha(root, ACTIONS_BASE + '^{tree}') == ACTIONS_TREE, 'Unexpected combined beta.2 tree')
+    validate_proof_step(root, source, ACTIONS_BASE, ACTIONS_SEAL,
+                        {'M\t' + path for path in ACTIONS_FILES})
+    for path, expected in ACTIONS_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Licensing overview correction differs from the reviewed source: ' + path)
+    css = 'site/assets/css/admin.css'
+    old = proof.digest(prior_correction(root, css)).encode()
+    new = ACTIONS_FILES[css].encode()
+    for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
+        previous = prior_correction(root, path)
+        require(old != new and previous.count(old) == 1
+                and previous.replace(old, new, 1) == proof.actual_ordinary(root, path),
+                'Only the licensing overview stylesheet digest may change: ' + path)
+
+
 def validate_layout(root, head):
     """Bind the installed layout correction and its sole inventory change."""
     require(parents(root, LAYOUT) == [REPORT_HEAD]
@@ -208,9 +241,9 @@ def validate_layout(root, head):
         retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
         require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
                 and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + path) == retained)
-                and (path in RELEASE_FILES or path in CORRECTIONS_FILES or proof.actual_ordinary(root, path) == retained),
+                and (path in RELEASE_FILES or path in CORRECTIONS_FILES or prior_correction(root, path) == retained),
                 'Dashboard differs from hosted accessibility source: ' + path)
-    current_css = proof.digest(proof.actual_ordinary(root, css)).encode()
+    current_css = proof.digest(prior_correction(root, css)).encode()
     for path in (inventory, REVISION_CONTRACT):
         original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
         require(original.count(after) == 1 and current_css != after
@@ -356,20 +389,21 @@ def validate_envelope(root):
     validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
     validate_proof_step(root, CORRECTIONS_BASE, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
-    validate_proof_step(root, source, CORRECTIONS_PROOF_BASE, CORRECTIONS_PROOF_SEAL, set())
+    validate_licensing_actions(root, source)
+    validate_proof_step(root, ACTIONS_BASE, CORRECTIONS_PROOF_BASE, CORRECTIONS_PROOF_SEAL, set())
     validate_proof_step(root, CORRECTIONS_PROOF_BASE, CORRECTIONS_BASE, CORRECTIONS_SEAL,
                         {'M\t' + path for path in CORRECTIONS_FILES})
     ensure_access_history(root, NOTICE_SOURCE)
     require(sha(root, NOTICE_SOURCE + '^{tree}') == NOTICE_TREE, 'Unexpected installer notice tree')
     for path, expected in CORRECTIONS_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(prior_correction(root, path)) == expected,
                 'Combined beta.2 correction differs from the reviewed source: ' + path)
     for path in (NOTICE_LAYOUT, 'tests/admin_dashboard_cases.py', NAVIGATION_CASE):
-        require(git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + path) == proof.actual_ordinary(root, path),
+        require(git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + path) == prior_correction(root, path),
                 'Installer notice or wizard test differs from the reviewed source: ' + path)
     for path, expected in MAIL_FILES.items():
         require(proof.digest(git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + path)) == expected
-                and (path in CORRECTIONS_FILES or proof.digest(proof.actual_ordinary(root, path)) == expected),
+                and (path in CORRECTIONS_FILES or proof.digest(prior_correction(root, path)) == expected),
                 'Mail draft correction differs from the reviewed source: ' + path)
     original = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + MAIL_REPLY)
     previous = b'This draft request was already used for a different message or sender.'
@@ -389,12 +423,12 @@ def validate_envelope(root):
     layout_digest = CORRECTIONS_FILES[NOTICE_LAYOUT].encode()
     mail_inventory = git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + inventory)
     require(mail_inventory.count(prior_layout) == 1
-            and mail_inventory.replace(prior_layout, layout_digest, 1) == proof.actual_ordinary(root, inventory),
+            and mail_inventory.replace(prior_layout, layout_digest, 1) == prior_correction(root, inventory),
             'Only the installer notice layout digest can change after the mail correction')
     notice_inventory = git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + inventory)
     require(notice_inventory.count(prior_digest) == 1
             and notice_inventory.replace(prior_digest, MAIL_FILES[MAIL_REPLY].encode(), 1)
-            == proof.actual_ordinary(root, inventory), 'The two reviewed installer inventories must agree')
+            == prior_correction(root, inventory), 'The two reviewed installer inventories must agree')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
@@ -423,6 +457,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
+    changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})

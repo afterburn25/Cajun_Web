@@ -1574,6 +1574,21 @@ def run_browser(env, browser):
     p.goto(licenses+'#license-create')
     license_wizard=p.locator('#license-create')
     expect(license_wizard.get_by_role('heading',name='Step 1 of 6',exact=False)).to_be_visible()
+    actions=p.locator('#licensing-overview .admin-page-actions > a')
+    for width in (320, 390):
+        p.set_viewport_size({'width':width,'height':800})
+        check(f'Licensing overview actions have readable labels and full touch targets at {width}px',
+              actions.all_text_contents()==['Add software','Create license']
+              and actions.evaluate_all('''links => links.every(link => {
+                  const box = link.getBoundingClientRect();
+                  const text = document.createRange();
+                  text.selectNodeContents(link);
+                  const lines = text.getClientRects();
+                  return box.left >= 0 && box.right <= innerWidth && box.height >= 44
+                      && lines.length === 1 && lines[0].width > 0
+                      && lines[0].left >= box.left && lines[0].right <= box.right;
+              })'''))
+    p.set_viewport_size({'width':1440,'height':1000})
     quick_issue=advanced_quick_issue()
     check('Installed license wizard keeps the experienced quick-issue form collapsed',
           not quick_issue.evaluate('element => element.open'))
