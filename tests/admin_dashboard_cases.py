@@ -54,6 +54,11 @@ def run_browser(env, browser):
           and 'Sandbox payment connection tested' not in website_page.text
           and 'Provider connection currently verified' not in website_page.text)
 
+    check('Website staff see neither the installation warning nor an inaccessible health link',
+          'The installer is blocked but still exists' not in website_page.text
+          and '?view=health' not in website_page.text
+          and website.get(root + '?view=health', timeout=15).status_code == 403)
+
     client = requests.Session()
     submit(client, root + '?view=login', 'login', {
         'email': 'client-staff@example.invalid', 'password': STAFF})
@@ -62,6 +67,10 @@ def run_browser(env, browser):
           client_dashboard.status_code in (302, 303)
           and urlparse(client_dashboard.headers.get('Location', '')).query == 'view=studio-clients'
           and 'Email transport test accepted' not in client_dashboard.text)
+    client_workspace = client.get(root + '?view=studio-clients', timeout=15)
+    check('Client staff do not see owner maintenance guidance in the workspace',
+          client_workspace.status_code == 200 and 'The installer is blocked but still exists' not in client_workspace.text
+          and '?view=health' not in client_workspace.text)
 
     owner = requests.Session()
     submit(owner, root + '?view=login', 'login', {
@@ -73,6 +82,9 @@ def run_browser(env, browser):
           owner_page.status_code == 200
           and 'Sandbox payment connection tested' in owner_page.text
           and 'Provider connection currently verified' in owner_page.text)
+    check('Owner retains the installer warning and health link',
+          'The installer is blocked but still exists' in owner_page.text
+          and '?view=health' in owner_page.text)
     check('Installed owner dashboard refuses evidence from an earlier email configuration',
           'Configured; test not retained' in owner_page.text
           and 'Accepted test retained' not in owner_page.text)

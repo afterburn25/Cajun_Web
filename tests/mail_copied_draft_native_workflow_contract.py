@@ -37,9 +37,9 @@ def validate(text):
           and text.count("'tests/database_schema_registry_policy.php'") == 2
           and text.count("'tests/mail_message_cases.py'") == 3
           and text.count("'.github/workflows/mail-copied-draft-native.yml'") == 2
-          and text.count('branches: [main, qualification/mail-draft-correction-20261225]') == 1
+          and text.count('branches: [main, qualification/mail-draft-correction-20261225, qualification/beta2-corrections-20261226]') == 1
           and text.count('branches: [main]') == 1
-          and 'push:\n    branches: [main, qualification/mail-draft-correction-20261225]' in text
+          and 'push:\n    branches: [main, qualification/mail-draft-correction-20261225, qualification/beta2-corrections-20261226]' in text
           and 'pull_request:\n    branches: [main]' in text)
     check('The public error boundary runs on the exact mail source',
           text.count('php tests/admin_action_error_boundary.php > qa/mail-copied-draft-native/source/admin-action-error-boundary.log') == 1)

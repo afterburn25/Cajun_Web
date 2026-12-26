@@ -32,6 +32,20 @@ REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
 BRANCH = 'qualification/license-review-navigation-20261225'
+CORRECTIONS_BASE = '29b14dcb17ca48c46292c6ca675c800ab0ebf95b'
+CORRECTIONS_SEAL = 'tests/recovery_beta2_corrections.json'
+NOTICE_SOURCE = '6b8fcc0d2b4517eca00f03b64c35e6914f2b5579'
+NOTICE_TREE = '48c49b88f8f98c5f5fb6280ae1bafc4ebc845529'
+NOTICE_LAYOUT = 'site/includes/layout/admin.php'
+CORRECTIONS_FILES = {
+    'site/includes/layout/admin.php': '1e026e9ac643351e7045d1602dff92e435edd33654b1994385ff3cea4cae408c',
+    'site/install/inventory.generated.php': 'f106f232c97deeec23f8755afb65265549687a65478fe5e0ecb13cd915162d3f',
+    'tests/admin_dashboard_cases.py': 'e0555adfb0eb7888e10db51c9ffebd6aff6fa8a82ea3918a7923e0b5a798d7c3',
+    'tests/software_commerce_cases.py': 'd50ced87abcb7185d720f0f227e3a5d798f937bb94f08c3fd92a54f9360eade6',
+    '.github/workflows/recovery-staging-dashboard.yml': '5f59b22ebb7f849a611c4e9626eb69fe6bb04881006406e0ac23f6caf0e25746',
+    '.github/workflows/mail-copied-draft-native.yml': 'eb75502c8606bd2de85ff722a543b0e0aacd381cbc3aa55c5328240d61255437',
+    'tests/mail_copied_draft_native_workflow_contract.py': '5c3625858f0004de06a354747a16093549e6fd08685ece67f30931ce44723e3f',
+}
 MAIL_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 MAIL_SEAL = 'tests/recovery_mail_draft_correction.json'
 MAIL_REPLY = 'site/app/mail/replies.php'
@@ -138,9 +152,9 @@ def strict_json(data):
     return proof.strict_json_loads(data)
 
 
-def ensure_access_history(root):
+def ensure_access_history(root, target=ACCESS_HEAD):
     """Fetch only the pinned sibling commit when the checkout lacks its objects."""
-    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', ACCESS_HEAD + '^{commit}'],
+    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', target + '^{commit}'],
                              cwd=root, capture_output=True)
     if present.returncode == 0:
         return
@@ -149,7 +163,7 @@ def ensure_access_history(root):
     before = proof.raw_history_state(root)
     result = subprocess.run(
         ['git', '--no-replace-objects', 'fetch', '--no-tags', '--no-write-fetch-head',
-         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, ACCESS_HEAD],
+         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, target],
         cwd=root, capture_output=True, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
     require(proof.raw_history_state(root) == before,
             'Accessibility fetch changed checkout, refs, index or source')
@@ -338,9 +352,20 @@ def validate_envelope(root):
                         {'M\t' + path for path in RELEASE_FILES})
     validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
-    validate_proof_step(root, source, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
-    for path, expected in MAIL_FILES.items():
+    validate_proof_step(root, CORRECTIONS_BASE, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
+    validate_proof_step(root, source, CORRECTIONS_BASE, CORRECTIONS_SEAL,
+                        {'M\t' + path for path in CORRECTIONS_FILES})
+    ensure_access_history(root, NOTICE_SOURCE)
+    require(sha(root, NOTICE_SOURCE + '^{tree}') == NOTICE_TREE, 'Unexpected installer notice tree')
+    for path, expected in CORRECTIONS_FILES.items():
         require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Combined beta.2 correction differs from the reviewed source: ' + path)
+    for path in (NOTICE_LAYOUT, 'tests/admin_dashboard_cases.py', NAVIGATION_CASE):
+        require(git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + path) == proof.actual_ordinary(root, path),
+                'Installer notice or wizard test differs from the reviewed source: ' + path)
+    for path, expected in MAIL_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + path)) == expected
+                and (path in CORRECTIONS_FILES or proof.digest(proof.actual_ordinary(root, path)) == expected),
                 'Mail draft correction differs from the reviewed source: ' + path)
     original = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + MAIL_REPLY)
     previous = b'This draft request was already used for a different message or sender.'
@@ -353,7 +378,19 @@ def validate_envelope(root):
     prior_digest = proof.digest(original).encode()
     require(previous_inventory.count(prior_digest) == 1
             and previous_inventory.replace(prior_digest, MAIL_FILES[MAIL_REPLY].encode(), 1)
-            == proof.actual_ordinary(root, inventory), 'Unexpected mail installer change')
+            == git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + inventory),
+            'Unexpected mail installer change')
+    layout = git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + NOTICE_LAYOUT)
+    prior_layout = proof.digest(layout).encode()
+    layout_digest = CORRECTIONS_FILES[NOTICE_LAYOUT].encode()
+    mail_inventory = git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + inventory)
+    require(mail_inventory.count(prior_layout) == 1
+            and mail_inventory.replace(prior_layout, layout_digest, 1) == proof.actual_ordinary(root, inventory),
+            'Only the installer notice layout digest can change after the mail correction')
+    notice_inventory = git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + inventory)
+    require(notice_inventory.count(prior_digest) == 1
+            and notice_inventory.replace(prior_digest, MAIL_FILES[MAIL_REPLY].encode(), 1)
+            == proof.actual_ordinary(root, inventory), 'The two reviewed installer inventories must agree')
     for path, expected in RELEASE_FILES.items():
         retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
         require(proof.digest(retained) == expected,
@@ -381,6 +418,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})

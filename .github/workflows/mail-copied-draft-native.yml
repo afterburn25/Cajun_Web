@@ -1,7 +1,7 @@
 name: Mail copied-draft current-source native acceptance
 on:
   push:
-    branches: [main, qualification/mail-draft-correction-20261225]
+    branches: [main, qualification/mail-draft-correction-20261225, qualification/beta2-corrections-20261226]
     paths: ['site/admin/**', 'site/app/mail/**', 'site/app/staff/**', 'site/includes/**', 'site/database/**', 'foundation/mail-compose/**', 'foundation/mail-receiving/HeaderDecoder.php', 'foundation/mail-submission/**', 'tests/mail-compose/**', 'tests/mail-submission/**', 'tests/database_schema_registry_policy.php', 'tests/mail_copied_draft_*.php', 'tests/mail_replies_native.php', 'tests/mail_reply_cases.py', 'tests/browser_acceptance.py', 'tests/mail_inbox_http_server.py', 'tests/mail_submission_server.py', 'tests/mail_copied_draft_native_workflow_contract.py', 'tests/mail_message_cases.py', 'tests/current_owner_authority.php', 'tests/mail_message_native.php', '.github/scripts/**', '.github/workflows/mail-copied-draft-native.yml']
   pull_request:
     branches: [main]
