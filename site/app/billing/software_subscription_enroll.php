@@ -101,7 +101,11 @@ function software_subscription_reconcile_finalize(int $invoice,string $gatewayId
                 return 'cancelled';
             }
             if($resolution==='billing_suspended'){
-                query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1 WHERE id=?',['billing_suspended',$sub['id']]);
+                // A readback has no gateway event time. Use the locked observation time
+                // so earlier charges cannot release the hold or move its boundary back.
+                query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1,'.
+                    'billing_access_hold_at=GREATEST(COALESCE(billing_access_hold_at,UTC_TIMESTAMP(6)),UTC_TIMESTAMP(6)) WHERE id=?',
+                    ['billing_suspended',$sub['id']]);
                 license_audit($actorId,'subscription.enroll.reconcile',
                     'Software invoice '.$invoice.' reconciled finalized subscription '.$gatewayId.
                     ' from local '.$local.' to billing_suspended after gateway '.$gatewayStatus);

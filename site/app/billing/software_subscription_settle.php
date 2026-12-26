@@ -103,7 +103,11 @@ function software_subscription_settle(array $details,string $transactionId): str
             if($nextStatus!==(string)$sub['status']){
                 query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',[$nextStatus,$sub['id']]);
             }
-            if($renewalReview){
+            if(!$clearHold){
+                license_audit(0,'subscription.renewal.held',
+                    'Verified recurring transaction '.$transactionId.' paid invoice '.$invoiceId.
+                    ' and extended the entitlement, but the billing access hold remains in effect');
+            }elseif($renewalReview){
                 license_audit(0,'subscription.renewal.review',
                     'Verified recurring transaction '.$transactionId.' paid invoice '.$invoiceId.
                     ' and extended paid-through entitlement, but at least one software license remains manually suspended or revoked; owner review is required before access can resume');
@@ -129,6 +133,7 @@ function software_subscription_settle(array $details,string $transactionId): str
             }
         }catch(Throwable $e){report_error($e);}
     }
+    if(!$clearHold)return 'payment_recorded_hold';
     return $first?'first_payment_recorded':($renewalReview?'renewal_recorded_review':'renewal_recorded');
 }
 

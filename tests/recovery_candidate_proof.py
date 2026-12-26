@@ -37,6 +37,19 @@ INTEGRATION_BASE = '4e0938fce406630b2c724066f83642b3753b7c54'
 INTEGRATION_TREE = '98ece0db5d28c2435e274880bc4286491371bae1'
 OFFICIAL_PARENT = 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
 OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
+HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
+HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
+HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+HOLD_FILES = {
+    'site/admin/controllers/studio.php': '69f9e60a8dfd59e1bb649fcecc76995af97aa703f83fb1c93465e5ae78738e80',
+    'site/app/billing/software_subscription_enroll.php': '607c7d18f4c7ec9e247f0c840a7a2d718082db64ed9da2d6c0ed717aeda98fdb',
+    'site/app/billing/software_subscription_settle.php': '78649103e685d83b3d7d44469607bd8e0eaf4c21c269f74ed2f868a7b18b2898',
+    'site/app/licenses/software_notices.php': '54925d39c709cf79830303c2bc55d32e9a455c6b70cf5f66b2f9ca05ab9400e6',
+    'site/install/inventory.generated.php': '388da129dc9472e87d057a374188ba783613bb6313f1d1ee5f1d51ff957f44de',
+    'tests/software_commerce_authority_boundaries.php': 'f6f7ee7b4af3c9725370a284bc54a029ed14acf0bf617893f07f2c0f4b055416',
+    'tests/software_commerce_native.php': '663fd9f261d0be801f8722f5171d1cf044a1e41fc90811065a00d7ce36551466',
+    'tests/software_expected_mail.php': '4ac98f4b94bd4d61ee04afb7541f8a93d63d93834364d0374d77dee0e7c6c427',
+}
 ACTIONS_BASE = 'a890daf5af69ca859d9ebe7a219f880e502e13df'
 ACTIONS_TREE = '32980dcae345228d0bc012e822a7d784116705fc'
 ACTIONS_SEAL = 'tests/recovery_licensing_actions.json'
@@ -193,12 +206,32 @@ def prior_correction(root, path):
     return proof.actual_ordinary(root, path)
 
 
+def validate_billing_hold(root, source):
+    require(sha(root, HOLD_BASE + '^{tree}') == HOLD_TREE, 'Unexpected PR 442 integration tree')
+    validate_proof_step(root, source, HOLD_BASE, HOLD_SEAL,
+                        {'M\t' + path for path in HOLD_FILES})
+    for path, expected in HOLD_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Billing hold correction differs from its reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', HOLD_BASE + ':' + inventory)
+    for path, expected in HOLD_FILES.items():
+        if not path.startswith('site/') or path == inventory:
+            continue
+        old = proof.digest(git(root, 'cat-file', 'blob', HOLD_BASE + ':' + path)).encode()
+        require(previous.count(old) == 1 and old != expected.encode(),
+                'Unexpected original inventory entry: ' + path)
+        previous = previous.replace(old, expected.encode(), 1)
+    require(previous == proof.actual_ordinary(root, inventory),
+            'Only the four corrected billing and notice files may change in the installer')
+
+
 def validate_licensing_actions(root, source):
     require(sha(root, ACTIONS_BASE + '^{tree}') == ACTIONS_TREE, 'Unexpected combined beta.2 tree')
     validate_proof_step(root, source, ACTIONS_BASE, ACTIONS_SEAL,
                         {'M\t' + path for path in ACTIONS_FILES})
     for path, expected in ACTIONS_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
                 'Licensing overview correction differs from the reviewed source: ' + path)
     css = 'site/assets/css/admin.css'
     old = proof.digest(prior_correction(root, css)).encode()
@@ -206,7 +239,7 @@ def validate_licensing_actions(root, source):
     for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
         previous = prior_correction(root, path)
         require(old != new and previous.count(old) == 1
-                and previous.replace(old, new, 1) == proof.actual_ordinary(root, path),
+                and previous.replace(old, new, 1) == git(root, 'cat-file', 'blob', source + ':' + path),
                 'Only the licensing overview stylesheet digest may change: ' + path)
 
 
@@ -397,7 +430,8 @@ def validate_envelope(root):
     require(sha(root, INTEGRATION_BASE + '^{tree}') == INTEGRATION_TREE,
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
-    validate_proof_step(root, source, INTEGRATION_BASE, OFFICIAL_SEAL,
+    validate_billing_hold(root, source)
+    validate_proof_step(root, HOLD_BASE, INTEGRATION_BASE, OFFICIAL_SEAL,
                         {'M\ttests/recovery_pr_proof_test.py'})
     validate_licensing_actions(root, INTEGRATION_BASE)
     validate_proof_step(root, ACTIONS_BASE, CORRECTIONS_PROOF_BASE, CORRECTIONS_PROOF_SEAL, set())
@@ -468,6 +502,7 @@ def validate_envelope(root):
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
+    changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})

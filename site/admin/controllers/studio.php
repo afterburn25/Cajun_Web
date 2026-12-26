@@ -125,6 +125,7 @@ function studio_admin_action(string $action,array $user): never {
         flash(match($state){
             'first_payment_recorded'=>'Verified recurring first payment reconciled and fulfillment retried.',
             'renewal_recorded'=>'Verified recurring renewal reconciled and paid-through access extended.',
+            'payment_recorded_hold'=>'Payment recorded. Access remains suspended until a newer verified payment clears the billing hold.',
             'replay'=>'That recurring transaction was already reconciled.',
             'sandbox_verified'=>'Sandbox recurring transaction verified only; no invoice or entitlement was changed.',
             'subscription_not_settleable'=>'The gateway transaction is verified, but the local subscription state is not settleable. Keep it in owner review.',
