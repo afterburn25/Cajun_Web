@@ -15,7 +15,7 @@ CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
 UPLOAD = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 DOWNLOAD = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
 REVIEWED_FILES = {
-    ".github/workflows/software-authorize-sandbox.yml": "c7d37f997090a448e52abd4fdfb2e2bfdc1fa478c03962d560c20e9a98fa64fd",
+    ".github/workflows/software-authorize-sandbox.yml": "e59750ea3ee0af83781db268ee46d8bf90cd601327e1b6f8776e8666f07e13a7",
     ".github/workflows/license-financing-authorize-sandbox.yml": "16141d459e7b2de6881dbc0f6fb992bfdc4ca567fe36d74e0409db903677fa85",
     ".github/workflows/sandbox-workflow-security.yml": "4ab277ea2d9d50387093d4202c18b299cddab6e54fbe93f95e4842d0ad7d6175",
     "tests/software_anet_sandbox_acceptance.py": "04f896bec4cdfe79cd6d5a2dc3491c0eb38ce6f9232ea40ad6f48a6f20c5b8ac",
@@ -87,6 +87,8 @@ source = software_workflow.split('path=pathlib.Path("qa/software-anet-sandbox-ac
 source = textwrap.dedent('          import base64,json,os,pathlib\n'
                          '          path=pathlib.Path("qa/software-anet-sandbox-acceptance.json")'
                          + source.split('          PY', 1)[0])
+gate = textwrap.dedent(software_workflow.split("      - name: Require passing sanitized software evidence", 1)[1]
+                       .split("          python3 - <<'PY'"+chr(10), 1)[1].split("          PY", 1)[0])
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / "qa" / "software-anet-sandbox-acceptance.json"
     path.parent.mkdir()
@@ -98,6 +100,10 @@ with tempfile.TemporaryDirectory() as folder:
     ]:
         path.write_text(json.dumps({
             "passed": True, "credentials_or_nonce_recorded": False,
+            "tokenization_passed": True, "transaction_approved": True,
+            "transaction_readback_passed": True, "decline_shape_passed": True,
+            "arb_created": True, "arb_readback_passed": True, "arb_cancelled": True,
+            "arb_cancel_readback_passed": True,
             "arb_monthly_interval_months": 1, "arb_annual_interval_months": 12,
             "arb_annual_readback_passed": True, "arb_annual_cancel_readback_passed": True,
             "one_time_cleanup": cleanup, "one_time_cleanup_readback": readback,
@@ -116,6 +122,10 @@ with tempfile.TemporaryDirectory() as folder:
         if (data.get("passed") is not confirmed or data.get("one_time_void_confirmed") is not confirmed
                 or data.get("one_time_cleanup_readback") != readback or "unexpected" in data):
             raise AssertionError("Sandbox evidence must distinguish a request from a verified void")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        verdict = subprocess.run([sys.executable, "-B", "-c", gate], cwd=folder, capture_output=True, timeout=15)
+        if (verdict.returncode == 0) is not confirmed:
+            raise AssertionError("Workflow conclusion must agree with the retained cleanup evidence")
 
 runtime = (ROOT / "tests" / "anet_sandbox_runtime.py").read_text(encoding="utf-8")
 if "import requests" in runtime or "playwright" in runtime or "https://api.authorize.net" in runtime:

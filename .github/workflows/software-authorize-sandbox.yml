@@ -149,8 +149,10 @@ jobs:
                   safe.update({k:True for k in annual})
               for key in ["tokenization_passed","transaction_approved","transaction_readback_passed","decline_shape_passed","arb_created","arb_readback_passed","arb_cancelled","arb_cancel_readback_passed"]:
                   value=report.get(key)
-                  if type(value) in (bool,int) or (isinstance(value,str) and len(value)<120):
-                      safe[key]=value
+                  if type(value) is not bool:
+                      raise RuntimeError("Invalid sandbox status field")
+                  safe[key]=value
+                  safe["passed"]=safe["passed"] and value
           encoded=base64.b64encode(json.dumps(safe,sort_keys=True,separators=(",",":")).encode()).decode()
           with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as output:
               output.write("safe_evidence="+encoded+"\n")
@@ -173,7 +175,7 @@ jobs:
           raw=base64.b64decode(encoded,validate=True) if encoded else b'{"passed":false,"status":"no-safe-report"}'
           if len(raw)>8192:raise RuntimeError("Sandbox evidence exceeded a bounded size")
           report=json.loads(raw)
-          if not isinstance(report,dict) or report.get("passed") not in (True,False):
+          if not isinstance(report,dict) or type(report.get("passed")) is not bool:
               raise RuntimeError("Invalid sandbox evidence")
           output=pathlib.Path("qa/software-anet-sandbox-acceptance.json")
           output.parent.mkdir(parents=True,exist_ok=True)
@@ -186,3 +188,12 @@ jobs:
           path: qa/software-anet-sandbox-acceptance.json
           retention-days: 14
           if-no-files-found: error
+
+      - name: Require passing sanitized software evidence
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          report=json.loads(pathlib.Path("qa/software-anet-sandbox-acceptance.json").read_text(encoding="utf-8"))
+          if report.get("passed") is not True or report.get("one_time_void_confirmed") is not True:
+              raise SystemExit("Sandbox acceptance incomplete. Review the retained sanitized evidence.")
+          PY
