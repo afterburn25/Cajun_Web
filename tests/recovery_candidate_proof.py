@@ -40,6 +40,14 @@ OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
 HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
 HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+READBACK_BASE = 'c431389e99a506016018bff5e4f4152dc35cd0a4'
+READBACK_TREE = '15713e5a1ada786f36e3aef0f4a5d3c7cbfb457b'
+READBACK_SEAL = 'tests/recovery_442_suspended_enrollment.json'
+READBACK_FILES = {
+    'site/app/billing/software_subscription_enroll.php': 'f77bafd25f49e3c7fe3bc807258bcebbb94dd0dd9f62aca2faea68293450e013',
+    'site/install/inventory.generated.php': 'cfc9ca5bd37910c2fe0eb8b19141fffc27bd57b448643c8d4ac283fc82c28872',
+    'tests/software_commerce_native.php': '7b50bc534cad7c59a8ffaa1ea01c9351777407e99ccef691f6addcdf6035a325',
+}
 HOLD_FILES = {
     'site/admin/controllers/studio.php': '69f9e60a8dfd59e1bb649fcecc76995af97aa703f83fb1c93465e5ae78738e80',
     'site/app/billing/software_subscription_enroll.php': '607c7d18f4c7ec9e247f0c840a7a2d718082db64ed9da2d6c0ed717aeda98fdb',
@@ -206,12 +214,29 @@ def prior_correction(root, path):
     return proof.actual_ordinary(root, path)
 
 
+def validate_suspended_enrollment(root, source):
+    require(sha(root, READBACK_BASE + '^{tree}') == READBACK_TREE, 'Unexpected billing hold tree')
+    validate_proof_step(root, source, READBACK_BASE, READBACK_SEAL,
+                        {'M\t' + path for path in READBACK_FILES})
+    for path, expected in READBACK_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Suspended enrollment differs from the reviewed correction: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', READBACK_BASE + ':' + inventory)
+    enroll = 'site/app/billing/software_subscription_enroll.php'
+    old = HOLD_FILES[enroll].encode()
+    require(previous.count(old) == 1 and old != READBACK_FILES[enroll].encode()
+            and previous.replace(old, READBACK_FILES[enroll].encode(), 1)
+            == proof.actual_ordinary(root, inventory),
+            'Only the suspended enrollment digest may change in the installer')
+
+
 def validate_billing_hold(root, source):
     require(sha(root, HOLD_BASE + '^{tree}') == HOLD_TREE, 'Unexpected PR 442 integration tree')
     validate_proof_step(root, source, HOLD_BASE, HOLD_SEAL,
                         {'M\t' + path for path in HOLD_FILES})
     for path, expected in HOLD_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
                 'Billing hold correction differs from its reviewed source: ' + path)
     inventory = 'site/install/inventory.generated.php'
     previous = git(root, 'cat-file', 'blob', HOLD_BASE + ':' + inventory)
@@ -222,7 +247,7 @@ def validate_billing_hold(root, source):
         require(previous.count(old) == 1 and old != expected.encode(),
                 'Unexpected original inventory entry: ' + path)
         previous = previous.replace(old, expected.encode(), 1)
-    require(previous == proof.actual_ordinary(root, inventory),
+    require(previous == git(root, 'cat-file', 'blob', source + ':' + inventory),
             'Only the four corrected billing and notice files may change in the installer')
 
 
@@ -430,7 +455,8 @@ def validate_envelope(root):
     require(sha(root, INTEGRATION_BASE + '^{tree}') == INTEGRATION_TREE,
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
-    validate_billing_hold(root, source)
+    validate_suspended_enrollment(root, source)
+    validate_billing_hold(root, READBACK_BASE)
     validate_proof_step(root, HOLD_BASE, INTEGRATION_BASE, OFFICIAL_SEAL,
                         {'M\ttests/recovery_pr_proof_test.py'})
     validate_licensing_actions(root, INTEGRATION_BASE)
@@ -503,6 +529,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})

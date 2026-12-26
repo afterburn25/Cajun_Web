@@ -1422,21 +1422,21 @@ try{
         &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt,
         'Repeated readback preserves the original hold boundary');
     $boundary=new DateTimeImmutable($heldAt,new DateTimeZone('UTC'));
-    $settle=static function(string $id,DateTimeImmutable $paid)use($holdAccount,$reconcileMonthly,$hold):string{
+    $settle=static function(string $id,DateTimeImmutable $paid,array $hold):string{
         return SoftwareClientAuthority\software_subscription_settle(['messages'=>['resultCode'=>'Ok'],'transaction'=>[
             'transId'=>$id,'transactionStatus'=>'settledSuccessfully','authAmount'=>number_format((int)$hold['amount_cents']/100,2,'.',''),
-            'submitTimeUTC'=>$paid->format('Y-m-d\\TH:i:s.u\\Z'),'subscription'=>['id'=>$holdAccount],
-            'order'=>['invoiceNumber'=>'CWP-'.$reconcileMonthly],
+            'submitTimeUTC'=>$paid->format('Y-m-d\\TH:i:s.u\\Z'),'subscription'=>['id'=>$hold['gateway_subscription_id']],
+            'order'=>['invoiceNumber'=>'CWP-'.$hold['invoice_id']],
         ]],$id);
     };
-    swok($settle('650009002',$boundary->modify('-1 second'))==='payment_recorded_hold'
+    swok($settle('650009002',$boundary->modify('-1 second'),$hold)==='payment_recorded_hold'
         &&software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]))
         &&one('SELECT status FROM '.table('studio_invoices').' WHERE id=?',[$reconcileMonthly])['status']==='paid'
         &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$reconcileMonthly])['attempts']===0,
         'Older first payment is credited without releasing access or attempting delivery');
     $before=one('SELECT expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly]);
-    swok($settle('650009003',$boundary)==='payment_recorded_hold'
-        &&$settle('650009003',$boundary)==='replay',
+    swok($settle('650009003',$boundary,$hold)==='payment_recorded_hold'
+        &&$settle('650009003',$boundary,$hold)==='replay',
         'A tied renewal retains the hold and replay does not credit it twice');
     $renewal=one('SELECT invoice_id FROM '.table('software_subscription_receipts').' WHERE gateway_transaction_id=?',['650009003']);
     swok(one('SELECT expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly])['expires_at']>$before['expires_at']
@@ -1450,7 +1450,7 @@ try{
         'Retry of a queued renewal notice cannot send while the original subscription is held');
     // The fixture disables transport. Scope the expected diagnostic to the new renewal.
     $laterInvoice=(int)query('SELECT MAX(id) FROM '.table('studio_invoices'))->fetchColumn()+1;
-    swok(cwp_test_disabled_software_notice($laterInvoice,fn()=>$settle('650009004',$boundary->modify('+1 second')))==='renewal_recorded'
+    swok(cwp_test_disabled_software_notice($laterInvoice,fn()=>$settle('650009004',$boundary->modify('+1 second'),$hold))==='renewal_recorded'
         &&!software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])),
         'A strictly later verified payment restores access and permits renewal delivery');
 
@@ -1475,6 +1475,22 @@ try{
         'ARB reconciliation keeps a suspended gateway subscription in owner review');
     swdenied(fn()=>software_subscription_reconcile_finalize($suspendedMonthly,'423456780','active',false,$password),
         'Gateway subscription id already linked to another invoice cannot be reused');
+    $pendingHold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$suspendedMonthly]);
+    $pendingAt=$pendingHold['billing_access_hold_at'];
+    swok(is_string($pendingAt)&&software_subscription_access_suspended($pendingHold)
+        &&software_subscription_reconcile_finalize($suspendedMonthly,'423456783','suspended',false,$password)==='review'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$suspendedMonthly])['billing_access_hold_at']===$pendingAt,
+        'A suspended enrollment in review retains its dated hold across repeated readbacks');
+    $older=(new DateTimeImmutable($pendingAt,new DateTimeZone('UTC')))->modify('-1 second');
+    swok($settle('650009005',$older,$pendingHold)==='payment_recorded_hold'
+        &&$settle('650009005',$older,$pendingHold)==='replay',
+        'An earlier first payment on an unresolved enrollment receives exactly one credit');
+    $pendingAfter=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$suspendedMonthly]);
+    swok($pendingAfter['status']==='review'&&$pendingAfter['billing_access_hold_at']===$pendingAt
+        &&software_subscription_access_suspended($pendingAfter)
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=?',[$suspendedMonthly])->fetchColumn()===1
+        &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$suspendedMonthly])['attempts']===0,
+        'A held enrollment preserves review, credit history and an unattempted delivery notice');
 
     query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
         [$invoice,1,'123456789',1,(int)$payment['amount_cents'],'active',$now,$now]);
