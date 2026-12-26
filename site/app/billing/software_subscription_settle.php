@@ -69,10 +69,16 @@ function software_subscription_settle(array $details,string $transactionId): str
             ['paid','Verified gateway receipt '.$entry,gmdate('Y-m-d H:i:s'),$invoiceId]);
         query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
             [$original['id'],$transactionId,$invoiceId,gmdate('Y-m-d H:i:s')]);
+        $paidAt=software_subscription_gateway_time($details['transaction']['submitTimeUTC']??null);
+        $clearHold=software_subscription_payment_can_clear_hold($sub,$paidAt);
+        $lastPaidAt=$sub['billing_last_payment_at'];
+        if($paidAt!==null&&($lastPaidAt===null||$paidAt>$lastPaidAt))$lastPaidAt=$paidAt;
+        query('UPDATE '.table('software_subscriptions').' SET billing_access_hold=?,billing_access_hold_at=?,billing_last_payment_at=? WHERE id=?',
+            [$clearHold?0:$sub['billing_access_hold'],$clearHold?null:$sub['billing_access_hold_at'],$lastPaidAt,$sub['id']]);
         if($first){
             query('INSERT INTO '.table('software_notices').' (invoice_id,client_id,status,created_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE invoice_id=invoice_id',
                 [$invoiceId,$sub['client_id'],'pending',gmdate('Y-m-d H:i:s')]);
-            $nextStatus=software_subscription_post_payment_status((string)$sub['status'],true,false);
+            $nextStatus=$clearHold?software_subscription_post_payment_status((string)$sub['status'],true,false):(string)$sub['status'];
             if($nextStatus!==(string)$sub['status']){
                 query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',[$nextStatus,$sub['id']]);
                 if($nextStatus==='active'&&in_array((string)$sub['status'],['payment_failed','billing_suspended'],true)){
@@ -93,11 +99,15 @@ function software_subscription_settle(array $details,string $transactionId): str
                 query('UPDATE '.table('software_entitlements').' SET expires_at=?,updates_until=? WHERE license_id=?',
                     [$extended,$extended,$g['license_id']]);
             }
-            $nextStatus=software_subscription_post_payment_status((string)$sub['status'],false,$renewalReview);
+            $nextStatus=$clearHold?software_subscription_post_payment_status((string)$sub['status'],false,$renewalReview):(string)$sub['status'];
             if($nextStatus!==(string)$sub['status']){
                 query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',[$nextStatus,$sub['id']]);
             }
-            if($renewalReview){
+            if(!$clearHold){
+                license_audit(0,'subscription.renewal.held',
+                    'Verified recurring transaction '.$transactionId.' paid invoice '.$invoiceId.
+                    ' and extended the entitlement, but the billing access hold remains in effect');
+            }elseif($renewalReview){
                 license_audit(0,'subscription.renewal.review',
                     'Verified recurring transaction '.$transactionId.' paid invoice '.$invoiceId.
                     ' and extended paid-through entitlement, but at least one software license remains manually suspended or revoked; owner review is required before access can resume');
@@ -123,6 +133,7 @@ function software_subscription_settle(array $details,string $transactionId): str
             }
         }catch(Throwable $e){report_error($e);}
     }
+    if(!$clearHold)return 'payment_recorded_hold';
     return $first?'first_payment_recorded':($renewalReview?'renewal_recorded_review':'renewal_recorded');
 }
 
@@ -298,7 +309,7 @@ function software_webhook_process(string $raw,string $signature):string{
         if(license_finance_subscription_known_gateway_id($subscriptionId)){
             return license_finance_subscription_lifecycle_review($event['type'],$subscriptionId);
         }
-        return software_subscription_lifecycle_review($event['type'],$subscriptionId);
+        return software_subscription_lifecycle_review($event['type'],$subscriptionId,$event['event_id'],$event['event_date']);
     }
 
     if(!in_array($event['type'],[

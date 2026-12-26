@@ -24,6 +24,7 @@ function software_anet_event_details(string $body):array{
     $resource=(string)($rawResource??'');
     return ['type'=>$event['eventType'],'event_id'=>(string)($event['notificationId']??''),
         'entity'=>$entity,'resource_id'=>$resource,
+        'event_date'=>is_string($event['eventDate']??null)?$event['eventDate']:null,
         // Backward-compatible alias used by payment reconciliation.
         'transaction_id'=>$resource];
 }

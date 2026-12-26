@@ -1,0 +1,735 @@
+"""Admit the reviewed recovery tree without changing the retained beta.2 proof."""
+from pathlib import Path
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+import combined_source_composition as proof
+
+BASE = '58428d337373e43532d51b2055b7c5c8639883ae'
+BASE_TREE = 'a4f2713e7f2af589f981f4ab5aa544e6e6a9b5d9'
+CANDIDATE = 'acaab10059ecd0388e734a3d7e2204aaadc8e38a'
+CANDIDATE_TREE = '9b81997858c0f249f3f30512c78cc7779d046598'
+SEAL = 'tests/recovery_candidate_proof.json'
+ORIGINAL_SEAL = '4a7822cdb5730eb8a50b0c5558477df8d58e77c1'
+REPORT_SEAL = 'tests/recovery_report_proof.json'
+REPORT_HEAD = '74f61904799681bf63742359bdb98ba1c51682de'
+LAYOUT = 'e7179b3b7f0ea35a0cb4792cebc953e8b2dbee84'
+LAYOUT_TREE = '70dc3a6a9ad360e37bbd69c2ad17c00816653cce'
+LAYOUT_SEAL = 'tests/recovery_layout_proof.json'
+LAYOUT_HEAD = '00da6e17d56fe4d6798dd15a2843dbb8b2ad0882'
+MAIN = '179b52be4fafa617d3717a1a4571e26c138cda6d'
+PR_SEAL = 'tests/recovery_pr_proof.json'
+PR_HEAD = 'b498135f4173958f59fa4a4892a9367cedb107cf'
+INTEGRATION_SEAL = 'tests/recovery_integration_proof.json'
+INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
+REVISION_SEAL = 'tests/recovery_revision_proof.json'
+REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
+ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
+BRANCH = 'codex/admin-beta2-resulting-main-integration-20261205'
+PR_REF = 'refs/pull/442/merge'
+INTEGRATION_BASE = '4e0938fce406630b2c724066f83642b3753b7c54'
+INTEGRATION_TREE = '98ece0db5d28c2435e274880bc4286491371bae1'
+OFFICIAL_PARENT = 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
+OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
+HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
+HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
+HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+WEBHOOK_HOLD_BASE = 'b8c4a4c9a3977c7374ce7dcaf6e4d0292aa606f2'
+WEBHOOK_HOLD_TREE = 'c41b28c8fa5ee5e404f417ca0677a0a64404c3e9'
+WEBHOOK_HOLD_SEAL = 'tests/recovery_442_webhook_hold.json'
+WEBHOOK_HOLD_FILES = {
+    'site/app/billing/software_payment_review.php': '481bf6faa62590dab890de4cc0e6d49496510dd3746bd8c31e395c8205e3eef0',
+    'site/install/inventory.generated.php': 'bff5362b03aa266e0fd507dc20f084278331150cf2ef0180a00e1b135d60b9aa',
+    'tests/software_commerce_native.php': '249e4f708b21da3f24f6c917017607b1ee25b90209119b200c7b9135b485a936',
+}
+LEGACY_HOLD_BASE = 'c356c9312eddb01a7b5139f758321e4386b4ca6e'
+LEGACY_HOLD_TREE = 'b36d233cb57f1ea83fee61f9cce02027538cddd0'
+LEGACY_HOLD_SEAL = 'tests/recovery_442_legacy_hold.json'
+LEGACY_HOLD_FILES = {
+    'site/app/billing/software_subscription_enroll.php': 'bd5e0d1b793be8bf0c11db25e96ca9d85c53be845fc2439296c333d3fce7ecf0',
+    'site/install/inventory.generated.php': '31d003bb104ef6b333f4588b4a83af0fb76aec558baa0003605836cc13f46bfe',
+    'tests/software_commerce_native.php': 'd9e8f61728a7a58915155a50796985202361b43bfc892cbca9bc12df92cb90f5',
+}
+ISSUE_BASE = '03fa12b983859ab9f3fd422ae6c75660ca23c894'
+ISSUE_TREE = 'f2bd05012e75b56a1cf6285ac9110bc3f5a87263'
+ISSUE_SEAL = 'tests/recovery_442_issue_redirect.json'
+ISSUE_DIGEST = '5ee90332d55196923e37e84eb816f2a8b6488d0193dedb69cdf4d5b2bdee3375'
+READBACK_BASE = 'c431389e99a506016018bff5e4f4152dc35cd0a4'
+READBACK_TREE = '15713e5a1ada786f36e3aef0f4a5d3c7cbfb457b'
+READBACK_SEAL = 'tests/recovery_442_suspended_enrollment.json'
+READBACK_FILES = {
+    'site/app/billing/software_subscription_enroll.php': 'f77bafd25f49e3c7fe3bc807258bcebbb94dd0dd9f62aca2faea68293450e013',
+    'site/install/inventory.generated.php': 'cfc9ca5bd37910c2fe0eb8b19141fffc27bd57b448643c8d4ac283fc82c28872',
+    'tests/software_commerce_native.php': '7b50bc534cad7c59a8ffaa1ea01c9351777407e99ccef691f6addcdf6035a325',
+}
+HOLD_FILES = {
+    'site/admin/controllers/studio.php': '69f9e60a8dfd59e1bb649fcecc76995af97aa703f83fb1c93465e5ae78738e80',
+    'site/app/billing/software_subscription_enroll.php': '607c7d18f4c7ec9e247f0c840a7a2d718082db64ed9da2d6c0ed717aeda98fdb',
+    'site/app/billing/software_subscription_settle.php': '78649103e685d83b3d7d44469607bd8e0eaf4c21c269f74ed2f868a7b18b2898',
+    'site/app/licenses/software_notices.php': '54925d39c709cf79830303c2bc55d32e9a455c6b70cf5f66b2f9ca05ab9400e6',
+    'site/install/inventory.generated.php': '388da129dc9472e87d057a374188ba783613bb6313f1d1ee5f1d51ff957f44de',
+    'tests/software_commerce_authority_boundaries.php': 'f6f7ee7b4af3c9725370a284bc54a029ed14acf0bf617893f07f2c0f4b055416',
+    'tests/software_commerce_native.php': '663fd9f261d0be801f8722f5171d1cf044a1e41fc90811065a00d7ce36551466',
+    'tests/software_expected_mail.php': '4ac98f4b94bd4d61ee04afb7541f8a93d63d93834364d0374d77dee0e7c6c427',
+}
+ACTIONS_BASE = 'a890daf5af69ca859d9ebe7a219f880e502e13df'
+ACTIONS_TREE = '32980dcae345228d0bc012e822a7d784116705fc'
+ACTIONS_SEAL = 'tests/recovery_licensing_actions.json'
+ACTIONS_FILES = {
+    'site/assets/css/admin.css': '583cf769af20187caa8678988807456e85fa7567119d451e3df2c6e122c3c7c3',
+    'site/install/inventory.generated.php': '9e63cf78801db6e94d3c8a94715eec1bced708b9cb1e32d8d2d38e1a66089722',
+    'tests/revisions/workflow_contract.py': 'be505c30358025af009a9e52a4ce66fedb9a5b6908b41991b5dd401705244243',
+    'tests/software_commerce_cases.py': '444cad5c00fb85a8fd19ec7537326f7853d385eef4fff58122fa8799c22f8ccf',
+}
+CORRECTIONS_BASE = '29b14dcb17ca48c46292c6ca675c800ab0ebf95b'
+CORRECTIONS_SEAL = 'tests/recovery_beta2_corrections.json'
+CORRECTIONS_PROOF_BASE = '79f89d40d37c0b822ac4cb034d7ffbdf2a500e0c'
+CORRECTIONS_PROOF_SEAL = 'tests/recovery_beta2_corrections_proof.json'
+NOTICE_SOURCE = '6b8fcc0d2b4517eca00f03b64c35e6914f2b5579'
+NOTICE_TREE = '48c49b88f8f98c5f5fb6280ae1bafc4ebc845529'
+NOTICE_LAYOUT = 'site/includes/layout/admin.php'
+CORRECTIONS_FILES = {
+    'site/includes/layout/admin.php': '1e026e9ac643351e7045d1602dff92e435edd33654b1994385ff3cea4cae408c',
+    'site/install/inventory.generated.php': 'f106f232c97deeec23f8755afb65265549687a65478fe5e0ecb13cd915162d3f',
+    'tests/admin_dashboard_cases.py': 'e0555adfb0eb7888e10db51c9ffebd6aff6fa8a82ea3918a7923e0b5a798d7c3',
+    'tests/software_commerce_cases.py': 'd50ced87abcb7185d720f0f227e3a5d798f937bb94f08c3fd92a54f9360eade6',
+    '.github/workflows/recovery-staging-dashboard.yml': '5f59b22ebb7f849a611c4e9626eb69fe6bb04881006406e0ac23f6caf0e25746',
+    '.github/workflows/mail-copied-draft-native.yml': 'eb75502c8606bd2de85ff722a543b0e0aacd381cbc3aa55c5328240d61255437',
+    'tests/mail_copied_draft_native_workflow_contract.py': '5c3625858f0004de06a354747a16093549e6fd08685ece67f30931ce44723e3f',
+}
+MAIL_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
+MAIL_SEAL = 'tests/recovery_mail_draft_correction.json'
+MAIL_REPLY = 'site/app/mail/replies.php'
+MAIL_FILES = {
+    '.github/workflows/mail-copied-draft-native.yml': 'b611c88b452473fd2f09fbef7281f51f080aac6c2363fb8ab9489288893e07a3',
+    'site/app/mail/replies.php': '4bf8e2193efa81443470a003dfcf7932f396bf78500ae94d39cb3b8c804279cb',
+    'site/install/inventory.generated.php': '18a13182237bd260596613c6f3539b802529895a8cbd9470535d3582092db8f2',
+    'tests/mail_copied_draft_native_workflow_contract.py': '21ea9e8377ae98c4aa68b45442f18ef0baf6234c31419114e870fa23e7065996',
+}
+NAVIGATION_PARENT = '18467269bd20de99b109292d485737ce99caf3c7'
+NAVIGATION_SEAL = 'tests/recovery_license_navigation.json'
+NAVIGATION_CASE = 'tests/software_commerce_cases.py'
+NAVIGATION_DIGEST = '4e08cbc2fb2b9c7df4eabdcf6144540b366e6c42dc8f76376169f6f8dd58136f'
+RELEASE_PARENT = '89959e32bc78472f207cb67b44e3ca154d30a3a0'
+RELEASE_SEAL = 'tests/recovery_release_proof.json'
+RELEASE_FILES = {
+    # 6d0bba1b9d83bedffed8073e6b04273e64833694
+    'site/assets/css/admin.css': 'af4bbbe2bb55673a473d733cb49957635a748467ab5a442b4d61591e14653a27',
+    'site/install/inventory.generated.php': '45229623f5ad874d98be19010892ef031d772e5514856112c295c02f3e418356',
+    'tests/revisions/workflow_contract.py': '64e939b1107214ecae4a0a331c6fcb52d7cb0ad2e4e8bf65b81f053f5a5fbc9f',
+    'tests/software_commerce_cases.py': '697d7fa044bf1478ff6d315ebc10131797294c76075910f141367ead3aa8e40c',
+    # a775c3ca80e643ec06a685883d0c2be8103bfaa7
+    'tests/admin_dashboard_native.php': '6d6af3f61507521cb0add961534e77e1d1a579edb0b187e7aa6fd5725919c7a1',
+    # 2126efd2924f9048b4969d99b8d7af0c2893f7b7
+    'docs/RELEASE_SCOPE_1.28.0-BETA.2.md': '96cca9527ff1b4f3a410e4c49e7ab5500302c75a3b94b56edf14a520aeb8126d',
+    'docs/RELEASE_NOTES_1.28.0-BETA.2.md': '1db8ddeb5b0797d859dc196105c8611b0c757ad6f79557d32214c2770994c73f',
+}
+COMBINED_HEAD = '9552e53b8b8d9cfd4b0adac84ce5b25fe5d4cea9'
+PATCH_FORMAT_SEAL = 'tests/recovery_patch_format.json'
+HISTORY_SEAL = 'tests/recovery_access_history.json'
+BILLING_HEAD = '4ff309a9051843f88d96e29babb5805303bf3e20'
+ACCESS_HEAD = 'cbfa5cdebf315f1aa749a3bc060d7b52e2ed76c1'
+ACCESS_TREE = '3ea4d7d95eec36310bed88b94d2181c3baeba7e2'
+COMBINED = '6c38f3490ac86643883d362f62b2a368ce376ada'
+COMBINED_TREE = '4039b315996fc32e25e49bf668de76fcbff630cf'
+COMBINED_SEAL = 'tests/recovery_combined_proof.json'
+INTEGRATION_HEAD_COMPLETE = '177f25459cd12396b047da5d4c02aa7d2d90ba1b'
+BILLING = 'tests/hosting_billing_options_wiring.py'
+BILLING_SEAL = 'tests/recovery_billing_proof.json'
+CONSOLIDATION = '.github/workflows/consolidation-after-backups.yml'
+REVISION_HEAD = '1fd1bac7f2a7e71f7430ea4f7bf543354fd4ef01'
+ACCOUNT_HEAD = 'f79b1ddd3dc52e17e8968bb7e3d1e896f65a7db9'
+ACCOUNT_TREE = 'de9437feb1395a915a4c7a2757f6aeffe6bb08f2'
+ACCOUNT_CONTRACT = 'tests/account_notification_workflow_contract.py'
+ACCOUNT_SEAL = 'tests/recovery_account_proof.json'
+ACCOUNT_PROOF_HEAD = '5550e36478880c85d95d6265924a597124da1db4'
+INTEGRATION_SCRIPT_SEAL = 'tests/recovery_account_integration.json'
+INTEGRATION_SCRIPTS = {
+    'tests/account_integration_contract.py',
+    'tests/notification_integration_contract.py',
+    'tests/combined_runtime_repair.py',
+}
+ACCOUNT_SCRIPTS = {
+    'tests/account_notification_fixture_provenance.py',
+    'tests/core_browser_fixture_contract.py',
+    'tests/provider_browser_fixture_provenance.py',
+    'tests/account_notification_contract.py',
+    'tests/tickets_integration_contract.py',
+}
+REPOSITORY = 'afterburn25/Cajun_Web'
+LAYOUT_FILES = {
+    '.github/workflows/recovery-staging-dashboard.yml',
+    'site/assets/css/admin.css',
+    'site/install/inventory.generated.php',
+    'tests/admin_dashboard_cases.py',
+}
+REGISTRY = 'tools/acceptance-reports.json'
+EMAIL_REPORT = 'admin-email-configuration-native.json'
+COMPOSITION = 'tests/combined_source_composition_test.py'
+HELPERS = 'tests/acceptance_artifacts_test.py'
+PROOF_CHANGES = {
+    'M\t' + COMPOSITION,
+    'M\t' + HELPERS,
+    'A\ttests/recovery_candidate_proof.py',
+}
+APPLICATION = '.github/workflows/application-tests.yml'
+NATIVE_EMAIL = b'          "$PHP_BINARY" tests/admin_email_configuration_native.php\n'
+NATIVE_ANCHOR = b'          "$PHP_BINARY" tests/mail_templates_native.php\n'
+
+
+def require(test, error):
+    if not test:
+        raise AssertionError(error)
+
+
+def git(root, *args):
+    return proof.git(root, *args)
+
+
+def sha(root, expression):
+    return git(root, 'rev-parse', '--verify', expression).decode().strip()
+
+
+def parents(root, ref):
+    return git(root, 'show', '-s', '--format=%P', ref).decode().split()
+
+
+def changes(root, before, after):
+    return set(git(root, 'diff', '--name-status', '--no-renames', before, after)
+               .decode().splitlines())
+
+
+def strict_json(data):
+    return proof.strict_json_loads(data)
+
+
+def ensure_access_history(root, target=ACCESS_HEAD):
+    """Fetch only the pinned sibling commit when the checkout lacks its objects."""
+    present = subprocess.run(['git', '--no-replace-objects', 'cat-file', '-e', target + '^{commit}'],
+                             cwd=root, capture_output=True)
+    if present.returncode == 0:
+        return
+    require(proof.github_origin(git(root, 'remote', 'get-url', 'origin').decode().strip()),
+            'Unreviewed accessibility proof origin')
+    before = proof.raw_history_state(root)
+    result = subprocess.run(
+        ['git', '--no-replace-objects', 'fetch', '--no-tags', '--no-write-fetch-head',
+         '--no-recurse-submodules', '--no-auto-maintenance', proof.UPSTREAM, target],
+        cwd=root, capture_output=True, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+    require(proof.raw_history_state(root) == before,
+            'Accessibility fetch changed checkout, refs, index or source')
+    require(result.returncode == 0, 'Could not retrieve the exact accessibility proof commit')
+
+
+def prior_correction(root, path):
+    # Compare superseded files with the exact combined candidate, never a mutable ref.
+    if path in ACTIONS_FILES:
+        return git(root, 'cat-file', 'blob', ACTIONS_BASE + ':' + path)
+    return proof.actual_ordinary(root, path)
+
+
+def validate_webhook_hold(root, source):
+    require(sha(root, WEBHOOK_HOLD_BASE + '^{tree}') == WEBHOOK_HOLD_TREE, 'Unexpected legacy hold tree')
+    validate_proof_step(root, source, WEBHOOK_HOLD_BASE, WEBHOOK_HOLD_SEAL,
+                        {'M\t' + path for path in WEBHOOK_HOLD_FILES})
+    for path, expected in WEBHOOK_HOLD_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Webhook hold differs from the reviewed correction: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', WEBHOOK_HOLD_BASE + ':' + inventory)
+    review = 'site/app/billing/software_payment_review.php'
+    old = proof.digest(git(root, 'cat-file', 'blob', WEBHOOK_HOLD_BASE + ':' + review)).encode()
+    require(previous.count(old) == 1 and old != WEBHOOK_HOLD_FILES[review].encode()
+            and previous.replace(old, WEBHOOK_HOLD_FILES[review].encode(), 1)
+            == proof.actual_ordinary(root, inventory),
+            'Only the payment review digest may change in the installer')
+
+
+def validate_legacy_hold(root, source):
+    require(sha(root, LEGACY_HOLD_BASE + '^{tree}') == LEGACY_HOLD_TREE, 'Unexpected issuance redirect tree')
+    validate_proof_step(root, source, LEGACY_HOLD_BASE, LEGACY_HOLD_SEAL,
+                        {'M\t' + path for path in LEGACY_HOLD_FILES})
+    for path, expected in LEGACY_HOLD_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
+                'Legacy hold differs from the reviewed correction: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', LEGACY_HOLD_BASE + ':' + inventory)
+    enroll = 'site/app/billing/software_subscription_enroll.php'
+    old = READBACK_FILES[enroll].encode()
+    require(previous.count(old) == 1 and old != LEGACY_HOLD_FILES[enroll].encode()
+            and previous.replace(old, LEGACY_HOLD_FILES[enroll].encode(), 1)
+            == git(root, 'cat-file', 'blob', source + ':' + inventory),
+            'Only the legacy hold enrollment digest may change in the installer')
+
+
+def validate_suspended_enrollment(root, source):
+    require(sha(root, READBACK_BASE + '^{tree}') == READBACK_TREE, 'Unexpected billing hold tree')
+    validate_proof_step(root, source, READBACK_BASE, READBACK_SEAL,
+                        {'M\t' + path for path in READBACK_FILES})
+    for path, expected in READBACK_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
+                'Suspended enrollment differs from the reviewed correction: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', READBACK_BASE + ':' + inventory)
+    enroll = 'site/app/billing/software_subscription_enroll.php'
+    old = HOLD_FILES[enroll].encode()
+    require(previous.count(old) == 1 and old != READBACK_FILES[enroll].encode()
+            and previous.replace(old, READBACK_FILES[enroll].encode(), 1)
+            == git(root, 'cat-file', 'blob', source + ':' + inventory),
+            'Only the suspended enrollment digest may change in the installer')
+
+
+def validate_billing_hold(root, source):
+    require(sha(root, HOLD_BASE + '^{tree}') == HOLD_TREE, 'Unexpected PR 442 integration tree')
+    validate_proof_step(root, source, HOLD_BASE, HOLD_SEAL,
+                        {'M\t' + path for path in HOLD_FILES})
+    for path, expected in HOLD_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
+                'Billing hold correction differs from its reviewed source: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', HOLD_BASE + ':' + inventory)
+    for path, expected in HOLD_FILES.items():
+        if not path.startswith('site/') or path == inventory:
+            continue
+        old = proof.digest(git(root, 'cat-file', 'blob', HOLD_BASE + ':' + path)).encode()
+        require(previous.count(old) == 1 and old != expected.encode(),
+                'Unexpected original inventory entry: ' + path)
+        previous = previous.replace(old, expected.encode(), 1)
+    require(previous == git(root, 'cat-file', 'blob', source + ':' + inventory),
+            'Only the four corrected billing and notice files may change in the installer')
+
+
+def validate_licensing_actions(root, source):
+    require(sha(root, ACTIONS_BASE + '^{tree}') == ACTIONS_TREE, 'Unexpected combined beta.2 tree')
+    validate_proof_step(root, source, ACTIONS_BASE, ACTIONS_SEAL,
+                        {'M\t' + path for path in ACTIONS_FILES})
+    for path, expected in ACTIONS_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
+                'Licensing overview correction differs from the reviewed source: ' + path)
+    css = 'site/assets/css/admin.css'
+    old = proof.digest(prior_correction(root, css)).encode()
+    new = ACTIONS_FILES[css].encode()
+    for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
+        previous = prior_correction(root, path)
+        require(old != new and previous.count(old) == 1
+                and previous.replace(old, new, 1) == git(root, 'cat-file', 'blob', source + ':' + path),
+                'Only the licensing overview stylesheet digest may change: ' + path)
+
+
+def validate_layout(root, head):
+    """Bind the installed layout correction and its sole inventory change."""
+    require(parents(root, LAYOUT) == [REPORT_HEAD]
+            and sha(root, LAYOUT + '^{tree}') == LAYOUT_TREE
+            and changes(root, REPORT_HEAD, LAYOUT) == {'M\t' + path for path in LAYOUT_FILES},
+            'Unexpected dashboard source or ancestry')
+    seal = strict_json(proof.actual_ordinary(root, LAYOUT_SEAL))
+    require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
+            and all(isinstance(value, str) and len(value) == 40
+                    and all(c in '0123456789abcdef' for c in value) for value in seal.values()),
+            'Invalid dashboard proof seal')
+    implementation = seal['implementation']
+    require(parents(root, head) == [implementation] and parents(root, implementation) == [LAYOUT]
+            and sha(root, implementation + '^{tree}') == seal['tree']
+            and changes(root, LAYOUT, implementation) == {'M\ttests/recovery_candidate_proof.py'}
+            and changes(root, implementation, head) == {'A\t' + LAYOUT_SEAL},
+            'Dashboard proof must be a sealed proof-only successor')
+    inventory = 'site/install/inventory.generated.php'
+    css = 'site/assets/css/admin.css'
+    old = git(root, 'cat-file', 'blob', REPORT_HEAD + ':' + inventory)
+    before = proof.digest(git(root, 'cat-file', 'blob', REPORT_HEAD + ':' + css)).encode()
+    after = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':' + css)).encode()
+    require(before != after and old.count(before) == 1
+            and git(root, 'cat-file', 'blob', LAYOUT + ':' + inventory) == old.replace(before, after, 1),
+            'Only the exact admin stylesheet hash may change in the installer')
+    paths = LAYOUT_FILES | {REVISION_CONTRACT}
+    ensure_access_history(root)
+    require(sha(root, ACCESS_HEAD + '^{tree}') == ACCESS_TREE
+            and parents(root, COMBINED) == [BILLING_HEAD]
+            and sha(root, COMBINED + '^{tree}') == COMBINED_TREE
+            and changes(root, BILLING_HEAD, COMBINED) == {'M\t' + path for path in paths},
+            'Unexpected dashboard accessibility integration')
+    for path in paths:
+        retained = git(root, 'cat-file', 'blob', COMBINED + ':' + path)
+        require(retained == git(root, 'cat-file', 'blob', ACCESS_HEAD + ':' + path)
+                and (path in RELEASE_FILES or git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + path) == retained)
+                and (path in RELEASE_FILES or path in CORRECTIONS_FILES or prior_correction(root, path) == retained),
+                'Dashboard differs from hosted accessibility source: ' + path)
+    current_css = proof.digest(prior_correction(root, css)).encode()
+    for path in (inventory, REVISION_CONTRACT):
+        original = git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + path)
+        require(original.count(after) == 1 and current_css != after
+                and git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path)
+                == original.replace(after, current_css, 1),
+                'Only the reviewed stylesheet hash may change: ' + path)
+
+
+def checkout_source(root, head):
+    """Bind the workflow's checkout to the exact reviewed candidate."""
+    history = parents(root, head)
+    event = os.environ.get('GITHUB_EVENT_NAME')
+    ref = os.environ.get('GITHUB_REF', '')
+    if event == 'pull_request':
+        require(os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                and os.environ.get('GITHUB_BASE_REF') == 'main'
+                and os.environ.get('GITHUB_HEAD_REF') == BRANCH
+                and ref == PR_REF,
+                'Unexpected recovery pull-request identity')
+        workflow = os.environ.get('GITHUB_WORKFLOW_REF')
+        if len(history) == 1:
+            require(workflow == f'{REPOSITORY}/{ACCOUNT}@{ref}'
+                    and os.environ.get('CWP_SOURCE_SHA') == head,
+                    'Only account acceptance may check out the PR head directly')
+            return head
+        require(len(history) == 2 and (
+                    (workflow == f'{REPOSITORY}/{APPLICATION}@{ref}'
+                     and os.environ.get('CWP_SOURCE_SHA') == history[1])
+                    or (workflow == f'{REPOSITORY}/{CONSOLIDATION}@{ref}'
+                        and not os.environ.get('CWP_SOURCE_SHA')))
+                and os.environ.get('GITHUB_SHA') == head,
+                'Unexpected two-parent pull-request checkout')
+    elif len(history) == 1:
+        require(ref != 'refs/heads/main', 'Main requires the exact two-parent integration')
+        return head
+    else:
+        require(event in {'push', 'workflow_dispatch'}
+                and os.environ.get('GITHUB_WORKFLOW_REF') in {
+                    f'{REPOSITORY}/{path}@{ref}' for path in (ACCOUNT, APPLICATION, CONSOLIDATION)}
+                and ref == 'refs/heads/main'
+                and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                and os.environ.get('GITHUB_SHA') == head
+                and (os.environ.get('CWP_SOURCE_SHA') == head
+                     or (os.environ.get('GITHUB_WORKFLOW_REF') == f'{REPOSITORY}/{CONSOLIDATION}@{ref}'
+                         and not os.environ.get('CWP_SOURCE_SHA'))),
+                'Unexpected recovery main checkout')
+    require(len(history) == 2 and history[0] == MAIN, 'Unexpected recovery parent order')
+    source = history[1]
+    git(root, 'merge-base', '--is-ancestor', MAIN, source)
+    require(sha(root, head + '^{tree}') == sha(root, source + '^{tree}'),
+            'Recovery checkout differs from the exact candidate tree')
+    return source
+
+
+def validate_proof_step(root, source, base, path, expected):
+    seal = strict_json(proof.actual_ordinary(root, path))
+    require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
+            and all(isinstance(value, str) and len(value) == 40
+                    and all(c in '0123456789abcdef' for c in value) for value in seal.values()),
+            'Invalid pull-request proof seal')
+    implementation = seal['implementation']
+    require(parents(root, source) == [implementation]
+            and parents(root, implementation) == [base]
+            and sha(root, implementation + '^{tree}') == seal['tree']
+            and changes(root, base, implementation) == {'M\ttests/recovery_candidate_proof.py'} | expected
+            and changes(root, implementation, source) == {'A\t' + path},
+            'Unexpected changes after the sealed dashboard layout')
+
+
+def validate_envelope(root):
+    """Authenticate the exact application tree, proof-only successor and live checkout."""
+    proof.ensure_history(root)
+    proof.pin_head(root)
+    head = sha(root, 'HEAD')
+    require(not git(root, 'for-each-ref', '--format=%(refname)', 'refs/replace'),
+            'Recovery proof refuses replacement objects')
+    require(sha(root, BASE + '^{tree}') == BASE_TREE
+            and sha(root, CANDIDATE + '^{tree}') == CANDIDATE_TREE,
+            'Recovery anchors differ from their pinned trees')
+    lineage = git(root, 'rev-list', '--ancestry-path', '--reverse', BASE + '..' + CANDIDATE)
+    predecessor = BASE
+    for revision in lineage.decode().splitlines():
+        require(parents(root, revision) == [predecessor],
+                'Recovery candidate must be a linear successor of the frozen beta.2 proof')
+        predecessor = revision
+    require(predecessor == CANDIDATE, 'Recovery candidate does not retain the pinned beta.2 proof')
+
+    seal = strict_json(proof.actual_ordinary(root, SEAL))
+    require(isinstance(seal, dict) and set(seal) == {'implementation', 'tree'}
+            and all(isinstance(v, str) and len(v) == 40
+                    and all(c in '0123456789abcdef' for c in v) for v in seal.values()),
+            'Recovery proof seal has an invalid schema')
+    impl = seal['implementation']
+    require(parents(root, ORIGINAL_SEAL) == [impl] and parents(root, impl) == [CANDIDATE]
+            and sha(root, impl + '^{tree}') == seal['tree'],
+            'Recovery proof requires its exact sealed, consecutive proof-only commits')
+    require(changes(root, CANDIDATE, impl) == PROOF_CHANGES
+            and changes(root, impl, ORIGINAL_SEAL) == {'A\t' + SEAL},
+            'Recovery proof commits contain unrelated source changes')
+    report_seal = strict_json(proof.actual_ordinary(root, REPORT_SEAL))
+    require(isinstance(report_seal, dict) and set(report_seal) == {'implementation', 'tree'}
+            and all(isinstance(v, str) and len(v) == 40
+                    and all(c in '0123456789abcdef' for c in v) for v in report_seal.values()),
+            'Recovery report seal has an invalid schema')
+    correction = report_seal['implementation']
+    require(parents(root, REPORT_HEAD) == [correction] and parents(root, correction) == [ORIGINAL_SEAL]
+            and sha(root, correction + '^{tree}') == report_seal['tree']
+            and changes(root, ORIGINAL_SEAL, correction) == {
+                'M\t' + REGISTRY, 'M\ttests/recovery_candidate_proof.py'}
+            and changes(root, correction, REPORT_HEAD) == {'A\t' + REPORT_SEAL},
+            'Only the sealed native email report correction may follow the original proof')
+    registry = strict_json(git(root, 'cat-file', 'blob', ORIGINAL_SEAL + ':' + REGISTRY))
+    for lane in ('browser', 'final'):
+        require(EMAIL_REPORT not in registry[lane], 'Duplicate native email report')
+        registry[lane].insert(1, EMAIL_REPORT)
+    require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
+            'Recovery must require email evidence in both lanes and preserve every earlier report')
+    source = checkout_source(root, head)
+    validate_layout(root, LAYOUT_HEAD)
+    validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
+    validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
+    validate_proof_step(root, REVISION_HEAD, INTEGRATION_HEAD, REVISION_SEAL, {'M\t' + REVISION_CONTRACT})
+    require(parents(root, ACCOUNT_HEAD) == [REVISION_HEAD]
+            and sha(root, ACCOUNT_HEAD + '^{tree}') == ACCOUNT_TREE
+            and changes(root, REVISION_HEAD, ACCOUNT_HEAD) == {'M\t' + ACCOUNT_CONTRACT},
+            'Unexpected account workflow contract correction')
+    validate_proof_step(root, ACCOUNT_PROOF_HEAD, ACCOUNT_HEAD, ACCOUNT_SEAL,
+                        {'M\t' + path for path in ACCOUNT_SCRIPTS})
+    validate_proof_step(root, INTEGRATION_HEAD_COMPLETE, ACCOUNT_PROOF_HEAD, INTEGRATION_SCRIPT_SEAL,
+                        {'M\t' + path for path in INTEGRATION_SCRIPTS})
+    validate_proof_step(root, BILLING_HEAD, INTEGRATION_HEAD_COMPLETE, BILLING_SEAL,
+                        {'M\t' + BILLING, 'M\ttests/recovery_pr_proof_test.py'})
+    validate_proof_step(root, COMBINED_HEAD, COMBINED, COMBINED_SEAL, set())
+    PATCH_FORMAT = strict_json(proof.actual_ordinary(root, PATCH_FORMAT_SEAL))['implementation']
+    PATCH_FORMAT_TREE = strict_json(proof.actual_ordinary(root, PATCH_FORMAT_SEAL))['tree']
+    require(parents(root, PATCH_FORMAT) == ['8b65861a91da49929da7ea520f648f88bf08848a']
+            and sha(root, PATCH_FORMAT + '^{tree}') == PATCH_FORMAT_TREE
+            and changes(root, PATCH_FORMAT + '^', PATCH_FORMAT) == {'M	tests/recovery_candidate_proof.py'},
+            'Unexpected follow-up changes')
+    validate_proof_step(root, RELEASE_PARENT, sha(root, PATCH_FORMAT + '^'), PATCH_FORMAT_SEAL, set())
+    validate_proof_step(root, NAVIGATION_PARENT, RELEASE_PARENT, RELEASE_SEAL,
+                        {'M\t' + path for path in RELEASE_FILES})
+    validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
+                        {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, CORRECTIONS_BASE, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
+    require(sha(root, INTEGRATION_BASE + '^{tree}') == INTEGRATION_TREE,
+            'The integrated candidate must retain the exact reviewed licensing tree')
+    git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
+    require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
+    validate_webhook_hold(root, source)
+    validate_legacy_hold(root, WEBHOOK_HOLD_BASE)
+    validate_proof_step(root, LEGACY_HOLD_BASE, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
+    require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == ISSUE_DIGEST,
+            'Issuance redirect check differs from the reviewed source')
+    validate_suspended_enrollment(root, ISSUE_BASE)
+    validate_billing_hold(root, READBACK_BASE)
+    validate_proof_step(root, HOLD_BASE, INTEGRATION_BASE, OFFICIAL_SEAL,
+                        {'M\ttests/recovery_pr_proof_test.py'})
+    validate_licensing_actions(root, INTEGRATION_BASE)
+    validate_proof_step(root, ACTIONS_BASE, CORRECTIONS_PROOF_BASE, CORRECTIONS_PROOF_SEAL, set())
+    validate_proof_step(root, CORRECTIONS_PROOF_BASE, CORRECTIONS_BASE, CORRECTIONS_SEAL,
+                        {'M\t' + path for path in CORRECTIONS_FILES})
+    ensure_access_history(root, NOTICE_SOURCE)
+    require(sha(root, NOTICE_SOURCE + '^{tree}') == NOTICE_TREE, 'Unexpected installer notice tree')
+    for path, expected in CORRECTIONS_FILES.items():
+        require(proof.digest(prior_correction(root, path)) == expected,
+                'Combined beta.2 correction differs from the reviewed source: ' + path)
+    for path in (NOTICE_LAYOUT, 'tests/admin_dashboard_cases.py', NAVIGATION_CASE):
+        require(git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + path) == prior_correction(root, path),
+                'Installer notice or wizard test differs from the reviewed source: ' + path)
+    for path, expected in MAIL_FILES.items():
+        require(proof.digest(git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + path)) == expected
+                and (path in CORRECTIONS_FILES or proof.digest(prior_correction(root, path)) == expected),
+                'Mail draft correction differs from the reviewed source: ' + path)
+    original = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + MAIL_REPLY)
+    previous = b'This draft request was already used for a different message or sender.'
+    replacement = b'This draft belongs to a different message or sender. Reopen the message and start a new draft.'
+    require(original.count(previous) == 1
+            and original.replace(previous, replacement, 1) == proof.actual_ordinary(root, MAIL_REPLY),
+            'Only the draft identity guidance may change')
+    inventory = 'site/install/inventory.generated.php'
+    previous_inventory = git(root, 'cat-file', 'blob', MAIL_BASE + ':' + inventory)
+    prior_digest = proof.digest(original).encode()
+    require(previous_inventory.count(prior_digest) == 1
+            and previous_inventory.replace(prior_digest, MAIL_FILES[MAIL_REPLY].encode(), 1)
+            == git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + inventory),
+            'Unexpected mail installer change')
+    layout = git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + NOTICE_LAYOUT)
+    prior_layout = proof.digest(layout).encode()
+    layout_digest = CORRECTIONS_FILES[NOTICE_LAYOUT].encode()
+    mail_inventory = git(root, 'cat-file', 'blob', CORRECTIONS_BASE + ':' + inventory)
+    require(mail_inventory.count(prior_layout) == 1
+            and mail_inventory.replace(prior_layout, layout_digest, 1) == prior_correction(root, inventory),
+            'Only the installer notice layout digest can change after the mail correction')
+    notice_inventory = git(root, 'cat-file', 'blob', NOTICE_SOURCE + ':' + inventory)
+    require(notice_inventory.count(prior_digest) == 1
+            and notice_inventory.replace(prior_digest, MAIL_FILES[MAIL_REPLY].encode(), 1)
+            == prior_correction(root, inventory), 'The two reviewed installer inventories must agree')
+    for path, expected in RELEASE_FILES.items():
+        retained = git(root, 'cat-file', 'blob', NAVIGATION_PARENT + ':' + path)
+        require(proof.digest(retained) == expected,
+                'The integrated release parent differs from its reviewed source: ' + path)
+        current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
+        require(proof.digest(git(root, 'cat-file', 'blob', MAIL_BASE + ':' + path)) == current,
+                'Integrated release file differs from its reviewed source: ' + path)
+    validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
+    entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
+             b"    run_account(__file__)\n\n")
+    for path in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}:
+        original = git(root, 'cat-file', 'blob', BASE + ':' + path)
+        current = proof.actual_ordinary(root, path)
+        require(current.count(entry) == 1 and current.replace(entry, b'', 1) == original,
+                'Account script must preserve the entire original proof: ' + path)
+    previous = git(root, 'cat-file', 'blob', INTEGRATION_HEAD + ':' + REVISION_CONTRACT)
+    old_css = proof.digest(git(root, 'cat-file', 'blob', BASE + ':site/assets/css/admin.css')).encode()
+    new_css = proof.digest(git(root, 'cat-file', 'blob', LAYOUT + ':site/assets/css/admin.css')).encode()
+    require(previous.count(old_css) == 1 and old_css != new_css
+            and git(root, 'cat-file', 'blob', REVISION_HEAD + ':' + REVISION_CONTRACT)
+            == previous.replace(old_css, new_css, 1),
+            'Revision contract must change only the exact reviewed dashboard stylesheet digest')
+    head_entries = proof.entries(root, head)
+    candidate_entries = proof.entries(root, CANDIDATE)
+    changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
+    changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
+    changed_paths.add(PATCH_FORMAT_SEAL)
+    changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
+    changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
+    changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update(set(WEBHOOK_HOLD_FILES) | {WEBHOOK_HOLD_SEAL})
+    changed_paths.update(set(LEGACY_HOLD_FILES) | {LEGACY_HOLD_SEAL})
+    changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL, ISSUE_SEAL})
+    changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
+    changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
+    changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
+    changed_paths.update({REVISION_SEAL, REVISION_CONTRACT})
+    changed_paths.update(ACCOUNT_SCRIPTS | {ACCOUNT_SEAL, ACCOUNT_CONTRACT})
+    changed_paths.update(INTEGRATION_SCRIPTS | {INTEGRATION_SCRIPT_SEAL})
+    changed_paths.update({BILLING, BILLING_SEAL, COMBINED_SEAL, HISTORY_SEAL})
+    require(all(head_entries.get(path, ('', ''))[0] == '100644' for path in changed_paths)
+            and {p: e for p, e in head_entries.items() if p not in changed_paths}
+            == {p: e for p, e in candidate_entries.items() if p not in changed_paths},
+            'Recovery implementation files or modes differ from the qualified candidate')
+    require(proof.raw_current_index_entries(root) == head_entries,
+            'Recovery index differs from the exact sealed checkout')
+    require(proof.actual_paths(root, set(head_entries)) == set(head_entries) - proof.NARRATIVES,
+            'Recovery checkout contains missing, extra or nonordinary source')
+    require(proof.worktree_blob_oids(root, head_entries)
+            == {p: entry[1] for p, entry in head_entries.items()},
+            'Recovery working source differs from the exact sealed checkout')
+    require(os.name == 'nt' or all(proof.mode(root, p) == entry[0] for p, entry in head_entries.items()),
+            'Recovery checkout executable modes differ from the exact sealed checkout')
+    for path in changed_paths | {row.split('\t')[1] for row in changes(root, BASE, CANDIDATE)}:
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', head + ':' + path),
+                'Recovery overlay must retain exact raw bytes: ' + path)
+    previous = git(root, 'cat-file', 'blob', BASE + ':' + APPLICATION)
+    candidate = proof.actual_ordinary(root, APPLICATION)
+    require(previous.count(NATIVE_ANCHOR) == 1 and NATIVE_EMAIL not in previous
+            and candidate == previous.replace(NATIVE_ANCHOR, NATIVE_ANCHOR + NATIVE_EMAIL, 1),
+            'Recovery Application workflow may only add the exact native email test')
+    proof.pin_head(root)
+    return head
+
+
+def retained_environment(anchor):
+    """Reproduce the reviewed Git patch format independently of pack size."""
+    env = os.environ.copy()
+    count = int(env.get('GIT_CONFIG_COUNT', '0'))
+    require(0 <= count <= 128, 'Unexpected inherited Git configuration count')
+    env[f'GIT_CONFIG_KEY_{count}'] = 'core.abbrev'
+    env[f'GIT_CONFIG_VALUE_{count}'] = '8'
+    env['GIT_CONFIG_COUNT'] = str(count + 1)
+    path = '.github/workflows/diagnostic-tests.yml'
+    patch = subprocess.check_output([
+        'git', '--no-replace-objects', 'diff', '--binary', '--no-ext-diff', '--no-renames',
+        proof.DIAGNOSTIC_ADDITION_SOURCE, proof.APPLICATION_BOOTSTRAP_RETENTION_PREDECESSOR,
+        '--', path], cwd=anchor, env=env)
+    require(hashlib.sha256(patch).hexdigest() == proof.DIAGNOSTIC_ADDITION_SHA256[path]['delta'],
+            'The retained diagnostic patch must match its original digest')
+    return env
+
+
+@contextmanager
+def retained_checkout(root):
+    with tempfile.TemporaryDirectory(prefix='cwp-retained-proof-') as directory:
+        anchor = Path(directory).resolve() / 'anchor'
+        git(root, '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false',
+            'worktree', 'add', '--detach', str(anchor), BASE)
+        try:
+            require(sha(anchor, 'HEAD') == BASE and sha(anchor, 'HEAD^{tree}') == BASE_TREE,
+                    'Historical proof checkout differs from the frozen beta.2 anchor')
+            yield anchor
+        finally:
+            require(anchor.parent == Path(directory).resolve() and anchor.name == 'anchor',
+                    'Unexpected retained proof checkout path')
+            git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
+
+
+def run_account(script):
+    root = Path(script).resolve().parents[1]
+    suite = Path(script).resolve().relative_to(root).as_posix()
+    require(suite in ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {BILLING}, 'Unreviewed source proof')
+    args = sys.argv[1:]
+    require(not args or (suite == BILLING and len(args) == 2 and args[0] == '--report'),
+            'Unexpected historical proof arguments')
+    before = validate_envelope(root)
+    with retained_checkout(root) as anchor:
+        command = [sys.executable, '-B', suite]
+        if args:
+            command.extend(['--report', str(anchor.parent / 'billing.json')])
+        execution = subprocess.run(command, cwd=anchor, env=retained_environment(anchor),
+                                   stdout=subprocess.PIPE, check=True)
+        require(execution.stdout.strip(), 'Empty historical source proof')
+        if suite == BILLING:
+            result = strict_json(execution.stdout)
+            require(result.get('passed') is True and result.get('checks')
+                    and all(row.get('passed') is True for row in result['checks'])
+                    and (not args or (anchor.parent / 'billing.json').read_bytes() == execution.stdout),
+                    'Invalid retained billing proof')
+        require(sha(anchor, 'HEAD') == BASE and not git(anchor, 'status', '--porcelain'),
+                'Historical source checkout changed')
+    require(validate_envelope(root) == before, 'Recovery checkout changed during retained proof')
+    if args:
+        destination = Path(args[1])
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with destination.open('xb') as output:
+            output.write(execution.stdout)
+    sys.stdout.buffer.write(execution.stdout)
+    raise SystemExit(0)
+
+
+def run(root, suite, report=None):
+    """Run each original historical suite and append exact live-candidate evidence."""
+    root = Path(root).resolve()
+    if not (root / SEAL).exists():
+        return False
+    require(suite in {COMPOSITION, HELPERS}, 'Unrecognized recovery verification suite')
+    require((suite == HELPERS) == (report is not None), 'Invalid recovery result destination')
+    before = validate_envelope(root)
+    subprocess.run([sys.executable, '-B', 'tests/recovery_pr_proof_test.py'],
+                   cwd=root, check=True)
+    with retained_checkout(root) as anchor:
+        helper_report = anchor.parent / 'helpers.json'
+        command = [sys.executable, '-B', suite]
+        if suite == HELPERS:
+            command.extend(('--report', str(helper_report)))
+        execution = subprocess.run(command, cwd=anchor, env=retained_environment(anchor),
+                                   stdout=subprocess.PIPE, check=True)
+        raw = helper_report.read_bytes() if suite == HELPERS else execution.stdout
+        result = strict_json(raw)
+        checks = result.get('checks')
+        require(result.get('passed') is True and isinstance(checks, list) and bool(checks)
+                and all(row.get('passed') is True and isinstance(row.get('name'), str)
+                        for row in checks),
+                'An existing retained beta.2 assertion did not pass')
+        require(len({row['name'] for row in checks}) == len(checks)
+                and (suite != COMPOSITION or result.get('count') == len(checks)),
+                'Retained beta.2 assertion evidence is incomplete or ambiguous')
+    require(validate_envelope(root) == before, 'Recovery checkout changed during the historical proof')
+    checks.extend([
+        {'name': 'Recovery proof retains the complete unchanged beta.2 suite and frozen proof tree', 'passed': True},
+        {'name': 'Recovery live tree, ordinary modes, Git index and executable workflow match the exact sealed candidate', 'passed': True},
+    ])
+    if 'count' in result or suite == COMPOSITION:
+        result['count'] = len(checks)
+    result['recovery_source'] = {'head': before, 'implementation': CANDIDATE,
+                                 'retained_beta2': BASE, 'dashboard_layout': LAYOUT}
+    if report is not None:
+        report.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+        print(json.dumps({'passed': True, 'checks': len(checks), 'recovery_source': before}))
+    else:
+        print(json.dumps(result, indent=2))
+    return True

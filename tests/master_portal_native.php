@@ -29,7 +29,7 @@ try {
  foreach(schema_statements('masterci_') as $sql)db()->exec($sql);
  foreach(software_commerce_schema('masterci_') as $sql)db()->exec($sql);
  foreach(default_settings() as $key=>$value)save_setting($key,$value);
- save_setting('software_commerce_version','3');
+ save_setting('software_commerce_version','4');
  foreach([[1,'Master Owner','master-owner@example.invalid','owner',[]],[2,'Portal Staff','master-staff@example.invalid','administrator',['support.login']],[3,'Website Staff','master-denied@example.invalid','administrator',['website.manage']]] as [$id,$name,$email,$role,$perms]){
   query('INSERT INTO '.table('users').' (id,name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?,?)',[$id,$name,$email,password_hash('Synthetic master portal passphrase',PASSWORD_DEFAULT),str_repeat((string)$id,32),gmdate('Y-m-d H:i:s')]);
   query('INSERT INTO '.table('staff_profiles').' (user_id,role,enabled,permissions) VALUES (?,?,1,?)',[$id,$role,json_encode($perms)]);

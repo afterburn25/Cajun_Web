@@ -85,22 +85,40 @@ function software_subscription_reconcile_finalize(int $invoice,string $gatewayId
         $other=one('SELECT invoice_id FROM '.table('software_subscriptions').' WHERE gateway_subscription_id=? AND invoice_id<>? FOR UPDATE',
             [$gatewayId,$invoice]);
         if($other)throw new RuntimeException('Gateway subscription is already assigned to another software invoice.');
+        // A suspended readback has no event timestamp. Retain the original
+        // observation on replay and never move an existing boundary backwards.
+        $holdSuspension=static function(string $status)use($sub,$gatewayId):void{
+            if($sub['status']===$status&&(string)$sub['gateway_subscription_id']===$gatewayId
+                &&(int)$sub['billing_access_hold']===1&&$sub['billing_access_hold_at']!==null)return;
+            query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,status=?,billing_access_hold=1,'.
+                'billing_access_hold_at=GREATEST(COALESCE(billing_access_hold_at,UTC_TIMESTAMP(6)),UTC_TIMESTAMP(6)) WHERE id=?',
+                [$gatewayId,$status,$sub['id']]);
+        };
         if(in_array((string)$sub['status'],['pending_first_payment','sandbox_test','active','payment_failed','billing_suspended','cancelled'],true)){
             if((string)($sub['gateway_subscription_id']??'')!==$gatewayId){
                 throw new RuntimeException('Finalized local subscription is missing its expected gateway identity.');
             }
             $local=(string)$sub['status'];
             $resolution=software_subscription_finalized_reconcile_state($local,$gatewayStatus,$sandbox);
-            if($resolution==='same')return 'already_linked';
+            // A migrated hold may lack a timestamp. The first current suspension
+            // observation must establish its boundary even when the status matches.
+            if($resolution==='same'){
+                if($gatewayStatus!=='suspended'
+                    ||((int)$sub['billing_access_hold']===1&&$sub['billing_access_hold_at']!==null)){
+                    return 'already_linked';
+                }
+                $resolution='billing_suspended';
+            }
             if($resolution==='cancelled'){
-                query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['cancelled',$sub['id']]);
+                query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=COALESCE(billing_closed_at,UTC_TIMESTAMP(6)) WHERE id=?',
+                    ['cancelled',$sub['id']]);
                 license_audit($actorId,'subscription.enroll.reconcile',
                     'Software invoice '.$invoice.' reconciled finalized subscription '.$gatewayId.
                     ' from local '.$local.' to cancelled after gateway '.$gatewayStatus);
                 return 'cancelled';
             }
             if($resolution==='billing_suspended'){
-                query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['billing_suspended',$sub['id']]);
+                $holdSuspension('billing_suspended');
                 license_audit($actorId,'subscription.enroll.reconcile',
                     'Software invoice '.$invoice.' reconciled finalized subscription '.$gatewayId.
                     ' from local '.$local.' to billing_suspended after gateway '.$gatewayStatus);
@@ -124,8 +142,13 @@ function software_subscription_reconcile_finalize(int $invoice,string $gatewayId
             ||$balance['due_cents']!==(int)$sub['amount_cents']){
             throw new RuntimeException('Subscription order or first invoice changed before reconciliation.');
         }
-        query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,status=? WHERE id=?',
-            [$gatewayId,$target,$sub['id']]);
+        if($gatewayStatus==='suspended'){
+            $holdSuspension($target);
+        }else{
+            query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,status=?, '
+                .'billing_closed_at=CASE WHEN ?=\'cancelled\' THEN COALESCE(billing_closed_at,UTC_TIMESTAMP(6)) ELSE billing_closed_at END WHERE id=?',
+                [$gatewayId,$target,$target,$sub['id']]);
+        }
         license_audit($actorId,'subscription.enroll.reconcile',
             'Software invoice '.$invoice.' reconciled to gateway subscription '.$gatewayId.' status '.$gatewayStatus.
             ($sandbox?' (sandbox only)':''));

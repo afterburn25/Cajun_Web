@@ -68,7 +68,7 @@ function appointments_check_intake(?array $intake,array $settings): void {
 function appointments_configure(int $revision,array $input,#[\SensitiveParameter] string $password): void {
     staff_locked(fn()=>staff_transaction(function() use ($revision,$input,$password): void {
         appointments_actor();$actor=staff_owner($password);$current=appointments_settings(true);
-        if ($revision<1 || (int)$current['revision']!==$revision) throw new RuntimeException('Availability changed. Reload before saving; your submitted values remain below.');
+        if ($revision<1 || (int)$current['revision']!==$revision) throw new AdminCorrectiveException('Availability changed. Reload before saving; your submitted values remain below.');
         $next=appointments_config_values($input);$rows=appointments_active(time(),4102444800);$end=null;
         foreach ($rows as $row) {if ($end!==null && (int)$row['starts_at']<$end+$next['buffer_minutes']*60) throw new InvalidArgumentException('That buffer conflicts with existing appointments. Keep their current spacing or reschedule them first.');$end=max($end??0,(int)$row['ends_at']);}
         query('UPDATE '.table('appointment_settings').' SET revision=?,timezone=?,slot_minutes=?,buffer_minutes=?,notice_minutes=?,enabled=?,rules=?,updated_by=?,updated_at=? WHERE id=1',[$revision+1,$next['timezone'],$next['slot_minutes'],$next['buffer_minutes'],$next['notice_minutes'],$next['enabled'],$next['rules'],$actor['id'],gmdate('Y-m-d H:i:s')]);
@@ -105,7 +105,7 @@ function appointments_mutate(int $leadId,int $revision,string $action,mixed $sta
     staff_locked(fn()=>staff_transaction(function() use ($leadId,$revision,$action,$start,$zone,$password): void {
         $actor=appointments_actor();$settings=appointments_settings(true);$lead=appointments_lead($leadId,true);$row=appointments_row($leadId,true);
         if (!$row) throw new InvalidArgumentException('Start scheduling this inquiry first.');
-        if ($revision<1 || (int)$row['revision']!==$revision) throw new RuntimeException('This appointment changed. Reload before saving; your submitted values remain below.');
+        if ($revision<1 || (int)$row['revision']!==$revision) throw new AdminCorrectiveException('This appointment changed. Reload before saving; your submitted values remain below.');
         $now=time();$model=appointments_model($row+$lead);[$rows,$calendar]=appointments_context($settings,$now);
         // The context only loads active nearby rows; always track the exact current record for terminal/error decisions.
         if (!array_filter($rows,fn($v)=>(int)$v['id']===(int)$row['id'])) {$rows[]=$row+$lead;$calendar=appointments_calendar($settings,$rows,$now,$now+30*86400);}

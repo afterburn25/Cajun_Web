@@ -37,7 +37,12 @@ def validate(text):
           and text.count("'tests/database_schema_registry_policy.php'") == 2
           and text.count("'tests/mail_message_cases.py'") == 3
           and text.count("'.github/workflows/mail-copied-draft-native.yml'") == 2
-          and text.count('branches: [main]') == 2)
+          and text.count('branches: [main, qualification/mail-draft-correction-20261225, qualification/beta2-corrections-20261226]') == 1
+          and text.count('branches: [main]') == 1
+          and 'push:\n    branches: [main, qualification/mail-draft-correction-20261225, qualification/beta2-corrections-20261226]' in text
+          and 'pull_request:\n    branches: [main]' in text)
+    check('The public error boundary runs on the exact mail source',
+          text.count('php tests/admin_action_error_boundary.php > qa/mail-copied-draft-native/source/admin-action-error-boundary.log') == 1)
     check('Manual redispatch cannot masquerade as a new first source run',
           'workflow_dispatch:' not in text)
     immutable = '${{ github.event.pull_request.head.sha || github.sha }}'
@@ -93,7 +98,7 @@ def validate(text):
         ('tests/mail_copied_draft_storage.php', 'storage', '21'),
         ('tests/mail_copied_draft_admin_policy.php', 'admin-policy', '23'),
         ('tests/mail_copied_draft_create_adapter.php', 'adapter', '19'),
-        ('tests/database_schema_registry_policy.php', 'schema-registry', '410'),
+        ('tests/database_schema_registry_policy.php', 'schema-registry', '416'),
         ('tests/mail-receiving/attachment_test.php', 'attachment', '14'),
         ('tests/mail-receiving/attachment_security_test.php', 'attachment-security', '27'),
         ('tests/mail-submission/run.php', 'submission-snapshot', '78'),
@@ -112,6 +117,7 @@ def validate(text):
     check('Portable evidence is complete, named and exact-count validated before acceptance',
           "for mode in ('normal', 'noini'):" in text
           and "assert len(report['checks']) == count" in text
+          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text
           and all(("'" + report + "': " + count) in text for _, report, count in portable))
     check('The workflow requires successful complete named reports',
           text.count("assert report['passed'] is True") == 3
@@ -154,6 +160,7 @@ def self_test(text):
         ('lost genuine no-INI run', 'php_flags="-n"', 'php_flags=""'),
         ('lost isolated MySQL trigger admission', "SET GLOBAL log_bin_trust_function_creators=1", 'SELECT 1'),
         ('added hosted APT dependency', 'mkdir -p "$cell"', 'sudo apt-get update\n          mkdir -p "$cell"'),
+        ('missing corrective error check', 'php tests/admin_action_error_boundary.php', 'php -l tests/admin_action_error_boundary.php'),
         ('lost source message compilation', "compile(Path(path).read_bytes(), path, 'exec')", ': # source message compilation removed'),
         ('softened failure', 'git diff --exit-code', 'git diff --exit-code || true'),
         ('lost report gate', "assert report['passed'] is True", 'assert True'),
