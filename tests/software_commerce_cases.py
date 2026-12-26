@@ -1024,7 +1024,7 @@ def run_browser(env, browser):
               response is not None and response.status==200 and response.url==expected
               and response.request.method==('GET' if redirected else 'POST'))
 
-    def submit_license_step(button, step):
+    def submit_license_redirect(button, destination, label):
         # A completed click can precede the redirected document on populated sites.
         action=button.inner_text().strip()
         with p.expect_navigation(wait_until='domcontentloaded', timeout=40000) as navigation:
@@ -1032,11 +1032,14 @@ def run_browser(env, browser):
         response=navigation.value
         previous=response.request.redirected_from if response is not None else None
         redirect=previous.response() if previous is not None else None
-        check(f'License wizard reaches step {step} through the exact admin redirect after {action}',
+        check(f'{label} through the exact admin redirect after {action}',
               response is not None and response.status==200 and response.request.method=='GET'
-              and response.url.split('#',1)[0]==licenses+f'&license_wizard={step}'
+              and response.url.split('#',1)[0]==destination
               and previous is not None and previous.method=='POST'
               and redirect is not None and redirect.status==303)
+
+    def submit_license_step(button, step):
+        submit_license_redirect(button, licenses+f'&license_wizard={step}', f'License wizard reaches step {step}')
         expect(license_wizard.get_by_role('heading',name=f'Step {step} of 6',exact=False)).to_be_visible()
 
     def advanced_quick_issue():
@@ -1690,7 +1693,9 @@ def run_browser(env, browser):
     submit_license_review(guided_license_form(6).get_by_role('button',name='Continue to exact policy review'), redirected=True)
     issue=license_wizard.locator('form').filter(has=p.locator('input[name=action][value="software_license_issue"]'))
     expect(issue.get_by_role('button',name='5. Issue reviewed license')).to_be_visible()
-    issue.locator('[name=confirm]').check();issue.get_by_role('button',name='5. Issue reviewed license').click()
+    issue.locator('[name=confirm]').check()
+    submit_license_redirect(issue.get_by_role('button',name='5. Issue reviewed license'), licenses,
+                            'License wizard reaches the one-time key confirmation')
     confirmation=p.locator('#license-created')
     expect(confirmation.get_by_role('heading',name='License created')).to_be_visible()
     expect(confirmation.locator('#created-license-key')).not_to_have_value('')

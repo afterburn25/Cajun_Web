@@ -40,6 +40,10 @@ OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
 HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
 HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+ISSUE_BASE = '03fa12b983859ab9f3fd422ae6c75660ca23c894'
+ISSUE_TREE = 'f2bd05012e75b56a1cf6285ac9110bc3f5a87263'
+ISSUE_SEAL = 'tests/recovery_442_issue_redirect.json'
+ISSUE_DIGEST = '5ee90332d55196923e37e84eb816f2a8b6488d0193dedb69cdf4d5b2bdee3375'
 READBACK_BASE = 'c431389e99a506016018bff5e4f4152dc35cd0a4'
 READBACK_TREE = '15713e5a1ada786f36e3aef0f4a5d3c7cbfb457b'
 READBACK_SEAL = 'tests/recovery_442_suspended_enrollment.json'
@@ -455,7 +459,11 @@ def validate_envelope(root):
     require(sha(root, INTEGRATION_BASE + '^{tree}') == INTEGRATION_TREE,
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
-    validate_suspended_enrollment(root, source)
+    require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
+    validate_proof_step(root, source, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
+    require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == ISSUE_DIGEST,
+            'Issuance redirect check differs from the reviewed source')
+    validate_suspended_enrollment(root, ISSUE_BASE)
     validate_billing_hold(root, READBACK_BASE)
     validate_proof_step(root, HOLD_BASE, INTEGRATION_BASE, OFFICIAL_SEAL,
                         {'M\ttests/recovery_pr_proof_test.py'})
@@ -529,7 +537,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
-    changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL})
+    changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL, ISSUE_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
