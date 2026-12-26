@@ -93,12 +93,14 @@ with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / "qa" / "software-anet-sandbox-acceptance.json"
     path.parent.mkdir()
     output = Path(folder) / "output"
-    for cleanup, readback, confirmed in [
-        ("ok", "voided", True), ("ok", "couldNotVoid", False),
-        ("ok", "settledSuccessfully", False), ("not_voidable", "not_attempted", False),
-        ("transport_or_state_error", "not_attempted", False), ("ok", "unknown", None),
+    for cleanup, readback, status, expected in [
+        ("ok", "voided", "valid", True), ("ok", "couldNotVoid", "valid", False),
+        ("ok", "settledSuccessfully", "valid", False), ("not_voidable", "not_attempted", "valid", False),
+        ("transport_or_state_error", "not_attempted", "valid", False), ("ok", "unknown", "valid", None),
+        ("ok", "voided", "missing", None), ("ok", "voided", "wrong-type", None),
+        ("ok", "voided", "false", False),
     ]:
-        path.write_text(json.dumps({
+        payload = {
             "passed": True, "credentials_or_nonce_recorded": False,
             "tokenization_passed": True, "transaction_approved": True,
             "transaction_readback_passed": True, "decline_shape_passed": True,
@@ -108,23 +110,30 @@ with tempfile.TemporaryDirectory() as folder:
             "arb_annual_readback_passed": True, "arb_annual_cancel_readback_passed": True,
             "one_time_cleanup": cleanup, "one_time_cleanup_readback": readback,
             "unexpected": "synthetic-private-value",
-        }), encoding="utf-8")
+        }
+        if status == "missing":
+            del payload["transaction_approved"]
+        elif status == "wrong-type":
+            payload["transaction_approved"] = "true"
+        elif status == "false":
+            payload["transaction_approved"] = False
+        path.write_text(json.dumps(payload), encoding="utf-8")
         output.write_text("", encoding="utf-8")
         run = subprocess.run([sys.executable, "-B", "-c", source], cwd=folder,
                              env={**os.environ, "GITHUB_OUTPUT": str(output), "CWP_GATEWAY_RESULT": "success"},
                              capture_output=True, timeout=15)
-        if confirmed is None:
+        if expected is None:
             if run.returncode == 0 or output.read_bytes():
-                raise AssertionError("Unexpected cleanup states must fail closed")
+                raise AssertionError("Unexpected cleanup states and malformed status fields must fail closed")
             continue
         run.check_returncode()
         data = json.loads(base64.b64decode(output.read_text().strip().split("=", 1)[1], validate=True))
-        if (data.get("passed") is not confirmed or data.get("one_time_void_confirmed") is not confirmed
+        if (data.get("passed") is not expected or data.get("one_time_void_confirmed") is not (readback == "voided")
                 or data.get("one_time_cleanup_readback") != readback or "unexpected" in data):
             raise AssertionError("Sandbox evidence must distinguish a request from a verified void")
         path.write_text(json.dumps(data), encoding="utf-8")
         verdict = subprocess.run([sys.executable, "-B", "-c", gate], cwd=folder, capture_output=True, timeout=15)
-        if (verdict.returncode == 0) is not confirmed:
+        if (verdict.returncode == 0) is not expected:
             raise AssertionError("Workflow conclusion must agree with the retained cleanup evidence")
 
 runtime = (ROOT / "tests" / "anet_sandbox_runtime.py").read_text(encoding="utf-8")
