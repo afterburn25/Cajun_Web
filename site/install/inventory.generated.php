@@ -426,7 +426,7 @@ function setup_expected_files(): array { return [
     'app/support/tickets.php'=>'1e9183db114a24a648ccdc7b66514ac5ab94066925237be22bf8abab0b8b5dd1',
     'app/updates/structure.php'=>'9085455efdb94ccce41cf8006a6e1137ec35d986f432b3259cb6e6194a71b3d6',
     'assets/css/admin-components.css'=>'a7090d4e95f38598735dd616bcc71f6a144174216b7b1b8fd7384bab2985cf22',
-    'assets/css/admin.css'=>'583cf769af20187caa8678988807456e85fa7567119d451e3df2c6e122c3c7c3',
+    'assets/css/admin.css'=>'69c2f90312bda937a9be5272d9dd33d05b18e3c03e540f04692d2956e3511eda',
     'assets/css/growth.css'=>'2e247ea2152afe68ae5b888291c08737ff58b58e219d4077fed439234fb1c6ea',
     'assets/css/hosting-comparison.css'=>'c22207ed65f0cb3a34ecace16ed63cc733a3e6fc87e645a0d982d036a89b3403',
     'assets/css/mail-notices.css'=>'374939d3501c173f69c2b85d01d3b8e68cc21c00e811b6f3e9e2563c06e45d50',

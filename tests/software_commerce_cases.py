@@ -1405,7 +1405,7 @@ def run_browser(env, browser):
           wizard.locator('[data-software-edition-count]').input_value()=='2')
     check('Installed product validation server-renders exactly the recovered edition cards',
           wizard.locator('[data-software-edition]:visible').count()==2)
-    wizard.locator('[name=edition_name_1]').fill('Pro')
+    wizard.locator('[name=edition_name_1]').fill('Professional Edition for Independent Agencies')
     wizard.locator('button[name=wizard_target][value="1"]').click()
     expect(wizard.locator('[name=software_name]')).to_have_value('Installed Guided Product')
     saved_drafts=db("SELECT request_key,state,revision,SHA2(document,256) AS document_sha256,JSON_UNQUOTE(JSON_EXTRACT(document,'$.name')) AS name,JSON_UNQUOTE(JSON_EXTRACT(document,'$.description')) AS description FROM ci_software_product_drafts WHERE actor_id=1 AND state='editing' ORDER BY updated_at DESC LIMIT 1")
@@ -1416,7 +1416,7 @@ def run_browser(env, browser):
           len(saved_drafts)==1 and saved_drafts[0]['state']=='editing'
           and saved_drafts[0]['name']=='Installed Guided Product'
           and wizard.locator('[data-software-edition]:visible').count()==2
-          and wizard.locator('[name=edition_name_1]').input_value()=='Pro')
+          and wizard.locator('[name=edition_name_1]').input_value()=='Professional Edition for Independent Agencies')
     alternate=fixture('wizard-draft',1);p.reload();wizard=p.locator('#software-onboarding')
     stale_save=context.new_page();stale_save.goto(p.url);stale_discard=context.new_page();stale_discard.goto(p.url)
     resume_details=wizard.locator('details').filter(has_text='Resume another saved draft')
@@ -1580,6 +1580,33 @@ def run_browser(env, browser):
     actions=p.locator('#licensing-overview .admin-page-actions > a')
     for width in (320, 390):
         p.set_viewport_size({'width':width,'height':800})
+        summary=p.locator('section[aria-labelledby="software-overview-title"]')
+        check(f'Licensing summary and product names keep whole words at {width}px',
+              summary.locator('.card-header').count() >= 2
+              and summary.evaluate(r'''section => [...section.querySelectorAll('.card-header')].every(header => {
+                  const title = header.querySelector('h3, h4');
+                  const badge = header.lastElementChild;
+                  const box = header.getBoundingClientRect();
+                  const label = badge.getBoundingClientRect();
+                  if (!title || !title.firstChild || label.left < box.left || label.right > box.right) return false;
+                  const text = title.firstChild;
+                  return [...text.data.matchAll(/\S+/g)].every(word => {
+                      const range = document.createRange();
+                      range.setStart(text, word.index);
+                      range.setEnd(text, word.index + word[0].length);
+                      return range.getClientRects().length === 1;
+                  });
+              })'''))
+        check(f'All edition offers and statuses remain visible at {width}px',
+              summary.locator('tbody tr').count() >= 2
+              and summary.evaluate(r'''section => [...section.querySelectorAll('.table-wrap')].every(region =>
+                  region.scrollWidth <= region.clientWidth + 1 &&
+                  [...region.querySelectorAll('tbody th, tbody td, .chip, .status-badge')].every(cell => {
+                      const box = cell.getBoundingClientRect();
+                      const bounds = region.getBoundingClientRect();
+                      return box.width > 0 && cell.scrollWidth <= cell.clientWidth + 1
+                          && box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+                  }))'''))
         check(f'Licensing overview actions have readable labels and full touch targets at {width}px',
               actions.all_text_contents()==['Add software','Create license']
               and actions.evaluate_all('''links => links.every(link => {

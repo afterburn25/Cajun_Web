@@ -40,6 +40,15 @@ OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
 HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
 HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+SUMMARY_BASE = '9c7c894beae38b8fbf277d13e4168ee07dfcfa1d'
+SUMMARY_TREE = '1fcfe8508beb1e14e4ba09062b2f19db821f866d'
+SUMMARY_SEAL = 'tests/recovery_442_licensing_summary.json'
+SUMMARY_FILES = {
+    'site/assets/css/admin.css': '69c2f90312bda937a9be5272d9dd33d05b18e3c03e540f04692d2956e3511eda',
+    'site/install/inventory.generated.php': 'd3cd4a65617e5b0c436cb1a7d6b76946d12bff96929778360d0d794a3f2271df',
+    'tests/revisions/workflow_contract.py': '65eda381d3991f6d29700eee6bf01410108a5bed2fbe388991751897726032cc',
+    'tests/software_commerce_cases.py': '00060763d8faab8e8fdc1ed768503ad2f99b31780829013387e73ee1598f287f',
+}
 WEBHOOK_HOLD_BASE = 'b8c4a4c9a3977c7374ce7dcaf6e4d0292aa606f2'
 WEBHOOK_HOLD_TREE = 'c41b28c8fa5ee5e404f417ca0677a0a64404c3e9'
 WEBHOOK_HOLD_SEAL = 'tests/recovery_442_webhook_hold.json'
@@ -234,12 +243,29 @@ def prior_correction(root, path):
     return proof.actual_ordinary(root, path)
 
 
+def validate_licensing_summary(root, source):
+    require(sha(root, SUMMARY_BASE + '^{tree}') == SUMMARY_TREE, 'Unexpected webhook hold tree')
+    validate_proof_step(root, source, SUMMARY_BASE, SUMMARY_SEAL,
+                        {'M\t' + path for path in SUMMARY_FILES})
+    for path, expected in SUMMARY_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Licensing summary differs from the reviewed correction: ' + path)
+    css = 'site/assets/css/admin.css'
+    old = ACTIONS_FILES[css].encode()
+    new = SUMMARY_FILES[css].encode()
+    for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
+        previous = git(root, 'cat-file', 'blob', SUMMARY_BASE + ':' + path)
+        require(previous.count(old) == 1 and old != new
+                and previous.replace(old, new, 1) == proof.actual_ordinary(root, path),
+                'Only the licensing summary stylesheet digest may change: ' + path)
+
+
 def validate_webhook_hold(root, source):
     require(sha(root, WEBHOOK_HOLD_BASE + '^{tree}') == WEBHOOK_HOLD_TREE, 'Unexpected legacy hold tree')
     validate_proof_step(root, source, WEBHOOK_HOLD_BASE, WEBHOOK_HOLD_SEAL,
                         {'M\t' + path for path in WEBHOOK_HOLD_FILES})
     for path, expected in WEBHOOK_HOLD_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
                 'Webhook hold differs from the reviewed correction: ' + path)
     inventory = 'site/install/inventory.generated.php'
     previous = git(root, 'cat-file', 'blob', WEBHOOK_HOLD_BASE + ':' + inventory)
@@ -247,7 +273,7 @@ def validate_webhook_hold(root, source):
     old = proof.digest(git(root, 'cat-file', 'blob', WEBHOOK_HOLD_BASE + ':' + review)).encode()
     require(previous.count(old) == 1 and old != WEBHOOK_HOLD_FILES[review].encode()
             and previous.replace(old, WEBHOOK_HOLD_FILES[review].encode(), 1)
-            == proof.actual_ordinary(root, inventory),
+            == git(root, 'cat-file', 'blob', source + ':' + inventory),
             'Only the payment review digest may change in the installer')
 
 
@@ -510,10 +536,11 @@ def validate_envelope(root):
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
     require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
-    validate_webhook_hold(root, source)
+    validate_licensing_summary(root, source)
+    validate_webhook_hold(root, SUMMARY_BASE)
     validate_legacy_hold(root, WEBHOOK_HOLD_BASE)
     validate_proof_step(root, LEGACY_HOLD_BASE, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
-    require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == ISSUE_DIGEST,
+    require(proof.digest(git(root, 'cat-file', 'blob', SUMMARY_BASE + ':' + NAVIGATION_CASE)) == ISSUE_DIGEST,
             'Issuance redirect check differs from the reviewed source')
     validate_suspended_enrollment(root, ISSUE_BASE)
     validate_billing_hold(root, READBACK_BASE)
@@ -589,6 +616,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update(set(SUMMARY_FILES) | {SUMMARY_SEAL})
     changed_paths.update(set(WEBHOOK_HOLD_FILES) | {WEBHOOK_HOLD_SEAL})
     changed_paths.update(set(LEGACY_HOLD_FILES) | {LEGACY_HOLD_SEAL})
     changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL, ISSUE_SEAL})

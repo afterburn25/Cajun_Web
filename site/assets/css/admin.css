@@ -220,10 +220,10 @@
 }
 
 /* Keep licensing actions readable when the overview cannot fit both columns. */
-#licensing-overview > .card-header {
+#licensing-overview .card-header {
     flex-wrap: wrap;
 }
-#licensing-overview > .card-header > :first-child {
+#licensing-overview .card-header > :first-child {
     flex: 1 1 22rem;
 }
 #licensing-overview .admin-page-actions {
@@ -232,4 +232,34 @@
 #licensing-overview .admin-page-actions > .btn {
     overflow-wrap: normal;
     word-break: normal;
+}
+
+/* Keep the edition, offers and status together on narrow screens. */
+@media (max-width: 700px) {
+    #licensing-overview .admin-summary-panel thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    #licensing-overview .admin-summary-panel :is(table, tbody, tr, th, td) {
+        display: block;
+        width: 100%;
+    }
+    #licensing-overview .admin-summary-panel :is(th, td) {
+        padding: 6px 0;
+        border: 0;
+    }
+    #licensing-overview .admin-summary-panel tbody tr + tr {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--admin-border);
+    }
+    #licensing-overview .admin-summary-panel tbody th,
+    #licensing-overview .admin-summary-panel .chip {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        max-width: 100%;
+    }
 }
