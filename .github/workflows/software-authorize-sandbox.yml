@@ -43,11 +43,11 @@ jobs:
           python3 -m venv .sandbox-token-venv
           .sandbox-token-venv/bin/pip install --disable-pip-version-check playwright==1.64.1
           .sandbox-token-venv/bin/python -m playwright install --with-deps chromium
-      - name: Create three one-use sandbox nonces without the transaction key
+      - name: Create four one-use sandbox nonces without the transaction key
         env:
           ANET_SANDBOX_API_LOGIN_ID: ${{ secrets.ANET_SANDBOX_API_LOGIN_ID }}
           ANET_SANDBOX_PUBLIC_CLIENT_KEY: ${{ secrets.ANET_SANDBOX_PUBLIC_CLIENT_KEY }}
-        run: .sandbox-token-venv/bin/python tests/anet_sandbox_tokenize.py --count 3 --output sandbox-handoff/software-tokens.json
+        run: .sandbox-token-venv/bin/python tests/anet_sandbox_tokenize.py --count 4 --output sandbox-handoff/software-tokens.json
       - name: Transfer short-lived opaque nonces to a fresh runner
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -130,7 +130,14 @@ jobs:
               report=json.loads(path.read_text(encoding="utf-8"))
               if report.get("credentials_or_nonce_recorded") is not False:
                   raise RuntimeError("Sandbox report did not verify secret exclusion")
-              safe["passed"]=report.get("passed") is True and safe["job_result"]=="success"
+              intervals={"arb_monthly_interval_months":1,"arb_annual_interval_months":12}
+              annual=("arb_annual_readback_passed","arb_annual_cancel_readback_passed")
+              valid=all(type(report.get(k)) is int and report[k]==v for k,v in intervals.items())
+              valid=valid and all(report.get(k) is True for k in annual)
+              safe["passed"]=report.get("passed") is True and safe["job_result"]=="success" and valid
+              if valid:
+                  safe.update(intervals)
+                  safe.update({k:True for k in annual})
               for key in ["tokenization_passed","transaction_approved","transaction_readback_passed","decline_shape_passed","arb_created","arb_readback_passed","arb_cancelled","arb_cancel_readback_passed","one_time_cleanup"]:
                   value=report.get(key)
                   if type(value) in (bool,int) or (isinstance(value,str) and len(value)<120):

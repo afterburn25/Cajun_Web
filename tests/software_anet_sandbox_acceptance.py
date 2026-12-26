@@ -21,10 +21,80 @@ def gateway(method: str, body: dict, login: str, key: str) -> dict:
     return runtime_gateway(method, body, login, key, "CajunWebPro-sandbox-acceptance/1")
 
 
+def verify_subscription(months: int, opaque: dict, run_id: str, login: str, key: str) -> None:
+    if months not in (1, 12):
+        raise ValueError("Unsupported software subscription cadence")
+    # Keep the cadence suffix even when a run ID must be truncated.
+    identity = f"{run_id[-13:]}-{months}"
+    invoice = f"ARB-{identity}"
+    name = f"CajunWebPro SBX {identity}"
+    start_date = (date.today() + timedelta(days=2)).isoformat()
+    created = gateway(
+        "ARBCreateSubscriptionRequest",
+        {
+            "refId": invoice,
+            "subscription": {
+                "name": name,
+                "paymentSchedule": {
+                    "interval": {"length": months, "unit": "months"},
+                    "startDate": start_date,
+                    "totalOccurrences": 9999,
+                },
+                "amount": AMOUNT,
+                "payment": {"opaqueData": opaque},
+                "order": {"invoiceNumber": invoice},
+                "billTo": {"firstName": "Sandbox", "lastName": "Test"},
+            },
+        },
+        login,
+        key,
+    )
+    subscription_id = str(created.get("subscriptionId") or "")
+    if not result_ok(created) or not subscription_id.isascii() or not subscription_id.isdigit():
+        raise RuntimeError("Sandbox ARB subscription creation requires owner reconciliation")
+
+    def readback() -> str:
+        response = gateway(
+            "ARBGetSubscriptionRequest",
+            {"subscriptionId": subscription_id, "includeTransactions": False},
+            login,
+            key,
+        )
+        sub = response.get("subscription") or {}
+        schedule = sub.get("paymentSchedule") or {}
+        interval = schedule.get("interval") or {}
+        if (
+            not result_ok(response)
+            or str(sub.get("name") or "") != name
+            or exact_amount(sub.get("amount")) != AMOUNT
+            or str(interval.get("length") or "") != str(months)
+            or str(interval.get("unit") or "") != "months"
+            or str(schedule.get("startDate") or "") != start_date
+            or str(schedule.get("totalOccurrences") or "") != "9999"
+            or str(sub.get("order", {}).get("invoiceNumber") or "") != invoice
+        ):
+            raise RuntimeError("Sandbox ARB readback does not match the created subscription contract")
+        return str(sub.get("status") or "").lower()
+
+    try:
+        if readback() not in {"active", "suspended"}:
+            raise RuntimeError("Sandbox ARB subscription has an unexpected initial state")
+    finally:
+        # A mismatched or failed readback must still clean up the known created ID.
+        cancelled = gateway("ARBCancelSubscriptionRequest", {"subscriptionId": subscription_id}, login, key)
+        if not result_ok(cancelled):
+            raise RuntimeError("Sandbox ARB cleanup cancellation failed")
+        if readback() not in {"canceled", "cancelled", "terminated"}:
+            raise RuntimeError("Sandbox ARB cancellation was not confirmed by independent readback")
+
+
 def main() -> None:
     login = required("ANET_SANDBOX_API_LOGIN_ID")
     transaction_key = required("ANET_SANDBOX_TRANSACTION_KEY")
-    tokens = iter(load_tokens(3))
+    handoff = load_tokens(4)
+    if len({token["dataValue"] for token in handoff}) != len(handoff):
+        raise RuntimeError("Software sandbox requires four distinct one-use nonces")
+    tokens = iter(handoff)
 
     run_id = os.environ.get("GITHUB_RUN_ID") or secrets.token_hex(5)
     invoice = ("CWP-SBX-" + run_id)[-20:]
@@ -51,8 +121,7 @@ def main() -> None:
     transaction = charge.get("transactionResponse") or {}
     trans_id = str(transaction.get("transId") or "")
     if not result_ok(charge) or str(transaction.get("responseCode") or "") != "1" or not trans_id.isdigit():
-        code = transaction.get("responseCode")
-        raise RuntimeError(f"Sandbox transaction was not approved; responseCode={code!r}")
+        raise RuntimeError("Sandbox transaction was not approved")
 
     # 3) Independent readback shape used by production reconciliation.
     details = gateway("getTransactionDetailsRequest", {"transId": trans_id}, login, transaction_key)
@@ -103,76 +172,9 @@ def main() -> None:
     if not declined_tx.get("errors") and not declined_tx.get("messages"):
         raise RuntimeError("Sandbox declined transaction did not include a reason payload")
 
-    # 5) Fresh nonce for ARB because Accept.js opaque data is one-use.
-    arb_opaque = next(tokens)
-    subscription_invoice = ("CWP-ARB-" + run_id)[-20:]
-    subscription_name = ("CajunWebPro SBX " + run_id)[-50:]
-    start_date = (date.today() + timedelta(days=2)).isoformat()
-    created = gateway(
-        "ARBCreateSubscriptionRequest",
-        {
-            "refId": ("ARB" + run_id)[-20:],
-            "subscription": {
-                "name": subscription_name,
-                "paymentSchedule": {
-                    "interval": {"length": 1, "unit": "months"},
-                    "startDate": start_date,
-                    "totalOccurrences": 9999,
-                },
-                "amount": AMOUNT,
-                "payment": {"opaqueData": arb_opaque},
-                "order": {"invoiceNumber": subscription_invoice},
-            },
-        },
-        login,
-        transaction_key,
-    )
-    subscription_id = str(created.get("subscriptionId") or "")
-    if not result_ok(created) or not subscription_id.isdigit():
-        raise RuntimeError("Sandbox ARB subscription creation failed")
-
-    subscription = gateway(
-        "ARBGetSubscriptionRequest",
-        {"subscriptionId": subscription_id, "includeTransactions": False},
-        login,
-        transaction_key,
-    )
-    sub = subscription.get("subscription") or {}
-    schedule = sub.get("paymentSchedule") or {}
-    interval = schedule.get("interval") or {}
-    if (
-        not result_ok(subscription)
-        or str(sub.get("name") or "") != subscription_name
-        or exact_amount(sub.get("amount")) != AMOUNT
-        or str(interval.get("length") or "") != "1"
-        or str(interval.get("unit") or "") != "months"
-        or str(schedule.get("startDate") or "") != start_date
-        or str(schedule.get("totalOccurrences") or "") != "9999"
-        or str(sub.get("order", {}).get("invoiceNumber") or "") != subscription_invoice
-        or str(sub.get("status") or "") not in {"active", "suspended"}
-    ):
-        raise RuntimeError("Sandbox ARB readback does not match the created subscription contract")
-
-    cancelled = gateway(
-        "ARBCancelSubscriptionRequest",
-        {"subscriptionId": subscription_id},
-        login,
-        transaction_key,
-    )
-    if not result_ok(cancelled):
-        raise RuntimeError("Sandbox ARB cleanup cancellation failed")
-    cancelled_readback = gateway(
-        "ARBGetSubscriptionRequest",
-        {"subscriptionId": subscription_id, "includeTransactions": False},
-        login,
-        transaction_key,
-    )
-    cancelled_sub = cancelled_readback.get("subscription") or {}
-    if (
-        not result_ok(cancelled_readback)
-        or str(cancelled_sub.get("status") or "").lower() not in {"canceled", "cancelled", "terminated"}
-    ):
-        raise RuntimeError("Sandbox ARB cancellation was not confirmed by independent readback")
+    # Each subscription consumes a different nonce and is closed before the next one.
+    for months in (1, 12):
+        verify_subscription(months, next(tokens), run_id, login, transaction_key)
 
     # Best-effort cleanup for the one-time transaction while it is unsettled.
     void_result = "not_attempted"
@@ -221,6 +223,10 @@ def main() -> None:
         "arb_readback_passed": True,
         "arb_cancelled": True,
         "arb_cancel_readback_passed": True,
+        "arb_monthly_interval_months": 1,
+        "arb_annual_interval_months": 12,
+        "arb_annual_readback_passed": True,
+        "arb_annual_cancel_readback_passed": True,
         "one_time_cleanup": void_result,
         "one_time_cleanup_readback": void_readback,
         "credentials_or_nonce_recorded": False,
@@ -237,5 +243,5 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         # Never print environment values, card data, or opaque tokens.
-        print(f"Sandbox acceptance failed: {type(exc).__name__}: {exc}", file=sys.stderr)
-        raise
+        print(f"Sandbox acceptance failed: {type(exc).__name__}", file=sys.stderr)
+        raise SystemExit(1) from None

@@ -8,14 +8,14 @@ CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
 UPLOAD = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 DOWNLOAD = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
 REVIEWED_FILES = {
-    ".github/workflows/software-authorize-sandbox.yml": "0049fb8b834f26fc8d5a104165ab4745845442c47b34f07a554a73acdd35a69f",
+    ".github/workflows/software-authorize-sandbox.yml": "140a984b6905bfe73e7c98e9619e066f9547972fc9d40fba3473db57b0a1c41a",
     ".github/workflows/license-financing-authorize-sandbox.yml": "16141d459e7b2de6881dbc0f6fb992bfdc4ca567fe36d74e0409db903677fa85",
     ".github/workflows/sandbox-workflow-security.yml": "4ab277ea2d9d50387093d4202c18b299cddab6e54fbe93f95e4842d0ad7d6175",
-    "tests/software_anet_sandbox_acceptance.py": "21fa7504f6780ad665328f51bc516e86f60dd4a516ce4064fb14741ea7e74e83",
+    "tests/software_anet_sandbox_acceptance.py": "6a89632a05753952e80f71a3e10cecadedc427a08fdbd6948e2e9a845e1871da",
     "tests/finance_anet_sandbox_acceptance.py": "685e9e27e4ee727624dab859b9b44715ec5214e09474e08e53efc58797c867d3",
     "tests/anet_sandbox_runtime.py": "df4ba0e1696ee7a7457c84ed28276a2dbe143bf39e36d56b5372150998215e81",
     "tests/anet_sandbox_tokenize.py": "f7cf297d49527f0d83759f4fecf5c35e68f18ecd07f8bc86493f03233fbff400",
-    "tests/anet_sandbox_runtime_contract.py": "ed7f8d8130caa5911538e77373f42fb539b408dee7398b6fae3ce47a1a7e0d75",
+    "tests/anet_sandbox_runtime_contract.py": "bf7d7aa9062f6cf735fcb18eb32c946a9aa9e4f183e4edec3483ad565854a982",
     "tests/anet_sandbox_handoff.py": "119271c703634e3da7fb4cda7b87e324e547ad46612bb6237da093713dd2de45",
 }
 WORKFLOWS = {
@@ -67,6 +67,12 @@ for name, gateway_marker in WORKFLOWS.items():
         raise AssertionError(f"{name} executes downloaded Python code on the transaction-key runner")
     if "@v4" in source:
         raise AssertionError(f"{name} uses a mutable action tag")
+
+software_workflow = (ROOT / ".github/workflows/software-authorize-sandbox.yml").read_text(encoding="utf-8")
+if ("--count 4 --output sandbox-handoff/software-tokens.json" not in software_workflow
+        or '"arb_annual_interval_months":12' not in software_workflow
+        or '"arb_annual_cancel_readback_passed"' not in software_workflow):
+    raise AssertionError("Software acceptance must require both cadences and confirmed annual cleanup")
 
 runtime = (ROOT / "tests" / "anet_sandbox_runtime.py").read_text(encoding="utf-8")
 if "import requests" in runtime or "playwright" in runtime or "https://api.authorize.net" in runtime:

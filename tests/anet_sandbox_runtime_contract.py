@@ -101,6 +101,59 @@ with TemporaryDirectory(prefix="cwp-sandbox-tokenizer-") as directory:
     )
     check("Tokenizer refuses transaction key before importing browser dependencies", refused.returncode != 0 and "must not receive" in refused.stderr and not output.exists())
 
+# Offline only. The sandbox gateway is replaced before either cadence is exercised.
+import software_anet_sandbox_acceptance as software
+
+
+def subscription_fixture(months, *, corrupt=False, uncancelled=False, unavailable=False):
+    actions = []
+    subscription = {}
+    success = {"messages": {"resultCode": "Ok"}}
+
+    def gateway(method, body, login, key):
+        actions.append(method)
+        if method == "ARBCreateSubscriptionRequest":
+            subscription.update(body["subscription"])
+            check("Fresh nonce is used for the exact cadence", subscription["payment"]["opaqueData"] == token
+                  and subscription["paymentSchedule"]["interval"] == {"length": months, "unit": "months"})
+            check("Invoice identity retains the cadence suffix", body["refId"].endswith(f"-{months}")
+                  and len(body["refId"]) <= 20 and body["refId"] == subscription["order"]["invoiceNumber"])
+            return {**success, "subscriptionId": "123"}
+        check("Readback and cleanup are bound to the created subscription", body["subscriptionId"] == "123")
+        if method == "ARBCancelSubscriptionRequest":
+            return success
+        if unavailable and len(actions) == 2:
+            raise RuntimeError("Unavailable readback")
+        response = json.loads(json.dumps(subscription))
+        response["status"] = "active" if uncancelled or len(actions) == 2 else "canceled"
+        if corrupt and len(actions) == 2:
+            response["paymentSchedule"]["interval"]["length"] = 1
+        return {**success, "subscription": response}
+
+    with patch.object(software, "gateway", gateway):
+        def exercise():
+            software.verify_subscription(months, token, "12345678901234567890", "fake-login", "fake-key")
+        if corrupt or uncancelled or unavailable:
+            denied("Invalid sandbox subscription evidence fails closed", exercise)
+        else:
+            exercise()
+    check("One creation, one cancellation, independent reads, no retry", actions == [
+        "ARBCreateSubscriptionRequest", "ARBGetSubscriptionRequest",
+        "ARBCancelSubscriptionRequest", "ARBGetSubscriptionRequest"])
+
+
+subscription_fixture(1)
+subscription_fixture(12)
+subscription_fixture(12, corrupt=True)
+subscription_fixture(12, uncancelled=True)
+subscription_fixture(12, unavailable=True)
+with patch.object(software, "required", return_value="fixture"), \
+        patch.object(software, "load_tokens", return_value=[token] * 4) as load, \
+        patch.object(software, "gateway", side_effect=AssertionError("Unexpected gateway call")):
+    denied("Duplicates are refused before any gateway request", software.main)
+    check("Software handoff requests four tokens", load.call_args.args == (4,))
+
+
 for name in ("software_anet_sandbox_acceptance.py", "finance_anet_sandbox_acceptance.py"):
     source = (root / "tests" / name).read_text(encoding="utf-8")
     check(name + " has no browser dependency", "playwright" not in source and "requests" not in source)
