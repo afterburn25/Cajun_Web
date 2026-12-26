@@ -36,6 +36,8 @@ WIZARD_BASE = '7fda3d2da5fcc4dffea54b5f8a3d533feb0efeb9'
 WIZARD_SOURCE = '1a1407ecab86cb0d15618d878d5c820d341504d1'
 WIZARD_TREE = '097cda2bb739e10fe1ff0da307dce320940f7966'
 WIZARD_SEAL = 'tests/recovery_installer_notice_wizard.json'
+WIZARD_PROOF_BASE = '081e8298e2bf0b45b1a4046729d8615496ed9ac5'
+WIZARD_PROOF_SEAL = 'tests/recovery_installer_notice_wizard_proof.json'
 WIZARD_DIGEST = 'd50ced87abcb7185d720f0f227e3a5d798f937bb94f08c3fd92a54f9360eade6'
 NOTICE_BASE = '243b37d977b616ef00d64581c8d1bbe91f719911'
 NOTICE_SEAL = 'tests/recovery_installer_notice.json'
@@ -347,7 +349,8 @@ def validate_envelope(root):
     validate_proof_step(root, NOTICE_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
     validate_proof_step(root, WIZARD_BASE, NOTICE_PROOF_BASE, NOTICE_PROOF_SEAL, set())
-    validate_proof_step(root, source, WIZARD_BASE, WIZARD_SEAL, {'M\t' + NAVIGATION_CASE})
+    validate_proof_step(root, source, WIZARD_PROOF_BASE, WIZARD_PROOF_SEAL, set())
+    validate_proof_step(root, WIZARD_PROOF_BASE, WIZARD_BASE, WIZARD_SEAL, {'M\t' + NAVIGATION_CASE})
     ensure_access_history(root, WIZARD_SOURCE)
     require(sha(root, WIZARD_SOURCE + '^{tree}') == WIZARD_TREE
             and proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == WIZARD_DIGEST
@@ -376,7 +379,7 @@ def validate_envelope(root):
                 'The integrated release parent differs from its reviewed source: ' + path)
         current = NAVIGATION_DIGEST if path == NAVIGATION_CASE else expected
         require(proof.digest(git(root, 'cat-file', 'blob', NOTICE_BASE + ':' + path)) == current
-                and proof.digest(git(root, 'cat-file', 'blob', WIZARD_BASE + ':' + path)) == current,
+                and proof.digest(git(root, 'cat-file', 'blob', WIZARD_BASE + ':' + path)) == NOTICE_FILES.get(path, current),
                 'Integrated release file differs from its reviewed source: ' + path)
     validate_proof_step(root, sha(root, PATCH_FORMAT + '^'), COMBINED_HEAD, HISTORY_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
     entry = (b"if __name__ == '__main__':\n    from recovery_candidate_proof import run_account\n"
@@ -398,7 +401,7 @@ def validate_envelope(root):
     changed_paths = {row.split('\t')[1] for row in PROOF_CHANGES} | {SEAL, REPORT_SEAL, REGISTRY}
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
-    changed_paths.add(WIZARD_SEAL)
+    changed_paths.update({WIZARD_SEAL, WIZARD_PROOF_SEAL})
     changed_paths.update(set(NOTICE_FILES) | {NOTICE_SEAL, NOTICE_PROOF_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
