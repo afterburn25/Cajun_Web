@@ -50,8 +50,8 @@ class CheckoutSourceTests(unittest.TestCase):
             'GITHUB_BASE_REF': 'main',
             'GITHUB_HEAD_REF': recovery.BRANCH,
             'GITHUB_REPOSITORY': recovery.REPOSITORY,
-            'GITHUB_REF': 'refs/pull/123/merge',
-            'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.APPLICATION}@refs/pull/123/merge',
+            'GITHUB_REF': 'refs/pull/442/merge',
+            'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.APPLICATION}@refs/pull/442/merge',
         }
 
     def resolve(self, parents, tree='same', environment=None):
@@ -67,10 +67,20 @@ class CheckoutSourceTests(unittest.TestCase):
     def test_exact_pr(self):
         self.assertEqual(self.resolve([recovery.MAIN, self.source]), self.source)
 
+    def test_refuses_validation_only_pr(self):
+        for branch, ref in (
+                ('qualification/license-review-navigation-20261225', 'refs/pull/466/merge'),
+                (recovery.BRANCH, 'refs/pull/466/merge'),
+                ('qualification/license-review-navigation-20261225', 'refs/pull/442/merge')):
+            event = {**self.environment, 'GITHUB_HEAD_REF': branch, 'GITHUB_REF': ref,
+                     'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.APPLICATION}@{ref}'}
+            with self.subTest(branch=branch, ref=ref), self.assertRaises(AssertionError):
+                self.resolve([recovery.MAIN, self.source], environment=event)
+
     def test_consolidation_checkout(self):
         event = self.environment.copy()
         del event['CWP_SOURCE_SHA']
-        event['GITHUB_WORKFLOW_REF'] = f'{recovery.REPOSITORY}/{recovery.CONSOLIDATION}@refs/pull/123/merge'
+        event['GITHUB_WORKFLOW_REF'] = f'{recovery.REPOSITORY}/{recovery.CONSOLIDATION}@refs/pull/442/merge'
         parents = [recovery.MAIN, self.source]
         self.assertEqual(self.resolve(parents, environment=event), self.source)
         with self.assertRaises(AssertionError):
@@ -82,7 +92,7 @@ class CheckoutSourceTests(unittest.TestCase):
 
     def test_account_checkout(self):
         account = {**self.environment, 'CWP_SOURCE_SHA': self.head,
-                   'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.ACCOUNT}@refs/pull/123/merge'}
+                   'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.ACCOUNT}@refs/pull/442/merge'}
         self.assertEqual(self.resolve([self.source], environment=account), self.head)
         with self.assertRaises(AssertionError):
             self.resolve([self.source], environment={**account, 'CWP_SOURCE_SHA': self.source})

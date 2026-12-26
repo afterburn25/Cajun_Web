@@ -31,7 +31,12 @@ INTEGRATION_HEAD = '0e25f01c4694e2fd9dd656d56c669f90a9c7489b'
 REVISION_SEAL = 'tests/recovery_revision_proof.json'
 REVISION_CONTRACT = 'tests/revisions/workflow_contract.py'
 ACCOUNT = '.github/workflows/account-notifications-acceptance.yml'
-BRANCH = 'qualification/license-review-navigation-20261225'
+BRANCH = 'codex/admin-beta2-resulting-main-integration-20261205'
+PR_REF = 'refs/pull/442/merge'
+INTEGRATION_BASE = '4e0938fce406630b2c724066f83642b3753b7c54'
+INTEGRATION_TREE = '98ece0db5d28c2435e274880bc4286491371bae1'
+OFFICIAL_PARENT = 'd42852b912f4db6ef8b6913130fdec8759e8ddbe'
+OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 ACTIONS_BASE = 'a890daf5af69ca859d9ebe7a219f880e502e13df'
 ACTIONS_TREE = '32980dcae345228d0bc012e822a7d784116705fc'
 ACTIONS_SEAL = 'tests/recovery_licensing_actions.json'
@@ -261,7 +266,7 @@ def checkout_source(root, head):
         require(os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
                 and os.environ.get('GITHUB_BASE_REF') == 'main'
                 and os.environ.get('GITHUB_HEAD_REF') == BRANCH
-                and re.fullmatch(r'refs/pull/[1-9][0-9]*/merge', ref),
+                and ref == PR_REF,
                 'Unexpected recovery pull-request identity')
         workflow = os.environ.get('GITHUB_WORKFLOW_REF')
         if len(history) == 1:
@@ -389,7 +394,12 @@ def validate_envelope(root):
     validate_proof_step(root, MAIL_BASE, NAVIGATION_PARENT, NAVIGATION_SEAL,
                         {'M\t' + NAVIGATION_CASE})
     validate_proof_step(root, CORRECTIONS_BASE, MAIL_BASE, MAIL_SEAL, {'M\t' + path for path in MAIL_FILES})
-    validate_licensing_actions(root, source)
+    require(sha(root, INTEGRATION_BASE + '^{tree}') == INTEGRATION_TREE,
+            'The integrated candidate must retain the exact reviewed licensing tree')
+    git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
+    validate_proof_step(root, source, INTEGRATION_BASE, OFFICIAL_SEAL,
+                        {'M\ttests/recovery_pr_proof_test.py'})
+    validate_licensing_actions(root, INTEGRATION_BASE)
     validate_proof_step(root, ACTIONS_BASE, CORRECTIONS_PROOF_BASE, CORRECTIONS_PROOF_SEAL, set())
     validate_proof_step(root, CORRECTIONS_PROOF_BASE, CORRECTIONS_BASE, CORRECTIONS_SEAL,
                         {'M\t' + path for path in CORRECTIONS_FILES})
@@ -457,7 +467,7 @@ def validate_envelope(root):
     changed_paths.update(LAYOUT_FILES | {LAYOUT_SEAL})
     changed_paths.add(PATCH_FORMAT_SEAL)
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
-    changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL})
+    changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})
     changed_paths.update({PR_SEAL, INTEGRATION_SEAL, 'tests/recovery_pr_proof_test.py'})
