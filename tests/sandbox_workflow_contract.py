@@ -11,11 +11,11 @@ REVIEWED_FILES = {
     ".github/workflows/software-authorize-sandbox.yml": "140a984b6905bfe73e7c98e9619e066f9547972fc9d40fba3473db57b0a1c41a",
     ".github/workflows/license-financing-authorize-sandbox.yml": "16141d459e7b2de6881dbc0f6fb992bfdc4ca567fe36d74e0409db903677fa85",
     ".github/workflows/sandbox-workflow-security.yml": "4ab277ea2d9d50387093d4202c18b299cddab6e54fbe93f95e4842d0ad7d6175",
-    "tests/software_anet_sandbox_acceptance.py": "6a89632a05753952e80f71a3e10cecadedc427a08fdbd6948e2e9a845e1871da",
+    "tests/software_anet_sandbox_acceptance.py": "04f896bec4cdfe79cd6d5a2dc3491c0eb38ce6f9232ea40ad6f48a6f20c5b8ac",
     "tests/finance_anet_sandbox_acceptance.py": "685e9e27e4ee727624dab859b9b44715ec5214e09474e08e53efc58797c867d3",
     "tests/anet_sandbox_runtime.py": "df4ba0e1696ee7a7457c84ed28276a2dbe143bf39e36d56b5372150998215e81",
     "tests/anet_sandbox_tokenize.py": "f7cf297d49527f0d83759f4fecf5c35e68f18ecd07f8bc86493f03233fbff400",
-    "tests/anet_sandbox_runtime_contract.py": "bf7d7aa9062f6cf735fcb18eb32c946a9aa9e4f183e4edec3483ad565854a982",
+    "tests/anet_sandbox_runtime_contract.py": "9ff7a5113e07d2586d6616aa290e76e6d2dfa263dc9ceafe5fcb5e0dd4c26079",
     "tests/anet_sandbox_handoff.py": "119271c703634e3da7fb4cda7b87e324e547ad46612bb6237da093713dd2de45",
 }
 WORKFLOWS = {

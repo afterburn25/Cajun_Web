@@ -154,6 +154,20 @@ with patch.object(software, "required", return_value="fixture"), \
     check("Software handoff requests four tokens", load.call_args.args == (4,))
 
 
+# An approved capture must be cleaned up even when the first details read fails.
+fresh = [{**token, "dataValue": f"opaque-test-{i}"} for i in range(4)]
+approved = {"messages": {"resultCode": "Ok"}, "transactionResponse": {"responseCode": "1", "transId": "123"}}
+with patch.object(software, "required", return_value="fixture"), \
+        patch.object(software, "load_tokens", return_value=fresh), \
+        patch.object(software, "gateway", side_effect=[approved, RuntimeError("unavailable"), approved,
+                    {"messages": {"resultCode": "Ok"}, "transaction": {"transId": "123", "transactionStatus": "voided"}}]) as api:
+    denied("A failed transaction readback cannot yield passing evidence", software.main)
+    check("One-time cleanup still uses the approved capture only", api.call_count == 4
+          and api.call_args_list[2].args[1]["transactionRequest"] == {
+              "transactionType": "voidTransaction", "refTransId": "123"}
+          and api.call_args_list[3].args[1] == {"transId": "123"})
+
+
 for name in ("software_anet_sandbox_acceptance.py", "finance_anet_sandbox_acceptance.py"):
     source = (root / "tests" / name).read_text(encoding="utf-8")
     check(name + " has no browser dependency", "playwright" not in source and "requests" not in source)
