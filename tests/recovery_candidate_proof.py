@@ -40,6 +40,14 @@ OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
 HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
 HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+WEBHOOK_HOLD_BASE = 'b8c4a4c9a3977c7374ce7dcaf6e4d0292aa606f2'
+WEBHOOK_HOLD_TREE = 'c41b28c8fa5ee5e404f417ca0677a0a64404c3e9'
+WEBHOOK_HOLD_SEAL = 'tests/recovery_442_webhook_hold.json'
+WEBHOOK_HOLD_FILES = {
+    'site/app/billing/software_payment_review.php': '481bf6faa62590dab890de4cc0e6d49496510dd3746bd8c31e395c8205e3eef0',
+    'site/install/inventory.generated.php': 'bff5362b03aa266e0fd507dc20f084278331150cf2ef0180a00e1b135d60b9aa',
+    'tests/software_commerce_native.php': '249e4f708b21da3f24f6c917017607b1ee25b90209119b200c7b9135b485a936',
+}
 LEGACY_HOLD_BASE = 'c356c9312eddb01a7b5139f758321e4386b4ca6e'
 LEGACY_HOLD_TREE = 'b36d233cb57f1ea83fee61f9cce02027538cddd0'
 LEGACY_HOLD_SEAL = 'tests/recovery_442_legacy_hold.json'
@@ -226,12 +234,29 @@ def prior_correction(root, path):
     return proof.actual_ordinary(root, path)
 
 
+def validate_webhook_hold(root, source):
+    require(sha(root, WEBHOOK_HOLD_BASE + '^{tree}') == WEBHOOK_HOLD_TREE, 'Unexpected legacy hold tree')
+    validate_proof_step(root, source, WEBHOOK_HOLD_BASE, WEBHOOK_HOLD_SEAL,
+                        {'M\t' + path for path in WEBHOOK_HOLD_FILES})
+    for path, expected in WEBHOOK_HOLD_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Webhook hold differs from the reviewed correction: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', WEBHOOK_HOLD_BASE + ':' + inventory)
+    review = 'site/app/billing/software_payment_review.php'
+    old = proof.digest(git(root, 'cat-file', 'blob', WEBHOOK_HOLD_BASE + ':' + review)).encode()
+    require(previous.count(old) == 1 and old != WEBHOOK_HOLD_FILES[review].encode()
+            and previous.replace(old, WEBHOOK_HOLD_FILES[review].encode(), 1)
+            == proof.actual_ordinary(root, inventory),
+            'Only the payment review digest may change in the installer')
+
+
 def validate_legacy_hold(root, source):
     require(sha(root, LEGACY_HOLD_BASE + '^{tree}') == LEGACY_HOLD_TREE, 'Unexpected issuance redirect tree')
     validate_proof_step(root, source, LEGACY_HOLD_BASE, LEGACY_HOLD_SEAL,
                         {'M\t' + path for path in LEGACY_HOLD_FILES})
     for path, expected in LEGACY_HOLD_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
                 'Legacy hold differs from the reviewed correction: ' + path)
     inventory = 'site/install/inventory.generated.php'
     previous = git(root, 'cat-file', 'blob', LEGACY_HOLD_BASE + ':' + inventory)
@@ -239,7 +264,7 @@ def validate_legacy_hold(root, source):
     old = READBACK_FILES[enroll].encode()
     require(previous.count(old) == 1 and old != LEGACY_HOLD_FILES[enroll].encode()
             and previous.replace(old, LEGACY_HOLD_FILES[enroll].encode(), 1)
-            == proof.actual_ordinary(root, inventory),
+            == git(root, 'cat-file', 'blob', source + ':' + inventory),
             'Only the legacy hold enrollment digest may change in the installer')
 
 
@@ -485,7 +510,8 @@ def validate_envelope(root):
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
     require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
-    validate_legacy_hold(root, source)
+    validate_webhook_hold(root, source)
+    validate_legacy_hold(root, WEBHOOK_HOLD_BASE)
     validate_proof_step(root, LEGACY_HOLD_BASE, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
     require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == ISSUE_DIGEST,
             'Issuance redirect check differs from the reviewed source')
@@ -563,6 +589,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update(set(WEBHOOK_HOLD_FILES) | {WEBHOOK_HOLD_SEAL})
     changed_paths.update(set(LEGACY_HOLD_FILES) | {LEGACY_HOLD_SEAL})
     changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL, ISSUE_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})

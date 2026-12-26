@@ -153,7 +153,15 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
             $closedAt=$eventAt;
         }
         $newHold=$hold&&(int)$sub['billing_access_hold']===0;
-        $newHoldTime=$hold&&$eventAt!==null&&($sub['billing_access_hold_at']===null||$eventAt>$sub['billing_access_hold_at']);
+        // An authenticated notification with no usable gateway timestamp must
+        // still prevent an older payment from reopening access. Use the locked
+        // database observation only for the hold, never for event ordering.
+        $holdAt=$eventAt;
+        if($hold&&$eventId!==null&&$holdAt===null){
+            $holdAt=query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
+            if(!is_string($holdAt))throw new RuntimeException('Cannot date the billing suspension.');
+        }
+        $newHoldTime=$hold&&$holdAt!==null&&($sub['billing_access_hold_at']===null||$holdAt>$sub['billing_access_hold_at']);
         if($suspensionEvent&&$eventId!==null){
             $detail='Software invoice '.(int)$sub['invoice_id'].' billing suspension notification '.$eventId;
             if(one('SELECT id FROM '.table('audit').' WHERE action=? AND detail=? LIMIT 1',['license.subscription.billing.event',$detail])){
@@ -168,7 +176,7 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
         if($sub['status']===$target&&!$newHold&&!$newHoldTime&&$sub['billing_closed_at']===$closedAt){db()->commit();return 'replay';}
         if($hold){
             query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1,billing_access_hold_at=? WHERE id=?',
-                [$target,$newHoldTime?$eventAt:$sub['billing_access_hold_at'],$sub['id']]);
+                [$target,$newHoldTime?$holdAt:$sub['billing_access_hold_at'],$sub['id']]);
         }else{
             query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=? WHERE id=?',[$target,$closedAt,$sub['id']]);
         }

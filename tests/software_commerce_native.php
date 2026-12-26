@@ -1465,6 +1465,20 @@ try{
         &&!software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])),
         'A strictly later verified payment restores access and permits renewal delivery');
 
+    $event='net.authorize.customer.subscription.failed';
+    $eventId='evt-native-undated-failure';
+    swok(software_subscription_lifecycle_review($event,$holdAccount,$eventId,null)==='subscription_payment_failed',
+        'A failure notification without a usable event date suspends billing');
+    $beforeRetry=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $observed=$beforeRetry['billing_access_hold_at'];
+    swok(is_string($observed)&&software_subscription_access_suspended($beforeRetry)
+        &&!software_subscription_payment_can_clear_hold($beforeRetry,$now.'.000000')
+        &&!software_subscription_payment_can_clear_hold($beforeRetry,null),
+        'An undated gateway failure blocks older and undated payments at the observation boundary');
+    swok(software_subscription_lifecycle_review($event,$holdAccount,$eventId,null)==='replay'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$observed,
+        'Undated notification replay preserves the observation boundary');
+
     $cancelledMonthly=software_order_place($buyer,$monthlyProduct,1,1,'monthly-cancelled.example.com',
         hash('sha256','monthly cancelled reconcile'),true);
     $cancelledInvoice=ledger_invoice($cancelledMonthly);
