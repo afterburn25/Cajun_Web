@@ -1421,6 +1421,17 @@ try{
     swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='already_linked'
         &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt,
         'Repeated readback preserves the original hold boundary');
+    $originalHoldAt=$heldAt;
+    // Model a migrated suspended subscription with no historical event time.
+    query('UPDATE '.table('software_subscriptions').' SET billing_access_hold_at=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='billing_suspended',
+        'Suspended readback dates an existing undated billing hold');
+    $hold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $heldAt=$hold['billing_access_hold_at'];
+    swok(is_string($heldAt)&&$heldAt>=$originalHoldAt&&software_subscription_access_suspended($hold)
+        &&software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='already_linked'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt,
+        'The first dated observation persists across subsequent suspended readbacks');
     $boundary=new DateTimeImmutable($heldAt,new DateTimeZone('UTC'));
     $settle=static function(string $id,DateTimeImmutable $paid,array $hold):string{
         return SoftwareClientAuthority\software_subscription_settle(['messages'=>['resultCode'=>'Ok'],'transaction'=>[

@@ -40,6 +40,14 @@ OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
 HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
 HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+LEGACY_HOLD_BASE = 'c356c9312eddb01a7b5139f758321e4386b4ca6e'
+LEGACY_HOLD_TREE = 'b36d233cb57f1ea83fee61f9cce02027538cddd0'
+LEGACY_HOLD_SEAL = 'tests/recovery_442_legacy_hold.json'
+LEGACY_HOLD_FILES = {
+    'site/app/billing/software_subscription_enroll.php': 'bd5e0d1b793be8bf0c11db25e96ca9d85c53be845fc2439296c333d3fce7ecf0',
+    'site/install/inventory.generated.php': '31d003bb104ef6b333f4588b4a83af0fb76aec558baa0003605836cc13f46bfe',
+    'tests/software_commerce_native.php': 'd9e8f61728a7a58915155a50796985202361b43bfc892cbca9bc12df92cb90f5',
+}
 ISSUE_BASE = '03fa12b983859ab9f3fd422ae6c75660ca23c894'
 ISSUE_TREE = 'f2bd05012e75b56a1cf6285ac9110bc3f5a87263'
 ISSUE_SEAL = 'tests/recovery_442_issue_redirect.json'
@@ -218,12 +226,29 @@ def prior_correction(root, path):
     return proof.actual_ordinary(root, path)
 
 
+def validate_legacy_hold(root, source):
+    require(sha(root, LEGACY_HOLD_BASE + '^{tree}') == LEGACY_HOLD_TREE, 'Unexpected issuance redirect tree')
+    validate_proof_step(root, source, LEGACY_HOLD_BASE, LEGACY_HOLD_SEAL,
+                        {'M\t' + path for path in LEGACY_HOLD_FILES})
+    for path, expected in LEGACY_HOLD_FILES.items():
+        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+                'Legacy hold differs from the reviewed correction: ' + path)
+    inventory = 'site/install/inventory.generated.php'
+    previous = git(root, 'cat-file', 'blob', LEGACY_HOLD_BASE + ':' + inventory)
+    enroll = 'site/app/billing/software_subscription_enroll.php'
+    old = READBACK_FILES[enroll].encode()
+    require(previous.count(old) == 1 and old != LEGACY_HOLD_FILES[enroll].encode()
+            and previous.replace(old, LEGACY_HOLD_FILES[enroll].encode(), 1)
+            == proof.actual_ordinary(root, inventory),
+            'Only the legacy hold enrollment digest may change in the installer')
+
+
 def validate_suspended_enrollment(root, source):
     require(sha(root, READBACK_BASE + '^{tree}') == READBACK_TREE, 'Unexpected billing hold tree')
     validate_proof_step(root, source, READBACK_BASE, READBACK_SEAL,
                         {'M\t' + path for path in READBACK_FILES})
     for path, expected in READBACK_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
                 'Suspended enrollment differs from the reviewed correction: ' + path)
     inventory = 'site/install/inventory.generated.php'
     previous = git(root, 'cat-file', 'blob', READBACK_BASE + ':' + inventory)
@@ -231,7 +256,7 @@ def validate_suspended_enrollment(root, source):
     old = HOLD_FILES[enroll].encode()
     require(previous.count(old) == 1 and old != READBACK_FILES[enroll].encode()
             and previous.replace(old, READBACK_FILES[enroll].encode(), 1)
-            == proof.actual_ordinary(root, inventory),
+            == git(root, 'cat-file', 'blob', source + ':' + inventory),
             'Only the suspended enrollment digest may change in the installer')
 
 
@@ -460,7 +485,8 @@ def validate_envelope(root):
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
     require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
-    validate_proof_step(root, source, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
+    validate_legacy_hold(root, source)
+    validate_proof_step(root, LEGACY_HOLD_BASE, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
     require(proof.digest(proof.actual_ordinary(root, NAVIGATION_CASE)) == ISSUE_DIGEST,
             'Issuance redirect check differs from the reviewed source')
     validate_suspended_enrollment(root, ISSUE_BASE)
@@ -537,6 +563,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update(set(LEGACY_HOLD_FILES) | {LEGACY_HOLD_SEAL})
     changed_paths.update(set(READBACK_FILES) | {READBACK_SEAL, ISSUE_SEAL})
     changed_paths.update(set(MAIL_FILES) | {MAIL_SEAL})
     changed_paths.update(set(RELEASE_FILES) | {RELEASE_SEAL, NAVIGATION_SEAL})

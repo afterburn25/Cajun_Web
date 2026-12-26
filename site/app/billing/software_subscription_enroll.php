@@ -100,7 +100,15 @@ function software_subscription_reconcile_finalize(int $invoice,string $gatewayId
             }
             $local=(string)$sub['status'];
             $resolution=software_subscription_finalized_reconcile_state($local,$gatewayStatus,$sandbox);
-            if($resolution==='same')return 'already_linked';
+            // A migrated hold may lack a timestamp. The first current suspension
+            // observation must establish its boundary even when the status matches.
+            if($resolution==='same'){
+                if($gatewayStatus!=='suspended'
+                    ||((int)$sub['billing_access_hold']===1&&$sub['billing_access_hold_at']!==null)){
+                    return 'already_linked';
+                }
+                $resolution='billing_suspended';
+            }
             if($resolution==='cancelled'){
                 query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=COALESCE(billing_closed_at,UTC_TIMESTAMP(6)) WHERE id=?',
                     ['cancelled',$sub['id']]);
