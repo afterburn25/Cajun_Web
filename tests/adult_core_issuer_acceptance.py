@@ -145,8 +145,33 @@ def database(bin_dir, root, env):
         yield dict(env, CWP_TEST_DATABASE="cwp_test", CWP_TEST_HOST="127.0.0.1",
                    CWP_TEST_PORT=str(port), CWP_TEST_USER="cwp_test", CWP_TEST_PASSWORD=user_password)
 
+def stage_source(commit, package, work, env):
+    # Use the release builder's regular-blob reader. Ignored files and local
+    # symlinks cannot enter a fixture even if they are present under site/.
+    sys.path.insert(0, str(ROOT / "tools"))
+    from build import CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS, source_blobs
+
+    names = run(["git", "ls-tree", "-r", "--name-only", commit], env, ROOT).decode().splitlines()
+    shipping = {item[5:] for item in names if item.startswith("site/")} - CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS
+    with source_blobs(commit, names) as blob, zipfile.ZipFile(package) as z:
+        entries = z.namelist()
+        require(len(entries) == len(set(entries)) and set(entries) == shipping,
+                "Issuer package is not the exact shipping inventory")
+        for name in entries:
+            source = blob("site/" + name)
+            require(z.read(name) == source, "Issuer source mismatch")
+            dest = work / "site" / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(source)
+        (work / "tests").mkdir()
+        for name in ("native.php", "fixture_db.php"):
+            (work / "tests" / name).write_bytes(blob("tests/" + name))
+        legacy = "tests/fixtures/CajunWebPro-1.0.8-COMPLETE-UPLOAD.zip"
+        (work / "legacy.zip").write_bytes(blob(legacy))
+
+
 def prepare_site(work, env, package):
-    legacy = ROOT / "tests/fixtures/CajunWebPro-1.0.8-COMPLETE-UPLOAD.zip"
+    legacy = work / "legacy.zip"
     require(digest(legacy) == LEGACY_SHA, "Incorrect retained fixture")
     runtime = work / "test-runtime"
     runtime.mkdir()
@@ -298,28 +323,11 @@ def main():
                     "tests/fixture_db.php", "tests/fixtures"], env, ROOT), "Issuer source differs from tested revision")
     require(not run(["git", "diff", "--name-only", args.issuer_commit, "--", "tools/build.py",
                     "tools/release_semver.py"], env, ROOT), "Package rules differ from tested revision")
-    sys.path.insert(0, str(ROOT / "tools"))
-    from build import CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS
-    with zipfile.ZipFile(package) as z:
-        entries = z.namelist()
-        tracked = set(run(["git", "ls-tree", "-r", "--name-only", args.issuer_commit + ":site"],
-                          env, ROOT).decode().splitlines())
-        require(len(set(entries)) == len(entries) and set(entries) <= tracked,
-                "Unexpected issuer package member")
-        require("api/validate.php" in entries and "admin/index.php" in entries
-                and "includes/bootstrap.php" in entries, "Incomplete issuer package")
-        for name in entries:
-            require(z.read(name) == (ROOT / "site" / name).read_bytes(), "Issuer source mismatch")
-        require(tracked - set(entries) == CUSTOMER_PACKAGE_SOURCE_EXCLUSIONS,
-                "Issuer package omitted shipping files")
     available_port(8091)
     available_port(8787)
     with tempfile.TemporaryDirectory(prefix="cwp-issuer-") as directory:
         work = Path(directory)
-        shutil.copytree(ROOT / "site", work / "site")
-        (work / "tests").mkdir()
-        for fixture in ("native.php", "fixture_db.php"):
-            shutil.copyfile(ROOT / "tests" / fixture, work / "tests" / fixture)
+        stage_source(args.issuer_commit, package, work, env)
         with database(args.mariadb_bin.resolve(), work, env) as fixture_env:
             site = prepare_site(work, fixture_env, package)
             fixture_env["CWP_LOCAL_ISSUER_PROOF"] = "1"
