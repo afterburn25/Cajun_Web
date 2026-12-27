@@ -221,7 +221,7 @@ function setup_expected_files(): array { return [
     'app/hosting/catalog_offers_storage.php'=>'d45819221459980105d8d27fb8d3fd244456e7734929f80ba785c248dcf769b2',
     'app/hosting/catalog_recovery.php'=>'e72c94b1c45d90edad2123415b3b737bd2f4244e46ef8256ea5f3616fe059350',
     'app/hosting/checkout_purchases.php'=>'11dc864b66780d27cffb2e3b2eca9f35a06b0d279156a44c241ff0a4d899cb75',
-    'app/hosting/checkout_purchases_views.php'=>'6eb10069565e47300dee23a76e2e5987c0b5127d81c5070be6efa08163f2288d',
+    'app/hosting/checkout_purchases_views.php'=>'69bb62c4354fb61a07990cf973c64326b880cb85767b44ac732d27edf30e1347',
     'app/hosting/fulfillment.php'=>'deb20f0b6d232831aeb507e7222ada982cd8cf4dd1401018bc997a4f7edaac13',
     'app/hosting/fulfillment_confirmation.php'=>'618ccdc0db47f30b94c8a9e9c4eaae375f9597f3c08d9d8a534d1d1a8b2e5270',
     'app/hosting/fulfillment_views.php'=>'38f09c7ad49d47dcfa64b8bba44560d4970e4bf101e474dc90d804f5a4774f01',
