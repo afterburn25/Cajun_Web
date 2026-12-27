@@ -62,7 +62,7 @@ function authorize_net_execute_configured(string $label,string $method,array $re
     return ['messages'=>['resultCode'=>'Ok'],'subscription'=>$profile];
 }
 $get='ARBGetSubscriptionRequest';$cancel='ARBCancelSubscriptionRequest';
-$cases=['lost_read','lost_confirmation','rotate_key','switch_mode','suspended','wrong_invoice','wrong_amount','wrong_interval','wrong_start','wrong_id','wrong_mode','bad_term','expired','rotate','race',
+$cases=['other_account','legacy','invalid_account','lost_read','lost_confirmation','rotate_key','switch_mode','suspended','wrong_invoice','wrong_amount','wrong_interval','wrong_start','wrong_id','wrong_mode','bad_term','expired','rotate','race',
     'already_canceled','lost','still_active','changed_after','monthly','annual','sandbox'];
 foreach($cases as $scenario){
     $calls=[];$tx=new Tx();$diagnostic='';
@@ -71,6 +71,17 @@ foreach($cases as $scenario){
     $row=['id'=>7,'invoice_id'=>42,'client_id'=>2,'gateway_subscription_id'=>'456','amount_cents'=>1200,
         'billing_term'=>$months===12?'year':'month','interval_months'=>$months,'created_at'=>'2026-12-01 00:00:00',
         'status'=>in_array($scenario,['sandbox','wrong_mode'],true)?'sandbox_test':'active'];
+    $row['gateway_account_sha256']=software_subscription_account($cfg);
+    if(in_array($scenario,['other_account','legacy','invalid_account'],true)){
+        if($scenario==='other_account')$cfg['login']='another';
+        if($scenario==='legacy')$row['gateway_account_sha256']=null;
+        if($scenario==='invalid_account')$row['gateway_account_sha256']='broken';
+        try{software_subscription_cancel(['id'=>2],42);throw new \LogicException('Account mismatch allowed');}
+        catch(RuntimeException $e){
+            if(!str_contains($e->getMessage(),'merchant account requires verification')||$calls||$tx->held||$row['status']!=='active')throw $e;
+        }
+        continue;
+    }
     $profile=['name'=>'CajunWebPro software 42','order'=>['invoiceNumber'=>'CWP-42'],'amount'=>'12.00','status'=>'active',
         'paymentSchedule'=>['startDate'=>'2026-12-03','totalOccurrences'=>9999,'interval'=>['length'=>$months,'unit'=>'months']]];
     $expected=[$get];$state='review';

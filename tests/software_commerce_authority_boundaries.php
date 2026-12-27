@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace SoftwareClientAuthority;
 if(PHP_SAPI!=='cli'||getenv('CWP_TEST_DATABASE')!=='cwp_test'||getenv('CWP_TEST_HOST')!=='127.0.0.1')exit(2);
 
-function software_anet_settings():array{return ['mode'=>'production']; /* Synthetic mode, never merchant configuration. */}
+function software_anet_settings():array{return ['mode'=>'production','login'=>'synthetic-merchant']; /* Synthetic mode, never merchant configuration. */}
 function software_anet_execute(string $method,array $request):array{
     $GLOBALS['swa_calls'][]=['method'=>$method,'transaction'=>\db()->inTransaction()];
     if(\db()->inTransaction())throw new \LogicException('Gateway boundary must follow the reservation commit.');

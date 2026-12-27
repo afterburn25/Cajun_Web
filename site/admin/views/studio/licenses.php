@@ -141,6 +141,14 @@ if(isset($_SESSION['license_key_created'])){
 <?php if(!$softwareReady): ?>
 <section class="workspace-card" id="software-setup"><h2>Enable advanced software licensing</h2><p>Add trial, temporary, master and paid software tracking, customer purchases, payment checks and private downloads. Existing licenses and invoices are retained.</p><?php if(catalog_ready()): ?><form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare software commerce</button></form><?php else: ?><p>Prepare the service catalog first, then return here to enable software licensing.</p><a class="btn gold" href="<?=esc(admin_url('catalog'))?>">Prepare service catalog</a><?php endif; ?></section>
 <?php endif; ?>
+<?php if($softwareReady&&!software_subscription_binding_ready()): ?>
+<section class="workspace-card" id="subscription-storage"><h2>Prepare subscription account records</h2>
+<p>Record the payment environment and merchant account for new subscriptions. Existing subscriptions need a separate account review. Paid license terms stay unchanged.</p>
+<form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare subscription records</button></form></section>
+<?php elseif($softwareReady&&one('SELECT id FROM '.table('software_subscriptions').' WHERE gateway_account_sha256 IS NULL LIMIT 1')): ?>
+<section class="workspace-card" id="subscription-review"><h2>Review existing subscription accounts</h2>
+<p>Older subscriptions have no verified merchant account. Automatic renewals and cancellations through this site are on hold for those records. The gateway may still bill customers. Check the original merchant account for scheduled charges and cancellation requests before making changes. Do not enroll customers again.</p></section>
+<?php endif; ?>
 <div id="licensing-financing"></div>
 <?php if(!$financingReady): ?>
 <section class="workspace-card"><h2>Enable financed-site licensing</h2><p>Prepare website-license payment enforcement. Only issued unpaid installments beyond the agreed grace period may suspend a site; full payoff permanently removes the payment lock.</p>

@@ -1336,8 +1336,11 @@ try{
         'Late capture webhook cannot downgrade dispute review state');
     swdenied(fn()=>software_charge_reconcile_finalize($invoice,'600000001',(int)$payment['amount_cents'],$password),
         'Owner paid reconciliation remains blocked after refund or dispute review');
-    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?)',
-        [900001,1,1,2499,'creating',$now,$now]);
+    $testMerchant=software_subscription_account(['mode'=>'production','login'=>'synthetic-merchant']);
+    $testSandbox=software_subscription_account(['mode'=>'sandbox','login'=>'synthetic-merchant']);
+    swok($testMerchant!==$testSandbox&&software_subscription_binding_ready(),'Subscription storage distinguishes production and sandbox on the same merchant');
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+        [900001,1,1,2499,'creating',$now,$now,$testSandbox]);
     swok(software_subscription_enroll_finalize(900001,'223456789','pending_first_payment')==='pending_first_payment',
         'ARB enrollment finalizer stores verified gateway id and pending state');
     $finalized=one('SELECT gateway_subscription_id,status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[900001]);
@@ -1353,7 +1356,9 @@ try{
             'order'=>['invoiceNumber'=>'CWP-900001']
         ]
     ];
-    swok(software_sandbox_capture_verify($sandboxSubDetails,'650009001')==='sandbox_subscription_verified',
+    swdenied(fn()=>software_sandbox_capture_verify($sandboxSubDetails,'650009001',$testMerchant),
+        'Sandbox subscription cannot be verified under a production merchant identity');
+    swok(software_sandbox_capture_verify($sandboxSubDetails,'650009001',$testSandbox)==='sandbox_subscription_verified',
         'Sandbox recurring capture shape is verified against stored subscription identity amount and invoice');
     swok(one('SELECT gateway_subscription_id,status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[900001])===$finalized,
         'Sandbox recurring capture verification does not advance subscription state');
@@ -1390,8 +1395,8 @@ try{
         hash('sha256','monthly enrollment reconcile'),true);
     $reconcileMonthlyInvoice=ledger_invoice($reconcileMonthly);
     $reconcileMonthlyOrder=one('SELECT created_at FROM '.table('software_orders').' WHERE invoice_id=?',[$reconcileMonthly]);
-    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?)',
-        [$reconcileMonthly,1,1,(int)$reconcileMonthlyInvoice['amount_cents'],'review',$reconcileMonthlyOrder['created_at'],$now]);
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+        [$reconcileMonthly,1,1,(int)$reconcileMonthlyInvoice['amount_cents'],'review',$reconcileMonthlyOrder['created_at'],$now,$testMerchant]);
     swdenied(fn()=>cwp_test_owner_revoked(fn()=>software_subscription_reconcile_finalize($reconcileMonthly,'423456780','active',false,'')),'ARB reconciliation finalizer refuses revoked owner role without financial changes');
     swok(one('SELECT gateway_subscription_id,status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])
         ===['gateway_subscription_id'=>null,'status'=>'review'],
@@ -1433,13 +1438,14 @@ try{
         &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt,
         'The first dated observation persists across subsequent suspended readbacks');
     $boundary=new DateTimeImmutable($heldAt,new DateTimeZone('UTC'));
-    $settle=static function(string $id,DateTimeImmutable $paid,array $hold):string{
+    $settle=static function(string $id,DateTimeImmutable $paid,array $hold,?string $merchant=null)use($testMerchant):string{
         return SoftwareClientAuthority\software_subscription_settle(['messages'=>['resultCode'=>'Ok'],'transaction'=>[
             'transId'=>$id,'transactionStatus'=>'settledSuccessfully','authAmount'=>number_format((int)$hold['amount_cents']/100,2,'.',''),
             'submitTimeUTC'=>$paid->format('Y-m-d\\TH:i:s.u\\Z'),'subscription'=>['id'=>$hold['gateway_subscription_id']],
             'order'=>['invoiceNumber'=>'CWP-'.$hold['invoice_id']],
-        ]],$id);
+        ]],$id,$merchant??$testMerchant);
     };
+    swdenied(fn()=>$settle('650009002',$boundary,$hold,$testSandbox),'Another merchant cannot record a subscription renewal');
     swok($settle('650009002',$boundary->modify('-1 second'),$hold)==='payment_recorded_hold'
         &&software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]))
         &&one('SELECT status FROM '.table('studio_invoices').' WHERE id=?',[$reconcileMonthly])['status']==='paid'
@@ -1467,7 +1473,9 @@ try{
 
     $event='net.authorize.customer.subscription.failed';
     $eventId='evt-native-undated-failure';
-    swok(software_subscription_lifecycle_review($event,$holdAccount,$eventId,null)==='subscription_payment_failed',
+    swdenied(fn()=>software_subscription_lifecycle_review($event,$holdAccount,$testSandbox,$eventId,null),
+        'A foreign merchant event cannot suspend the subscription or consume the event ID');
+    swok(software_subscription_lifecycle_review($event,$holdAccount,$testMerchant,$eventId,null)==='subscription_payment_failed',
         'A failure notification without a usable event date suspends billing');
     $beforeRetry=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
     $observed=$beforeRetry['billing_access_hold_at'];
@@ -1475,7 +1483,7 @@ try{
         &&!software_subscription_payment_can_clear_hold($beforeRetry,$now.'.000000')
         &&!software_subscription_payment_can_clear_hold($beforeRetry,null),
         'An undated gateway failure blocks older and undated payments at the observation boundary');
-    swok(software_subscription_lifecycle_review($event,$holdAccount,$eventId,null)==='replay'
+    swok(software_subscription_lifecycle_review($event,$holdAccount,$testMerchant,$eventId,null)==='replay'
         &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$observed,
         'Undated notification replay preserves the observation boundary');
 
@@ -1494,8 +1502,8 @@ try{
         hash('sha256','monthly suspended reconcile'),true);
     $suspendedInvoice=ledger_invoice($suspendedMonthly);
     $suspendedOrder=one('SELECT created_at FROM '.table('software_orders').' WHERE invoice_id=?',[$suspendedMonthly]);
-    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?)',
-        [$suspendedMonthly,1,1,(int)$suspendedInvoice['amount_cents'],'review',$suspendedOrder['created_at'],$now]);
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+        [$suspendedMonthly,1,1,(int)$suspendedInvoice['amount_cents'],'review',$suspendedOrder['created_at'],$now,$testMerchant]);
     swok(software_subscription_reconcile_finalize($suspendedMonthly,'423456783','suspended',false,$password)==='review',
         'ARB reconciliation keeps a suspended gateway subscription in owner review');
     swdenied(fn()=>software_subscription_reconcile_finalize($suspendedMonthly,'423456780','active',false,$password),
@@ -1517,8 +1525,8 @@ try{
         &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$suspendedMonthly])['attempts']===0,
         'A held enrollment preserves review, credit history and an unattempted delivery notice');
 
-    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
-        [$invoice,1,'123456789',1,(int)$payment['amount_cents'],'active',$now,$now]);
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?,?)',
+        [$invoice,1,'123456789',1,(int)$payment['amount_cents'],'active',$now,$now,$testMerchant]);
     $subscriptionId=(int)one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['id'];
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['cancelling',$subscriptionId]);
     swdenied(fn()=>software_subscription_cancel_finalize($subscriptionId,2,$invoice),
@@ -1538,20 +1546,20 @@ try{
     swok(software_subscription_cancel_finalize($subscriptionId,1,$invoice)==='review',
         'Cancellation finalizer preserves concurrent review state');
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['active',$subscriptionId]);
-    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.failed','123456789')==='subscription_payment_failed',
+    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.failed','123456789',$testMerchant)==='subscription_payment_failed',
         'Failed gateway subscription records a recoverable payment failure');
     swok(one('SELECT status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['status']==='payment_failed',
         'Payment-failed subscription state is persisted distinctly from disputes');
-    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.suspended','123456789')==='subscription_billing_suspended',
+    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.suspended','123456789',$testMerchant)==='subscription_billing_suspended',
         'Gateway suspension records a temporary billing suspension');
     swok(one('SELECT status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['status']==='billing_suspended',
         'Billing-suspended state is persisted for automatic payment recovery');
     swok(software_subscription_post_payment_status('billing_suspended',false,false)==='active',
         'Exactly verified renewal is allowed to resume billing suspension');
-    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.cancelled','123456789')==='subscription_cancelled',
+    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.cancelled','123456789',$testMerchant)==='subscription_cancelled',
         'Cancellation can stop future renewal from a billing-suspended state');
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['active',$invoice]);
-    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.cancelled','123456789')==='subscription_cancelled',
+    swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.cancelled','123456789',$testMerchant)==='subscription_cancelled',
         'Cancellation stops future renewal when no review is pending');
     swok(one('SELECT status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['status']==='cancelled',
         'Cancelled subscription state is persisted');

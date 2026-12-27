@@ -129,7 +129,7 @@ function software_payment_dispute_record(string $originalTransactionId,string $c
     }));
 }
 
-function software_subscription_lifecycle_review(string $eventType,string $subscriptionId,?string $eventId=null,?string $eventDate=null):string{
+function software_subscription_lifecycle_review(string $eventType,string $subscriptionId,string $account,?string $eventId=null,?string $eventDate=null):string{
     if(!preg_match('/^[0-9]{1,25}$/D',$subscriptionId))throw new InvalidArgumentException('Invalid subscription identifier.');
     $suspensionEvent=in_array($eventType,['net.authorize.customer.subscription.failed','net.authorize.customer.subscription.suspended'],true);
     $closureEvent=in_array($eventType,['net.authorize.customer.subscription.cancelled','net.authorize.customer.subscription.expired'],true);
@@ -141,6 +141,7 @@ function software_subscription_lifecycle_review(string $eventType,string $subscr
     try{
         $sub=one('SELECT * FROM '.table('software_subscriptions').' WHERE gateway_subscription_id=? FOR UPDATE',[$subscriptionId]);
         if(!$sub){db()->commit();return 'unknown_subscription';}
+        software_subscription_require_account($sub,$account);
         $target=software_subscription_event_target($eventType,(string)$sub['status']);
         if($target===null){db()->commit();return 'ignored';}
         if($suspensionEvent&&$sub['status']==='cancelling')$target='cancelling';

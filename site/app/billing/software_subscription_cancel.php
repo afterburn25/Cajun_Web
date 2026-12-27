@@ -56,6 +56,7 @@ function software_subscription_cancel(array $client,int $invoice):string{
         if(!is_string($sub['gateway_subscription_id'])||!preg_match('/^[0-9]{1,25}$/D',$sub['gateway_subscription_id'])){
             throw new RuntimeException('Gateway subscription is not verified.');
         }
+        software_subscription_require_account($sub,software_subscription_account($gateway));
         query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',
             ['cancelling',$sub['id']]);
         db()->commit();
@@ -101,7 +102,7 @@ function software_subscription_cancel(array $client,int $invoice):string{
         [$state,$start]=$read();
         // A webhook may have changed the reservation during the network read.
         $current=one('SELECT * FROM '.table('software_subscriptions').' WHERE id=?',[$sub['id']]);
-        foreach(['status','client_id','invoice_id','gateway_subscription_id','amount_cents','interval_months','created_at'] as $field){
+        foreach(['status','client_id','invoice_id','gateway_subscription_id','gateway_account_sha256','amount_cents','interval_months','created_at'] as $field){
             $expected=$field==='status'?'cancelling':$sub[$field];
             if(($current[$field]??null)!==$expected){
                 return software_subscription_cancel_mark_review((int)$sub['id']);

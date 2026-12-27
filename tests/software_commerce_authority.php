@@ -31,8 +31,8 @@ function swa_case(string $action,array $products):array{
     if($action!=='order')$invoice=software_order_place($loaded,$product,1,1,$tag.'.example',hash('sha256','fixture-'.$tag),$recurring,1);
     if($action==='cancel'){
         $id=(string)++$GLOBALS['swa_gateway_id'];
-        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
-            [$invoice,$client['id'],$id,1,1200,'active',$now,$now]);
+        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$invoice,$client['id'],$id,1,1200,'active',$now,$now,software_subscription_account(SoftwareClientAuthority\software_anet_settings())]);
         $GLOBALS['swa_provider'][$id]=['name'=>'CajunWebPro software '.$invoice,'status'=>'active','amount'=>'12.00',
             'paymentSchedule'=>['interval'=>['length'=>1,'unit'=>'months'],'startDate'=>gmdate('Y-m-d',time()+2*86400),'totalOccurrences'=>9999],
             'order'=>['invoiceNumber'=>'CWP-'.$invoice]];
@@ -138,6 +138,11 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
             $case=swa_case($action,$products);$GLOBALS['swa_calls']=[];$outcome=swa_invoke($case);
             $expected=match($action){'order'=>is_int($outcome['result'])&&$outcome['result']>0,'charge'=>$outcome['result']==='declined',
                 'enroll'=>$outcome['result']==='pending_first_payment','cancel'=>$outcome['result']==='cancelled'};
+            if($action==='enroll'){
+                $bound=one('SELECT gateway_account_sha256 FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$case['invoice']]);
+                $check($bound['gateway_account_sha256']===software_subscription_account(SoftwareClientAuthority\software_anet_settings()),
+                    'Reservation persists only the expected environment and merchant fingerprint');
+            }
             $check($outcome['allowed']&&$expected,'Current '.$action.' positive control reaches its expected local outcome');
             $check(count($GLOBALS['swa_calls'])===match($action){'order'=>0,'cancel'=>3,default=>1}
                 &&($action!=='cancel'||array_column($GLOBALS['swa_calls'],'method')===['ARBGetSubscriptionRequest','ARBCancelSubscriptionRequest','ARBGetSubscriptionRequest'])
