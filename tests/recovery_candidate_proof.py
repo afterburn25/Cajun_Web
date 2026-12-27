@@ -40,6 +40,10 @@ OFFICIAL_SEAL = 'tests/recovery_442_integration.json'
 HOLD_BASE = 'ceac81fb579777b5a0a1dc543750472e35876c00'
 HOLD_TREE = '3452dcb2404f472e00cef985dcd20658037d6675'
 HOLD_SEAL = 'tests/recovery_442_billing_hold.json'
+DURATION_BASE = 'c7da6feae10ad068850eef4cb4310f569a2e741d'
+DURATION_TREE = '504fde92f4a3871e285d9d9619d465a173f257cb'
+DURATION_SEAL = 'tests/recovery_442_native_duration.json'
+DURATION_CONTRACT_SHA256 = 'ad8ba4f55575630f71ab8c850881cf0ab196e1895858a7a7654138daf8acb02d'
 SUMMARY_BASE = '9c7c894beae38b8fbf277d13e4168ee07dfcfa1d'
 SUMMARY_TREE = '1fcfe8508beb1e14e4ba09062b2f19db821f866d'
 SUMMARY_SEAL = 'tests/recovery_442_licensing_summary.json'
@@ -536,7 +540,13 @@ def validate_envelope(root):
             'The integrated candidate must retain the exact reviewed licensing tree')
     git(root, 'merge-base', '--is-ancestor', OFFICIAL_PARENT, INTEGRATION_BASE)
     require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
-    validate_licensing_summary(root, source)
+    require(sha(root, DURATION_BASE + '^{tree}') == DURATION_TREE,
+            'Unexpected licensing summary tree')
+    validate_proof_step(root, source, DURATION_BASE, DURATION_SEAL,
+                        {'M\t' + APPLICATION, 'M\t' + ACCOUNT_CONTRACT})
+    require(proof.digest(proof.actual_ordinary(root, ACCOUNT_CONTRACT)) == DURATION_CONTRACT_SHA256,
+            'Unexpected native/browser duration contract')
+    validate_licensing_summary(root, DURATION_BASE)
     validate_webhook_hold(root, SUMMARY_BASE)
     validate_legacy_hold(root, WEBHOOK_HOLD_BASE)
     validate_proof_step(root, LEGACY_HOLD_BASE, ISSUE_BASE, ISSUE_SEAL, {'M\t' + NAVIGATION_CASE})
@@ -616,6 +626,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update({DURATION_SEAL, APPLICATION})
     changed_paths.update(set(SUMMARY_FILES) | {SUMMARY_SEAL})
     changed_paths.update(set(WEBHOOK_HOLD_FILES) | {WEBHOOK_HOLD_SEAL})
     changed_paths.update(set(LEGACY_HOLD_FILES) | {LEGACY_HOLD_SEAL})
@@ -644,10 +655,15 @@ def validate_envelope(root):
         require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', head + ':' + path),
                 'Recovery overlay must retain exact raw bytes: ' + path)
     previous = git(root, 'cat-file', 'blob', BASE + ':' + APPLICATION)
-    candidate = proof.actual_ordinary(root, APPLICATION)
+    candidate = git(root, 'cat-file', 'blob', DURATION_BASE + ':' + APPLICATION)
     require(previous.count(NATIVE_ANCHOR) == 1 and NATIVE_EMAIL not in previous
             and candidate == previous.replace(NATIVE_ANCHOR, NATIVE_ANCHOR + NATIVE_EMAIL, 1),
             'Recovery Application workflow may only add the exact native email test')
+    ceiling = b'native-to-browser state.\n    timeout-minutes: 240\n    outputs:\n      artifact_id: '
+    require(candidate.count(ceiling) == 1
+            and proof.actual_ordinary(root, APPLICATION)
+            == candidate.replace(ceiling, ceiling.replace(b'240', b'360'), 1),
+            'Only the native/browser job ceiling may change after the licensing summary')
     proof.pin_head(root)
     return head
 

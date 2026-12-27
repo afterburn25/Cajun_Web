@@ -1074,7 +1074,12 @@ def validate(workflow, legacy, protected, apt_script):
     check('APT preparation script retains ordinary Git mode', len(indexed) >= 4 and indexed[0] == '100644')
     check('Reviewed APT preparation script remains byte-identical',
           digest(apt_script) == APT_PREPARATION_SHA256)
-    bootstrap_workflow = protected
+    # Run 52017448086 reached four hours during the final full-suite checkout.
+    # Reverse only the native/browser job ceiling before the frozen checks.
+    ceiling = 'native-to-browser state.\n    timeout-minutes: 360\n    outputs:\n      artifact_id: '
+    check('Application native/browser job has the exact reviewed duration',
+          protected.count(ceiling) == 1)
+    bootstrap_workflow = protected.replace(ceiling, ceiling.replace('360', '240'), 1)
     validate_application_bootstrap_workflow(bootstrap_workflow, check)
     check('Application retains the exact native email configuration check',
           digest(bootstrap_workflow) == APPLICATION_EMAIL_WORKFLOW_SHA256
@@ -1318,6 +1323,11 @@ def self_test(root=ROOT):
     else:
         raise AssertionError('Regression accepted: APT preparation script drift')
     for name, changed in (
+        ('obsolete native/browser job ceiling', protected.replace(
+            'native-to-browser state.\n    timeout-minutes: 360\n    outputs:\n      artifact_id: ',
+            'native-to-browser state.\n    timeout-minutes: 240\n    outputs:\n      artifact_id: ', 1)),
+        ('lost full-suite checkout browser', protected.replace(
+            '          .ci-venv/bin/python tests/hosting_checkout_http_browser.py --full-suite\n', '', 1)),
         ('lost private project note command', protected.replace(PROTECTED_PROJECT_NOTE_ADDITIONS[0], '', 1)),
         ('changed private project note native command', protected.replace(
             'tests/project_private_notes_native.php', 'tests/project_private_notes_policy.php', 1)),
