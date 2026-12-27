@@ -70,6 +70,9 @@ try {
     $message = $error->getMessage();
     if (str_contains($message, 'lacks required capabilities')) {
         $state = 'host-rejected';
+    } elseif ($message === 'Unsafe installation lock file.' && !file_exists($root . '/storage')
+        && !is_link($root . '/storage')) {
+        $state = 'storage-missing';
     } elseif (str_contains($message, 'Unsafe installation lock') || str_contains($message, 'permissions')) {
         $state = 'permissions-rejected';
     } else {

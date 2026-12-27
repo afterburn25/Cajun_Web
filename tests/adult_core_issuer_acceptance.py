@@ -34,7 +34,8 @@ def require(ok, message):
 
 def run(args, env, cwd, data=None):
     completed = subprocess.run(args, cwd=cwd, env=env, input=data, capture_output=True, timeout=120)
-    require(completed.returncode == 0, "Failed private fixture step: " + Path(args[0]).name)
+    require(completed.returncode == 0, "Failed private fixture step: " + Path(args[0]).name
+            + " (exit " + str(completed.returncode) + ")")
     return completed.stdout
 
 
@@ -207,7 +208,7 @@ def post(session, url, action, overrides):
     return response
 
 
-def issue(work, env, archive):
+def issue(work, env, archive, minutes):
     def db(sql, params=()):
         command = json.dumps({"sql": sql, "params": params}).encode()
         return json.loads(run(["php", "tests/fixture_db.php"], env, work, command))
@@ -255,7 +256,7 @@ def issue(work, env, archive):
             and len(db("SELECT id FROM ci_software_product_releases")) == 1,
             "Expected six offers on one shared release")
     # Allow six real rate-limit windows before the paid-through deadline.
-    deadline = (int(time.time()) // 60 + 10) * 60
+    deadline = (int(time.time()) // 60 + minutes) * 60
     expires = time.strftime("%Y-%m-%dT%H:%M", time.gmtime(deadline))
     grants = []
     for idx, (sku, edition, term) in enumerate(products):
@@ -307,7 +308,7 @@ def check_manual_state(work, env, grants, deadline):
 def verify_manual_expiry(work, env, grants, deadline):
     # Wait for wall-clock expiry, leaving the grants, server clock and rate limits intact.
     remaining = deadline - time.time()
-    require(0 < remaining <= 600, "Missing pre-expiry observation window")
+    require(0 < remaining <= 1800, "Missing pre-expiry observation window")
     time.sleep(max(61, remaining + 2))
     require(time.time() > deadline, "Clock did not pass the paid-through deadline")
     with requests.Session() as session:
@@ -327,7 +328,17 @@ def verify_manual_expiry(work, env, grants, deadline):
                       "manual_billing_records": 0}), flush=True)
 
 
-def observe(work, env, archive, grants):
+def prepare_storage(root):
+    # Only the disposable extraction may be prepared. Never change an existing
+    # directory, follow a symlink or modify a signed archive.
+    storage = root / "storage"
+    storage.mkdir(mode=0o700, exist_ok=False)
+    info = storage.lstat()
+    require(storage.is_dir() and not storage.is_symlink() and info.st_uid == os.geteuid()
+            and info.st_mode & 0o7777 == 0o700, "Unsafe disposable private storage")
+
+
+def observe(work, env, archive, grants, prepare):
     results = []
     for index, grant in enumerate(grants):
         if index:
@@ -335,6 +346,8 @@ def observe(work, env, archive, grants):
             time.sleep(61)
         root = work / f"site-{index}"
         unpack(archive, root)
+        if prepare:
+            prepare_storage(root)
         record = dict(grant, root=root.as_posix(), db=f"ac_local_{index}")
         proof = json.loads(run(["php", str(ROOT / "tests/adult_core_issuer_probe.php")],
                                env, work, json.dumps(record).encode()))
@@ -354,7 +367,16 @@ def main():
     parser.add_argument("--cwp-package", type=Path, required=True)
     parser.add_argument("--issuer-commit", required=True)
     parser.add_argument("--issuer-package-sha256", required=True)
+    parser.add_argument("--prepare-storage", action="store_true",
+                        help="Separate Linux operator test with a new private storage directory per extraction")
+    parser.add_argument("--expiry-minutes", type=int, default=10,
+                        help="UTC paid-through window for disposable grants (10 to 30 minutes)")
     args = parser.parse_args()
+    require(10 <= args.expiry_minutes <= 30, "Invalid expiry window")
+    require(not args.prepare_storage or (os.name == "posix" and os.geteuid() != 0),
+            "Storage preparation requires an unprivileged POSIX user")
+    print(json.dumps({"operator_prepared_storage": args.prepare_storage,
+                      "expiry_minutes": args.expiry_minutes}), flush=True)
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TEMP", "TMP", "PHPRC", "LANG")
            if key in os.environ}
     source = args.adult_source.resolve()
@@ -390,8 +412,8 @@ def main():
                         time.sleep(.2)
                 else:
                     raise RuntimeError("Issuer failed to start")
-                grants, deadline = issue(work, fixture_env, archive)
-                results = observe(work, fixture_env, archive, grants)
+                grants, deadline = issue(work, fixture_env, archive, args.expiry_minutes)
+                results = observe(work, fixture_env, archive, grants, args.prepare_storage)
                 verify_manual_expiry(work, fixture_env, grants, deadline)
     print(json.dumps({"source": args.issuer_commit, "package_sha256": digest(package),
                       "adult_source": AC_SOURCE, "adult_sha256": AC_SHA, "grants": len(results),
