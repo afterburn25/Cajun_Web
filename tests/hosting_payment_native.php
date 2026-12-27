@@ -252,6 +252,42 @@ try {
     finally{query('INSERT INTO '.table('audit').' ('.implode(',',array_keys($audit)).') VALUES ('.implode(',',array_fill(0,count($audit),'?')).')',array_values($audit));}
     hp_ok('Restoring exact receipt history restores fulfillment evidence',staff_locked(fn()=>staff_transaction(fn()=>ledger_fulfillment_evidence($approved['invoice_id'],1)))===$evidence);
 
+    $stage='partial-balance';
+    $partial=hp_checkout($publication,36);
+    $closed=hosting_payment_run(hp_id(36),1,hp_key(61),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',
+        hp_gateway('declined','8800061',$partial['invoice_id'],hp_id(36)));
+    $beforePartial=hosting_payment_projection(hp_id(36),1);
+    hp_ok('A definite decline with the entire balance due permits a new attempt',
+        $closed==='declined'&&$beforePartial['payment_stage']==='awaiting_payment'&&$beforePartial['retryable']);
+    hp_owner();
+    ledger_receive($partial['invoice_id'],500,'bank','Synthetic partial bank payment',gmdate('Y-m-d'),hp_key(62),
+        ledger_review_hash(ledger_invoice($partial['invoice_id'])));
+    hp_client();
+    $afterPartial=hosting_payment_projection(hp_id(36),1);
+    $balance=ledger_balance(ledger_invoice($partial['invoice_id']));
+    hp_ok('A partial ledger receipt removes the full-price card retry after a decline',
+        $balance['paid_cents']===500&&$balance['due_cents']===2000&&$afterPartial['invoice_status']==='issued'
+        &&$afterPartial['charge_state']==='declined'&&$afterPartial['payment_stage']==='payment_review'
+        &&!$afterPartial['retryable']&&!$afterPartial['service_active']);
+    $renderPartial=static function(array $result,array $payment):string {
+        require_once CWP_CODE_ROOT.'/app/clients/workspace.php';
+        require_once CWP_CODE_ROOT.'/app/marketing/growth.php';
+        $gateway=hosting_anet_settings();
+        ob_start();
+        try{require CWP_CODE_ROOT.'/portal/views/hosting_checkout.php';return (string)ob_get_contents();}
+        finally{ob_end_clean();}
+    };
+    $partialHtml=$renderPartial($partial,$afterPartial);
+    hp_ok('Installed checkout keeps the invoice link without a card form or retry invitation',
+        str_contains($partialHtml,'Payment review required')&&str_contains($partialHtml,'View invoice')
+        &&str_contains($partialHtml,'Do not submit another charge')&&!str_contains($partialHtml,'data-authorize-net')
+        &&!str_contains($partialHtml,'fresh token'));
+    $priorPartial=hp_state();$partialCalls=0;
+    $transport=static function()use(&$partialCalls):array{$partialCalls++;throw new LogicException('No partial capture.');};
+    hp_deny('A stale full-price form cannot charge the remaining balance',
+        fn()=>hosting_payment_run(hp_id(36),1,hp_key(63),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',$transport));
+    hp_ok('Partial payment refusal retains all attempts without calling the gateway',$partialCalls===0&&hp_state()===$priorPartial);
+
     $stage='gateway-rotation';hp_client();$rotationCapture=hp_expected_report(fn()=>hosting_payment_run(hp_id(34),1,hp_key(50),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',hp_gateway('uncertain','8800050',$rotation['invoice_id'],hp_id(34))),'hosting_payment_native.php',102);$rotationStatus=$rotationCapture['value'];
     hp_ok('Production account rotation fixture retains one uncertain original-account intent',$rotationCapture['expected']&&$rotationStatus==='review'&&hosting_payment_projection(hp_id(34),1)['payment_stage']==='payment_review');
     hp_owner();payments_save('production',1,['api_login_id'=>'SYNTHETICLOGINB','transaction_key'=>'ABCDEF1234567890','signature_key'=>str_repeat('b',128),'public_client_key'=>'SYNTHETIC_PUBLIC_KEY_B'],$password);unset($GLOBALS['cwp_settings']);$rotatedState=hp_state();$rotationCalls=0;
