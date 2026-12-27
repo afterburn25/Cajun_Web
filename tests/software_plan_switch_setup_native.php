@@ -863,6 +863,32 @@ try{
         &&$recovered['held_invoice']===$held['held_invoice']&&$recovered['payment_evidence']===null
         &&$recovered['sandbox_binding']===null);
     pss_refuse('Replay cannot duplicate the held attempt',$retain,'The accepted plan switch is unavailable or has changed.');
+    $customerStatus=static fn(int $clientId=1):string=>staff_transaction(
+        static fn():string=>software_portal_held_changes($store,$clientId));
+    $login(1);
+    $beforeStatus=cwp_test_authority_snapshot();
+    $cards=$customerStatus();
+    pss_ok('Primary customer sees the retained invoice price without payment controls',
+        str_contains($cards,'Quote reference '.$portal->id)&&str_contains($cards,'USD 20.00')
+        &&str_contains($cards,'Plan change on hold')&&str_contains($cards,'Do not pay again.')
+        &&!str_contains($cards,'<form')&&!str_contains($cards,'<a ')&&!str_contains($cards,'<button')
+        &&!str_contains($cards,$held['held_invoice']['attempt_id'])&&!str_contains($cards,$held['held_invoice']['sha256'])
+        &&!str_contains($cards,$portal->quoteHash())&&!str_contains($cards,$private->id)
+        &&str_contains(software_portal_quotes(1),$cards)&&$beforeStatus===cwp_test_authority_snapshot());
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Revised terms',$products[1]]);
+    pss_ok('Catalog drift cannot hide an existing payment hold',str_contains(software_portal_quotes(1),$cards));
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Synthetic terms',$products[1]]);
+    $login(2);
+    pss_ok('Another customer cannot see held changes',$customerStatus(2)==='');
+    $primaryOnly='Sign in as the selected primary client outside support access.';
+    pss_refuse('Another customer cannot request the original status',$customerStatus,$primaryOnly);
+    $login(1);
+    $_SESSION['contact_id']=1;
+    pss_refuse('Delegated contacts cannot read payment holds',$customerStatus,$primaryOnly);
+    $login(1);
+    $_GET['support']='1';
+    pss_refuse('Support sessions cannot read payment holds',$customerStatus,$primaryOnly);
+    pss_session(1);
     // Prepare a disposable encrypted sandbox configuration. No real provider
     // operation is performed: all reporting traffic below uses a CLI fixture.
     require_once CWP_CODE_ROOT.'/app/billing/payments.php';
@@ -1084,6 +1110,13 @@ try{
         &&$reviewLog['detail']==='Attempt '.$identity['attempt_id'].' reason duplicate evidence '.$reviewEvidence['sha256']);
     pss_ok('Owner can see the persistent review warning after reload',str_contains($renderReports(),'Payment outcome under review.')
         &&software_plan_switch_review_label($status())==='Possible duplicate payment');
+    $login(1);
+    $cards=$customerStatus();
+    pss_ok('Customer sees the review warning without internal evidence',
+        str_contains($cards,'Payment under review')&&str_contains($cards,'Quote reference '.$first->id)
+        &&!str_contains($cards,'duplicate')&&!str_contains($cards,$identity['attempt_id'])
+        &&!str_contains($cards,$reviewEvidence['sha256'])&&!str_contains($cards,$heldInvoice['sha256']));
+    pss_session(1);
     pss_refuse('Repeated escalation cannot append a second event',$mark,$staleHold);
 
     $uncertain=$store->load($first->id,1);
@@ -1099,6 +1132,12 @@ try{
         $store->load($first->id,1)->paymentReservation()===$identity&&$store->load($first->id,1)->state()===PlanSwitch::ACCEPTED
         &&$status()['claim']===$claimIdentity&&$status()['billing_intent']===$billingIntent&&$status()['held_invoice']===$heldInvoice
         &&$status()['payment_evidence']['outcome']==='not-paid-after-review');
+    $login(1);
+    $cards=$customerStatus();
+    pss_ok('Unpaid reconciliation replaces the warning without offering a retry',
+        str_contains($cards,'No payment recorded')&&!str_contains($cards,'Payment under review')
+        &&!str_contains($cards,'<form'));
+    pss_session(1);
     pss_refuse('Reconciled unpaid attempt is not silently re-reserved',fn()=>$reserve(),'The accepted plan switch is unavailable or has changed.');
 }finally{
     if(db()->inTransaction())db()->rollBack();

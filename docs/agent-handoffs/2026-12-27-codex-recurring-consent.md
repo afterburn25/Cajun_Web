@@ -23,3 +23,9 @@ The original reserving owner can select a controlled reason under Invoices await
 Merchant reporting checks the exact held record and sandbox configuration again before looking up the transaction after merchant authentication. Revocation or a changed authenticated revision must stop the second call. Reporting remains read-only apart from redacted audit evidence.
 
 A disposable local Chromium check used native setup data through the held invoice step, signed in through the administrator UI and escalated one of two invoices. Its controlled reason survived reload and only the selected action disappeared. Verify the packaged screen and the complete hosted suite independently.
+
+## Primary customer payment status
+
+The Software page shows held plan changes separately from quotes awaiting a decision. It checks the primary customer session in the same transaction as the journal and invoice replay. Each card shows the original amount and quote reference. Later catalog edits cannot substitute a new price. Contact and support sessions cannot read these cards. Owner reasons, gateway details and internal identifiers stay private. The cards never offer payment, retry or activation.
+
+Check the page with two primary clients and an owner in separate sessions. Mark one hold for review and reload both clients. Only the matching account should see the warning. Keep the original invoice on hold. An unpaid resolution must remove that warning without enabling another charge. The setup suite uses a synthetic resolution to verify this final state. Merchant settlement and switching access still require separate acceptance.

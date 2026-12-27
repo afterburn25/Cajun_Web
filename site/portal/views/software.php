@@ -2,6 +2,7 @@
 /** Software lives inside the single, authenticated CajunWebPro client portal. */
 declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
+use CajunWebPro\Foundation\Software\PlanSwitch;
 require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_asset_access.php';
@@ -38,7 +39,7 @@ function software_portal_render(?array $client,string $error=''):never{
                 echo software_portal_quotes($clientId);
             }catch(Throwable $exception){
                 report_error($exception);
-                echo '<p class="notice error">Plan change quotes are temporarily unavailable. Contact billing for help.</p>';
+                echo '<p class="notice error">Plan change status and quotes are temporarily unavailable. Check with billing before making another payment.</p>';
             }
         }
         echo '<h2>My licenses</h2><div class="workspace-grid">';
@@ -247,12 +248,46 @@ function software_portal_render(?array $client,string $error=''):never{
     exit;
 }
 
+/**
+ * Authenticate the primary customer in the transaction. Replay the signed-in
+ * customer's journal and its separate held invoice even if catalog terms changed.
+ * The current catalog supplies neither the historical amount nor payment status.
+ */
+function software_portal_held_changes(\CajunWebPro\Foundation\Software\PlanSwitchStore $store,int $clientId):string{
+    software_current_client($clientId);
+    $rows=all('SELECT switch_id FROM '.table('software_plan_switches')
+        .' WHERE client_id=? AND revision>=6 AND state IN (?,?,?,?,?) ORDER BY switch_id LIMIT 201',
+        [$clientId,PlanSwitch::PAYMENT_REVIEW,PlanSwitch::PAYMENT_PENDING,PlanSwitch::ACCEPTED,PlanSwitch::PAYMENT_REFUSED,PlanSwitch::PAID]);
+    if(count($rows)>200)throw new RuntimeException('Plan switch history requires separate owner review.');
+    $cards='';
+    foreach($rows as $row){
+        $change=$store->load($row['switch_id'],$clientId);
+        if(!$change)throw new RuntimeException('Plan change history changed during review.');
+        $invoice=$change->paymentHeldInvoice();
+        if(!$invoice)continue;
+        [$title,$help]=match($change->state()){
+            PlanSwitch::PAYMENT_REVIEW=>['Payment under review','Billing is checking the payment outcome. Do not pay again.'],
+            PlanSwitch::PAYMENT_PENDING=>['Plan change on hold','Payment has not been confirmed. Do not pay again.'],
+            PlanSwitch::PAID=>['Payment confirmed','The plan change has not yet been applied. Do not pay again.'],
+            PlanSwitch::PAYMENT_REFUSED=>['Payment declined','Contact billing before trying again.'],
+            PlanSwitch::ACCEPTED=>['No payment recorded','Contact billing before trying again.'],
+            default=>throw new RuntimeException('Plan change history changed during review.')
+        };
+        $amount=$invoice['amount_cents'];
+        $cards.='<article class="workspace-card" style="overflow-wrap:anywhere"><h3>'.$title.'</h3><p>License #'.(int)$invoice['source_license_id']
+            .' &middot; '.esc($invoice['target_sku']).' &middot; '.esc($invoice['currency']).' '
+            .intdiv($amount,100).'.'.str_pad((string)($amount%100),2,'0',STR_PAD_LEFT).'</p>'
+            .'<p>'.$help.'</p><p>Quote reference '.esc($change->id).'</p></article>';
+    }
+    return $cards===''?'':'<section id="plan-change-status"><h2>Plan change status</h2><div class="workspace-grid">'.$cards.'</div></section>';
+}
+
 /** Only verified, current quotes for the primary customer appear here. */
 function software_portal_quotes(int $clientId):string{
     if(!software_plan_switch_ready())return '';
     return staff_transaction(function()use($clientId):string{
-        software_current_client($clientId);
         $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+        $status=software_portal_held_changes($store,$clientId);
         $html='';
         $cadence=['once'=>'one-time','month'=>'monthly','year'=>'annual'];
         $money=static fn(int $value):string=>'USD '.intdiv($value,100).'.'.str_pad((string)($value%100),2,'0',STR_PAD_LEFT);
@@ -291,6 +326,6 @@ function software_portal_quotes(int $clientId):string{
                 .'<label><input type="checkbox" name="confirm" value="1" required> I reviewed the quote and terms above.</label>'
                 .'<button class="btn" type="submit">Record decision</button></fieldset></form></article>';
         }
-        return $html===''?'':'<section><h2>Plan change quotes</h2>'.$html.'</section>';
+        return $status.($html===''?'':'<section><h2>Plan change quotes</h2>'.$html.'</section>');
     });
 }
