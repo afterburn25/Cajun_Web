@@ -180,6 +180,52 @@ try{
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Owner quote and customer acceptance leave existing commercial records unchanged',$commerceBefore===$commerceAfter);
     pss_session(1);
+    require_once CWP_CODE_ROOT.'/portal/views/software.php';
+    $share=static function(string $id)use($products,$license,$policy):PlanSwitch{
+        $offer=catalog_quote($products[1],1,1);
+        $snapshot=software_product_policy_current_snapshot(software_product_policy($products[1]));
+        $terms=$policy;
+        $terms['policy_hash']=software_plan_switch_portal_digest($id,$offer,$snapshot);
+        return software_plan_switch_owner_quote($id,1,$license,$products[1],1,1,$terms,true);
+    };
+    pss_refuse('Internal quote digest cannot opt into portal terms',
+        fn()=>software_plan_switch_owner_quote('private-0001',1,$license,$products[1],1,1,$policy,true),
+        'Review the current catalog terms and licensing policy before sharing the quote.');
+    $private=$make('private-0001');
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Example <script> & terms',$products[1]]);
+    $unshared=$policy;
+    $unshared['policy_hash']=software_plan_switch_portal_digest('no-opt-in-0001',catalog_quote($products[1],1,1),
+        software_product_policy_current_snapshot(software_product_policy($products[1])));
+    pss_refuse('Portal terms require explicit owner sharing',fn()=>$make('no-opt-in-0001',1,1,1,$unshared),
+        'Review the current catalog terms and licensing policy before sharing the quote.');
+    $public=$share('public-quote-0001');
+    $decline=$share('public-quote-0002');
+    $login(2);
+    pss_ok('Other client cannot see the quote',software_portal_quotes(2)==='');
+    $login(1);
+    $html=software_portal_quotes(1);
+    pss_ok('Only shared quotes render with exact price, escaped terms and confirmations',
+        str_contains($html,$public->quoteHash())&&!str_contains($html,$private->id)
+        &&str_contains($html,'USD 20.00')&&str_contains($html,'Example &lt;script&gt; &amp; terms')
+        &&substr_count($html,'name="confirm"')===2&&substr_count($html,'name="csrf"')===2);
+    $submit=static fn(PlanSwitch $quote,string $decision)=>software_plan_switch_client_decide($quote->id,1,$quote->quoteHash(),$decision,true);
+    pss_refuse('Internal quote cannot be submitted from portal',fn()=>$submit($private,'accept'),
+        'The terms or eligibility changed. Request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Changed terms',$products[1]]);
+    pss_ok('Withdrawn terms hide pending offers',software_portal_quotes(1)==='');
+    pss_refuse('Stale terms cannot be accepted even at same price',fn()=>$submit($public,'accept'),
+        'The terms or eligibility changed. Request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Example <script> & terms',$products[1]]);
+    pss_ok('Portal records separate accept and decline decisions',
+        $submit($public,'accept')===2&&$submit($decline,'decline')===2
+        &&$store->load($public->id,1)->state()===PlanSwitch::ACCEPTED
+        &&$store->load($decline->id,1)->state()===PlanSwitch::DECLINED&&software_portal_quotes(1)==='');
+    pss_refuse('Decision replay cannot reverse acceptance',fn()=>$submit($public,'decline'),
+        'Plan switch quote is unavailable or has changed.');
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Synthetic terms',$products[1]]);
+    $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
+    pss_ok('Portal decisions retain all commerce records',$commerceBefore===$commerceAfter);
+    pss_session(1);
     $withdraw=$make('owner-withdraw-0001');
     $withdrawHash=$withdraw->quoteHash();
     pss_session(2);

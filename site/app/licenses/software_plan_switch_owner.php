@@ -23,11 +23,11 @@ use CajunWebPro\Foundation\Software\PlanSwitchReplay;
  * No HTTP action, payment, license grant, or subscription change is made.
  */
 function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseId,
-    int $targetProductId,int $targetCatalogRevision,int $targetPolicyRevision,array $policy):PlanSwitch{
+    int $targetProductId,int $targetCatalogRevision,int $targetPolicyRevision,array $policy,bool $portal=false):PlanSwitch{
     if($clientId<1||$licenseId<1||$targetProductId<1||$targetCatalogRevision<1||$targetPolicyRevision<1){
         throw new InvalidArgumentException('Select the exact customer, license and current target offer.');
     }
-    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$licenseId,$targetProductId,$targetCatalogRevision,$targetPolicyRevision,$policy):PlanSwitch{
+    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$licenseId,$targetProductId,$targetCatalogRevision,$targetPolicyRevision,$policy,$portal):PlanSwitch{
         if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before preparing a plan switch.');
         $owner=staff_owner('');
         staff_require('catalog.manage');
@@ -46,6 +46,11 @@ function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseI
         if($targetPolicy['revision']!==$targetPolicyRevision
             ||!software_dependencies_satisfied($clientId,$targetPolicy['dependency_skus'])){
             throw new RuntimeException('Target licensing policy or required dependencies are unavailable.');
+        }
+        $shareable=trim((string)$target['terms'])!==''&&is_string($policy['policy_hash']??null)
+            &&hash_equals(software_plan_switch_portal_digest($id,$target,$targetPolicy),$policy['policy_hash']);
+        if($portal!==$shareable){
+            throw new RuntimeException('Review the current catalog terms and licensing policy before sharing the quote.');
         }
         $quote=PlanSwitch::quote($id,$clientId,
             $source,

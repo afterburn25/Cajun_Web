@@ -86,6 +86,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   },in_array($status,['pending_first_payment','sandbox_test'],true)?'success':'warning');
   redirect(studio_url(['finance'=>$id]));
  }
+ elseif($action==='software_switch_decision'){
+  if(!$client||$supportRequested||array_key_exists('contact_id',$_SESSION)||array_key_exists('contact_auth',$_SESSION)
+      ||(int)$client['id']!==(int)($_SESSION['client_id']??0))throw new RuntimeException('Use the primary client account to review a plan change.');
+  if(posted('confirm',1)!=='1'||posted('revision',1)!=='1')throw new InvalidArgumentException('Confirm the exact quote before deciding.');
+  require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_client.php';
+  $decision=posted('choice',7);
+  software_plan_switch_client_decide(posted('switch_id',96),1,posted('quote_hash',64),$decision,true);
+  flash(($decision==='accept'?'Quote accepted.':'Quote declined.').' No payment was taken. Your billing and licenses are unchanged.');
+  redirect(studio_url(['software'=>1]));
+ }
  elseif($action==='software_subscription_cancel'){
   if(!$client)throw new RuntimeException('Sign in to cancel recurring billing.');
   require_once CWP_CODE_ROOT.'/app/billing/software_subscription_cancel.php';

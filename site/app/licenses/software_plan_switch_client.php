@@ -1,5 +1,5 @@
 <?php
-/** Unrouted, current-primary-client decision adapter; no billing or grant actions. */
+/** Current-primary-client decision adapter; no billing or grant actions. */
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
@@ -117,18 +117,41 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
     return software_plan_switch_source_binding($clientId,$licenseId)['source'];
 }
 
+/** Domain-separate owner opt-in from historical internal quotes. */
+function software_plan_switch_portal_digest(string $id,array $product,array $policy):string{
+    if(trim((string)$product['terms'])==='')throw new InvalidArgumentException('The offer needs published terms.');
+    return hash('sha256',json_encode(['portal-plan-switch-v1',$id,(int)$product['id'],
+        (int)$product['revision'],$product['sku'],$product['title'],$product['term'],
+        $product['currency'],(int)$product['amount_cents'],$product['terms'],$policy],JSON_THROW_ON_ERROR));
+}
+
+/** Check inside the decision transaction even if the customer just loaded the page. */
+function software_plan_switch_portal_offer(PlanSwitch $quote,bool $lock):?array{
+    $target=$quote->target;
+    $suffix=$lock?' FOR UPDATE':'';
+    $offer=one('SELECT id,sku,title,term,currency,amount_cents,revision,terms FROM '.table('catalog_products')
+        ." WHERE id=? AND family='software' AND status='published' AND setup_cents=0".$suffix,[$target['product_id']]);
+    if(!$offer||trim($offer['terms'])===''||$offer['sku']!==$target['sku']||$offer['term']!==$target['cadence']
+        ||$offer['currency']!=='USD'||$target['currency']!=='USD'||(int)$offer['amount_cents']!==$target['amount_cents'])return null;
+    $row=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=?'.$suffix,[$target['product_id']]);
+    if(!$row||(int)$row['revision']!==$target['policy_revision'])return null;
+    $policy=software_product_policy_current_snapshot(software_product_policy($target['product_id']));
+    if(!hash_equals($quote->policy['policy_hash'],software_plan_switch_portal_digest($quote->id,$offer,$policy)))return null;
+    return [$offer,$policy];
+}
+
 /**
  * Record only a decision on an already stored quote. The HTTP caller must
- * separately enforce POST and CSRF. No route is registered in this slice.
+ * separately enforce POST and CSRF. The portal also requires exact, reviewable commercial terms.
  * Future payment admission must independently revalidate all commercial
  * policy, catalog and entitlement bindings before reserving an attempt.
  */
-function software_plan_switch_client_decide(string $id,int $revision,string $hash,string $decision): int {
+function software_plan_switch_client_decide(string $id,int $revision,string $hash,string $decision,bool $portal=false): int {
     if(!in_array($decision,['accept','decline'],true)||$revision!==1
         ||!preg_match('/^[a-f0-9]{64}$/D',$hash)){
         throw new InvalidArgumentException('Review the exact plan switch quote before deciding.');
     }
-    return staff_transaction(function()use($id,$revision,$hash,$decision):int{
+    return staff_transaction(function()use($id,$revision,$hash,$decision,$portal):int{
         $client=software_current_client((int)($_SESSION['client_id']??0));
         if(!software_plan_switch_ready())throw new RuntimeException('Plan switch storage is unavailable.');
         $clientId=(int)$client['id'];
@@ -139,6 +162,12 @@ function software_plan_switch_client_decide(string $id,int $revision,string $has
             throw new RuntimeException('Plan switch quote is unavailable or has changed.');
         }
         $now=gmdate('Y-m-d\TH:i:s\Z');
+        if($portal||PHP_SAPI!=='cli'){
+            $offer=software_plan_switch_portal_offer($switch,true);
+            if(!$offer||($decision==='accept'&&!software_dependencies_satisfied($clientId,$offer[1]['dependency_skus']))){
+                throw new RuntimeException('The terms or eligibility changed. Request a new quote.');
+            }
+        }
         if($decision==='accept'){
             if($now >= $switch->policy['effective_at'])throw new RuntimeException('Plan switch quote has expired; request a new quote.');
             $source=$switch->source;
