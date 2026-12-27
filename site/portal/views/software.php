@@ -265,7 +265,7 @@ function software_portal_quotes(int $clientId):string{
             if(!$current)continue;
             [$offer,$policy]=$current;
             $from=$q->source;$to=$q->target;$terms=$q->policy;
-            $html.='<article class="card"><h3>'.esc($offer['title']).'</h3><p>Quote '.esc($q->id)
+            $html.='<article class="card"><h3>'.esc($offer['title']).'</h3><p>Reference '.esc($q->id)
                 .' for license #'.$from['license_id'].' &middot; '.esc($from['sku']).' ('.$cadence[$from['cadence']].')'
                 .' &rarr; '.esc($to['sku']).' ('.$cadence[$to['cadence']].')</p>'
                 .'<p>Plan price '.esc($money($to['amount_cents'])).' &middot; Proration charge '.$money($terms['proration_charge_cents'])

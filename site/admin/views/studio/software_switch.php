@@ -11,7 +11,7 @@ if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 <p>Only the primary customer can decide in My Software. Sharing a quote does not take payment, change access or send a message.</p>
 <?php if(!software_plan_switch_ready()): ?>
 <form method="post"><?php admin_action('software_switch_setup');
-admin_check('confirm','Prepare optional plan change records and held invoice storage. I have verified my backup.',false); ?>
+admin_check('confirm','Prepare optional plan change records. I have verified my backup.',false); ?>
 <button class="btn outline">Prepare plan change storage</button></form>
 <?php else:
     $review=software_switch_review($owner);
@@ -31,7 +31,7 @@ Existing access after overlap <?=$policy['retain_source_access']?'retained':'end
 <?php endif; ?></p>
 <p>Installation limit <?=$s['licensing']['max_installations']?>.
 <?= $to['term']!=='once'?'Updates through the paid period.':($s['licensing']['update_months']?'Update months '.$s['licensing']['update_months'].'.':'No fixed update cutoff.') ?>
-Dependencies <?=esc(implode(', ',$s['licensing']['dependency_skus'])?:'none')?>.</p>
+&nbsp;Dependencies <?=esc(implode(', ',$s['licensing']['dependency_skus'])?:'none')?>.</p>
 <h4>Offer terms</h4><p><?=nl2br(esc($to['terms']))?></p>
 <form method="post"><?php admin_action('software_switch_share');studio_hidden('review_token',$review['token']);
 admin_check('confirm','I reviewed the customer, offer, terms, dates, adjustments and existing rights. Share this exact quote.',false); ?>
@@ -61,6 +61,14 @@ admin_check('confirm','I reviewed the customer, offer, terms, dates, adjustments
 <label>Credit in USD cents (0 for none)<input name="credit" type="number" min="0" max="9999999" required></label>
 <button class="btn outline">Review plan change</button></form></details>
 <?php else: ?><p>Prepare a customer license and a published software offer with terms, licensing policy and no setup fee to start.</p><?php endif; ?>
+<?php if(!software_plan_switch_invoice_ready()): ?>
+<details><summary>Optional held invoice storage</summary>
+<p>Quote decisions work without this step. This prepares separate records for unpaid invoices and does not enable payment or change a license.</p>
+<form method="post"><?php admin_action('software_switch_invoice_setup');
+admin_check('confirm','Prepare held invoice storage. I have verified my backup.',false); ?>
+<button class="btn outline">Prepare held invoice storage</button></form>
+</details>
+<?php else: ?><p>Held invoice storage is ready. Payment remains separate.</p><?php endif; ?>
 <?php $open=all('SELECT switch_id,client_id,revision,quote_hash,state FROM '.table('software_plan_switches')
     ." WHERE state IN ('quoted','accepted') ORDER BY client_id,switch_id");
 if($open): ?><h3>Unpaid quotes</h3>

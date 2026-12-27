@@ -33,6 +33,10 @@ function software_switch_admin_action(string $action):never{
         if(!$confirmed)throw new InvalidArgumentException('Confirm optional storage preparation.');
         software_plan_switch_prepare();
         flash('Plan change storage is ready. No quotes have been created by setup.');
+    }elseif($action==='software_switch_invoice_setup'){
+        if(!$confirmed)throw new InvalidArgumentException('Confirm held invoice storage preparation.');
+        software_plan_switch_invoice_prepare();
+        flash('Held invoice storage is ready. No invoice was issued and no payment was taken.');
     }elseif($action==='software_switch_preview'){
         unset($_SESSION['software_switch_review']);
         $id='quote-'.bin2hex(random_bytes(16));

@@ -227,6 +227,21 @@ try{
     pss_ok('Portal decisions retain all commerce records',$commerceBefore===$commerceAfter);
     pss_session(1);
     require_once CWP_CODE_ROOT.'/admin/controllers/software_switch.php';
+    require_once CWP_CODE_ROOT.'/includes/layout/admin.php';
+    require_once CWP_CODE_ROOT.'/admin/controllers/studio.php';
+    ob_start();
+    require CWP_CODE_ROOT.'/admin/views/studio/software_switch.php';
+    $planPanel=ob_get_clean();
+    pss_ok('Prepared quotes and optional held invoices have independent owner actions',
+        str_contains($planPanel,'value="software_switch_preview"')
+        &&str_contains($planPanel,'value="software_switch_invoice_setup"')
+        &&!str_contains($planPanel,'value="software_switch_setup"'));
+    $originalPost=$_POST;
+    $_POST=[];
+    pss_refuse('Unconfirmed invoice setup cannot write records',fn()=>software_switch_admin_action('software_switch_invoice_setup'),
+        'Confirm held invoice storage preparation.');
+    $_POST=$originalPost;
+    pss_ok('Unconfirmed invoice setup leaves separate storage absent',!software_plan_switch_invoice_ready());
     pss_ok('Owner form normalizes UTC minute precision',software_switch_utc('2031-06-10T18:05')==='2031-06-10T18:05:00Z');
     pss_refuse('Impossible UTC date cannot roll over to another month',fn()=>software_switch_utc('2031-02-29T10:00'),
         'Choose a valid UTC date and time.');

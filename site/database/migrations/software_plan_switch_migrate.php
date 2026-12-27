@@ -61,7 +61,7 @@ function software_plan_switch_invoice_ready(): bool {
         && software_plan_switch_schema_status(db(),config()['db']['prefix'],true)==='valid';
 }
 
-/** Owner-only, optional additive setup; no HTTP route or payable invoice. */
+/** Owner-only optional setup with separate confirmation. No payable invoice is created. */
 function software_plan_switch_invoice_prepare(): void {
     if(db()->inTransaction())throw new LogicException('Prepare plan switch invoices outside a transaction.');
     staff_locked(function():void{
