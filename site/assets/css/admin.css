@@ -263,3 +263,19 @@
         max-width: 100%;
     }
 }
+/* Preserve keyboard scrolling while keeping the first offer in view. */
+.software-pricing-table table{width:100%;min-width:510px;table-layout:fixed}
+.software-pricing-table thead th:first-child{width:114px}
+.software-pricing-table :is(th,td){white-space:normal;overflow-wrap:anywhere;vertical-align:top;padding:12px 8px}
+.software-pricing-table tbody th{font-size:13px;text-transform:none;letter-spacing:normal;line-height:1.5}
+.software-pricing-table td label.check{display:flex;align-items:flex-start;gap:6px}
+.software-pricing-table td label.check input{flex:none}
+.software-pricing-table td input:not([type=checkbox]){padding-inline:7px;width:100%;min-width:0}
+.software-pricing-table td label{font-size:13px;line-height:1.4}
+.software-pricing-table td label+label{margin-top:9px}
+.software-pricing-table{scroll-padding-inline:8px;margin-block:10px}
+.software-pricing-table input{scroll-margin-inline:6px}
+.software-pricing-table{container-type:inline-size}
+@container (max-width:245px){.software-pricing-table table{min-width:471px}.software-pricing-table thead th:first-child{width:102px}.software-pricing-table :is(th,td){padding-inline:5px}}
+.software-onboarding-layout form:has(.software-pricing-table){container-type:inline-size}
+@container (min-width:510px){.software-pricing-hint{display:none}}

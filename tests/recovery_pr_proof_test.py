@@ -54,12 +54,62 @@ class CheckoutSourceTests(unittest.TestCase):
             'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.APPLICATION}@refs/pull/442/merge',
         }
 
-    def resolve(self, parents, tree='same', environment=None):
+    def resolve(self, parents, tree='same', environment=None, **options):
         with patch.dict(recovery.os.environ, self.environment if environment is None else environment, clear=True), \
                 patch.object(recovery, 'parents', return_value=parents), \
                 patch.object(recovery, 'git', return_value=b''), \
                 patch.object(recovery, 'sha', side_effect=[tree, 'same']):
-            return recovery.checkout_source(None, self.head)
+            return recovery.checkout_source(None, self.head, **options)
+
+    def test_diagnostic_only_accepts_exact_helper_build(self):
+        event = {'GITHUB_EVENT_NAME': 'push', 'GITHUB_SHA': self.head, 'CWP_SOURCE_SHA': self.head,
+                 'GITHUB_JOB': 'build', 'GITHUB_REPOSITORY': recovery.REPOSITORY,
+                 'GITHUB_REF': 'refs/heads/main',
+                 'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.DIAGNOSTIC}@refs/heads/main'}
+        args = dict(repair=True, suite=recovery.HELPERS)
+        parents = [recovery.LANDED, self.source]
+        for name in ('push', 'workflow_dispatch'):
+            self.assertEqual(self.resolve(parents, environment={**event, 'GITHUB_EVENT_NAME': name}, **args),
+                             self.source)
+        for field in event:
+            with self.subTest(field=field), self.assertRaises(AssertionError):
+                self.resolve(parents, environment={**event, field: 'wrong'}, **args)
+        for invalid in ([self.source], [self.source, recovery.LANDED], [recovery.MAIN, self.source]):
+            with self.assertRaises(AssertionError):
+                self.resolve(invalid, environment=event, **args)
+        with self.assertRaises(AssertionError):
+            self.resolve(parents, tree='different', environment=event, **args)
+        with self.assertRaises(AssertionError):
+            self.resolve(parents, environment=event, repair=True, suite=recovery.COMPOSITION)
+        ref = 'refs/heads/' + recovery.REPAIR_BRANCH
+        branch = {**event, 'GITHUB_REF': ref,
+                  'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.DIAGNOSTIC}@{ref}'}
+        self.assertEqual(self.resolve([self.source], environment=branch, **args), self.head)
+        with self.assertRaises(AssertionError):
+            self.resolve(parents, environment=branch, **args)
+
+    def test_repair_event_binds_pr_number_repository_and_both_heads(self):
+        import json
+        ref = 'refs/pull/9999/merge'
+        event = {**self.environment, 'GITHUB_REF': ref, 'GITHUB_HEAD_REF': recovery.REPAIR_BRANCH,
+                 'GITHUB_EVENT_PATH': 'test-event.json',
+                 'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{recovery.APPLICATION}@{ref}'}
+        args = dict(repair=True, suite=recovery.COMPOSITION)
+        parents = [recovery.LANDED, self.source]
+        pr = {'number': 9999,
+              'head': {'ref': recovery.REPAIR_BRANCH, 'sha': self.source, 'repo': {'full_name': recovery.REPOSITORY}},
+              'base': {'ref': 'main', 'sha': recovery.LANDED, 'repo': {'full_name': recovery.REPOSITORY}}}
+        def resolve(payload, number=9999):
+            raw = json.dumps({'number': number, 'pull_request': payload}).encode()
+            with patch.object(recovery.Path, 'read_bytes', return_value=raw):
+                return self.resolve(parents, environment=event, **args)
+        self.assertEqual(resolve(pr), self.source)
+        with self.assertRaises(AssertionError):
+            resolve({**pr, 'number': 9998}, 9998)
+        for side in ('head', 'base'):
+            for key, val in [('ref', 'other'), ('sha', '0' * 40), ('repo', {'full_name': 'other/repo'})]:
+                with self.subTest(side=side, key=key), self.assertRaises(AssertionError):
+                    resolve({**pr, side: {**pr[side], key: val}})
 
     def test_direct_dispatch(self):
         self.assertEqual(self.resolve([self.source], environment={}), self.head)

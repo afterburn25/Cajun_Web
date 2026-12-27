@@ -1528,6 +1528,33 @@ def run_browser(env, browser):
           and pricing_geometry['scroll']>pricing_geometry['client']
           and pricing_geometry['scrollStart']==0 and pricing_geometry['scrollEnd']>0
           and pricing_geometry['tabIndex']==0 and pricing_geometry['focused'])
+    for width in (320, 390, 768, 1440):
+        p.set_viewport_size({'width':width,'height':800})
+        pricing_region.evaluate('r => { r.scrollLeft = 0; r.focus(); }')
+        check(f'Pricing starts with a readable offer and edition names at {width}px',
+              pricing_region.evaluate('''r => {
+                const box=r.getBoundingClientRect(),field=r.querySelector('[name=price_0_once]').getBoundingClientRect();
+                const hint=document.getElementById(r.getAttribute('aria-describedby'));
+                return field.width>=92 && field.left>=box.left-1 && field.right<=box.right+1
+                    && [...r.querySelectorAll('tbody th')].every(th=>th.scrollWidth<=th.clientWidth+1)
+                    && (r.scrollWidth<=r.clientWidth || (hint && hint.offsetHeight && hint.textContent.includes('Tab')));
+              }'''))
+        visible=[]
+        for index in range(24):
+            p.keyboard.press('Tab')
+            # Responsive reflow can start a smooth scroll. Observe focus without moving it.
+            p.wait_for_function('''() => {
+                const el=document.activeElement, a=el.getBoundingClientRect();
+                return document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)===el;
+            }''',timeout=3000)
+            visible.append(pricing_region.evaluate('''r => {
+                const el=document.activeElement, a=el.getBoundingClientRect(), b=r.getBoundingClientRect();
+                return r.contains(el) && a.left>=b.left-1 && a.right<=b.right+1
+                    && document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)===el && el.name;
+            }'''))
+        check(f'Keyboard reaches every visible price and trial control at {width}px',
+              visible==[f'{field}_{i}_{term}' for i in range(2) for term in ('once','month','year')
+                        for field in ('offer','price','trial','trial_days')])
     p.set_viewport_size({'width':1440,'height':1000})
     wizard.locator('button[name=wizard_target][value="3"]').click()
     expect(wizard.get_by_role('heading',name='Licensing rules')).to_be_visible()
