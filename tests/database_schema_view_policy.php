@@ -28,8 +28,22 @@ try{
     $html=dv_render();
     dv_ok('Optional absence is not called a required update',str_contains($html,'88 current · 2 requiring update or recovery · 1 optional and not prepared · 1 unsupported')&&str_contains($html,'Contacts</strong> — Setup available'));
     $GLOBALS['schema_settings']['software_plan_switch_invoice_version']='';$html=dv_render();
-    dv_ok('Held plan-switch invoice is shown as optional but not selectable for unified setup',str_contains($html,'Software Plan Switch Invoice</strong> — Setup available')&&str_contains($html,'Held plan-switch invoice storage is optional and separately managed')&&!str_contains($html,'value="software_plan_switch_invoice_version"'));
+    dv_ok('Held plan-switch invoice is shown as optional but not selectable for unified setup',str_contains($html,'Software Plan Switch Invoice</strong> — Managed separately')&&str_contains($html,'Held plan-switch invoice storage is optional and separately managed')&&!str_contains($html,'value="software_plan_switch_invoice_version"'));
+    $GLOBALS['schema_settings']['software_plan_switch_version']='';
+    $html=dv_render();
+    dv_ok('Both unprepared plan-switch markers remain optional without advertising a setup action',
+        str_contains($html,'86 current · 2 requiring update or recovery · 3 optional and not prepared · 1 unsupported')
+        &&str_contains($html,'Software Plan Switch</strong> — Managed separately')
+        &&str_contains($html,'Plan-switch storage is optional and separately managed')
+        &&!str_contains($html,'value="software_plan_switch_version"')
+        &&!str_contains($html,'Software Plan Switch</strong> — Setup available')
+        &&!str_contains($html,'Software Plan Switch Invoice</strong> — Setup available'));
+    $GLOBALS['schema_settings']['software_plan_switch_version']='1';
     $GLOBALS['schema_settings']['software_plan_switch_invoice_version']='1';
+    $html=dv_render();
+    dv_ok('Prepared plan-switch markers retain their current status',
+        str_contains($html,'Software Plan Switch</strong> — Current')
+        &&str_contains($html,'Software Plan Switch Invoice</strong> — Current'));
     dv_ok('Known update and interrupted state are visible',str_contains($html,'License</strong>: A reviewed additive update is available.')&&str_contains($html,'Service Plans Checkout</strong>: A supported interrupted update can be resumed.'));
     dv_ok('Unsupported marker blocks false all-current claim',str_contains($html,'Unsupported database state detected.')&&!str_contains($html,'Every required registered schema is current'));
     dv_ok('Unsupported state blocks selection instead of claiming all schemas',str_contains($html,'Selection is unavailable until unsupported feature versions are restored')&&!str_contains($html,'value="studio_database_plan"'));

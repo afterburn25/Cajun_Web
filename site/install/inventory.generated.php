@@ -139,7 +139,7 @@ function setup_expected_files(): array { return [
     'admin/views/studio/portfolio.php'=>'01def50c10d9054aaa221b133ee8952a408fc91a7022986977dd6c484f01c84a',
     'admin/views/studio/prices.php'=>'79e0bc964b3e1cb206cc94d427752b44c6ab5b10290b1fa0fd42045025cb061b',
     'admin/views/studio/private_notes.php'=>'daa138961d1ec8abc196176c055752fa245f6767561016dbb59fb8e05cd5793f',
-    'admin/views/studio/upgrade.php'=>'37fe5df5ca0bf48e0d2843f7dbaf07412c8b8a345daa53879573da370c352e49',
+    'admin/views/studio/upgrade.php'=>'65fbb1df3a9ce221113632c5b66602ce9e8f5c042196858d3eef290c76762c60',
     'admin/views/testimonial.php'=>'56d2bc2ae5d430fdbec177c011710c8d7ce1d8d59aac6606adb193927a5750e5',
     'admin/views/testimonials.php'=>'993c8414859731a6156517bdefde7b71c63799dc6b9e25cd2ae100b28e7c3d48',
     'admin/views/tickets.php'=>'9b02f92dff6fa751600221117f66efdc5c2b72bad4fccf301dfbd88fe36a3901',
