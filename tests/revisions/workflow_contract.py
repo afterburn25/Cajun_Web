@@ -21,6 +21,8 @@ ERRORS = ROOT / "site/includes/errors.php"
 PREDECESSOR_BUILD_SHA256 = "28fac11ae02bb9e5adae108122c956ed4f6e13c78d77206d23724aacb2cc8f78"
 EXPECTED_WORKFLOW_SHA256 = "fccca9d9551e9db836c29e7a947fdbdbeeaeb65ec2cc68498aee118d3466cbaf"
 AREA_PREDECESSOR = b"'projects','desk','billing-calendar'"
+SOFTWARE_AREA_PREDECESSOR = b"'service-plans','hosting'"
+SOFTWARE_AREA_SUCCESSOR = b"'service-plans','software','hosting'"
 AREA_SUCCESSOR = b"'projects','desk','revisions','billing-calendar'"
 PACKAGE_GUARD_PREDECESSOR_DECLARATION = b"CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})\n"
 PACKAGE_GUARD_PREDECESSOR_ASSERTION = (
@@ -244,6 +246,10 @@ def source_checks() -> list[str]:
     require(build.count(AREA_SUCCESSOR) == 1,
             "Revision mirror area is not present exactly once")
     predecessor = build.replace(AREA_SUCCESSOR, AREA_PREDECESSOR, 1)
+    require(build.count(SOFTWARE_AREA_SUCCESSOR) == 1,
+            "Software mirror area is not present exactly once")
+    predecessor = predecessor.replace(
+        SOFTWARE_AREA_SUCCESSOR, SOFTWARE_AREA_PREDECESSOR, 1)
     for successor, reviewed_predecessor in PACKAGE_GUARD_REPLACEMENTS:
         require(predecessor.count(successor) == 1,
                 "Reviewed customer-package successor token is not present exactly once")
@@ -254,8 +260,8 @@ def source_checks() -> list[str]:
     predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_DECLARATION, b"", 1)
     predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_ASSERTION, b"", 1)
     require(hashlib.sha256(predecessor).hexdigest() == PREDECESSOR_BUILD_SHA256,
-            "Current build predecessor changed outside the reviewed revisions and package-hardening tokens")
-    checks.append("Current build mirror automation changes only the reviewed revisions and customer-package guard tokens")
+            "Current build predecessor changed outside the reviewed revisions, software and package-hardening tokens")
+    checks.append("Current build mirror automation changes only the reviewed revisions, software and customer-package guard tokens")
 
     revision_app = (ROOT / "site/app/settings/revisions.php").read_bytes()
     require(revision_app.count(REVISION_CONFLICT_SUCCESSOR) == 1

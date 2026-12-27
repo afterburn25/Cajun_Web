@@ -6,6 +6,17 @@ on:
       - feature/software-license-commerce-20261025
     paths:
       - 'tests/software_commerce_native.php'
+      - 'tests/software_plan_switch_contract.php'
+      - 'tests/software_plan_switch_transition_regression.php'
+      - 'tests/software_plan_switch_replay.php'
+      - 'tests/software_plan_switch_storage_native.php'
+      - 'tests/software_plan_switch_setup_native.php'
+      - 'site/database/schema/software_plan_switch_validate.php'
+      - 'site/database/migrations/software_plan_switch_migrate.php'
+      - 'foundation/software/**'
+      - 'site/includes/foundation/software/**'
+      - 'site/install/inventory.generated.php'
+      - 'tools/build.py'
       - 'tests/software_license_master_intent_native.php'
       - 'tests/software_license_master_intent_contract.php'
       - 'tests/software_license_wizard_contract.php'
@@ -27,6 +38,17 @@ on:
       - 'chatgpt/**'
     paths:
       - 'tests/software_commerce_native.php'
+      - 'tests/software_plan_switch_contract.php'
+      - 'tests/software_plan_switch_transition_regression.php'
+      - 'tests/software_plan_switch_replay.php'
+      - 'tests/software_plan_switch_storage_native.php'
+      - 'tests/software_plan_switch_setup_native.php'
+      - 'site/database/schema/software_plan_switch_validate.php'
+      - 'site/database/migrations/software_plan_switch_migrate.php'
+      - 'foundation/software/**'
+      - 'site/includes/foundation/software/**'
+      - 'site/install/inventory.generated.php'
+      - 'tools/build.py'
       - 'tests/software_license_master_intent_native.php'
       - 'tests/software_license_master_intent_contract.php'
       - 'tests/software_license_wizard_contract.php'
@@ -83,10 +105,52 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring
+      - name: Verify policy-explicit software plan switching contract
+        run: |
+          mkdir -p qa
+          cmp foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php
+          sha256sum foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php tests/software_plan_switch_contract.php > qa/software-plan-switch-contract-source.sha256
+          php tests/software_plan_switch_contract.php 2>&1 | tee qa/software-plan-switch-contract.log
+      - name: Verify additional plan switching transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          php tests/software_plan_switch_transition_regression.php 2>&1 | tee qa/software-plan-switch-transition.log
+          php -n tests/software_plan_switch_transition_regression.php 2>&1 | tee qa/software-plan-switch-transition-minimal.log
+          sha256sum tests/software_plan_switch_transition_regression.php > qa/software-plan-switch-transition-source.sha256
+      - name: Verify portable plan switch history replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp foundation/software/PlanSwitchReplay.php site/includes/foundation/software/PlanSwitchReplay.php
+          php -l foundation/software/PlanSwitchReplay.php
+          php tests/software_plan_switch_replay.php 2>&1 | tee qa/software-plan-switch-replay.log
+          php -n tests/software_plan_switch_replay.php 2>&1 | tee qa/software-plan-switch-replay-minimal.log
+          sha256sum foundation/software/PlanSwitchReplay.php site/includes/foundation/software/PlanSwitchReplay.php tests/software_plan_switch_replay.php > qa/software-plan-switch-replay-source.sha256
+      - name: Verify disposable plan switch storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php
+          php -l foundation/software/PlanSwitchStore.php
+          php -l site/database/schema/software_plan_switch_validate.php
+          php -l site/database/migrations/software_plan_switch_migrate.php
+          php tests/software_plan_switch_storage_native.php 2>&1 | tee qa/software-plan-switch-storage.log
+          sha256sum foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_storage_native.php site/database/schema/software_plan_switch_validate.php site/database/migrations/software_plan_switch_migrate.php > qa/software-plan-switch-storage-source.sha256
       - name: Write isolated test-only config
         run: |
           mkdir -p test-runtime/software-private qa
           php -r '$storage=realpath("test-runtime/software-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>"cwp_test","user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"swci_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Verify installed plan switch setup authority and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l tests/software_plan_switch_setup_native.php
+          php -l site/app/licenses/software_plan_switch_client.php
+          php -l site/app/licenses/software_plan_switch_owner.php
+          php tests/software_plan_switch_setup_native.php 2>&1 | tee qa/software-plan-switch-setup.log
+          sha256sum tests/software_plan_switch_setup_native.php site/database/migrations/software_plan_switch_migrate.php site/app/licenses/software_plan_switch_client.php site/app/licenses/software_plan_switch_owner.php > qa/software-plan-switch-setup-source.sha256
       - name: Run full software commerce native suite
         shell: bash
         run: |
@@ -104,7 +168,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: software-commerce-native-${{ github.run_id }}
-          path: qa/software-commerce-native*
+          path: |
+            qa/software-commerce-native*
+            qa/software-plan-switch-*
           if-no-files-found: error
           retention-days: 14
       - name: Verify shipping source remained unchanged
