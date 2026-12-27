@@ -815,6 +815,44 @@ try{
     $sealed=payments_seal('sandbox',$sandboxCredentials);
     query('INSERT INTO '.table('payment_gateways').' (environment,credentials,revision,validation,updated_at) VALUES (?,?,?,?,?)',
         ['sandbox',$sealed,1,'authenticated',gmdate('Y-m-d H:i:s')]);
+    $previousHttps=$_SERVER['HTTPS']??null;
+    $_SERVER['HTTPS']='on';
+    $renderReports=static function():string{
+        ob_start();
+        try{require CWP_CODE_ROOT.'/admin/views/studio/software_switch.php';return ob_get_contents();}
+        finally{ob_end_clean();}
+    };
+    $formHtml=$renderReports();
+    $projection=software_plan_switch_sandbox_public_context(1);
+    pss_ok('Portal sandbox form offers an explicit merchant pin without rendering credentials',
+        $projection===['revision'=>1,'account_sha256'=>hash('sha256','sandbox|synthetic_ps_sandbox')]
+        &&str_contains($formHtml,'value="software_switch_sandbox_bind"')
+        &&str_contains($formHtml,$projection['account_sha256'])
+        &&!str_contains($formHtml,$sandboxCredentials['api_login_id'])&&!str_contains($formHtml,$sandboxCredentials['transaction_key'])
+        &&!str_contains($formHtml,$sealed));
+    $pinPortal=static fn(string $account):array=>software_plan_switch_portal_sandbox_bind(
+        $portal->id,1,$portal->quoteHash(),$held['reservation']['attempt_id'],1,$account);
+    pss_refuse('Changed account fingerprint blocks portal sandbox binding',fn()=>$pinPortal(str_repeat('0',64)),
+        'The sandbox merchant changed. Review the account again.');
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot expose sandbox account projection',fn()=>software_plan_switch_sandbox_public_context(1),
+        'Your account does not have access to this action.');
+    pss_session(1);
+    $portalPin=$pinPortal($projection['account_sha256']);
+    pss_ok('Portal pins the exact authenticated sandbox to the retained held attempt',
+        $portalPin['revision']===7&&$portalPin['sandbox_binding']['invoice_id']===$held['held_invoice']['invoice_id']
+        &&$portalPin['sandbox_binding']['attempt_id']===$held['reservation']['attempt_id']);
+    pss_refuse('A bound portal invoice cannot switch merchants',fn()=>$pinPortal($projection['account_sha256']),
+        'Review the current unbound held invoice.');
+    $formHtml=$renderReports();
+    pss_ok('Reporting screen renders the bound invoice and customer without any checkout control',
+        str_contains($formHtml,'value="software_switch_sandbox_report"')&&str_contains($formHtml,$portalPin['sandbox_binding']['merchant_reference'])
+        &&str_contains($formHtml,$portalPin['sandbox_binding']['customer_reference'])&&!str_contains($formHtml,'createTransactionRequest'));
+    $_SERVER['HTTPS']='off';
+    $insecure=$renderReports();
+    pss_ok('Plain HTTP never offers a sandbox transaction input',
+        !str_contains($insecure,'value="software_switch_sandbox_report"')&&!str_contains($insecure,'value="software_switch_sandbox_bind"'));
+    if($previousHttps===null)unset($_SERVER['HTTPS']);else $_SERVER['HTTPS']=$previousHttps;
     $bindSandbox=static fn(int $gatewayRevision=1,int $client=1):array=>software_plan_switch_owner_payment_bind_sandbox(
         $first->id,$client,6,$first->quoteHash(),1,$firstReview['review_hash'],$identity['attempt_id'],$gatewayRevision);
     pss_refuse('Wrong gateway revision cannot bind sandbox readback',fn()=>$bindSandbox(2),
@@ -870,6 +908,28 @@ try{
         &&$proof['invoice_id']===$heldInvoice['invoice_id']&&$proof['transaction_status']==='settledSuccessfully'
         &&$proof['settlement_authorized']===false&&!str_contains(json_encode($proof,JSON_THROW_ON_ERROR),$transaction)
         &&$status()['payment_evidence']===null&&cwp_test_authority_snapshot()===$beforeRead);
+    $auditRead=static fn():array=>software_plan_switch_owner_sandbox_readback(
+        $first->id,1,$first->quoteHash(),$identity['attempt_id'],$transaction,'',$transport,true);
+    $calls=[];
+    $audited=$auditRead();
+    $auditedAgain=$auditRead();
+    $matches=all('SELECT detail FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.fixture_match']);
+    pss_ok('Repeated reporting is read only at the gateway with one redacted fixture observation',
+        $calls===['getMerchantDetailsRequest','getTransactionDetailsRequest','getMerchantDetailsRequest','getTransactionDetailsRequest']
+        &&$audited===$proof&&$auditedAgain===$proof&&count($matches)===1
+        &&$matches[0]['detail']==='Attempt '.$identity['attempt_id'].' binding '.$sandboxBinding['sha256'].' proof '.$proof['sha256']
+        &&!str_contains($matches[0]['detail'],$transaction)&&!str_contains($matches[0]['detail'],$sandboxCredentials['api_login_id'])
+        &&!one('SELECT id FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.sandbox_match'])
+        &&$status()['payment_evidence']===null&&$status()['state']===PlanSwitch::PAYMENT_PENDING);
+    $changedAfterReport=cwp_test_authority_snapshot();
+    $touched=[];
+    foreach($beforeRead['tables'] as $name=>$value)if($changedAfterReport['tables'][$name]!==$value)$touched[]=$name;
+    pss_ok('Only the audit changed on a recorded sandbox match',
+        $touched===[$prefix.'audit']&&$beforeRead['files']===$changedAfterReport['files']);
+    $wrongTx=static fn():array=>software_plan_switch_owner_sandbox_readback(
+        $portal->id,1,$portal->quoteHash(),$held['reservation']['attempt_id'],$transaction,'',$transport,true);
+    pss_refuse('A report for another attempt cannot create a match',$wrongTx,
+        'Sandbox transaction is not an exact settled readback for this held invoice.');
     foreach([
         ['transactionStatus','capturedPendingSettlement'],['transId','910000124'],['responseCode',2],
         ['authAmount','199.99'],['settleAmount','200.01'],['currencyCode','EUR'],

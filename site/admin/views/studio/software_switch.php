@@ -86,7 +86,22 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
 <?php endif;
     $held=all('SELECT i.switch_id,i.client_id,i.attempt_id,s.quote_hash FROM '.table('software_plan_switch_invoices').' i JOIN '
         .table('software_plan_switches')." s ON s.switch_id=i.switch_id AND s.client_id=i.client_id WHERE s.state IN ('payment-pending','payment-review') ORDER BY i.client_id,i.switch_id");
-    if($held): ?><h3>Invoices awaiting reconciliation</h3>
+    if($held):
+        $sandbox=null;
+        if(https_request()&&setting('software_gateway_mode')==='sandbox'){
+            require_once CWP_CODE_ROOT.'/app/billing/payments.php';
+            try{
+                if(payments_ready()){
+                    $gateway=payments_gateway('sandbox');
+                    if($gateway['validation']==='authenticated'){
+                        $sandbox=software_plan_switch_sandbox_public_context((int)$gateway['revision']);
+                    }
+                }
+            }catch(Throwable $failure){
+                report_error($failure);
+            }
+        }
+        ?><h3>Invoices awaiting reconciliation</h3>
 <?php foreach($held as $item):
     try{
         $record=software_plan_switch_owner_payment_status($item['switch_id'],(int)$item['client_id'],$item['quote_hash'],$item['attempt_id']);
@@ -100,7 +115,42 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
 <details><summary>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
 <p>Quote <?=esc($item['switch_id'])?>. No payment or license change is authorized by this record.</p>
 <p>Invoice <code><?=esc(chunk_split($invoice['invoice_id'],16,' '))?></code></p>
-<p>Attempt <code><?=esc(chunk_split($invoice['attempt_id'],16,' '))?></code></p></details>
+<p>Attempt <code><?=esc(chunk_split($invoice['attempt_id'],16,' '))?></code></p>
+<?php
+    $pin=$record['sandbox_binding'];
+    $original=$record['reservation']['actor']==='owner:'.(int)$owner['id'];
+    $identity=static function()use($item):void{
+        studio_hidden('customer_id',$item['client_id']);
+        foreach(['switch_id','quote_hash','attempt_id'] as $name)studio_hidden($name,$item[$name]);
+    };
+    if($pin):
+        $last=one('SELECT created_at FROM '.table('audit').' WHERE action=? AND detail LIKE ? ORDER BY id DESC LIMIT 1',
+            ['license.software.plan_switch.sandbox_match','Attempt '.$item['attempt_id'].' binding '.$pin['sha256'].' proof %']);
+?>
+<h4>Sandbox reporting only</h4>
+<p>Invoice reference <code><?=esc($pin['merchant_reference'])?></code> &middot; Customer <code><?=esc($pin['customer_reference'])?></code>
+ &middot; Gateway revision <?=(int)$pin['gateway_revision']?></p>
+<?php if($last): ?><p>Last recorded sandbox match <?=esc($last['created_at'])?> UTC. Historical observation only. No payment or entitlement was approved.</p><?php endif; ?>
+<?php endif; ?>
+<?php if(!$original): ?><p>Only the owner who reserved this attempt can check sandbox reports.</p>
+<?php elseif(!https_request()): ?><p>Sandbox reporting requires HTTPS. The invoice stays on hold.</p>
+<?php elseif(!$sandbox): ?><p>Configure and authenticate an Authorize.net sandbox account in Payments and select sandbox mode for software.</p>
+<?php elseif(!$pin&&$record['revision']===6&&$record['state']==='payment-pending'): ?>
+<h4>Restrict this attempt to sandbox reporting</h4>
+<p>Gateway revision <?=$sandbox['revision']?> &middot; Account fingerprint <code><?=esc(substr($sandbox['account_sha256'],0,16))?></code></p>
+<p>This permanent choice prevents this attempt from ever settling a real plan change. Use only for approved sandbox testing.</p>
+<form method="post"><?php admin_action('software_switch_sandbox_bind');$identity();
+studio_hidden('gateway_revision',$sandbox['revision']);studio_hidden('account_sha256',$sandbox['account_sha256']);
+admin_check('confirm','Restrict this exact held attempt to the displayed sandbox account.',false); ?>
+<button class="btn outline">Bind sandbox account</button></form>
+<?php elseif($pin&&$pin['gateway_revision']===$sandbox['revision']&&hash_equals($pin['account_sha256'],$sandbox['account_sha256'])): ?>
+<p>Check an existing sandbox transaction. This reads the merchant and transaction reports only. It cannot submit or retry a charge.</p>
+<form method="post"><?php admin_action('software_switch_sandbox_report');$identity(); ?>
+<label>Sandbox transaction ID<input type="text" name="transaction_id" inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20" required autocomplete="off"></label>
+<?php admin_check('confirm','Check this sandbox report and retain a redacted match in the audit log.',false); ?>
+<button class="btn outline">Check sandbox settlement</button></form>
+<?php else: ?><p>Account or attempt changed. Preserve the original hold for reconciliation.</p><?php endif; ?>
+</details>
 <?php endforeach;endif;endif; ?>
 <?php $open=all('SELECT switch_id,client_id,revision,quote_hash,state FROM '.table('software_plan_switches')
     ." WHERE state IN ('quoted','accepted') ORDER BY client_id,switch_id");

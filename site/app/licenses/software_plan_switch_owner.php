@@ -175,18 +175,36 @@ function software_plan_switch_portal_invoice(string $id,int $clientId,string $ha
     return software_plan_switch_owner_payment_admit($id,$clientId,2,$hash,null,$reviewHash,$commit,null,false,false,null,$commit);
 }
 
+/** Only the original owner can select sandbox reporting for a reviewed portal hold.
+ * The merchant pin cannot be repurposed as evidence of a production payment.
+ */
+function software_plan_switch_portal_sandbox_bind(string $id,int $clientId,string $hash,string $attempt,
+    int $gatewayRevision,string $account):array{
+    if(PHP_SAPI!=='cli'&&!https_request())throw new AdminCorrectiveException('Sandbox reporting requires HTTPS.');
+    if(!preg_match('/^[a-f0-9]{64}$/D',$account))throw new InvalidArgumentException('Review the current sandbox account.');
+    $status=software_plan_switch_owner_payment_status($id,$clientId,$hash,$attempt);
+    if($status['revision']!==6||!$status['held_invoice']||$status['sandbox_binding']!==null){
+        throw new AdminCorrectiveException('Review the current unbound held invoice.');
+    }
+    return software_plan_switch_owner_payment_admit($id,$clientId,6,$hash,null,$status['reservation']['review_hash'],
+        false,$attempt,false,false,$gatewayRevision,null,$account);
+}
+
 /** Internal transaction boundary shared by review, reservation, claim, billing hold and invoice. */
 function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $revision,string $hash,
-    ?int $catalogRevision,?string $expectedReviewHash,bool $reserve,?string $claimAttemptId=null,bool $holdBilling=false,bool $bindInvoice=false,?int $sandboxRevision=null,?bool $portalInvoice=null):array{
+    ?int $catalogRevision,?string $expectedReviewHash,bool $reserve,?string $claimAttemptId=null,bool $holdBilling=false,bool $bindInvoice=false,?int $sandboxRevision=null,?bool $portalInvoice=null,?string $portalAccount=null):array{
+    if($portalAccount!==null&&($sandboxRevision===null||$portalInvoice!==null)){
+        throw new InvalidArgumentException('Sandbox reporting requires an exact merchant binding.');
+    }
     if($portalInvoice!==null&&($revision!==2||$claimAttemptId!==null||$holdBilling||$bindInvoice||$sandboxRevision!==null
         ||$reserve!==$portalInvoice||$reserve!==($expectedReviewHash!==null))){
         throw new InvalidArgumentException('Review the accepted quote before preparing a held invoice.');
     }
     // Keep the single-step service and the portal path on the same checks.
     $step=static function(int $revision,bool $reserve,?string $claimAttemptId,bool $holdBilling,bool $bindInvoice)
-        use($id,$clientId,$hash,$catalogRevision,$expectedReviewHash,$sandboxRevision,$portalInvoice):array{
+        use($id,$clientId,$hash,$catalogRevision,$expectedReviewHash,$sandboxRevision,$portalInvoice,$portalAccount):array{
         $claim=$claimAttemptId!==null;$bindSandbox=$sandboxRevision!==null;
-        if($clientId<1||$revision!==($bindSandbox?6:($bindInvoice?5:($holdBilling?4:($claim?3:2))))||(($holdBilling||$bindInvoice||$bindSandbox)&&!$claim)||((int)$holdBilling+(int)$bindInvoice+(int)$bindSandbox>1)||($bindSandbox&&$sandboxRevision<1)||($portalInvoice===null&&$catalogRevision<1)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
+        if($clientId<1||$revision!==($bindSandbox?6:($bindInvoice?5:($holdBilling?4:($claim?3:2))))||(($holdBilling||$bindInvoice||$bindSandbox)&&!$claim)||((int)$holdBilling+(int)$bindInvoice+(int)$bindSandbox>1)||($bindSandbox&&$sandboxRevision<1)||($portalInvoice===null&&$portalAccount===null&&$catalogRevision<1)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
             ||($claim&&($reserve||!preg_match('/^[a-f0-9]{64}$/D',$claimAttemptId)))||(($reserve||$claim)&&$expectedReviewHash===null)||($expectedReviewHash!==null&&!preg_match('/^[a-f0-9]{64}$/D',$expectedReviewHash))){
             throw new InvalidArgumentException('Review the exact accepted plan switch before preparing payment.');
         }
@@ -262,7 +280,7 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         }
         if($binding['source']!==$switch->source)throw new RuntimeException('The source license changed; request a new quote.');
         $target=$switch->target;
-        if($portalInvoice!==null){
+        if($portalInvoice!==null||$portalAccount!==null){
             $offer=software_plan_switch_portal_offer($switch,true);
             if(!$offer)throw new AdminCorrectiveException('The accepted terms are no longer current. Request a new quote.');
             $catalogRevision=(int)$offer[0]['revision'];
@@ -294,6 +312,9 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         }
         if($bindSandbox){
             $context=software_plan_switch_sandbox_context($sandboxRevision);
+            if($portalAccount!==null&&!hash_equals($context['account_sha256'],$portalAccount)){
+                throw new AdminCorrectiveException('The sandbox merchant changed. Review the account again.');
+            }
             software_plan_switch_sandbox_reference_assert($heldInvoice);
             $switch->bindSandboxReadback($claimAttemptId,$context['account_sha256'],$sandboxRevision,
                 'owner:'.(int)$owner['id'],gmdate('Y-m-d\TH:i:s\Z'));
@@ -402,6 +423,18 @@ function software_plan_switch_owner_payment_status(string $id,int $clientId,stri
     }));
 }
 
+/** Redacted owner projection. Never copy credentials into the form or session. */
+function software_plan_switch_sandbox_public_context(int $revision):array{
+    return staff_locked(fn()=>staff_transaction(static function()use($revision):array{
+        if(support_current()||array_key_exists('support',$_GET)||staff_owner('')['role']!=='owner'){
+            throw new AdminCorrectiveException('Leave support and sign in as owner.');
+        }
+        staff_require('catalog.manage');
+        $gateway=software_plan_switch_sandbox_context($revision);
+        return ['revision'=>$gateway['revision'],'account_sha256'=>$gateway['account_sha256']];
+    }));
+}
+
 /** Server-side context only; never include credentials in journal, output or audit. */
 function software_plan_switch_sandbox_context(int $expectedRevision):array{
     require_once CWP_CODE_ROOT.'/app/billing/payments.php';
@@ -433,7 +466,7 @@ function software_plan_switch_sandbox_reference_assert(array $invoice):void{
 }
 
 /** Pure redacted proof validation. This cannot mark an invoice or switch paid. */
-function software_plan_switch_sandbox_proof(array $binding,string $transactionId,?array $merchant,?array $details):array{
+function software_plan_switch_sandbox_proof(array $binding,#[SensitiveParameter]string $transactionId,#[SensitiveParameter]?array $merchant,#[SensitiveParameter]?array $details):array{
     require_once CWP_CODE_ROOT.'/app/billing/authorize.php';
     require_once CWP_CODE_ROOT.'/app/billing/authorize_net_contract.php';
     if(($binding['environment']??null)!=='sandbox'||($binding['currency']??null)!=='USD'
@@ -463,13 +496,15 @@ function software_plan_switch_sandbox_proof(array $binding,string $transactionId
 }
 
 /**
- * Read-only reporting from the bound sandbox account. The provider responses
+ * Read-only gateway reporting. Optional local audit retains only reference hashes.
+ * The provider responses
  * are never stored or returned. Reauthenticate and compare before/after
  * network reads; neither success nor failure authorizes payment, retry, grant
  * or subscription enrollment. The optional transport is CLI fixture-only.
  */
 function software_plan_switch_owner_sandbox_readback(string $id,int $clientId,string $hash,string $attemptId,
-    string $transactionId,#[SensitiveParameter]string $password,?callable $transport=null):array{
+    #[SensitiveParameter]string $transactionId,#[SensitiveParameter]string $password,?callable $transport=null,
+    bool $auditMatch=false):array{
     if($transport!==null&&PHP_SAPI!=='cli')throw new LogicException('Fixture transport is CLI-only.');
     if(PHP_SAPI!=='cli'&&!https_request())throw new RuntimeException('Sandbox readback requires HTTPS.');
     if(!preg_match('/^[1-9][0-9]{0,19}$/D',$transactionId))throw new InvalidArgumentException('Review the exact sandbox transaction ID.');
@@ -505,6 +540,39 @@ function software_plan_switch_owner_sandbox_readback(string $id,int $clientId,st
     $after=software_plan_switch_owner_payment_status($id,$clientId,$hash,$attemptId);
     if($after!==$before||$context()!==$initial){
         throw new RuntimeException('Plan switch or sandbox gateway changed during readback; review it again.');
+    }
+    if($auditMatch){
+        // Re-lock the exact record after network I/O. A match is only an observation,
+        // never a payment event. Keep simulated observations out of real audit results.
+        staff_locked(fn()=>staff_transaction(static function()use($before,$binding,$proof,$transport):void{
+            $owner=staff_owner('');
+            staff_require('catalog.manage');
+            if(support_current()||array_key_exists('support',$_GET)||$owner['role']!=='owner'
+                ||$binding['actor']!=='owner:'.(int)$owner['id']){
+                throw new AdminCorrectiveException('The original owner is required to record a sandbox observation.');
+            }
+            $id=$before['switch_id'];
+            $row=one('SELECT revision,state,quote_hash FROM '.table('software_plan_switches')
+                .' WHERE switch_id=? AND client_id=? FOR UPDATE',[$id,$binding['client_id']]);
+            $invoice=one('SELECT invoice_id,attempt_id,document_hash FROM '.table('software_plan_switch_invoices')
+                .' WHERE switch_id=? AND client_id=? FOR UPDATE',[$id,$binding['client_id']]);
+            $store=new PlanSwitchStore(db(),config()['db']['prefix']);
+            $switch=$store->load($id,$binding['client_id']);
+            if(!$row||!$invoice||!$switch||$row['state']!==$before['state']||(int)$row['revision']!==$before['revision']
+                ||$row['quote_hash']!==$before['quote_hash']||$switch->paymentSandboxBinding()!==$binding
+                ||$store->verifyHeldInvoice($switch)!==$before['held_invoice']
+                ||$invoice['attempt_id']!==$binding['attempt_id']||$invoice['invoice_id']!==$binding['invoice_id']
+                ||$invoice['document_hash']!==$binding['invoice_sha256']
+                ||software_plan_switch_sandbox_context($binding['gateway_revision'])['account_sha256']!==$binding['account_sha256']){
+                throw new AdminCorrectiveException('The held invoice or gateway changed during reporting.');
+            }
+            software_plan_switch_sandbox_reference_assert($before['held_invoice']);
+            $action=$transport===null?'software.plan_switch.sandbox_match':'software.plan_switch.fixture_match';
+            $detail='Attempt '.$binding['attempt_id'].' binding '.$binding['sha256'].' proof '.$proof['sha256'];
+            if(!one('SELECT id FROM '.table('audit').' WHERE action=? AND detail=? LIMIT 1',['license.'.$action,$detail])){
+                license_audit((int)$owner['id'],$action,$detail);
+            }
+        }));
     }
     return $proof;
 }

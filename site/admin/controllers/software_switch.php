@@ -95,6 +95,28 @@ function software_switch_admin_action(string $action):never{
         $data=$pending['data'];
         software_plan_switch_portal_invoice($data['switch_id'],$data['client_id'],$data['quote_hash'],$data['review_hash']);
         flash('One unpaid invoice is on hold. No payment was requested and no license changed.');
+    }elseif(in_array($action,['software_switch_sandbox_bind','software_switch_sandbox_report'],true)){
+        if(!https_request())throw new AdminCorrectiveException('Sandbox reporting requires HTTPS.');
+        if(!$confirmed)throw new InvalidArgumentException('Confirm the selected sandbox reporting action.');
+        $id=posted('switch_id',96);
+        $client=gint($_POST,'customer_id',1,9999999);
+        $hash=posted('quote_hash',64);
+        $attempt=posted('attempt_id',64);
+        if($action==='software_switch_sandbox_bind'){
+            software_plan_switch_portal_sandbox_bind($id,$client,$hash,$attempt,
+                gint($_POST,'gateway_revision',1,9999999),posted('account_sha256',64));
+            flash('This attempt is permanently restricted to sandbox reporting. No transaction was requested.');
+        }else{
+            if(!consume_rate('software-switch-report-'.(int)$owner['id'],15,3600)){
+                throw new AdminCorrectiveException('Reporting limit reached. Wait before checking another sandbox transaction.');
+            }
+            try{
+                software_plan_switch_owner_sandbox_readback($id,$client,$hash,$attempt,posted('transaction_id',20),'',null,true);
+            }catch(RuntimeException|InvalidArgumentException $e){
+                throw new AdminCorrectiveException('Sandbox settlement could not be verified. Check the bound account, invoice and transaction. Preserve the hold.');
+            }
+            flash('The sandbox settlement matched this held invoice. The observation was recorded. No real payment or license change was authorized.');
+        }
     }elseif($action==='software_switch_withdraw'){
         if(!$confirmed)throw new InvalidArgumentException('Confirm withdrawal of this exact unpaid quote.');
         software_plan_switch_owner_cancel(posted('switch_id',96),gint($_POST,'customer_id',1,9999999),
