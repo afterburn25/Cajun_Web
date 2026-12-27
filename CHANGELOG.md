@@ -1,3 +1,13 @@
+## 2026-12-05 — 1.28.0-beta.2 private staging preparation
+
+- Add the beta.2 administration design foundation with organized permission-filtered navigation, shared accessible fields, contextual help, readable typography and 44px interaction targets.
+- Add a generic software catalog overview that groups software, editions and enabled one-time/monthly/annual offers without exposing internal IDs or hardcoding product names, SKUs or prices.
+- Move the five-step software creation and six-step license creation workflows onto shared components while preserving exact draft, stale-token, policy, package, paid-through and internal-master safeguards.
+- Let an authorized owner create and select an active customer within license Step 4. The exact wizard token and step are bound before the locked audited write; no login, invitation, email, notification, payment, license or provider operation is created.
+- Expand installed acceptance to include organized navigation, desktop/mobile open-help captures, stale customer-creation replay, duplicate rollback and exact outgoing-side-effect checks. Preserve 28 exact visual artifacts and exact-source workflow receipts.
+- Keep customer web packages free of repository workflows, tests and developer tools. FULL-PROJECT remains an explicitly labeled development/source archive.
+- This remains an unpublished owner-controlled staging candidate. Production deployment, public stable publication, live payments, provider provisioning and customer messaging are not authorized.
+
 ## 2026-12-02 — 1.28.0-beta.1 private staging preparation
 
 - Keep the Application evidence self-test synchronized with the eight-check browser orchestration contract: copy its `software_commerce_cases.py` source input into both disposable fixtures, require the exact eight-check report, preserve the intentional failing fixture and retain the sealed transcript/exit-status boundary.

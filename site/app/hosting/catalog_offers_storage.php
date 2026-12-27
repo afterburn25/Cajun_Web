@@ -30,7 +30,7 @@ function hosting_catalog_integer(mixed $value,int $max=PHP_INT_MAX): int {
     if (!is_string($value) || !preg_match('/\A(?:0|[1-9][0-9]*)\z/',$value) || strlen($value)>strlen((string)$max) || (strlen($value)===strlen((string)$max)&&strcmp($value,(string)$max)>0)) throw new RuntimeException('Hosting catalog numeric history is inconsistent.');
     return (int)$value;
 }
-function hosting_catalog_recovery(): never { throw new RuntimeException('Hosting offer history needs recovery. Restore its original tables, settings and audit records.'); }
+function hosting_catalog_recovery(): never { throw new AdminCorrectiveException('Hosting offer history needs recovery. Restore its original tables, settings and audit records.'); }
 
 function hosting_catalog_validate_schema(string $name,string $sql): void {
     $expected=hosting_catalog_indexes($name);$unique=[];

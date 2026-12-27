@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = (ROOT / "site/app/projects/progress.php").read_text(encoding="utf-8")
 FORMS = (ROOT / "site/app/projects/progress_forms.php").read_text(encoding="utf-8")
 LAYOUT = (ROOT / "site/includes/layout/project_progress.php").read_text(encoding="utf-8")
+ERRORS = (ROOT / "site/includes/errors.php").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/project-progress.yml").read_text(encoding="utf-8")
 
 
@@ -87,7 +88,8 @@ try:
         "Support history cannot fall back to client identity and must retain the scoped audit",
         "support_check($support,false)" in client
         and "if(!$ctx)return null" in client
-        and "if($view===null)throw new RuntimeException" in client
+        and "if($view===null)throw new AdminCorrectiveException" in client
+        and "final class AdminCorrectiveException extends RuntimeException" in ERRORS
         and "A current scoped support session is required." in client
         and "Current support access to this project is required." in client
         and "support_audit($ctx['session'],'project.progress','project'" in client,
@@ -128,6 +130,17 @@ try:
         and "mariadb:10.11" in WORKFLOW
         and "mysql:8.4" in WORKFLOW
         and "php tests/project_progress_native.php" in WORKFLOW,
+    )
+    check(
+        "Hosted workflow tracks and lints the corrective-exception dependency in both phases",
+        WORKFLOW.count("      - 'site/includes/errors.php'\n") == 2
+        and WORKFLOW.count("site/includes/errors.php site/app/projects/progress.php") == 1
+        and WORKFLOW.count("php -l site/includes/errors.php") == 1,
+    )
+    check(
+        "Failure evidence retains every available native report and fails closed when none exist",
+        "path: qa/project-progress-*-results.json\n"
+        "          if-no-files-found: error" in WORKFLOW,
     )
     check(
         "Pure form evidence runs with default and no-ini PHP",

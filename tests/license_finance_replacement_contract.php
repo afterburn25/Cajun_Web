@@ -3,6 +3,7 @@
 declare(strict_types=1);
 define('CWP_BOOT',true);
 define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
 require CWP_CODE_ROOT.'/app/licenses/financing_offers.php';
 require_once CWP_CODE_ROOT.'/app/billing/finance_authorize_net.php';
 $offer=str_repeat('a',32);

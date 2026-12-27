@@ -24,4 +24,8 @@ def validate(root):
             if old.returncode==0:raise AssertionError('Unexpected preexisting account path: '+path)
         elif old.returncode or hashlib.sha256(old.stdout).hexdigest()!=row['before']:raise AssertionError('Account predecessor differs: '+path)
     return BASE
+if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
 if __name__=='__main__':validate(Path(__file__).resolve().parents[1]);print('Exact six-path account integration verified; previous ticket and proposal layers retained.')

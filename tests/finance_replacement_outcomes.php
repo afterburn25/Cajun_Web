@@ -2,7 +2,10 @@
 /** Exact orchestration functions with strict synthetic dependencies; no SQL or gateway contact. */
 declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(2);
-$source=file_get_contents(__DIR__.'/../site/app/billing/finance_subscription.php');if(!$source)exit(2);
+define('CWP_BOOT',true);
+define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
+$source=file_get_contents(CWP_CODE_ROOT.'/app/billing/finance_subscription.php');if(!$source)exit(2);
 $functions=['license_finance_subscription_replacement_reserve','license_finance_subscription_replacement_review','license_finance_subscription_replacement_declined','license_finance_subscription_reenroll_opaque'];
 $hashes=[];$bodies=[];
 foreach($functions as $name){

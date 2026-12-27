@@ -32,11 +32,11 @@ function mail_connections_messages(): array {
 function mail_connections_message(string $code): string {return mail_connections_messages()[$code]??'No final connection result was recorded. You can retry after the cooldown.';}
 function mail_connections_authority(string $id,int $revision,string $target,#[\SensitiveParameter] ?string $password=null): array {
     $actor=$password===null?mail_accounts_manager():mail_accounts_owner($password);
-    if(!mail_connections_ready())throw new RuntimeException('An owner must prepare connection checks first.');
+    if(!mail_connections_ready())throw new AdminCorrectiveException('An owner must prepare connection checks first.');
     if(!in_array($target,['imap','smtp'],true))throw new InvalidArgumentException('Choose incoming or outgoing mail.');
     $row=mail_accounts_load($id);
-    if($revision<1 || (int)$row['revision']!==$revision)throw new RuntimeException('This email account changed. Reload before testing its saved settings.');
-    if(!mail_accounts_can($target==='imap'?'mail.read':'mail.send',$id))throw new RuntimeException('Enable this account and your current matching mailbox assignment before testing.');
+    if($revision<1 || (int)$row['revision']!==$revision)throw new AdminCorrectiveException('This email account changed. Reload before testing its saved settings.');
+    if(!mail_accounts_can($target==='imap'?'mail.read':'mail.send',$id))throw new AdminCorrectiveException('Enable this account and your current matching mailbox assignment before testing.');
     return [$actor,$row];
 }
 /** Internal boundary: caller must already hold the staff lock and enforce current authority. */
@@ -62,8 +62,8 @@ function mail_connections_check(string $id,int $revision,string $target,#[\Sensi
         try {EndpointPolicy::host($row[$target.'_host']);EndpointPolicy::port($target,(int)$row[$target.'_port'],$row[$target.'_encryption']);}
         catch(InvalidArgumentException) {throw new InvalidArgumentException('Connection checks require a public server hostname and IMAP 993/TLS or 143/STARTTLS, or SMTP 465/TLS or 587/STARTTLS. Edit and save settings first.');}
         $now=time();
-        if(one('SELECT id FROM '.table('mail_connection_checks').' WHERE account_id=? AND target=? AND started_epoch>? LIMIT 1',[$id,$target,$now-30]))throw new RuntimeException('Wait 30 seconds between checks of this connection.');
-        if((int)query('SELECT COUNT(*) FROM '.table('mail_connection_checks').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=20)throw new RuntimeException('Connection-check limit reached. Try again later.');
+        if(one('SELECT id FROM '.table('mail_connection_checks').' WHERE account_id=? AND target=? AND started_epoch>? LIMIT 1',[$id,$target,$now-30]))throw new AdminCorrectiveException('Wait 30 seconds between checks of this connection.');
+        if((int)query('SELECT COUNT(*) FROM '.table('mail_connection_checks').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=20)throw new AdminCorrectiveException('Connection-check limit reached. Try again later.');
         $started=['id'=>bin2hex(random_bytes(16)),'account_id'=>$id,'account_revision'=>$revision,'target'=>$target,'actor_id'=>(int)$actor['id'],'started_at'=>gmdate('Y-m-d H:i:s',$now),'started_epoch'=>$now];
         query('INSERT INTO '.table('mail_connection_checks').' (id,account_id,account_revision,target,actor_id,started_at,started_epoch) VALUES (?,?,?,?,?,?,?)',array_values($started));
         mail_accounts_audit((int)$actor['id'],'check_started','Check '.$started['id'].' '.$target.' account '.$id.' revision '.$revision);

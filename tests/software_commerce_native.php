@@ -77,32 +77,34 @@ try{
     swok(software_grant_verdict(['id'=>999,'is_active'=>1,'is_master'=>0],'legacy.example.com'),
         'Pre-commerce install preserves legacy v3 validation');
     software_commerce_prepare($password);
-    swok(software_commerce_ready(),'Owner preparation creates new v3 storage');
+    swok(software_commerce_ready(),'Owner preparation creates new v4 storage');
     swok(software_commerce_table_present('software_product_policies')
         &&software_commerce_column_present('software_entitlements','updates_until')
         &&software_commerce_column_present('software_entitlements','max_installations')
+        &&software_commerce_column_present('software_entitlements','max_activations')
         &&software_commerce_column_present('software_entitlements','policy_revision')
+        &&software_commerce_column_present('software_entitlements','edition_rules')
         &&software_commerce_column_present('software_assets','released_at')
         &&software_commerce_index_present('software_assets','release_lookup'),
-        'Fresh v3 storage includes product policy, entitlement snapshots and immutable release metadata');
+        'Fresh v4 storage includes product policy, entitlement snapshots, activation rules and immutable release metadata');
     $repairAssetTable=chr(96).config()['db']['prefix'].'software_assets'.chr(96);
     db()->exec('ALTER TABLE '.$repairAssetTable.' DROP INDEX release_lookup, DROP COLUMN released_at');
-    swok(!software_commerce_ready(),'V3 marker alone does not report ready when release metadata is incomplete');
+    swok(!software_commerce_ready(),'V4 marker alone does not report ready when release metadata is incomplete');
     software_commerce_prepare($password);
     swok(software_commerce_ready()
         &&software_commerce_column_present('software_assets','released_at')
         &&software_commerce_index_present('software_assets','release_lookup'),
-        'Owner preparation repairs incomplete v3 release metadata additively');
+        'Owner preparation repairs incomplete v4 release metadata additively');
 
     $v3Schema=software_commerce_schema(config()['db']['prefix']);
     db()->exec('DROP TABLE '.chr(96).config()['db']['prefix'].'software_payment_disputes'.chr(96));
     swok(!software_commerce_ready(),
-        'V3 readiness fails closed when a non-core commerce history table is missing');
+        'V4 readiness fails closed when a non-core commerce history table is missing');
     swdenied(fn()=>software_commerce_prepare($password),
-        'Owner preparation refuses to silently recreate a missing established v3 history table');
+        'Owner preparation refuses to silently recreate a missing established v4 history table');
     db()->exec($v3Schema['software_payment_disputes']);
     swok(software_commerce_ready(),
-        'V3 readiness returns only after the complete commerce table set is restored');
+        'V4 readiness returns only after the complete commerce table set is restored');
 
     save_setting('software_commerce_version','');
     swdenied(fn()=>software_grant_verdict(['id'=>999,'is_active'=>1,'is_master'=>0],'legacy.example.com'),
@@ -124,19 +126,19 @@ try{
     db()->exec('ALTER TABLE '.$assetTable.' DROP INDEX release_lookup, DROP COLUMN released_at');
     save_setting('software_commerce_version','1');
     software_commerce_prepare($password);
-    swok(software_commerce_ready(),'Published branch v1 storage upgrades additively to v3');
+    swok(software_commerce_ready(),'Published branch v1 storage upgrades additively to v4');
     swok(software_commerce_table_present('software_charge_attempts')
         &&software_commerce_table_present('software_payment_reversals')
         &&software_commerce_table_present('software_payment_disputes')
         &&software_commerce_table_present('software_product_policies'),
-        'V1 to v3 upgrade restores payment review and software policy tables');
+        'V1 to v4 upgrade restores payment review and software policy tables');
     foreach(['purpose','updates_until','max_installations','policy_revision'] as $column){
         swok(software_commerce_column_present('software_entitlements',$column),
-            'V1 to v3 upgrade adds entitlement column '.$column);
+            'V1 to v4 upgrade adds entitlement column '.$column);
     }
     swok(software_commerce_column_present('software_assets','released_at')
         &&software_commerce_index_present('software_assets','release_lookup'),
-        'V1 to v3 upgrade adds immutable release timestamp metadata');
+        'V1 to v4 upgrade adds immutable release timestamp metadata');
 
     $migrateKey=license_create(1,'SOFTWARE-MIGRATE',1,false,null);
     $migrateLicense=(int)one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$migrateKey])['id'];
@@ -151,21 +153,47 @@ try{
     db()->exec('ALTER TABLE '.$assetTable.' DROP INDEX release_lookup, DROP COLUMN released_at');
     save_setting('software_commerce_version','2');
     software_commerce_prepare($password);
-    swok(software_commerce_ready(),'Published branch v2 storage upgrades additively to v3');
+    swok(software_commerce_ready(),'Published branch v2 storage upgrades additively to v4');
     swok(software_commerce_table_present('software_product_policies')
         &&software_commerce_column_present('software_entitlements','updates_until')
         &&software_commerce_column_present('software_entitlements','max_installations')
         &&software_commerce_column_present('software_entitlements','policy_revision')
         &&software_commerce_column_present('software_assets','released_at')
         &&software_commerce_index_present('software_assets','release_lookup'),
-        'V2 to v3 upgrade adds product policy, entitlement snapshots and immutable release metadata');
+        'V2 to v4 upgrade adds product policy, entitlement snapshots and immutable release metadata');
     $migratedRights=one('SELECT updates_until,max_installations,policy_revision FROM '.table('software_entitlements').' WHERE license_id=?',[$migrateLicense]);
     swok(($migratedRights['updates_until']??'')===$migrateExpiry
         &&(int)($migratedRights['max_installations']??0)===2
         &&(int)($migratedRights['policy_revision']??-1)===0,
         'V2 recurring entitlement keeps paid-through update access and legacy two-install defaults');
+    $beta1Retained=one('SELECT license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at FROM '.table('software_entitlements').' WHERE license_id=?',[$migrateLicense]);
+    $policyTable=chr(96).config()['db']['prefix'].'software_product_policies'.chr(96);
+    db()->exec('DROP TABLE '.$policyTable);
+    save_setting('software_commerce_version','3');
+    $missingPolicyPending=(string)setting('software_commerce_pending');
+    $missingPolicyAudits=(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn();
+    swdenied(fn()=>software_commerce_prepare($password),
+        'Private beta.1 v3 refuses a missing mandatory product-policy history table');
+    swok(setting('software_commerce_version')==='3'
+        &&setting('software_commerce_pending')===$missingPolicyPending
+        &&(int)query('SELECT COUNT(*) FROM '.table('audit'))->fetchColumn()===$missingPolicyAudits
+        &&!software_commerce_table_present('software_product_policies')
+        &&software_commerce_column_present('software_entitlements','max_activations')
+        &&software_commerce_column_present('software_entitlements','edition_rules'),
+        'Rejected v3 upgrade preserves marker, pending state, audit history and schema without empty policy recreation');
+    db()->exec($v3Schema['software_product_policies']);
+    db()->exec('ALTER TABLE '.$entitlementTable.' DROP COLUMN edition_rules, DROP COLUMN max_activations');
     software_commerce_prepare($password);
-    swok(software_commerce_ready(),'V3 preparation can be repeated safely');
+    $beta2Retained=one('SELECT license_type,licensee,expires_at,updates_until,max_installations,max_activations,policy_revision,edition_rules,issued_by,purpose,invoice_id,unit_number,created_at FROM '.table('software_entitlements').' WHERE license_id=?',[$migrateLicense]);
+    $beta2Comparable=$beta2Retained;unset($beta2Comparable['max_activations'],$beta2Comparable['edition_rules']);
+    swok(software_commerce_ready()&&setting('software_commerce_version')==='4'
+        &&software_commerce_column_present('software_entitlements','max_activations')
+        &&software_commerce_column_present('software_entitlements','edition_rules')
+        &&$beta2Retained['max_activations']===null&&$beta2Retained['edition_rules']===null
+        &&$beta2Comparable===$beta1Retained,
+        'Private beta.1 v3 storage upgrades to v4 with exact paid-through entitlement retention');
+    software_commerce_prepare($password);
+    swok(software_commerce_ready(),'V4 preparation can be repeated safely');
     swdenied(fn()=>cwp_test_owner_revoked(fn()=>software_commerce_prepare('')),'Software setup refuses revoked owner authority without stored changes');
 
     $softwareDraft=static fn(string $sku,string $title,string $term,string $status='draft'):array=>[
@@ -1380,6 +1408,77 @@ try{
     swok((int)query('SELECT COUNT(*) FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly])->fetchColumn()===0,
         'ARB enrollment reconciliation never fulfills software before the first verified charge');
 
+    // Exercise the exact settlement function through the existing synthetic gateway boundary.
+    // This customer has a finalized subscription and an issued, unpaid first invoice.
+    require_once __DIR__.'/software_commerce_authority_boundaries.php';
+    $holdAccount='423456780';
+    swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='billing_suspended',
+        'Suspended profile readback holds the finalized subscription');
+    $hold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $heldAt=$hold['billing_access_hold_at'];
+    swok(is_string($heldAt)&&software_subscription_access_suspended($hold),
+        'Readback records a dated access hold');
+    swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='already_linked'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt,
+        'Repeated readback preserves the original hold boundary');
+    $originalHoldAt=$heldAt;
+    // Model a migrated suspended subscription with no historical event time.
+    query('UPDATE '.table('software_subscriptions').' SET billing_access_hold_at=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='billing_suspended',
+        'Suspended readback dates an existing undated billing hold');
+    $hold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $heldAt=$hold['billing_access_hold_at'];
+    swok(is_string($heldAt)&&$heldAt>=$originalHoldAt&&software_subscription_access_suspended($hold)
+        &&software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='already_linked'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt,
+        'The first dated observation persists across subsequent suspended readbacks');
+    $boundary=new DateTimeImmutable($heldAt,new DateTimeZone('UTC'));
+    $settle=static function(string $id,DateTimeImmutable $paid,array $hold):string{
+        return SoftwareClientAuthority\software_subscription_settle(['messages'=>['resultCode'=>'Ok'],'transaction'=>[
+            'transId'=>$id,'transactionStatus'=>'settledSuccessfully','authAmount'=>number_format((int)$hold['amount_cents']/100,2,'.',''),
+            'submitTimeUTC'=>$paid->format('Y-m-d\\TH:i:s.u\\Z'),'subscription'=>['id'=>$hold['gateway_subscription_id']],
+            'order'=>['invoiceNumber'=>'CWP-'.$hold['invoice_id']],
+        ]],$id);
+    };
+    swok($settle('650009002',$boundary->modify('-1 second'),$hold)==='payment_recorded_hold'
+        &&software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]))
+        &&one('SELECT status FROM '.table('studio_invoices').' WHERE id=?',[$reconcileMonthly])['status']==='paid'
+        &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$reconcileMonthly])['attempts']===0,
+        'Older first payment is credited without releasing access or attempting delivery');
+    $before=one('SELECT expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly]);
+    swok($settle('650009003',$boundary,$hold)==='payment_recorded_hold'
+        &&$settle('650009003',$boundary,$hold)==='replay',
+        'A tied renewal retains the hold and replay does not credit it twice');
+    $renewal=one('SELECT invoice_id FROM '.table('software_subscription_receipts').' WHERE gateway_transaction_id=?',['650009003']);
+    swok(one('SELECT expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly])['expires_at']>$before['expires_at']
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$heldAt
+        &&!one('SELECT id FROM '.table('software_notices').' WHERE invoice_id=?',[$renewal['invoice_id']]),
+        'Held renewal extends paid-through entitlement without queuing an access notice');
+    query('INSERT INTO '.table('software_notices').' (invoice_id,client_id,status,created_at) VALUES (?,?,?,?)',
+        [$renewal['invoice_id'],1,'pending',$now]);
+    swok(!software_delivery_notice_send((int)$renewal['invoice_id'])
+        &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$renewal['invoice_id']])['attempts']===0,
+        'Retry of a queued renewal notice cannot send while the original subscription is held');
+    // The fixture disables transport. Scope the expected diagnostic to the new renewal.
+    $laterInvoice=(int)query('SELECT MAX(id) FROM '.table('studio_invoices'))->fetchColumn()+1;
+    swok(cwp_test_disabled_software_notice($laterInvoice,fn()=>$settle('650009004',$boundary->modify('+1 second'),$hold))==='renewal_recorded'
+        &&!software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])),
+        'A strictly later verified payment restores access and permits renewal delivery');
+
+    $event='net.authorize.customer.subscription.failed';
+    $eventId='evt-native-undated-failure';
+    swok(software_subscription_lifecycle_review($event,$holdAccount,$eventId,null)==='subscription_payment_failed',
+        'A failure notification without a usable event date suspends billing');
+    $beforeRetry=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $observed=$beforeRetry['billing_access_hold_at'];
+    swok(is_string($observed)&&software_subscription_access_suspended($beforeRetry)
+        &&!software_subscription_payment_can_clear_hold($beforeRetry,$now.'.000000')
+        &&!software_subscription_payment_can_clear_hold($beforeRetry,null),
+        'An undated gateway failure blocks older and undated payments at the observation boundary');
+    swok(software_subscription_lifecycle_review($event,$holdAccount,$eventId,null)==='replay'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])['billing_access_hold_at']===$observed,
+        'Undated notification replay preserves the observation boundary');
+
     $cancelledMonthly=software_order_place($buyer,$monthlyProduct,1,1,'monthly-cancelled.example.com',
         hash('sha256','monthly cancelled reconcile'),true);
     $cancelledInvoice=ledger_invoice($cancelledMonthly);
@@ -1401,6 +1500,22 @@ try{
         'ARB reconciliation keeps a suspended gateway subscription in owner review');
     swdenied(fn()=>software_subscription_reconcile_finalize($suspendedMonthly,'423456780','active',false,$password),
         'Gateway subscription id already linked to another invoice cannot be reused');
+    $pendingHold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$suspendedMonthly]);
+    $pendingAt=$pendingHold['billing_access_hold_at'];
+    swok(is_string($pendingAt)&&software_subscription_access_suspended($pendingHold)
+        &&software_subscription_reconcile_finalize($suspendedMonthly,'423456783','suspended',false,$password)==='review'
+        &&one('SELECT billing_access_hold_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$suspendedMonthly])['billing_access_hold_at']===$pendingAt,
+        'A suspended enrollment in review retains its dated hold across repeated readbacks');
+    $older=(new DateTimeImmutable($pendingAt,new DateTimeZone('UTC')))->modify('-1 second');
+    swok($settle('650009005',$older,$pendingHold)==='payment_recorded_hold'
+        &&$settle('650009005',$older,$pendingHold)==='replay',
+        'An earlier first payment on an unresolved enrollment receives exactly one credit');
+    $pendingAfter=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$suspendedMonthly]);
+    swok($pendingAfter['status']==='review'&&$pendingAfter['billing_access_hold_at']===$pendingAt
+        &&software_subscription_access_suspended($pendingAfter)
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=?',[$suspendedMonthly])->fetchColumn()===1
+        &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$suspendedMonthly])['attempts']===0,
+        'A held enrollment preserves review, credit history and an unattempted delivery notice');
 
     query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
         [$invoice,1,'123456789',1,(int)$payment['amount_cents'],'active',$now,$now]);

@@ -107,7 +107,7 @@ function domain_renewal_agreements_guard(ServiceSubscriptionDocument $doc,string
     $client=$doc->data()['client_id'];if($actor==='client:'.$client)service_plans_current_client($client);else{$staff=service_plans_owner();if($actor!=='staff:'.$staff['id'])throw new RuntimeException('Current renewal agreement actor is required.');}
     $history=domain_renewal_agreements_history_locked($row['request_id']);$offer=null;foreach($history['offers'] as $saved)if($saved['binding']->data()['agreement_id']===$id)$offer=$saved;if(!$offer||$offer['agreement']->fingerprint()!==$doc->fingerprint())throw new RuntimeException('Renewal agreement history changed.');
     if(in_array($command,['abandon','cancel','pause'],true))return;
-    if(!in_array($command,['consent','activate','resume'],true)||!is_string($reviewedBinding)||!hash_equals($offer['binding']->fingerprint(),$reviewedBinding))throw new RuntimeException('Review the linked renewal terms before this agreement action.');
+    if(!in_array($command,['consent','activate','resume'],true)||!is_string($reviewedBinding)||!hash_equals($offer['binding']->fingerprint(),$reviewedBinding))throw new AdminCorrectiveException('Review the linked renewal terms before this agreement action.');
     domain_renewal_agreements_current($history,$offer['binding'],$command==='consent');
 }
 /** Proposed generic hosting-offer hook, including old captured hosting forms. */

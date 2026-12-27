@@ -58,7 +58,7 @@ function mail_message_admin_render(string $error,#[\SensitiveParameter] ?array $
         $record=mail_accounts_projection($row);unset($row);
         if($result!==null) {
             [$current]=mail_message_authority($accountId,(int)$route['revision']);
-            if($result['account_id']!==$accountId||$result['actor_id']!==(int)$current['id']||$result['account_revision']!==(int)$route['revision']||$result['folder']!==$route['folder']||$result['uidvalidity']!==$route['uidvalidity']||$result['uid']!==$route['uid']||($result['notice_handle']??null)!==($route['notice']??null))throw new RuntimeException('Reload the current folder before viewing this message.');
+            if($result['account_id']!==$accountId||$result['actor_id']!==(int)$current['id']||$result['account_revision']!==(int)$route['revision']||$result['folder']!==$route['folder']||$result['uidvalidity']!==$route['uidvalidity']||$result['uid']!==$route['uid']||($result['notice_handle']??null)!==($route['notice']??null))throw new AdminCorrectiveException('Reload the current folder before viewing this message.');
         }
         $senderPage=max(1,min((int)($_GET['sender_page']??1),100000));$replySenders=[];$moreReplySenders=false;
         $mailCopyReady=mail_replies_ready()&&mail_drafts_ready();$mailCopyAllowed=false;

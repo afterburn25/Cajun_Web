@@ -27,7 +27,7 @@ function registration_drafts_target(int $id,?string $version=null):array {
 function registration_drafts_require():void {if(!registration_drafts_ready())throw new RuntimeException('The studio has not enabled private registration drafts yet.');}
 function registration_drafts_head(string $id,int $client):array {
     registration_drafts_id($id);$head=one('SELECT * FROM '.table('domain_registration_drafts').' WHERE id=? AND client_id=?',[$id,$client]);
-    if(!$head)throw new RuntimeException('Registration draft unavailable.');return $head;
+    if(!$head)throw new AdminCorrectiveException('Registration draft unavailable.');return $head;
 }
 /** Only call after current actor, target and global authenticated readiness checks. */
 function registration_drafts_open(array $row):RegistrationDraft {
@@ -55,7 +55,7 @@ function domain_registration_drafts_get(string $id,?int $clientId=null):array {
     return staff_locked(fn()=>staff_transaction(function()use($id,$clientId):array{
         if($clientId===null)registration_drafts_owner();else registration_drafts_client($clientId);registration_drafts_require();registration_drafts_id($id);
         $head=one('SELECT * FROM '.table('domain_registration_drafts').' WHERE id=?'.($clientId===null?'':' AND client_id=?'),$clientId===null?[$id]:[$id,$clientId]);
-        if(!$head)throw new RuntimeException('Registration draft unavailable.');$target=registration_drafts_target((int)$head['client_id']);$history=[];
+        if(!$head)throw new AdminCorrectiveException('Registration draft unavailable.');$target=registration_drafts_target((int)$head['client_id']);$history=[];
         foreach(all('SELECT * FROM '.table('domain_registration_revisions').' WHERE draft_id=? ORDER BY revision DESC LIMIT 256',[$id]) as $i=>$row){if($i===0){$draft=registration_drafts_open($row);$summary=registration_drafts_summary($row);}$history[]=registration_drafts_summary($row);}
         return ['summary'=>$summary,'content'=>$draft,'history'=>$history,'client_version'=>$target['auth_version'],'client_name'=>$target['name']];
     }));
@@ -84,7 +84,7 @@ function registration_drafts_mutate(int $clientId,?string $clientVersion,string 
         $target=registration_drafts_target($clientId,$clientVersion);registration_drafts_require();registration_drafts_id($id);registration_drafts_id($command);registration_drafts_hash($expectedHead);
         if($expectedRevision<0||$expectedRevision>256||($action==='save')!==($draft!==null)||($kind==='staff'&&$action!=='save'))throw new InvalidArgumentException('Reload the registration draft form.');
         $head=one('SELECT * FROM '.table('domain_registration_drafts').' WHERE id=?',[$id]);
-        if($head&&(int)$head['client_id']!==$clientId)throw new RuntimeException('Registration draft unavailable.');
+        if($head&&(int)$head['client_id']!==$clientId)throw new AdminCorrectiveException('Registration draft unavailable.');
         if($draft===null){$old=one('SELECT * FROM '.table('domain_registration_revisions').' WHERE draft_id=? AND revision=? AND client_id=?',[$id,$expectedRevision,$clientId]);if(!$old||$old['document_sha256']!==$expectedHead)throw new RuntimeException('This draft changed. Reload it before continuing.');$draft=registration_drafts_open($old);}
         $data=registration_drafts_content($draft);if($data['id']!==$id||$data['client_id']!==$clientId)throw new InvalidArgumentException('The draft identity changed. Reload the form.');
         $plain=$draft->privateJson();$contentMac=registration_drafts_mac('content',$plain);$oldCommand=one('SELECT * FROM '.table('domain_registration_revisions').' WHERE id=?',[$command]);

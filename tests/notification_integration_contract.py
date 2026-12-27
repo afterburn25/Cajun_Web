@@ -28,4 +28,8 @@ def validate(root):
         elif old.returncode or hashlib.sha256(old.stdout).hexdigest()!=row['before']:raise AssertionError('Changed notification predecessor: '+path)
     if contents('VERSION')!=subprocess.check_output(['git','show',BASE+':VERSION'],cwd=root):raise AssertionError('Delivered version identity must remain unchanged before release')
     return BASE
+if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
 if __name__=='__main__':validate(Path(__file__).resolve().parents[1]);print('Exact notification integration and original shipping scope verified.')

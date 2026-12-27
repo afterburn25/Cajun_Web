@@ -10,13 +10,13 @@ use CajunWebPro\Foundation\MailCompose\DraftAttachment;
 
 function mail_files_ready():bool {return (one('SELECT value FROM '.table('settings').' WHERE name=?',['mail_files_schema_version'])['value']??'')==='1';}
 function mail_files_actor():array {
-    $actor=mail_drafts_actor();if(!mail_files_ready())throw new RuntimeException('An owner must prepare attachment storage in Email drafts first.');return $actor;
+    $actor=mail_drafts_actor();if(!mail_files_ready())throw new AdminCorrectiveException('An owner must prepare attachment storage in Email drafts first.');return $actor;
 }
 /** Current author, sender and (for copied drafts) source-message authority. */
 function mail_drafts_file_authority(string $draftId,array $actor):array {
     $row=mail_drafts_row($draftId,(int)$actor['id']);
     if($row['status']==='source') {
-        if(!mail_replies_ready())throw new RuntimeException('Protected draft storage is unavailable. Existing data was preserved.');
+        if(!mail_replies_ready())throw new AdminCorrectiveException('Protected draft storage is unavailable. Existing data was preserved.');
         mail_reply_drafts_load($draftId,$actor);
     }
     else {
@@ -71,12 +71,12 @@ function mail_drafts_bump(array $actor,array $base,string $action):void {
 /** One editable draft row under lock, requiring draft status and exact revision. */
 function mail_drafts_file_base(array $actor,string $draftId,int $revision):array {
     $row=mail_drafts_row($draftId,(int)$actor['id'],true);
-    if($revision<1||$revision>=2147483647||(int)$row['revision']!==$revision)throw new RuntimeException('The draft changed. Reload before adding files.');
+    if($revision<1||$revision>=2147483647||(int)$row['revision']!==$revision)throw new AdminCorrectiveException('The draft changed. Reload before adding files.');
     if($row['status']==='source') {
-        if(!mail_replies_ready())throw new RuntimeException('Protected draft storage is unavailable. Existing data was preserved.');
+        if(!mail_replies_ready())throw new AdminCorrectiveException('Protected draft storage is unavailable. Existing data was preserved.');
         $loaded=mail_reply_drafts_load($draftId,$actor,true);
-        if($loaded['row']['status']!=='draft')throw new RuntimeException('Only a saved draft can hold attachments.');
-    }elseif($row['status']!=='draft')throw new RuntimeException('Only a saved draft can hold attachments.');
+        if($loaded['row']['status']!=='draft')throw new AdminCorrectiveException('Only a saved draft can hold attachments.');
+    }elseif($row['status']!=='draft')throw new AdminCorrectiveException('Only a saved draft can hold attachments.');
     return $row;
 }
 function mail_drafts_attach(string $draftId,int $revision,DraftAttachment $file):void {

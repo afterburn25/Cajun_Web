@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace HostingRecoveryProbe;
 if (PHP_SAPI!=='cli') exit(2);
 $root=dirname(__DIR__);$checks=[];
+define('CWP_BOOT',true);
+require_once $root.'/site/includes/errors.php';
 function probe_check(string $name,bool $ok):void {global $checks;$checks[]=['name'=>$name,'passed'=>$ok];if(!$ok)throw new \RuntimeException($name);}
 function probe_function(string $path,string $name):string {
     $tokens=token_get_all(file_get_contents($path));$matches=[];
@@ -29,7 +31,7 @@ $functions=[
 $source=[];
 foreach($functions as $path=>$names){
     $source[$path]=hash_file('sha256',$root.'/'.$path);
-    foreach($names as $name)eval('namespace HostingRecoveryProbe; use \\RuntimeException; use \\LogicException;'.probe_function($root.'/'.$path,$name));
+    foreach($names as $name)eval('namespace HostingRecoveryProbe; use \\AdminCorrectiveException; use \\RuntimeException; use \\LogicException;'.probe_function($root.'/'.$path,$name));
 }
 // These seams model PDO/catalog rows, session identity and file recovery. The ten functions
 // above execute their exact production bodies; schema/document checks are modeled outcomes.

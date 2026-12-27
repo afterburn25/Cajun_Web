@@ -438,4 +438,8 @@ def main():
 
 
 if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
+if __name__ == '__main__':
     raise SystemExit(main())

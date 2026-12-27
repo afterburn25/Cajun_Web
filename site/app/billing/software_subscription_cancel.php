@@ -22,7 +22,7 @@ function software_subscription_cancel_finalize(int $subscriptionId,int $clientId
             [$subscriptionId,$invoice,$clientId,$clientId]);
         if(!$sub)throw new RuntimeException('Subscription cancellation ownership is inconsistent.');
         if($sub['status']==='cancelling'){
-            query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',
+            query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=COALESCE(billing_closed_at,UTC_TIMESTAMP(6)) WHERE id=?',
                 ['cancelled',$subscriptionId]);
             $sub['status']='cancelled';
         }

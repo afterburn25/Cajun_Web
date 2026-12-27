@@ -95,7 +95,7 @@ function provider_catalog_import_create(string $expected,string $type,string $sk
     if(!preg_match('/^[a-f0-9]{64}$/D',$expected))throw new InvalidArgumentException('Review the current saved hosting observation first.');
     return staff_locked(fn()=>staff_transaction(function()use($expected,$type,$sku,$term,$password,$source):int {
         $actor=provider_catalog_import_owner($password);$context=provider_catalog_import_context($source);
-        if(!hash_equals($context['hash'],$expected))throw new RuntimeException('The observed hosting types or your access changed. Review the preview again before importing.');
+        if(!hash_equals($context['hash'],$expected))throw new AdminCorrectiveException('The observed hosting types or your access changed. Review the preview again before importing.');
         $document=$context['document'];$selected=$document->type($type);
         $old=one('SELECT product_id FROM '.table('catalog_provider_imports').' WHERE profile_id=? AND type_ref=?',[$context['profile_id'],$type]);
         if($old){$record=provider_catalog_import_record((int)$old['product_id']);if(!hash_equals($record['source_key_fingerprint'],$context['source_key_fingerprint']))throw new RuntimeException('This type already has a draft from earlier credentials. Review its original source; it cannot be reused as an import from the current credentials.');provider_catalog_import_origins([$record]);return (int)$old['product_id'];}
@@ -121,7 +121,7 @@ function provider_catalog_import_batch(string $expected,string $term,string $sku
     if(!preg_match('/^[a-f0-9]{64}$/D',$expected))throw new InvalidArgumentException('Review the current saved hosting observation first.');
     return staff_locked(fn()=>staff_transaction(function()use($expected,$term,$skuPrefix,$password,$source,$offset):array {
         $actor=provider_catalog_import_owner($password);$context=provider_catalog_import_context($source);
-        if(!hash_equals($context['hash'],$expected))throw new RuntimeException('The observed hosting types or your access changed. Review the preview again before importing.');
+        if(!hash_equals($context['hash'],$expected))throw new AdminCorrectiveException('The observed hosting types or your access changed. Review the preview again before importing.');
         $document=$context['document'];$records=[];
         // Chunk indexed lookups, including identities outside the current UI page/batch.
         foreach(array_chunk(array_column($document->types,'type_ref'),128) as $ids){
@@ -151,7 +151,7 @@ function provider_catalog_import_image(int $product,int $revision,int $imageRevi
         staff_transaction(function()use($product,$revision,$imageRevision,$remove,$password,&$uploaded):void {
             $actor=provider_catalog_import_owner($password);$record=provider_catalog_import_record($product);
             $current=one('SELECT revision FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$product]);
-            if(!$record||!$current||(int)$current['revision']!==$revision||(int)$record['media_revision']!==$imageRevision||$imageRevision>=2147483647)throw new RuntimeException('This product or image changed. Reload before replacing it.');
+            if(!$record||!$current||(int)$current['revision']!==$revision||(int)$record['media_revision']!==$imageRevision||$imageRevision>=2147483647)throw new AdminCorrectiveException('This product or image changed. Reload before replacing it.');
             if($remove&&isset($_FILES['product_image'])&&($_FILES['product_image']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE)throw new InvalidArgumentException('Choose either a replacement image or removal.');
             $media=null;
             if(!$remove){$uploaded=upload_image('product_image');if(!$uploaded)throw new InvalidArgumentException('Choose a JPG, PNG or WebP product image.');$media=$uploaded;}

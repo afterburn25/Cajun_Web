@@ -81,6 +81,6 @@ foreach ($groups as $path => $names) {
     preg_match_all('/^function ([a-zA-Z0-9_]+)\(.*?(?=^function |\z)/ms', $source, $functions, PREG_SET_ORDER);
     foreach ($functions as $function) {
         if ($names !== null && !in_array($function[1], $names, true)) continue;
-        eval('namespace FinanceRecovery; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; use \\PDOException; '.$function[0]);
+        eval('namespace FinanceRecovery; use \\AdminCorrectiveException; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\Throwable; use \\PDOException; '.$function[0]);
     }
 }

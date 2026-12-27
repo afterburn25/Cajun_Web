@@ -186,8 +186,8 @@ function provider_directory_indexing_controls_recover_finished(string $requestId
         one('SELECT id FROM '.table('provider_operations').' WHERE idempotency_key=? FOR UPDATE',[$request['grant']['consumed_key']]);
         $request=provider_directory_indexing_controls_request($requestId);
         $digest=provider_directory_indexing_controls_finished_ledger($request,time());
-        if(!hash_equals($reviewedLedgerHash,$digest))throw new RuntimeException('The reviewed dispatch completion changed. Reload its history.');
-        if(provider_directory_indexing_controls_terminal($request)!==null)throw new RuntimeException('This request already has a dispatch record. No recovery is needed.');
+        if(!hash_equals($reviewedLedgerHash,$digest))throw new AdminCorrectiveException('The reviewed dispatch completion changed. Reload its history.');
+        if(provider_directory_indexing_controls_terminal($request)!==null)throw new AdminCorrectiveException('This request already has a dispatch record. No recovery is needed.');
         $document=['version'=>1,'request_proof'=>$request['row']['proof'],'phase'=>'attempted','ended_epoch'=>time(),'ledger_sha256'=>$digest,'recovered_from_ledger'=>true];
         $json=provider_directory_indexing_json($document);
         $row=['id'=>$requestId,'actor_id'=>(int)$actor['id'],'disposition'=>'attempted','ledger_sha256'=>$digest,'document_json'=>$json,'document_sha256'=>hash('sha256',$json)];

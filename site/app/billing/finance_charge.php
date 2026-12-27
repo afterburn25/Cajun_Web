@@ -27,14 +27,14 @@ function license_finance_charge_prepare(array $request,string $attemptKey):array
         staff_transaction(function()use($request,$attemptKey,&$result):void{
             $saved=one('SELECT * FROM '.table('payment_requests').' WHERE id=? FOR UPDATE',[$request['id']]);
             if(!$saved||!hash_equals((string)$saved['request_key'],(string)$request['request_key'])||payments_request_state($saved)!=='prepared'){
-                throw new RuntimeException('Financing payment request changed. Reload the current link.');
+                throw new AdminCorrectiveException('Financing payment request changed. Reload the current link.');
             }
             $invoice=(int)$saved['invoice_id'];$offer=license_finance_offer_for_invoice($invoice,true);
             if((int)$offer['client_id']!==(int)$saved['client_id'])throw new RuntimeException('Financing payment ownership changed.');
             license_finance_recovery_charge_guard($offer,$invoice);
             $i=ledger_invoice($invoice);$balance=ledger_balance($i);
             if($i['status']!=='issued'||$balance['due_cents']!==(int)$saved['amount_cents']||(int)$saved['amount_cents']<1){
-                throw new RuntimeException('Financing invoice amount changed. Reload the current payment request.');
+                throw new AdminCorrectiveException('Financing invoice amount changed. Reload the current payment request.');
             }
             $existing=one('SELECT * FROM '.table('license_finance_charges').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
             $now=gmdate('Y-m-d H:i:s');
@@ -154,21 +154,21 @@ function license_finance_charge_run(array $request,string $attemptKey,string $de
     }
 }
 function license_finance_charge_reconcile(int $invoice,string $transactionId,#[\SensitiveParameter]string $password):string{
-    if(support_current())throw new RuntimeException('Financing payment reconciliation is unavailable during support access.');
-    if(!license_finance_gateway_ready()||!ledger_ready())throw new RuntimeException('Financing payment reconciliation is not prepared.');
+    if(support_current())throw new AdminCorrectiveException('Financing payment reconciliation is unavailable during support access.');
+    if(!license_finance_gateway_ready()||!ledger_ready())throw new AdminCorrectiveException('Financing payment reconciliation is not prepared.');
     if($invoice<1||!preg_match('/^[0-9]{5,30}$/D',$transactionId))throw new InvalidArgumentException('Enter a financing invoice and verified Authorize.Net transaction ID.');
     $actor=staff_owner($password);
     $charge=one('SELECT * FROM '.table('license_finance_charges').' WHERE invoice_id=?',[$invoice]);
-    if(!$charge)throw new RuntimeException('Financing charge history is missing.');
+    if(!$charge)throw new AdminCorrectiveException('Financing charge history is missing.');
     if($charge['status']==='paid'){
         if((string)($charge['transaction_id']??'')!==$transactionId)throw new RuntimeException('Paid financing charge references a different gateway transaction.');
         return 'already_paid';
     }
-    if(!in_array((string)$charge['status'],['processing','uncertain','review'],true))throw new RuntimeException('This financing charge state cannot be reconciled as paid.');
-    if($charge['transaction_id']!==null&&!hash_equals((string)$charge['transaction_id'],$transactionId))throw new RuntimeException('Recorded financing transaction disagrees with the reconciliation request.');
+    if(!in_array((string)$charge['status'],['processing','uncertain','review'],true))throw new AdminCorrectiveException('This financing charge state cannot be reconciled as paid.');
+    if($charge['transaction_id']!==null&&!hash_equals((string)$charge['transaction_id'],$transactionId))throw new AdminCorrectiveException('Recorded financing transaction disagrees with the reconciliation request.');
     $details=license_finance_anet_execute('getTransactionDetailsRequest',['transId'=>$transactionId]);
     if(!software_anet_one_time_charge_confirmed($details,$transactionId,$invoice,(int)$charge['amount_cents'])){
-        throw new RuntimeException('Gateway transaction does not exactly confirm this financing invoice and amount.');
+        throw new AdminCorrectiveException('Gateway transaction does not exactly confirm this financing invoice and amount.');
     }
     $gateway=license_finance_anet_settings();
     if($gateway['mode']!=='production'){

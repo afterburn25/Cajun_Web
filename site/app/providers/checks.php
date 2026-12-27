@@ -39,7 +39,7 @@ function provider_checks_codes():array {
 function provider_checks_message(?string $code):string {return provider_checks_codes()[$code??''][1]??'No final result was recorded. This attempt is incomplete; retry explicitly after the cooldown.';}
 function provider_checks_authority(string $id,int $revision,#[\SensitiveParameter] ?string $password=null):array {
     $actor=$password===null?provider_settings_manager():provider_settings_owner($password);$row=provider_settings_load($id);
-    if($revision<1||(int)$row['revision']!==$revision)throw new RuntimeException('This provider profile changed. Reload before checking.');
+    if($revision<1||(int)$row['revision']!==$revision)throw new AdminCorrectiveException('This provider profile changed. Reload before checking.');
     if((int)$row['enabled']!==1||$row['credentials']==='')throw new RuntimeException('Enable the profile with a saved General API key before checking.');
     return [$actor,$row];
 }
@@ -60,7 +60,7 @@ function provider_checks_check(string $id,int $revision,#[\SensitiveParameter] s
     if(db()->inTransaction())throw new LogicException('Provider checks cannot run inside a transaction.');
     $started=staff_locked(fn()=>staff_transaction(function()use($id,$revision,$password):array {
         [$actor]=provider_checks_authority($id,$revision,$password);$now=time();
-        if(one('SELECT id FROM '.table('provider_checks').' WHERE profile_id=? AND started_epoch>? LIMIT 1',[$id,$now-30]))throw new RuntimeException('Wait 30 seconds between checks of this profile.');
+        if(one('SELECT id FROM '.table('provider_checks').' WHERE profile_id=? AND started_epoch>? LIMIT 1',[$id,$now-30]))throw new AdminCorrectiveException('Wait 30 seconds between checks of this profile.');
         if((int)query('SELECT COUNT(*) FROM '.table('provider_checks').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=20)throw new RuntimeException('Connection-check limit reached. Try again later.');
         $started=['id'=>bin2hex(random_bytes(16)),'profile_id'=>$id,'profile_revision'=>$revision,'actor_id'=>(int)$actor['id'],'started_at'=>gmdate('Y-m-d H:i:s',$now),'started_epoch'=>$now];
         query('INSERT INTO '.table('provider_checks').' (id,profile_id,profile_revision,actor_id,started_at,started_epoch) VALUES (?,?,?,?,?,?)',array_values($started));

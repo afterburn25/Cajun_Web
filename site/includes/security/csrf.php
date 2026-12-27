@@ -5,4 +5,4 @@ function csrf(): string { if (!isset($_SESSION['csrf'])) $_SESSION['csrf'] = bin
 
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . esc(csrf()) . '">'; }
 
-function check_csrf(): void { if (!is_string($_POST['csrf'] ?? null) || !hash_equals(csrf(),$_POST['csrf'])) throw new RuntimeException('Your session expired. Refresh the page and try again.'); }
+function check_csrf(): void { if (!is_string($_POST['csrf'] ?? null) || !hash_equals(csrf(),$_POST['csrf'])) throw new AdminCorrectiveException('Your session expired. Refresh the page and try again.'); }

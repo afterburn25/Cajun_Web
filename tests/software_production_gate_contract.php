@@ -33,6 +33,11 @@ gatecheck(str_contains($controller,"\$action==='software_gateway_production_revi
     &&str_contains($controller,"CWP_SOFTWARE_PRODUCTION_PAYMENTS")
     &&str_contains($controller,"software_gateway_production_reviewed"),
     'Owner review action is itself protected by the code-level production gate');
+gatecheck(str_contains($controller,"throw new AdminCorrectiveException('Live payments remain gated pending integrated acceptance and payment reconciliation review.')")
+    &&str_contains($controller,"throw new AdminCorrectiveException('The code-level software production-payment gate is still locked.')")
+    &&!str_contains($controller,"throw new RuntimeException('Live payments remain gated pending integrated acceptance and payment reconciliation review.')")
+    &&!str_contains($controller,"throw new RuntimeException('The code-level software production-payment gate is still locked.')"),
+    'Locked production actions retain constant non-secret operator guidance without changing either gate');
 gatecheck(str_contains($view,"admin_action('software_gateway_production_review')")
     &&str_contains($view,'This records review only.')
     &&!str_contains($view,'<option value="production">'),

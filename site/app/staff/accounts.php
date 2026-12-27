@@ -31,13 +31,13 @@ function staff_can(string $permission,?array $user=null): bool {
 }
 function staff_require(string $permission): array {
     $user=require_admin();
-    if (!staff_can($permission,$user)) throw new RuntimeException('Your account does not have access to this action.');
+    if (!staff_can($permission,$user)) throw new AdminCorrectiveException('Your account does not have access to this action.');
     return $user;
 }
 /** All credential/owner transitions share one DB-scoped mutex, including activation and reset. */
 function staff_locked(callable $work): mixed {
     $key='cwp-staff-'.substr(hash('sha256',config()['db']['name'].'|'.config()['db']['prefix']),0,40);
-    if ((int)query('SELECT GET_LOCK(?,5)',[$key])->fetchColumn()!==1) throw new RuntimeException('Another account change is in progress. Please retry.');
+    if ((int)query('SELECT GET_LOCK(?,5)',[$key])->fetchColumn()!==1) throw new AdminCorrectiveException('Another account change is in progress. Please retry.');
     try { return $work(); } finally { query('SELECT RELEASE_LOCK(?)',[$key]); }
 }
 function staff_transaction(callable $work): mixed {
@@ -54,7 +54,7 @@ function staff_seed_owner(int $id): void {
 require_once CWP_CODE_ROOT.'/database/schema/staff_validate_schema.php';
 require_once CWP_CODE_ROOT.'/database/migrations/staff_migrate.php';
 function staff_owner(#[\SensitiveParameter] string $password): array {
-    if(!staff_ready())throw new RuntimeException('Enable administrator access first.');
+    if(!staff_ready())throw new AdminCorrectiveException('Enable administrator access first.');
     $actor=staff_require('staff.manage');
     if(!admin_session_matches($actor))throw new InvalidArgumentException('Your administrator session is no longer valid. Sign in again.');
     return $actor;

@@ -14,7 +14,7 @@ function studio_client_audit(int $actor,string $action,int $client):void {
     query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',[$actor,$action,'Client '.$client,gmdate('Y-m-d H:i:s')]);
 }
 function studio_client_version(array $client,string $expected):void {
-    if(!preg_match('/\A[a-f0-9]{32}\z/',$expected) || !hash_equals($client['auth_version'],$expected))throw new RuntimeException('This client changed. Reload and review the current account before saving or creating an invitation.');
+    if(!preg_match('/\A[a-f0-9]{32}\z/',$expected) || !hash_equals($client['auth_version'],$expected))throw new AdminCorrectiveException('This client changed. Reload and review the current account before saving or creating an invitation.');
 }
 function studio_client_save(int $id,string $expected,string $name,string $email,bool $active):int {
     return staff_locked(fn()=>staff_transaction(function()use($id,$expected,$name,$email,$active):int {

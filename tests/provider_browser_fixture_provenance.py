@@ -222,6 +222,10 @@ def validate(root):
 
 
 if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
+if __name__ == '__main__':
     root = Path(__file__).resolve().parents[1]
     checks = validate(root)
     print(json.dumps({'passed': True, 'scope': 'Exact fixture source identities, reversible changes and negative receipt checks only; no SQL, HTTP or browser execution.',

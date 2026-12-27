@@ -1,3 +1,11 @@
+## 1.28.0-beta.2 — private staging candidate in preparation
+
+- Purpose: owner-controlled staging installation and commercial acceptance evidence; not a public prerelease, stable release or production deployment.
+- Planned assets: exact-source FULL-PROJECT, COMPLETE-UPLOAD and UPDATE ZIPs; per-package manifests/directories; builder and staging checksum inventories; beta release/install/upgrade/test documents; staging public key; detached signed release-set manifest.
+- Integrity boundary: an unpublished GitHub draft only, followed by authenticated fetch-back, byte equality and signature re-verification. No draft or package is accepted until the exact merged main source completes its required hosted gates.
+- Scope retains generic current/future software products with one-time, monthly and annual terms and adds the beta.2 administration foundation, organized navigation, shared contextual help, software creation wizard and license creation wizard. Plan switching remains unfinished and is not a beta claim.
+- Production, public publication, live payments/provider operations, customer messaging and deployment remain false in the signed record.
+
 ## 1.28.0-beta.1 — private staging candidate in preparation
 
 - Purpose: owner-controlled staging installation and commercial acceptance evidence; not a public prerelease, stable release or production deployment.

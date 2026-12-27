@@ -36,10 +36,10 @@ function mail_inbox_folder(mixed $name): string {
 function mail_inbox_message(string $code): string {return mail_inbox_messages()[$code]??'No final result was recorded. Try again after the refresh limit.';}
 function mail_inbox_authority(string $id,?int $revision=null,bool $ready=true): array {
     $actor=mail_accounts_actor();
-    if(!mail_accounts_can('mail.read',$id))throw new RuntimeException('This inbox is unavailable to your current administrator account.');
+    if(!mail_accounts_can('mail.read',$id))throw new AdminCorrectiveException('This inbox is unavailable to your current administrator account.');
     $row=mail_accounts_load($id);
-    if($revision!==null && ($revision<1 || (int)$row['revision']!==$revision))throw new RuntimeException('This email account changed. Reload it before requesting headers.');
-    if($ready && !mail_inbox_ready())throw new RuntimeException('An owner must prepare inbox reading in Email accounts first.');
+    if($revision!==null && ($revision<1 || (int)$row['revision']!==$revision))throw new AdminCorrectiveException('This email account changed. Reload it before requesting headers.');
+    if($ready && !mail_inbox_ready())throw new AdminCorrectiveException('An owner must prepare inbox reading in Email accounts first.');
     return [$actor,$row];
 }
 function mail_inbox_transport(array $row,#[\SensitiveParameter] array $secrets,string $address,callable $authorize,string $folder='INBOX'): array {
@@ -86,8 +86,8 @@ function mail_inbox_read(string $id,int $revision,?callable $resolver=null,?call
         try {EndpointPolicy::host($row['imap_host']);EndpointPolicy::port('imap',(int)$row['imap_port'],$row['imap_encryption']);}
         catch(InvalidArgumentException) {throw new InvalidArgumentException('Inbox reading requires a public server hostname and incoming 993/TLS or 143/STARTTLS. Ask an owner to update the saved settings.');}
         $now=time();
-        if(one('SELECT id FROM '.table('mail_inbox_reads').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$id,$now-15]))throw new RuntimeException('Wait 15 seconds between requests for this inbox.');
-        if((int)query('SELECT COUNT(*) FROM '.table('mail_inbox_reads').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=120)throw new RuntimeException('Your hourly inbox request limit has been reached. Try again later.');
+        if(one('SELECT id FROM '.table('mail_inbox_reads').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$id,$now-15]))throw new AdminCorrectiveException('Wait 15 seconds between requests for this inbox.');
+        if((int)query('SELECT COUNT(*) FROM '.table('mail_inbox_reads').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=120)throw new AdminCorrectiveException('Your hourly inbox request limit has been reached. Try again later.');
         $started=['id'=>bin2hex(random_bytes(16)),'account_id'=>$id,'account_revision'=>$revision,'actor_id'=>(int)$actor['id'],'folder'=>$folder,'started_at'=>gmdate('Y-m-d H:i:s',$now),'started_epoch'=>$now];
         query('INSERT INTO '.table('mail_inbox_reads').' (id,account_id,account_revision,actor_id,folder,started_at,started_epoch) VALUES (?,?,?,?,?,?,?)',array_values($started));
         mail_accounts_audit((int)$actor['id'],'inbox_started','Read '.$started['id'].' account '.$id.' revision '.$revision);

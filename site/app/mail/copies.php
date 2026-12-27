@@ -48,7 +48,7 @@ function mail_sent_folder(string $accountId):string {
 
 /** Current owner session sets one plain server folder; an empty value clears it. */
 function mail_sent_folder_save(string $accountId,string $folder):void {
-    if(!mail_copies_ready())throw new RuntimeException('Prepare Sent-copy storage before configuring a server folder.');
+    if(!mail_copies_ready())throw new AdminCorrectiveException('Prepare Sent-copy storage before configuring a server folder.');
     if($folder!=='' && (!preg_match('/\A[\x20-\x7E]{1,64}\z/D',$folder)||str_contains($folder,'"')||str_contains($folder,'\\')||str_contains($folder,'%')||str_contains($folder,'*')))throw new InvalidArgumentException('Use a plain server folder name such as Sent or INBOX.Sent.');
     staff_locked(fn()=>staff_transaction(function()use($accountId,$folder):void {
         $actor=mail_accounts_owner('');mail_accounts_load($accountId,true);
@@ -89,7 +89,7 @@ function mail_copy_transport(array $row,#[\SensitiveParameter] array $secrets,st
 /** Copy one own accepted submission. Literal-start uncertainty permanently blocks replay. */
 function mail_submission_copy(string $submissionId,?callable $resolver=null,?callable $transport=null):array {
     mail_drafts_id($submissionId);
-    if(!mail_copies_ready())throw new RuntimeException('An owner must prepare Sent-copy storage in Email accounts first.');
+    if(!mail_copies_ready())throw new AdminCorrectiveException('An owner must prepare Sent-copy storage in Email accounts first.');
     if(db()->inTransaction())throw new LogicException('Copy requests cannot run inside a transaction.');
     [$started,$row,$folder,$mime]=staff_locked(fn()=>staff_transaction(function()use($submissionId):array {
         $actor=mail_submissions_actor();
@@ -98,12 +98,12 @@ function mail_submission_copy(string $submissionId,?callable $resolver=null,?cal
         if(($result['status']??'')!=='accepted')throw new InvalidArgumentException('Only a submission the server accepted can be copied to a Sent folder.');
         mail_drafts_account($row['account_id'],(int)$row['account_revision']);
         $folder=mail_sent_folder($row['account_id']);
-        if($folder==='')throw new RuntimeException('Set the server Sent folder on this email account first.');
+        if($folder==='')throw new AdminCorrectiveException('Set the server Sent folder on this email account first.');
         $prior=one('SELECT r.result_code FROM '.table('mail_copy_attempts').' a LEFT JOIN '.table('mail_copy_results').' r ON r.id=a.id WHERE a.submission_id=? AND (r.id IS NULL OR r.result_code IN (?,?)) LIMIT 1',[$submissionId,'appended','uncertain']);
-        if($prior)throw new RuntimeException('This submission already has an accepted or unresolved Sent-copy attempt. Do not retry it.');
+        if($prior)throw new AdminCorrectiveException('This submission already has an accepted or unresolved Sent-copy attempt. Do not retry it.');
         $now=time();
-        if(one('SELECT id FROM '.table('mail_copy_attempts').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$row['account_id'],$now-2]))throw new RuntimeException('Wait 2 seconds between copy requests for this account.');
-        if((int)query('SELECT COUNT(*) FROM '.table('mail_copy_attempts').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=60)throw new RuntimeException('The hourly copy request limit has been reached. Try again later.');
+        if(one('SELECT id FROM '.table('mail_copy_attempts').' WHERE account_id=? AND started_epoch>? LIMIT 1',[$row['account_id'],$now-2]))throw new AdminCorrectiveException('Wait 2 seconds between copy requests for this account.');
+        if((int)query('SELECT COUNT(*) FROM '.table('mail_copy_attempts').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=60)throw new AdminCorrectiveException('The hourly copy request limit has been reached. Try again later.');
         $prepared=mail_submissions_message($row);
         mail_submissions_origin($row,$prepared,$actor);
         $started=['id'=>bin2hex(random_bytes(16)),'submission_id'=>$submissionId,'account_id'=>$row['account_id'],'account_revision'=>(int)$row['account_revision'],'actor_id'=>(int)$actor['id'],'folder'=>$folder,'mime_sha256'=>$prepared->sha256,'started_at'=>gmdate('Y-m-d H:i:s',$now),'started_epoch'=>$now];

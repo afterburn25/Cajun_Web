@@ -60,7 +60,10 @@ def run_http(env):
     r=admin.post(target,data=issue);inv=db('SELECT i.* FROM ci_studio_invoices i JOIN ci_catalog_invoice_snapshots s ON s.invoice_id=i.id ORDER BY i.id DESC LIMIT 1')[0]
     check('Posted browser amount and currency cannot alter issued invoice',inv['amount_cents']==38530 and inv['currency']=='USD' and inv['status']=='issued')
     r=admin.post(target,data=issue);check('HTTP repeated issue creates one invoice',db('SELECT COUNT(*) AS n FROM ci_studio_invoices')[0]['n']==count+1)
+    before_replay_invoices=db('SELECT * FROM ci_studio_invoices ORDER BY id')
+    before_replay_snapshots=db('SELECT * FROM ci_catalog_invoice_snapshots ORDER BY invoice_id')
     r=admin.post(target,data=dict(issue,quantity='4'));check('HTTP changed duplicate payload denied','already used with different details' in r.text)
+    check('Rejected HTTP changed replay preserves exact invoices and snapshots',db('SELECT * FROM ci_studio_invoices ORDER BY id')==before_replay_invoices and db('SELECT * FROM ci_catalog_invoice_snapshots ORDER BY invoice_id')==before_replay_snapshots)
     alice=requests.Session();submit(alice,BASE+'/existing/portal/index.php','login',{'email':'alice@example.invalid','password':'Synthetic client passphrase 2026'})
     r=alice.get(BASE+'/existing/portal/index.php?job=1');check('Client sees owned immutable catalog invoice','Invoice total: $385.30 USD' in r.text and 'HTTP-DESIGN' in r.text and 'INTERNAL_PROVIDER_ONLY_1938' not in r.text)
     check('Other client cannot view catalog invoice',bob.get(BASE+'/existing/portal/index.php?job=1').status_code==404 and inv['reference'] not in bob.get(BASE+'/existing/portal/index.php?job=2').text)
@@ -106,7 +109,13 @@ def run_browser(env,browser):
     run_http(env)
     context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce');p=context.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
     p.goto(ADMIN+'?view=login');p.locator('[name=email]').fill('owner@example.invalid');p.locator('[name=password]').fill(OWNER);p.locator('form button').click();p.wait_for_url('**/admin/index.php?view=dashboard');p.goto(CATALOG)
-    form=p.locator('form').filter(has=p.locator('[name=action][value=catalog_save]'))
+    advanced=p.locator('#catalog-advanced-tools')
+    expect(advanced).to_have_count(1)
+    if not advanced.evaluate('(el)=>el.open'):
+        advanced.locator(':scope > summary').click()
+    check('Catalog advanced editor opens through its visible disclosure',advanced.evaluate('(el)=>el.open'))
+    form=advanced.locator('#product-editor form').filter(has=p.locator('[name=action][value=catalog_save]'))
+    expect(form.locator('[name=sku]')).to_be_visible()
     for key,value in product_data(sku='BROWSER-CARE',title='Website care for one month',family='maintenance',status='published',term='month',amount='99.95',setup='5.00').items():
         field=form.locator('[name='+key+']')
         if key in ['family','status','term']:field.select_option(value)

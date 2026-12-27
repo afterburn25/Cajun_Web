@@ -50,6 +50,7 @@ foreach([
     'app/billing/software_charge.php'=>'software_charge_run',
     'app/billing/software_subscription_enroll.php'=>'software_subscription_enroll',
     'app/billing/software_subscription_cancel.php'=>'software_subscription_cancel',
+    'app/billing/software_subscription_settle.php'=>'software_subscription_settle',
 ] as $relative=>$name){
     $source=file_get_contents(CWP_CODE_ROOT.'/'.$relative);$body=source_function($source,$name);
     $GLOBALS['swa_source'][$relative]=['file_sha256'=>hash('sha256',$source),'function'=>$name,'function_sha256'=>hash('sha256',$body)];

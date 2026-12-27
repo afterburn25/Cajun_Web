@@ -82,7 +82,7 @@ function catalog_save_in_transaction(int $id,int $expected,array $input,?bool &$
     $data=catalog_product_input($input);
         $actor=catalog_require();$old=$id?one('SELECT * FROM '.table('catalog_products').' WHERE id=? FOR UPDATE',[$id]):null;
         if(provider_catalog_import_ready()&&$id&&provider_catalog_import_record($id)&&($data['family']!=='hosting'||!in_array($data['status'],['draft','retired'],true)))throw new InvalidArgumentException('Imported hosting products must remain hosting drafts or retired products. Changing the family cannot enable publication.');
-        if(($id&&!$old)||($old&&(int)$old['revision']!==$expected)||(!$id&&$expected!==0))throw new RuntimeException('This product changed. Reload and review its latest version before saving.');
+        if(($id&&!$old)||($old&&(int)$old['revision']!==$expected)||(!$id&&$expected!==0))throw new AdminCorrectiveException('This product changed. Reload and review its latest version before saving.');
         $oldSoftware=$old&&catalog_is_software_product($old);
         $newSoftware=catalog_is_software_product($data);
         // Recheck current authority after locking the persisted row. This also
@@ -163,7 +163,7 @@ function catalog_public(): array {
 function catalog_quote(int $productId,int $revision,int $quantity,bool $lock=false): array {
     if($quantity<1||$quantity>100)throw new InvalidArgumentException('Choose between 1 and 100 units.');
     $p=one('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE id=? AND status='published' AND family IN ('web-design','maintenance','addon','software')".($lock?' FOR UPDATE':''),[$productId]);
-    if(!$p||(int)$p['revision']!==$revision||$p['currency']!=='USD'||!isset(catalog_terms()[$p['term']]))throw new RuntimeException('This product or price changed. Reload and review the current offer.');
+    if(!$p||(int)$p['revision']!==$revision||$p['currency']!=='USD'||!isset(catalog_terms()[$p['term']]))throw new AdminCorrectiveException('This product or price changed. Reload and review the current offer.');
     $total=(int)$p['amount_cents']*$quantity+(int)$p['setup_cents'];if((int)$p['amount_cents']<=0||$total>99999999||$total<=0)throw new InvalidArgumentException('The invoice total must be between 0.01 and 999999.99 USD.');
     return $p+['quantity'=>$quantity,'total_cents'=>$total];
 }
@@ -172,7 +172,7 @@ function catalog_issue(int $jobId,int $productId,int $revision,int $quantity,str
     return staff_locked(fn()=>staff_transaction(function() use($jobId,$productId,$revision,$quantity,$instructions,$key): int {
         $actor=catalog_require(true);$hash=hash('sha256',json_encode([$jobId,$productId,$revision,$quantity,$instructions],JSON_THROW_ON_ERROR));
         $existing=one('SELECT * FROM '.table('catalog_invoice_snapshots').' WHERE request_key=? FOR UPDATE',[$key]);
-        if($existing){if((int)$existing['actor_id']!==(int)$actor['id']||!hash_equals($existing['request_hash'],$hash))throw new RuntimeException('Invoice request was already used with different details.');return (int)$existing['invoice_id'];}
+        if($existing){if((int)$existing['actor_id']!==(int)$actor['id']||!hash_equals($existing['request_hash'],$hash))throw new AdminCorrectiveException('Invoice request was already used with different details.');return (int)$existing['invoice_id'];}
         $job=one('SELECT j.id,j.client_id FROM '.table('studio_jobs').' j JOIN '.table('studio_clients').' c ON c.id=j.client_id WHERE j.id=? AND c.active=1 FOR UPDATE',[$jobId]);if(!$job)throw new InvalidArgumentException('Choose an active client project.');
         $snapshot=catalog_quote($productId,$revision,$quantity,true);$now=gmdate('Y-m-d H:i:s');
         query('INSERT INTO '.table('studio_invoices').' (job_id,reference,title,amount_cents,currency,instructions,created_at) VALUES (?,?,?,?,?,?,?)',[$jobId,'INV-'.strtoupper(bin2hex(random_bytes(6))),$snapshot['title'],$snapshot['total_cents'],'USD',$instructions,$now]);$invoice=(int)db()->lastInsertId();

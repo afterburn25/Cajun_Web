@@ -113,11 +113,11 @@ function license_finance_offer_build_terms(array $license,array $schedule,Recurr
 function license_finance_offer_create(int $licenseId,string $scheduleId,string $title,int $cash,int $initial,int $financed,
     int $financeCharge,int $aprBps,int $installments,int $graceDays,int $offerDays,int $paymentLinkDays,array $rights,
     string $agreementText,#[\SensitiveParameter]string $password):array{
-    if(!license_finance_offers_ready())throw new RuntimeException('Prepare finance agreements first.');
+    if(!license_finance_offers_ready())throw new AdminCorrectiveException('Prepare finance agreements first.');
     if($offerDays<1||$offerDays>30)throw new InvalidArgumentException('Agreement review window must be 1–30 days.');
     if(db()->inTransaction())throw new LogicException('Finance offer creation owns its transaction.');
     return staff_locked(fn()=>staff_transaction(function()use($licenseId,$scheduleId,$title,$cash,$initial,$financed,$financeCharge,$aprBps,$installments,$graceDays,$offerDays,$paymentLinkDays,$rights,$agreementText,$password):array{
-        if(support_current())throw new RuntimeException('Leave support mode before offering financing.');
+        if(support_current())throw new AdminCorrectiveException('Leave support mode before offering financing.');
         $actor=staff_owner($password);recurring_billing_require();
         $license=one('SELECT l.*,c.active AS customer_active FROM '.table('website_licenses').' l JOIN '.table('studio_clients').' c ON c.id=l.customer_id WHERE l.id=? FOR UPDATE',[$licenseId]);
         if(!$license||(int)$license['customer_active']!==1||(int)$license['is_master']===1)throw new InvalidArgumentException('Choose an active customer website license.');
@@ -126,20 +126,20 @@ function license_finance_offer_create(int $licenseId,string $scheduleId,string $
         if($softwareTable&&one('SELECT license_id FROM '.table('software_entitlements').' WHERE license_id=?',[$licenseId])){
             throw new InvalidArgumentException('Use software subscription billing for software entitlements; financed-site agreements are for website licenses.');
         }
-        if(one('SELECT license_id FROM '.table('license_financing').' WHERE license_id=?',[$licenseId]))throw new RuntimeException('This website license already has active financing.');
+        if(one('SELECT license_id FROM '.table('license_financing').' WHERE license_id=?',[$licenseId]))throw new AdminCorrectiveException('This website license already has active financing.');
         $schedule=recurring_billing_row($scheduleId);$doc=recurring_billing_validate($schedule);
-        if((int)$schedule['client_id']!==(int)$license['customer_id']||$doc->phase()!=='offered')throw new RuntimeException('Choose this customer’s offered recurring installment schedule.');
+        if((int)$schedule['client_id']!==(int)$license['customer_id']||$doc->phase()!=='offered')throw new AdminCorrectiveException('Choose this customer’s offered recurring installment schedule.');
         $billing=RecurringBillingTerms::fromArray($doc->data()['terms']);
         $b=$billing->data();
-        if((string)$b['currency']!=='USD'||$b['collection']!=='invoice-only')throw new RuntimeException('Financing requires the retained USD invoice-only schedule.');
-        if($b['anchor']<=gmdate('Y-m-d'))throw new RuntimeException('The financing installment schedule must begin on a future date so recurring enrollment can be completed before the first charge.');
-        if(one('SELECT id FROM '.table('license_finance_offers').' WHERE schedule_id=?',[$scheduleId]))throw new RuntimeException('This installment schedule already belongs to a finance agreement.');
+        if((string)$b['currency']!=='USD'||$b['collection']!=='invoice-only')throw new AdminCorrectiveException('Financing requires the retained USD invoice-only schedule.');
+        if($b['anchor']<=gmdate('Y-m-d'))throw new AdminCorrectiveException('The financing installment schedule must begin on a future date so recurring enrollment can be completed before the first charge.');
+        if(one('SELECT id FROM '.table('license_finance_offers').' WHERE schedule_id=?',[$scheduleId]))throw new AdminCorrectiveException('This installment schedule already belongs to a finance agreement.');
         $terms=license_finance_offer_build_terms($license,$schedule,$billing,$title,$cash,$initial,$financed,$financeCharge,$aprBps,$installments,$graceDays,$paymentLinkDays,$rights,$agreementText);
         $json=json_encode($terms,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);$hash=hash('sha256',$json);
         $id=bin2hex(random_bytes(16));$now=time();$startEpoch=strtotime($b['anchor'].' 00:00:00 UTC');
-        if($startEpoch===false)throw new RuntimeException('Financing schedule start date is invalid.');
+        if($startEpoch===false)throw new AdminCorrectiveException('Financing schedule start date is invalid.');
         $expires=min($now+$offerDays*86400,$startEpoch-60);
-        if($expires<=$now)throw new RuntimeException('The agreement review window ends before the financing schedule can begin.');
+        if($expires<=$now)throw new AdminCorrectiveException('The agreement review window ends before the financing schedule can begin.');
         query('INSERT INTO '.table('license_finance_offers').' (id,license_id,client_id,job_id,schedule_id,schedule_revision,schedule_sha256,status,title,cash_price_cents,initial_payment_cents,amount_financed_cents,finance_charge_cents,apr_basis_points,installments,grace_days,payment_link_days,terms_json,terms_sha256,created_by,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$id,$licenseId,$license['customer_id'],$schedule['job_id'],$scheduleId,$schedule['revision'],$schedule['journal_sha256'],'offered',$title,$cash,$initial,$financed,$financeCharge,$aprBps,$installments,$graceDays,$paymentLinkDays,$json,$hash,$actor['id'],$expires,gmdate('Y-m-d H:i:s'),gmdate('Y-m-d H:i:s')]);
         license_audit((int)$actor['id'],'financing.offer','Finance agreement '.$id.' offered for license '.$licenseId.' schedule '.$scheduleId.' terms '.$hash);
@@ -150,13 +150,13 @@ function license_finance_offer_create(int $licenseId,string $scheduleId,string $
 function license_finance_offer_withdraw(string $id,#[\SensitiveParameter]string $password):void{
     staff_locked(fn()=>staff_transaction(function()use($id,$password):void{
         $actor=staff_owner($password);$row=license_finance_offer_row($id,null,true);
-        if(license_finance_offer_status($row)!=='offered')throw new RuntimeException('Only an unsigned current finance offer can be withdrawn.');
+        if(license_finance_offer_status($row)!=='offered')throw new AdminCorrectiveException('Only an unsigned current finance offer can be withdrawn.');
         $schedule=recurring_billing_row((string)$row['schedule_id']);$doc=recurring_billing_validate($schedule);
         if($doc->phase()==='offered'){
             recurring_billing_append($schedule,(int)$schedule['revision'],bin2hex(random_bytes(16)),'withdraw','staff:'.(int)$actor['id'],
                 ['reason'=>'Finance agreement '.$id.' withdrawn before client signature']);
         }elseif($doc->phase()!=='withdrawn'){
-            throw new RuntimeException('The financing schedule changed. Review it before withdrawing this offer.');
+            throw new AdminCorrectiveException('The financing schedule changed. Review it before withdrawing this offer.');
         }
         query('UPDATE '.table('license_finance_offers').' SET status=?,updated_at=? WHERE id=?',['withdrawn',gmdate('Y-m-d H:i:s'),$id]);
         license_audit((int)$actor['id'],'financing.offer.withdraw','Finance agreement '.$id.' and its offered installment schedule were withdrawn');
@@ -302,8 +302,8 @@ function license_finance_offer_payment_prepare(string $id,int $clientId):?array{
 
 function license_finance_offer_email_draft(string $id,string $accountId,int $accountRevision):string{
     $row=license_finance_offer_row($id);$status=license_finance_offer_status($row);
-    if(!in_array($status,['offered','signed'],true))throw new RuntimeException('This finance agreement is not available for email.');
-    if(!mail_drafts_ready())throw new RuntimeException('Prepare local email drafts first.');
+    if(!in_array($status,['offered','signed'],true))throw new AdminCorrectiveException('This finance agreement is not available for email.');
+    if(!mail_drafts_ready())throw new AdminCorrectiveException('Prepare local email drafts first.');
     $account=mail_drafts_account($accountId,$accountRevision);
     $url=license_finance_offer_portal_url($id);
     $subject=$status==='signed'?'Your signed financing agreement':'Review and sign your financing agreement';

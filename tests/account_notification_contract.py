@@ -25,4 +25,8 @@ def validate(root):
     for path in ['site/app/clients/account_security.php','site/portal/views/account.php']:
         if (root/path).read_bytes()!=subprocess.check_output(['git','show',ACCOUNT+':'+path],cwd=root):raise AssertionError('Previously tested account implementation changed')
     return BASE
+if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
 if __name__=='__main__':validate(Path(__file__).resolve().parents[1]);print('Account and notification integration preserves both exact predecessor layers.')

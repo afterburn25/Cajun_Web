@@ -97,7 +97,7 @@ function support_start(int $clientId): string {
         if(!$client||(int)$client['active']!==1||(!$ownerReview&&(int)($policy['allowed']??0)!==1))throw new InvalidArgumentException('This client is unavailable for support access.');
         if(support_binding()==='')$_SESSION['support_binding']=bin2hex(random_bytes(32));
         foreach(all('SELECT * FROM '.table('support_sessions').' WHERE binding_hash=? AND ended_at IS NULL FOR UPDATE',[support_binding()]) as $row){
-            if(support_check($row['id'],false))throw new RuntimeException('End the current support session before opening another client. Resume it from Client support.');
+            if(support_check($row['id'],false))throw new AdminCorrectiveException('End the current support session before opening another client. Resume it from Client support.');
         }
         $id=bin2hex(random_bytes(16));$now=time();
         query('INSERT INTO '.table('support_sessions').' (id,binding_hash,actor_id,actor_version,client_id,client_version,started_at,last_seen_at,expires_at,context) VALUES (?,?,?,?,?,?,?,?,?,?)',[$id,support_binding(),$actor['id'],$actor['auth_version'],$clientId,$client['auth_version'],$now,$now,$now+900,$ownerReview?'Owner account review':'Client record']);

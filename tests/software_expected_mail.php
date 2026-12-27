@@ -17,7 +17,7 @@ function cwp_test_disabled_software_notice(int $invoice,callable $work):mixed {
         ini_set('error_log',$old===false?'':$old);$log=(string)file_get_contents($path);unlink($path);
     }
     $lines=preg_split('/\r?\n/',trim($log));
-    $expected=count($lines)===1&&preg_match('/^(?:\[[^\r\n]+\] )?CWP \[[A-F0-9]{8}\] RuntimeException code=0 in software_notices\.php:50$/D',$lines[0])===1;
+    $expected=count($lines)===1&&preg_match('/^(?:\[[^\r\n]+\] )?CWP \[[A-F0-9]{8}\] RuntimeException code=0 in software_notices\.php:58$/D',$lines[0])===1;
     $notice=one('SELECT status,attempts,sent_at,last_error FROM '.table('software_notices').' WHERE invoice_id=?',[$invoice]);
     $retained=$notice&&$notice['status']==='pending'&&(int)$notice['attempts']==(int)($before['attempts']??0)+1
         &&$notice['sent_at']===null&&$notice['last_error']==='Delivery failed; retry after mail configuration review'

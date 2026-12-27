@@ -21,7 +21,7 @@ function mail_inbox_admin_render(string $error,#[\SensitiveParameter] ?array $re
         [$actor,$row]=mail_inbox_authority($accountId,null,false);$record=mail_accounts_projection($row);unset($row);
         if($result!==null) {
             [$current]=mail_inbox_authority($accountId,(int)$result['account_revision']);
-            if($result['account_id']!==$accountId||$result['actor_id']!==(int)$current['id']||$result['folder']!==$folder)throw new RuntimeException('Reload your current folder before viewing headers.');
+            if($result['account_id']!==$accountId||$result['actor_id']!==(int)$current['id']||$result['folder']!==$folder)throw new AdminCorrectiveException('Reload your current folder before viewing headers.');
         }
     }catch(InvalidArgumentException|RuntimeException $e) {
         if($e instanceof PDOException)throw $e;

@@ -33,6 +33,9 @@ function extracted(string $path,array $names):array{
     try{file_put_contents($module,"<?php\ndeclare(strict_types=1);\n".implode("\n",$bodies));require $module;}finally{unlink($module);}
     return $hashes;
 }
+define('CWP_BOOT',true);
+$errorPath=$root.'/site/includes/errors.php';
+require $errorPath;
 $staffHashes=extracted($root.'/site/app/staff/accounts.php',['staff_locked','staff_transaction']);
 if(($argv[1]??'')==='--writer'){
     $offer=(string)$argv[3];$changes=json_decode(base64_decode($argv[4],true),true,16,JSON_THROW_ON_ERROR);
@@ -49,7 +52,6 @@ if(($argv[1]??'')==='--writer'){
 $sourcePath=(string)$argv[1];
 $sourceHashes=extracted($sourcePath,['license_finance_subscription_row','license_finance_subscription_reconcile']);
 $auditHashes=extracted($root.'/site/app/licenses/service.php',['license_audit']);
-define('CWP_BOOT',true);
 require $root.'/site/database/schema/license_finance_gateway_schema.php';
 // Minimal referenced parent fixture; the subscription DDL, indexes and FK are canonical and unmodified.
 query('CREATE TABLE '.table('license_finance_offers').' (id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
@@ -130,7 +132,7 @@ foreach($cases as $name=>$case){
 }
 $passed=!in_array(false,array_column($checks,'passed'),true);
 echo json_encode(['passed'=>$passed,'checks'=>$checks,'count'=>count($checks),'failed'=>count(array_filter($checks,fn($c)=>!$c['passed'])),
-    'php'=>PHP_VERSION,'database'=>query('SELECT VERSION()')->fetchColumn(),'prefix'=>$prefix,'source_sha256'=>hash_file('sha256',$sourcePath),
+    'php'=>PHP_VERSION,'database'=>query('SELECT VERSION()')->fetchColumn(),'prefix'=>$prefix,'source_sha256'=>hash_file('sha256',$sourcePath),'error_class_sha256'=>hash_file('sha256',$errorPath),
     'function_sha256'=>$sourceHashes,'staff_function_sha256'=>$staffHashes,'audit_function_sha256'=>$auditHashes,'audit_schema_sha256'=>hash('sha256',$auditSql),'subscription_schema_sha256'=>hash('sha256',license_finance_gateway_schema($prefix)['license_finance_subscriptions']),
     'results'=>$results,'scope'=>'Actual subscription DDL/FK/indexes, InnoDB rows, account mutex, transactions and separate-process competing SQL commits. Synthetic parent/owner/gateway boundaries. No actual provider, installed HTTP or whole-license-access claim.'],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
 exit($passed?0:1);

@@ -1,0 +1,370 @@
+<?php
+/** Native acceptance for the generic software product model on disposable SQL only. */
+declare(strict_types=1);
+
+$testDatabase=getenv('CWP_TEST_DATABASE');$testHost=getenv('CWP_TEST_HOST');$testPort=getenv('CWP_TEST_PORT');
+if(PHP_SAPI!=='cli'||$testDatabase!=='cwp_product_model_test'||$testHost!=='127.0.0.1'
+    ||!is_string($testPort)||!preg_match('/^[1-9][0-9]{0,4}$/D',$testPort)||(int)$testPort>65535)exit(2);
+define('CWP_BOOT',true);
+require __DIR__.'/../site/includes/bootstrap.php';
+require __DIR__.'/../site/database/schema/base.php';
+require __DIR__.'/../site/database/schema/software_commerce_schema.php';
+require __DIR__.'/../site/database/schema/software_product_model_schema.php';
+$testConfig=require __DIR__.'/../test-runtime/config-fixture.php';$testDb=$testConfig['db']??null;
+if(!is_array($testConfig)||!is_array($testDb)
+    ||($testDb['host']??null)!==$testHost||($testDb['name']??null)!==$testDatabase
+    ||(int)($testDb['port']??0)!==(int)$testPort
+    ||($testDb['user']??null)!==getenv('CWP_TEST_USER')||($testDb['pass']??null)!==getenv('CWP_TEST_PASSWORD'))exit(2);
+$testPrefix='spmn_'.bin2hex(random_bytes(6)).'_';
+$testConfig['db']['prefix']=$testPrefix;$GLOBALS['cwp_config']=$testConfig;
+$_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];
+start_session();$checks=0;
+
+function spmn_ok(bool $pass,string $name):void{
+    global $checks;if(!$pass)throw new RuntimeException($name);$checks++;echo 'PASS '.$name.PHP_EOL;
+}
+function spmn_refuse(callable $work,string $name,string $message=''):void{
+    try{$work();}
+    catch(Throwable $error){
+        if($error instanceof PDOException)throw $error;
+        if($message!==''&&!str_contains($error->getMessage(),$message))throw new RuntimeException($name.' wrong refusal: '.$error->getMessage(),0,$error);
+        spmn_ok(true,$name);return;
+    }
+    throw new RuntimeException($name.' unexpectedly succeeded.');
+}
+function spmn_transaction(callable $work):mixed{
+    return staff_locked(function()use($work):mixed{
+        db()->beginTransaction();
+        try{$result=$work();db()->commit();return $result;}
+        catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+    });
+}
+function spmn_catalog(string $sku,string $term,string $amount):array{
+    return ['sku'=>$sku,'title'=>'Native Product Model — Pro','family'=>'software','status'=>'draft','term'=>$term,
+        'currency'=>'USD','amount'=>$amount,'setup'=>'0.00','cost'=>'','provider_ref'=>'','summary'=>'Synthetic native product model',
+        'features'=>'Synthetic Pro edition','terms'=>'','sort_order'=>'10'];
+}
+function spmn_product(array $catalog,array $rules,string $module='native.model'):int{
+    $data=catalog_product_input($catalog);$now=gmdate('Y-m-d H:i:s');
+    query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)',[
+        $data['sku'],$data['title'],$data['family'],$data['status'],$data['term'],$data['currency'],$data['amount_cents'],
+        $data['setup_cents'],$data['cost_cents'],$data['provider_ref'],$data['summary'],$data['features'],$data['terms'],$data['sort_order'],$now,$now,
+    ]);
+    $id=(int)db()->lastInsertId();
+    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,1,1,?)',
+        [$id,$module,'[]',$rules['update_months'],$rules['max_installations'],$now]);
+    return $id;
+}
+function spmn_asset(string $sku,string $version,string $hash,int $bytes):int{
+    query('INSERT INTO '.table('software_assets').' (sku,version,title,file_path,sha256,byte_size,is_published,released_at,created_at) VALUES (?,?,?,?,?,?,0,NULL,?)',
+        [$sku,$version,'Synthetic private package','synthetic-private.zip',$hash,$bytes,gmdate('Y-m-d H:i:s')]);
+    return (int)db()->lastInsertId();
+}
+function spmn_zip(string $path,string $role):array{
+    $zip=new ZipArchive();
+    if($zip->open($path,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true){
+        throw new RuntimeException('Could not create product-model ZIP fixture.');
+    }
+    $zip->addFromString('package.json',json_encode(['name'=>'native-product-model','version'=>'1.0.0','role'=>$role],JSON_THROW_ON_ERROR));
+    $zip->addFromString('payload/'.$role.'.txt','Synthetic '.$role.' package payload.');
+    $zip->close();$size=filesize($path);$digest=hash_file('sha256',$path);
+    if(!is_int($size)||$size<22||!is_string($digest))throw new RuntimeException('Product-model ZIP fixture evidence is unavailable.');
+    return ['sha256'=>$digest,'byte_size'=>$size];
+}
+function spmn_draft(string $request,string $name='Native Product Model'):array{
+    return ['format'=>1,'completed_step'=>4,'name'=>$name,'description'=>'Synthetic native product model graph',
+        'image_ref'=>'','visibility'=>'draft','editions'=>[['key'=>'edition-1','name'=>'Pro','description'=>'Synthetic Pro edition',
+            'rules'=>['domain_mode'=>'required','max_installations'=>2,'max_activations'=>3,'license_duration_days'=>0,
+                'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>0]]],
+        'offers'=>[
+            ['edition_key'=>'edition-1','billing_term'=>'once','amount_cents'=>9900,'trial_days'=>0],
+            ['edition_key'=>'edition-1','billing_term'=>'month','amount_cents'=>900,'trial_days'=>0],
+            ['edition_key'=>'edition-1','billing_term'=>'year','amount_cents'=>9000,'trial_days'=>0],
+        ],
+        'policy'=>['module_key'=>'native.model','dependencies'=>''],'release'=>['version'=>'1.0.0',
+            'release_notes'=>'Synthetic native release','installation_instructions'=>'Install the synthetic package.',
+            'upgrade_enabled'=>true],'request_key'=>$request,'saved_at'=>'2026-01-01 00:00:00'];
+}
+
+$baseSchema=schema_statements($testPrefix);$commerceSchema=software_commerce_schema($testPrefix);
+$modelSchema=software_product_model_schema($testPrefix);$cleanupAllowed=false;
+try{
+    if((string)db()->query('SELECT DATABASE()')->fetchColumn()!==$testDatabase){
+        throw new RuntimeException('Native test connection is not the exact disposable database.');
+    }
+    $targetTables=[];
+    foreach(array_merge(array_keys($baseSchema),array_keys($commerceSchema),array_keys($modelSchema)) as $name)$targetTables[]=$testPrefix.$name;
+    $placeholders=implode(',',array_fill(0,count($targetTables),'?'));
+    $existing=all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN ('.$placeholders.')',
+        array_merge([$testDatabase],$targetTables));
+    if($existing!==[])throw new RuntimeException('Unique native-test tables already exist; refusing destructive cleanup.');
+    $cleanupAllowed=true;
+    foreach($baseSchema as $sql)db()->exec($sql);
+    foreach($commerceSchema as $sql)db()->exec($sql);
+    foreach($modelSchema as $sql)db()->exec($sql);
+    foreach(default_settings() as $key=>$value)save_setting($key,$value);
+    foreach(['studio_schema_version'=>'2','catalog_schema_version'=>'1','license_schema_version'=>'3','license_invoice_cutover'=>'0',
+        'software_commerce_version'=>'4','software_commerce_pending'=>'','software_product_model_version'=>'2','software_product_model_pending'=>''] as $key=>$value)save_setting($key,$value);
+    $now=gmdate('Y-m-d H:i:s');$auth=str_repeat('a',32);
+    query('INSERT INTO '.table('users').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
+        ['Owner','product-model@example.invalid',password_hash('Synthetic product model owner',PASSWORD_DEFAULT),$auth,$now]);
+    staff_seed_owner(1);$_SESSION=['uid'=>1,'auth_version'=>$auth,'login_at'=>time(),'last_activity'=>time()];
+    require_once CWP_CODE_ROOT.'/app/support/sessions.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_onboarding.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
+    require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
+    require_once CWP_CODE_ROOT.'/app/billing/ledger.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_fulfill.php';
+    require_once CWP_CODE_ROOT.'/app/licenses/software_asset_access.php';
+
+    if(!software_product_model_ready()){
+        $diagnosticTables=array_map(static fn(string $name):string=>$testPrefix.$name,array_keys($modelSchema));
+        $diagnosticMarks=implode(',',array_fill(0,count($diagnosticTables),'?'));
+        $diagnostic=['server'=>(string)db()->getAttribute(PDO::ATTR_SERVER_VERSION),
+            'tables'=>all('SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('.$diagnosticMarks.') ORDER BY TABLE_NAME',$diagnosticTables),
+            'columns'=>all('SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,CHARACTER_SET_NAME,COLLATION_NAME,EXTRA FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN ('.$diagnosticMarks.') ORDER BY TABLE_NAME,ORDINAL_POSITION',$diagnosticTables),
+            'indexes'=>all('SELECT TABLE_NAME,INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART,INDEX_TYPE FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name IN ('.$diagnosticMarks.') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX',$diagnosticTables)];
+        fwrite(STDERR,'STORAGE_DIAGNOSTIC '.json_encode($diagnostic,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES).PHP_EOL);
+    }
+    spmn_ok(software_commerce_ready()&&software_product_model_ready(),
+        'Exact native storage is ready without migration or schema drift');
+
+    $rules=['domain_mode'=>'required','max_installations'=>2,'max_activations'=>3,'license_duration_days'=>0,
+        'update_months'=>12,'support_months'=>12,'staging_domains'=>1,'development_domains'=>1,'revision'=>0];
+    $draftKey=bin2hex(random_bytes(32));$draft=spmn_draft($draftKey);$contract=software_onboarding_wizard_contract($draft);
+    $productIds=[];foreach($contract['offers'] as $variant){
+        $productIds[$variant['sku']]=spmn_product($variant['catalog'],$rules);
+    }
+    $fullAsset=spmn_asset('SOFTWARE-PACKAGE-AAAAAAAAAAAAAAAAAAAAAAAA-FULL','1.0.0',str_repeat('b',64),2200);
+    $upgradeAsset=spmn_asset('SOFTWARE-PACKAGE-AAAAAAAAAAAAAAAAAAAAAAAA-UPGRADE','1.0.0',str_repeat('c',64),1100);
+    $assets=['full'=>['id'=>$fullAsset,'version'=>'1.0.0','sha256'=>str_repeat('b',64),'byte_size'=>2200],
+        'upgrade'=>['id'=>$upgradeAsset,'version'=>'1.0.0','sha256'=>str_repeat('c',64),'byte_size'=>1100]];
+    $saved=software_product_draft_save($draftKey,0,$draft);
+    $draftRow=one('SELECT document FROM '.table('software_product_drafts').' WHERE request_key=?',[$draftKey]);
+    $completion=['draft_key'=>$draftKey,'expected_revision'=>$saved['revision'],'document_hash'=>hash('sha256',(string)$draftRow['document'])];
+
+    $before=(int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn();$tampered=$completion;
+    $tampered['document_hash']=str_repeat('0',64);
+    spmn_refuse(fn()=>spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$tampered)),
+        'Tampered draft proof cannot begin graph creation','no longer matches');
+    spmn_ok((int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===$before,
+        'Refused graph creation leaves no partial group rows');
+
+    $swapped=['full'=>$assets['upgrade'],'upgrade'=>$assets['full']];
+    spmn_refuse(fn()=>spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$swapped,1,$completion)),
+        'Swapped full and upgrade identities cannot create a product graph','role identity');
+    spmn_ok((int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===$before,
+        'Refused package-role swap leaves no partial group rows');
+
+    $created=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
+    spmn_ok($created['group_key']==='NATIVE-PRODUCT-MODEL'&&count($created['editions'])===1
+        &&count($created['editions'][0]['offers'])===3&&count($created['packages'])===2&&count($created['releases'])===1,
+        'One locked transaction creates the exact group, edition, three-term offers, packages and release graph');
+    spmn_ok(array_column($created['editions'][0]['offers'],'billing_term')===['once','month','year']
+        &&$created['editions'][0]['rules']['max_activations']===3
+        &&$created['editions'][0]['rules']['staging_domains']===1,
+        'Loaded graph retains exact generic cadence and normalized licensing dimensions');
+    $groupId=(int)$created['id'];$releaseId=(int)$created['releases'][0]['id'];
+    $replayed=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
+    spmn_ok((int)$replayed['id']===$groupId&&(int)query('SELECT COUNT(*) FROM '.table('software_product_groups'))->fetchColumn()===1
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_product_offers'))->fetchColumn()===3,
+        'Completed draft replay returns its retained graph without duplicate rows');
+    $receipt=software_product_draft_load($draftKey)['result'];
+    spmn_ok($receipt['group_id']===$groupId&&$receipt['release_id']===$releaseId
+        &&array_keys($receipt)===['format','group_id','product_ids','asset_ids','release_id','completed_at']
+        &&!str_contains(json_encode($receipt,JSON_THROW_ON_ERROR),'key'),
+        'Completion receipt is bounded, nonsecret and exact');
+
+    foreach($productIds as $sku=>$productId){
+        $resolved=software_product_model_for_product($productId);
+        spmn_ok($resolved!==null&&$resolved['group']['group_key']==='NATIVE-PRODUCT-MODEL'
+            &&$resolved['edition']['edition_key']==='EDITION-1'&&$resolved['offer']['sku']===$sku,
+            'Exact product identity resolves its normalized offer '.$sku);
+    }
+    $modelOffer=one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[reset($productIds)]);
+    save_setting('software_product_model_pending','synthetic interrupted model');
+    try{spmn_ok(!software_order_offer($modelOffer),
+        'Interrupted normalized model preparation cannot fall open to legacy checkout semantics');}
+    finally{save_setting('software_product_model_pending','');}
+    save_setting('software_product_model_version','');
+    try{spmn_ok(!software_order_offer($modelOffer),
+        'Retained normalized tables with missing settings cannot fall open to legacy checkout semantics');}
+    finally{save_setting('software_product_model_version','2');}
+    db()->beginTransaction();
+    try{
+        query('DELETE FROM '.table('software_edition_rules').' WHERE edition_id=?',[(int)$created['editions'][0]['id']]);
+        spmn_ok(!software_order_offer($modelOffer),
+            'Normalized offer with missing edition rules cannot fall open to legacy checkout semantics');
+    }finally{db()->rollBack();}
+    $privateRoot=(string)$testConfig['storage'];$fullName='native-full-'.bin2hex(random_bytes(4)).'.zip';
+    $upgradeName='native-upgrade-'.bin2hex(random_bytes(4)).'.zip';
+    $fullEvidence=spmn_zip($privateRoot.DIRECTORY_SEPARATOR.$fullName,'full');
+    $upgradeEvidence=spmn_zip($privateRoot.DIRECTORY_SEPARATOR.$upgradeName,'upgrade');
+    query('UPDATE '.table('software_assets').' SET file_path=?,sha256=?,byte_size=? WHERE id=?',
+        [$fullName,$fullEvidence['sha256'],$fullEvidence['byte_size'],$fullAsset]);
+    query('UPDATE '.table('software_assets').' SET file_path=?,sha256=?,byte_size=? WHERE id=?',
+        [$upgradeName,$upgradeEvidence['sha256'],$upgradeEvidence['byte_size'],$upgradeAsset]);
+    spmn_ok(software_product_model_release_visibility($releaseId,true,'Synthetic product model owner'),
+        'Reviewed publication revalidates retained package bytes and publishes every package role atomically');
+    $visible=software_product_model_group_record($groupId);
+    spmn_ok($visible['status']==='active'&&$visible['visibility']==='public'
+        &&$visible['releases'][0]['status']==='published'
+        &&count(array_filter($visible['packages'],static fn(array $package):bool=>$package['is_published']))===2,
+        'Published release has one consistent active group and two customer-visible packages');
+
+    query('INSERT INTO '.table('studio_clients').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
+        ['Normalized Customer','normalized-customer@example.invalid',password_hash('Synthetic customer',PASSWORD_DEFAULT),str_repeat('c',32),$now]);
+    $clientId=(int)db()->lastInsertId();$yearSku='';
+    $yearProductId=0;foreach($productIds as $sku=>$productId)if(str_ends_with($sku,'-YEAR')){$yearSku=$sku;$yearProductId=$productId;break;}
+    if($yearSku==='')throw new RuntimeException('Annual normalized offer fixture is missing.');
+    save_setting('invoice_ledger_schema_version','1');
+    query("UPDATE ".table('catalog_products')." SET status='published' WHERE id IN (".implode(',',array_fill(0,count($productIds),'?')).')',array_values($productIds));
+    $_SESSION['client_id']=$clientId;$_SESSION['client_auth']=str_repeat('c',32);
+    $_SESSION['client_login']=time();$_SESSION['client_last']=time();
+    $client=one('SELECT * FROM '.table('studio_clients').' WHERE id=?',[$clientId]);
+    $paidInvoice=software_order_place($client,$yearProductId,1,1,'paid.example.com',hash('sha256','native annual normalized paid order'),true,1);
+    $paidInvoiceRow=ledger_invoice($paidInvoice);
+    db()->beginTransaction();
+    try{
+        ledger_insert($paidInvoiceRow,0,'gateway',(int)$paidInvoiceRow['amount_cents'],'authorize_net',
+            'Synthetic verified annual normalized payment',gmdate('Y-m-d'));
+        query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',gmdate('Y-m-d H:i:s'),$paidInvoice]);
+        db()->commit();
+    }catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+    $paidGrant=software_fulfill_paid_order($paidInvoice);$paidReplay=software_fulfill_paid_order($paidInvoice);
+    $paidEntitlement=one('SELECT * FROM '.table('software_entitlements').' WHERE license_id=?',[(int)$paidGrant['id']]);
+    $paidRules=json_decode((string)$paidEntitlement['edition_rules'],true,24,JSON_THROW_ON_ERROR);
+    $paidSubscription=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$paidInvoice]);
+    $paidAsset=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$fullAsset]);
+    spmn_ok((int)$paidReplay['id']===(int)$paidGrant['id']&&(int)$paidEntitlement['invoice_id']===$paidInvoice
+        &&$paidRules['max_activations']===3&&(int)$paidEntitlement['max_activations']===3
+        &&(int)$paidSubscription['interval_months']===12
+        &&software_asset_entitlement_authorized($clientId,(int)$paidGrant['id'],$paidAsset)!==null,
+        'Verified annual normalized purchase snapshots exact rules, authorizes the shared package and replays without a second license');
+    db()->beginTransaction();
+    try{
+        $historicalTrial=software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TEMPORARY,'Normalized Customer',
+            'history-one.example.com',gmdate('Y-m-d H:i:s',time()+86400*7),1);
+        query('UPDATE '.table('software_entitlements').' SET edition_rules=NULL,max_activations=NULL WHERE license_id=?',[(int)$historicalTrial['id']]);
+        db()->commit();
+    }catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+    foreach(['history-two.example.com','history-three.example.com','history-four.example.com'] as $historicalDomain){
+        $activeDomain=one('SELECT domain FROM '.table('license_domains').' WHERE license_id=? AND is_active=1 ORDER BY id DESC LIMIT 1',[(int)$historicalTrial['id']]);
+        license_deactivate_domain((int)$historicalTrial['id'],(string)$activeDomain['domain'],1);
+        license_register_domain((int)$historicalTrial['id'],$historicalDomain,1);
+    }
+    $historyInvoice=software_order_place($client,$yearProductId,1,1,'history-four.example.com',
+        hash('sha256','native annual historical activation upgrade'),true,1);
+    $historyInvoiceRow=ledger_invoice($historyInvoice);
+    db()->beginTransaction();
+    try{
+        ledger_insert($historyInvoiceRow,0,'gateway',(int)$historyInvoiceRow['amount_cents'],'authorize_net',
+            'Synthetic verified historical activation upgrade payment',gmdate('Y-m-d'));
+        query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',gmdate('Y-m-d H:i:s'),$historyInvoice]);
+        db()->commit();
+    }catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+    spmn_refuse(fn()=>software_fulfill_paid_order($historyInvoice),
+        'Paid conversion refuses a historical trial that already exceeds the purchased lifetime activation limit','lifetime activation limit');
+    $historicalAfter=one('SELECT license_type,invoice_id,unit_number,edition_rules,max_activations FROM '.table('software_entitlements').' WHERE license_id=?',[(int)$historicalTrial['id']]);
+    spmn_ok($historicalAfter['license_type']===SoftwareLicensePolicy::TEMPORARY&&$historicalAfter['invoice_id']===null
+        &&$historicalAfter['unit_number']===null&&$historicalAfter['edition_rules']===null
+        &&$historicalAfter['max_activations']===null
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_entitlements').' WHERE invoice_id=?',[$historyInvoice])->fetchColumn()===0
+        &&(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=?',[(int)$historicalTrial['id']])->fetchColumn()===4,
+        'Refused paid conversion preserves the historical key, entitlement and complete domain history without minting a paid license');
+    db()->beginTransaction();
+    try{$grant=software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TEMPORARY,'Normalized Customer',
+        'first.example.com',gmdate('Y-m-d H:i:s',time()+86400*30),1);db()->commit();}
+    catch(Throwable $error){if(db()->inTransaction())db()->rollBack();throw $error;}
+    $entitlement=one('SELECT * FROM '.table('software_entitlements').' WHERE license_id=?',[(int)$grant['id']]);
+    $retainedRules=json_decode((string)$entitlement['edition_rules'],true,24,JSON_THROW_ON_ERROR);
+    spmn_ok($retainedRules['revision']===1&&$retainedRules['max_activations']===3
+        &&(int)$entitlement['max_installations']===2&&(int)$entitlement['max_activations']===3,
+        'Annual manual issuance snapshots the complete normalized edition rules and exact limits');
+    license_register_domain((int)$grant['id'],'second.example.com',1);
+    license_deactivate_domain((int)$grant['id'],'first.example.com',1);
+    license_register_domain((int)$grant['id'],'third.example.com',1);
+    license_deactivate_domain((int)$grant['id'],'second.example.com',1);
+    spmn_refuse(fn()=>license_register_domain((int)$grant['id'],'fourth.example.com',1),
+        'Snapshotted lifetime activation limit refuses a fourth distinct installation','lifetime activation');
+
+    db()->beginTransaction();
+    try{
+        $retiredAt=gmdate('Y-m-d H:i:s');
+        query("UPDATE ".table('software_assets')." SET is_published=1,released_at=? WHERE id IN (?,?)",[$retiredAt,$fullAsset,$upgradeAsset]);
+        query("UPDATE ".table('software_product_releases')." SET status='published' WHERE id=?",[$releaseId]);
+        query("UPDATE ".table('software_product_offers')." SET enabled=0 WHERE edition_id=?",[(int)$created['editions'][0]['id']]);
+        query("UPDATE ".table('software_product_editions')." SET status='retired' WHERE id=?",[(int)$created['editions'][0]['id']]);
+        query("UPDATE ".table('software_product_groups')." SET status='retired',visibility='private',retired_at=? WHERE id=?",[$retiredAt,$groupId]);
+        $retained=software_product_model_release_asset((string)array_key_first($productIds),'1.0.0',true);
+        spmn_ok((int)($retained['id']??0)===$fullAsset,
+            'Retired group, edition and disabled offer preserve its exact published package for issued entitlements');
+    }finally{db()->rollBack();}
+
+    $retiredAt=gmdate('Y-m-d H:i:s');
+    query("UPDATE ".table('software_product_offers')." SET enabled=0 WHERE edition_id=?",[(int)$created['editions'][0]['id']]);
+    query("UPDATE ".table('software_product_editions')." SET status='retired' WHERE id=?",[(int)$created['editions'][0]['id']]);
+    query("UPDATE ".table('software_product_groups')." SET status='retired',visibility='private',retired_at=? WHERE id=?",[$retiredAt,$groupId]);
+    spmn_ok(software_product_model_release_visibility($releaseId,false,'Synthetic product model owner'),
+        'Retired software permits an explicit reviewed security withdrawal without reactivation');
+    $withdrawn=software_product_model_group_record($groupId);
+    spmn_ok($withdrawn['status']==='retired'&&$withdrawn['visibility']==='private'
+        &&$withdrawn['releases'][0]['status']==='draft'
+        &&count(array_filter($withdrawn['packages'],static fn(array $package):bool=>$package['is_published']))===0,
+        'Security withdrawal preserves retirement and removes every package from customer visibility');
+    $unbound=spmn_product(spmn_catalog('SOFTWARE-NATIVE-UNBOUND','once','1.00'),$rules);
+    spmn_ok(software_product_model_for_product($unbound)===null,
+        'Preserved unbound software product remains explicit null rather than inferred grouping');
+
+    $GLOBALS['cwp_support']=['id'=>'synthetic-support'];
+    try{spmn_refuse(fn()=>software_product_model_for_product(reset($productIds)),
+        'Support context cannot inspect private software organization','Leave support mode');}
+    finally{unset($GLOBALS['cwp_support']);}
+    query("UPDATE ".table('staff_profiles')." SET role='administrator',permissions='[]' WHERE user_id=1");
+    try{spmn_refuse(fn()=>software_product_model_for_product(reset($productIds)),
+        'Non-owner without current catalog authority cannot inspect private organization','does not have access');}
+    finally{query("UPDATE ".table('staff_profiles')." SET role='owner',permissions='[]' WHERE user_id=1");}
+
+    $firstProduct=reset($productIds);
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('catalog_products').' SET term=? WHERE id=?',['month',$firstProduct]);
+        spmn_refuse(fn()=>software_product_model_group_record($groupId),
+            'Catalog cadence drift fails the complete graph closed','offer needs review');
+    }finally{db()->rollBack();}
+    db()->beginTransaction();
+    try{
+        query('DELETE FROM '.table('software_edition_rules').' WHERE edition_id=?',[$created['editions'][0]['id']]);
+        spmn_refuse(fn()=>software_product_model_group_record($groupId),
+            'Missing normalized rule row fails the complete graph closed','rules are incomplete');
+    }finally{db()->rollBack();}
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('software_assets').' SET sha256=? WHERE id=?',['invalid',$fullAsset]);
+        spmn_refuse(fn()=>software_product_model_group_record($groupId),
+            'Malformed package evidence fails the complete graph closed','package relationship needs review');
+    }finally{db()->rollBack();}
+
+    $discardKey=bin2hex(random_bytes(32));$discarded=software_product_draft_save($discardKey,0,spmn_draft($discardKey,'Discard Fixture'));
+    spmn_refuse(fn()=>software_product_draft_save($discardKey,0,spmn_draft($discardKey,'Stale Fixture')),
+        'Stale optimistic draft revision is refused','changed');
+    software_product_draft_discard($discardKey,$discarded['revision']);$discardedRow=software_product_draft_load($discardKey);
+    spmn_ok($discardedRow['state']==='discarded'&&$discardedRow['result']===null
+        &&(int)query('SELECT COUNT(*) FROM '.table('software_product_drafts').' WHERE request_key=?',[$discardKey])->fetchColumn()===1,
+        'Discard preserves private draft history without a completion receipt');
+
+    echo 'Software product model native: '.$checks.' checks passed'.PHP_EOL;
+}finally{
+    foreach([$fullName??null,$upgradeName??null] as $fixtureName){
+        if(is_string($fixtureName)&&isset($privateRoot)&&is_file($privateRoot.DIRECTORY_SEPARATOR.$fixtureName)){
+            unlink($privateRoot.DIRECTORY_SEPARATOR.$fixtureName);
+        }
+    }
+    if($cleanupAllowed){
+        $cleanupErrors=[];
+        foreach([array_reverse(array_keys($modelSchema)),array_reverse(array_keys($commerceSchema)),array_reverse(array_keys($baseSchema))] as $names){
+            foreach($names as $name){try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable $error){$cleanupErrors[]=$name;}}
+        }
+        if($cleanupErrors!==[])throw new RuntimeException('Native cleanup failed for: '.implode(', ',$cleanupErrors));
+    }
+}

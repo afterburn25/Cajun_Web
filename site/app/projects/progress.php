@@ -37,7 +37,7 @@ function project_progress_client_row(int $id,bool $active=true):array {
 }
 function project_progress_job(int $id,?int $client=null):array {
     project_progress_number($id);$row=one('SELECT * FROM '.table('studio_jobs').' WHERE id=? FOR UPDATE',[$id]);
-    if(!$row||($client!==null&&(int)$row['client_id']!==$client))throw new RuntimeException('Project unavailable.');return $row;
+    if(!$row||($client!==null&&(int)$row['client_id']!==$client))throw new AdminCorrectiveException('Project unavailable.');return $row;
 }
 function project_progress_snapshot(array $job):ProjectSnapshot {return ProjectSnapshot::fromArray(['title'=>$job['title'],'summary'=>$job['summary'],'stage'=>$job['stage'],'milestones'=>$job['milestones']]);}
 function project_progress_initial_token(array $job):string {return hash('sha256',project_progress_json(['format'=>1,'project_id'=>(int)$job['id'],'client_id'=>(int)$job['client_id'],'snapshot'=>project_progress_snapshot($job)->data(),'head'=>null]));}
@@ -120,7 +120,7 @@ function project_progress_save(int $id,int $client,string $request,string $expec
                 $head=ProjectProgressEvent::baseline($baselineId,$id,$client,(int)$actor['id'],$at,project_progress_snapshot($job));project_progress_append($head);
             }
             $event=$head->update($request,(int)$actor['id'],$at,$head->fingerprint(),$snapshot);$f=$snapshot->data();
-            if(query('UPDATE '.table('studio_jobs').' SET title=?,summary=?,stage=?,milestones=?,updated_at=? WHERE id=? AND client_id=?',[$f['title'],$f['summary'],$f['stage'],$f['milestones'],gmdate('Y-m-d H:i:s',$at),$id,$client])->rowCount()!==1)throw new RuntimeException('Project ownership changed. Existing details were preserved.');
+            if(query('UPDATE '.table('studio_jobs').' SET title=?,summary=?,stage=?,milestones=?,updated_at=? WHERE id=? AND client_id=?',[$f['title'],$f['summary'],$f['stage'],$f['milestones'],gmdate('Y-m-d H:i:s',$at),$id,$client])->rowCount()!==1)throw new AdminCorrectiveException('Project ownership changed. Existing details were preserved.');
         }
         project_progress_append($event);query('INSERT INTO '.table('studio_progress_requests').' (id,input_json,input_sha256) VALUES (?,?,?)',[$request,$input,hash('sha256',$input)]);
         project_progress_store_head($event,$tracked);
@@ -145,7 +145,7 @@ function project_progress_client_get(int $id,int $client,int $page=0,string $foc
                 if($support===null||$support==='')return null;$ctx=support_check($support,false);
                 // A null result may have durably ended a revoked/expired session. Let this transaction commit before denying the read.
                 if(!$ctx)return null;
-                if((int)$ctx['client']['id']!==$client)throw new RuntimeException('Current support access to this project is required.');
+                if((int)$ctx['client']['id']!==$client)throw new AdminCorrectiveException('Current support access to this project is required.');
             }else{
                 $row=project_progress_client_row($client);$now=time();
                 if((int)($_SESSION['client_id']??0)!==$client||$now-(int)($_SESSION['client_last']??0)>1800||$now-(int)($_SESSION['client_login']??0)>28800||!hash_equals($row['auth_version'],(string)($_SESSION['client_auth']??'')))throw new RuntimeException('Sign in to view your current project.');
@@ -156,7 +156,7 @@ function project_progress_client_get(int $id,int $client,int $page=0,string $foc
             if($ctx&&$touch){query('UPDATE '.table('support_sessions').' SET last_seen_at=? WHERE id=? AND ended_at IS NULL',[time(),$ctx['session']['id']]);project_progress_audit((int)$ctx['actor']['id'],'support_read','Project '.$id.'; support '.$ctx['session']['id']);support_audit($ctx['session'],'project.progress','project',(string)$id);}
             return $result;
         });
-        if($view===null)throw new RuntimeException('A current scoped support session is required.');
+        if($view===null)throw new AdminCorrectiveException('A current scoped support session is required.');
         return $view;
     },$touch);
 }

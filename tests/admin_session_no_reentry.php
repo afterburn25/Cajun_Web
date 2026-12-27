@@ -3,6 +3,7 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(2);
 define('CWP_BOOT',true);define('CWP_CODE_ROOT',dirname(__DIR__).'/site');
+require CWP_CODE_ROOT.'/includes/errors.php';
 require CWP_CODE_ROOT.'/includes/auth/admin.php';
 require CWP_CODE_ROOT.'/app/staff/accounts.php';
 require CWP_CODE_ROOT.'/includes/security/csrf.php';

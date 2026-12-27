@@ -4,6 +4,10 @@ from tempfile import TemporaryDirectory
 import copy,hashlib,json
 from core_browser_fixture_provenance import PATHS,predecessor
 from provider_browser_fixture_provenance import PATHS as provider_paths, predecessor as provider_predecessor
+if __name__ == '__main__':
+    from recovery_candidate_proof import run_account
+    run_account(__file__)
+
 ROOT=Path(__file__).resolve().parents[1]
 checks=[]
 def check(name,value):

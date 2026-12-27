@@ -5,6 +5,7 @@ if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 require_once CWP_CODE_ROOT.'/app/mail/transport.php';
 require_once CWP_CODE_ROOT.'/app/staff/accounts.php';
 require_once CWP_CODE_ROOT.'/app/licenses/service.php';
+require_once CWP_CODE_ROOT.'/app/billing/software_subscriptions.php';
 require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
 function software_delivery_notice_send(int $invoiceId):bool{
     if(!software_commerce_ready())return false;
@@ -21,6 +22,13 @@ function software_delivery_notice_send(int $invoiceId):bool{
         if((int)$row['attempts']>=10){db()->commit();return false;}
         $invoice=one('SELECT status FROM '.table('studio_invoices').' WHERE id=?',[$invoiceId]);
         if(!$invoice||$invoice['status']!=='paid'){db()->commit();return false;}
+        // Resolve renewal receipts to their original subscription before claiming a notice.
+        $subscription=one('SELECT status,billing_access_hold FROM '.table('software_subscriptions').
+            ' WHERE invoice_id=COALESCE((SELECT subscription_invoice_id FROM '.table('software_subscription_receipts').
+            ' WHERE invoice_id=?),?) FOR UPDATE',[$invoiceId,$invoiceId]);
+        if($subscription&&software_subscription_access_suspended($subscription)){
+            db()->commit();return false;
+        }
         query('UPDATE '.table('software_notices').' SET status=?,attempts=attempts+1,last_attempt=? WHERE id=?',
             ['sending',$now,$row['id']]);
         db()->commit();

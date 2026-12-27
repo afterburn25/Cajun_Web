@@ -6,18 +6,21 @@ on:
     paths:
       - VERSION
       - START-HERE.txt
-      - site/**
       - tools/build.py
       - tools/release_semver.py
       - tools/staging_release_set.py
+      - tools/private_staging_draft_body.py
+      - tools/private_staging_artifact.py
       - tools/legacy-release-files.json
       - tests/staging_release_set_test.py
+      - tests/private_staging_draft_body_test.py
+      - tests/private_staging_artifact_test.py
       - tests/build_guards.py
-      - docs/RELEASE_NOTES_1.28.0-BETA.1.md
-      - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.1.md
-      - docs/RELEASE_SCOPE_1.28.0-BETA.1.md
-      - docs/TEST_REPORT_1.28.0-BETA.1.md
-      - docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.1.md
+      - docs/RELEASE_NOTES_1.28.0-BETA.2.md
+      - docs/MIGRATION-INSTRUCTIONS-1.28.0-BETA.2.md
+      - docs/RELEASE_SCOPE_1.28.0-BETA.2.md
+      - docs/TEST_REPORT_1.28.0-BETA.2.md
+      - docs/SOFTWARE-LICENSING-ADMIN-GUIDE-1.28.0-BETA.2.md
       - .github/workflows/private-staging-release.yml
   workflow_dispatch:
     inputs:
@@ -30,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: private-staging-1.28.0-beta.1-${{ github.event.pull_request.number || github.sha }}
+  group: private-staging-1.28.0-beta.2-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -47,8 +50,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(cat VERSION)" = '1.28.0-beta.1'
+          test "$(cat VERSION)" = '1.28.0-beta.2'
           python3 -B tests/staging_release_set_test.py
+          python3 -B tests/private_staging_draft_body_test.py
+          python3 -B tests/private_staging_artifact_test.py
           python3 -B tests/release_128_history_guards.py
           python3 -B tests/build_guards.py
           git diff --exit-code
@@ -65,6 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -80,7 +86,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_SHA" = '${{ inputs.exact_main_commit }}'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(cat VERSION)" = '1.28.0-beta.1'
+          test "$(cat VERSION)" = '1.28.0-beta.2'
           test -n "$CWP_STAGING_PRIVATE_KEY"
           test "$CWP_STAGING_PUBLIC_KEY_SHA256" = '884429d270ded015e32080a34adf012c17ea1976be2e9548a410c67cff7c9a8a'
           git diff --exit-code
@@ -106,15 +112,152 @@ jobs:
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
           python3 tools/staging_release_set.py verify --dist dist --commit "$GITHUB_SHA" \
             --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 21
+          expected_assets="$(jq '.files | length + 3' dist/CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.json)"
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq "$expected_assets"
           rm -- "$RUNNER_TEMP/cwp-staging-private.pem"
+      - name: Prepare an authenticated encrypted Actions artifact
+        run: |
+          set -euo pipefail
+          command -v gpg >/dev/null
+          gpg --version
+          key="$RUNNER_TEMP/cwp-actions-artifact.passphrase"
+          archive="$RUNNER_TEMP/cwp-private-staging.tar"
+          verified="$RUNNER_TEMP/cwp-private-staging-verified.tar"
+          extracted="$RUNNER_TEMP/cwp-private-staging-verified"
+          artifact="$GITHUB_WORKSPACE/private-artifact"
+          umask 077
+          openssl rand -hex 32 > "$key"
+          chmod 600 "$key"
+          artifact_passphrase="$(cat "$key")"
+          echo "::add-mask::$artifact_passphrase"
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+            -cf "$archive" -C dist .
+          mkdir "$artifact"
+          ciphertext="$artifact/CajunWebPro-1.28.0-beta.2-private-staging-${GITHUB_SHA}.tar.gpg"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+            --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 \
+            --s2k-count 65011712 --compress-algo none --output "$ciphertext" "$archive"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+            --decrypt --output "$verified" "$ciphertext"
+          cmp "$archive" "$verified"
+          mkdir "$extracted"
+          tar -xf "$verified" -C "$extracted"
+          test "$(find "$extracted" -maxdepth 1 -type f | wc -l)" = \
+            "$(find dist -maxdepth 1 -type f | wc -l)"
+          for source in dist/*; do
+            cmp "$source" "$extracted/$(basename "$source")"
+          done
+          tampered="$RUNNER_TEMP/cwp-private-staging-tampered.tar.gpg"
+          cp "$ciphertext" "$tampered"
+          python3 - "$tampered" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          value = bytearray(path.read_bytes())
+          if not value:
+              raise SystemExit("Encrypted staging artifact is empty")
+          value[-1] ^= 1
+          path.write_bytes(value)
+          PY
+          if gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+              --decrypt --output /dev/null "$tampered" >/dev/null 2>&1; then
+            echo 'Tampered encrypted staging artifact was accepted.' >&2
+            exit 1
+          fi
+          cat > "$artifact/README.txt" <<'EOF'
+          This public-repository Actions artifact contains only an authenticated,
+          AES-256 encrypted bundle of the private Cajun Web Pro staging release.
+          The high-entropy one-time decryption key is stored only in the unpublished
+          collaborator-private draft release body. No plaintext package, manifest,
+          signature, checksum, documentation or key is present in this artifact.
+          EOF
+          (cd "$artifact" && sha256sum -- *.tar.gpg > ENCRYPTED-SHA256SUMS.txt)
+          test "$(find "$artifact" -maxdepth 1 -type f | wc -l)" -eq 3
+      - name: Retain ciphertext-only staging packages as a downloadable Actions artifact
+        id: encrypted_artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CajunWebPro-1.28.0-beta.2-encrypted-private-staging-${{ github.sha }}
+          path: private-artifact/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Fetch back and verify the exact encrypted Actions artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CWP_STAGING_PUBLIC_KEY_SHA256: ${{ secrets.CWP_STAGING_PUBLIC_KEY_SHA256 }}
+          CWP_ARTIFACT_ID: ${{ steps.encrypted_artifact.outputs.artifact-id }}
+          CWP_ARTIFACT_DIGEST: ${{ steps.encrypted_artifact.outputs.artifact-digest }}
+          CWP_ARTIFACT_URL: ${{ steps.encrypted_artifact.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          [[ "$CWP_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CWP_ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          expected_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts/${CWP_ARTIFACT_ID}"
+          test "$CWP_ARTIFACT_URL" = "$expected_url"
+
+          expected_name="CajunWebPro-1.28.0-beta.2-encrypted-private-staging-${GITHUB_SHA}"
+          metadata="$RUNNER_TEMP/cwp-actions-artifact-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CWP_ARTIFACT_ID" > "$metadata"
+          test "$(jq -r .id "$metadata")" = "$CWP_ARTIFACT_ID"
+          test "$(jq -r .name "$metadata")" = "$expected_name"
+          test "$(jq -r .expired "$metadata")" = false
+          test "$(jq -r .workflow_run.id "$metadata")" = "$GITHUB_RUN_ID"
+
+          artifact_zip="$RUNNER_TEMP/cwp-actions-artifact-${CWP_ARTIFACT_ID}.zip"
+          gh api -H 'Accept: application/vnd.github+json' \
+            "repos/$GITHUB_REPOSITORY/actions/artifacts/$CWP_ARTIFACT_ID/zip" > "$artifact_zip"
+          test -s "$artifact_zip"
+          printf '%s  %s\n' "$CWP_ARTIFACT_DIGEST" "$artifact_zip" | \
+            sha256sum --check --strict -
+
+          ciphertext_name="CajunWebPro-1.28.0-beta.2-private-staging-${GITHUB_SHA}.tar.gpg"
+          received="$RUNNER_TEMP/cwp-actions-artifact-fetchback"
+          python3 tools/private_staging_artifact.py extract \
+            --archive "$artifact_zip" --destination "$received" \
+            --ciphertext-name "$ciphertext_name" \
+            --expected-ciphertext-size "$(stat -c %s "private-artifact/$ciphertext_name")"
+          (cd "$received" && sha256sum --check --strict ENCRYPTED-SHA256SUMS.txt)
+          for source in private-artifact/*; do
+            cmp "$source" "$received/$(basename "$source")"
+          done
+
+          key="$RUNNER_TEMP/cwp-actions-artifact.passphrase"
+          downloaded_tar="$RUNNER_TEMP/cwp-actions-artifact-fetchback.tar"
+          downloaded_dist="$RUNNER_TEMP/cwp-actions-artifact-fetchback-dist"
+          test -s "$key"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$key" \
+            --decrypt --output "$downloaded_tar" "$received/$ciphertext_name"
+          cmp "$RUNNER_TEMP/cwp-private-staging.tar" "$downloaded_tar"
+          mkdir "$downloaded_dist"
+          tar -xf "$downloaded_tar" -C "$downloaded_dist"
+          test "$(find "$downloaded_dist" -maxdepth 1 -type f | wc -l)" = \
+            "$(find dist -maxdepth 1 -type f | wc -l)"
+          for source in dist/*; do
+            cmp "$source" "$downloaded_dist/$(basename "$source")"
+          done
+          python3 tools/staging_release_set.py verify --dist "$downloaded_dist" \
+            --commit "$GITHUB_SHA" \
+            --expected-public-key-sha256 "$CWP_STAGING_PUBLIC_KEY_SHA256"
+          {
+            echo '## Encrypted Actions artifact fetched back and verified'
+            echo
+            echo "Immutable artifact ID: \`$CWP_ARTIFACT_ID\`"
+            echo "Artifact digest: \`$CWP_ARTIFACT_DIGEST\`"
+            echo "Artifact URL: $CWP_ARTIFACT_URL"
+            echo 'The exact uploaded archive digest, encrypted-bundle checksum, decrypted tar bytes, release-set bytes, checksums and detached signature were verified.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Create an unpublished collaborator-private draft and upload without replacement
         id: draft
         env:
           GH_TOKEN: ${{ github.token }}
+          CWP_ARTIFACT_ID: ${{ steps.encrypted_artifact.outputs.artifact-id }}
+          CWP_ARTIFACT_DIGEST: ${{ steps.encrypted_artifact.outputs.artifact-digest }}
+          CWP_ARTIFACT_URL: ${{ steps.encrypted_artifact.outputs.artifact-url }}
         run: |
           set -euo pipefail
-          tag="v1.28.0-beta.1-private-staging-${GITHUB_SHA:0:12}"
+          umask 077
+          tag="v1.28.0-beta.2-private-staging-${GITHUB_SHA:0:12}"
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             echo 'The commit-qualified staging tag ref already exists; refusing reuse.' >&2
             exit 1
@@ -125,10 +268,17 @@ jobs:
             exit 1
           fi
           release_json="$RUNNER_TEMP/cwp-staging-draft.json"
+          draft_body_file="$RUNNER_TEMP/cwp-staging-draft-body.md"
+          python3 tools/private_staging_draft_body.py \
+            --key-file "$RUNNER_TEMP/cwp-actions-artifact.passphrase" \
+            --artifact-id "$CWP_ARTIFACT_ID" \
+            --artifact-digest "$CWP_ARTIFACT_DIGEST" \
+            --artifact-url "$CWP_ARTIFACT_URL" > "$draft_body_file"
+          draft_body="$(cat "$draft_body_file")"
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-            -f name='Cajun Web Pro 1.28.0-beta.1 — private staging' \
-            -f body='Owner-dispatched unpublished staging draft; visible to authorized repository collaborators, not the public. Not production-ready or publicly published. Automatic plan switching, hard product deletion, product-level end-of-support automation and remaining commercial acceptance are unfinished. Live payments, provider operations, customer messages and deployment are not authorized.' \
+            -f name='Cajun Web Pro 1.28.0-beta.2 — private staging' \
+            -f body="$draft_body" \
             -F draft=true -F prerelease=true > "$release_json"
           test "$(jq -r .draft "$release_json")" = true
           test "$(jq -r .prerelease "$release_json")" = true
@@ -144,7 +294,8 @@ jobs:
           received="$RUNNER_TEMP/cwp-staging-received"
           mkdir "$received"
           gh release download '${{ steps.draft.outputs.tag }}' --dir "$received"
-          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq 21
+          expected_assets="$(jq '.files | length + 3' "$received/CajunWebPro-1.28.0-beta.2-STAGING-RELEASE-SET.json")"
+          test "$(find "$received" -maxdepth 1 -type f | wc -l)" -eq "$expected_assets"
           for source in dist/*; do
             name="$(basename "$source")"
             cmp "$source" "$received/$name"
@@ -155,12 +306,37 @@ jobs:
             --jq '.[] | select(.tag_name == "${{ steps.draft.outputs.tag }}") | .id')"
           test -n "$release_id"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .draft)" = true
+          draft_body="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .body)"
+          expected_draft_body="$(cat "$RUNNER_TEMP/cwp-staging-draft-body.md")"
+          if [[ "$draft_body" != "$expected_draft_body" ]]; then
+            echo 'Private draft body does not retain the exact verified artifact evidence and key.' >&2
+            exit 1
+          fi
           {
             echo '## Unpublished Cajun Web Pro staging draft created and verified'
             echo
             echo "Exact source: \`$GITHUB_SHA\`"
             echo "Draft tag reservation: \`${{ steps.draft.outputs.tag }}\`"
             echo "Pinned staging public-key SHA-256: \`$CWP_STAGING_PUBLIC_KEY_SHA256\`"
-            echo 'All 21 assets were fetched back byte-for-byte and the detached staging signature was reverified.'
+            echo "All $expected_assets assets were fetched back byte-for-byte and the detached staging signature was reverified."
             echo 'The draft is unpublished and repository-collaborator visible; no production, deployment, live-operation or public-release authorization is implied.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove local encryption material
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/cwp-actions-artifact.passphrase" \
+            "$RUNNER_TEMP/cwp-actions-artifact-metadata.json" \
+            "$RUNNER_TEMP/cwp-staging-private.pem" \
+            "$RUNNER_TEMP/cwp-staging-draft.json" \
+            "$RUNNER_TEMP/cwp-staging-draft-body.md" \
+            "$RUNNER_TEMP/cwp-private-staging.tar" \
+            "$RUNNER_TEMP/cwp-private-staging-verified.tar" \
+            "$RUNNER_TEMP/cwp-private-staging-tampered.tar.gpg" \
+            "$RUNNER_TEMP"/cwp-actions-artifact-*.zip \
+            "$RUNNER_TEMP/cwp-actions-artifact-fetchback.tar"
+          rm -rf -- "$RUNNER_TEMP/cwp-private-staging-verified" \
+            "$RUNNER_TEMP/cwp-staging-received" \
+            "$RUNNER_TEMP/cwp-actions-artifact-fetchback" \
+            "$RUNNER_TEMP/cwp-actions-artifact-fetchback-dist" \
+            "$GITHUB_WORKSPACE/private-artifact" \
+            "$GITHUB_WORKSPACE/dist"
