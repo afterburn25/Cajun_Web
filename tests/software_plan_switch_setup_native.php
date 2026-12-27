@@ -1041,10 +1041,51 @@ try{
     try{$retained->recordPayment('paid',$proof['sha256'],'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));}
     catch(LogicException $e){$blocked=$e->getMessage()==='Sandbox readback cannot settle a real plan switch.';}
     pss_ok('Even a matching sandbox proof cannot mark the journal paid',$blocked&&$retained->paymentEvidence()===null);
-    // Only synthetic primitive evidence is supplied here. The adapter cannot
-    // infer a real payment, settle one, release rights, or retry.
-    $retained->recordPayment('unknown',hash('sha256','synthetic reserved attempt uncertainty'),'gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
-    $store->append(7,$retained);
+    // Revoke the authenticated gateway between the two reporting requests.
+    $driftCalls=0;
+    $driftTransport=static function(string $body)use(&$driftCalls,$transport):array{
+        $driftCalls++;
+        $response=$transport($body);
+        query('UPDATE '.table('payment_gateways').' SET revision=2 WHERE environment=?',['sandbox']);
+        return $response;
+    };
+    $refused=false;
+    try{
+        software_plan_switch_owner_sandbox_readback($first->id,1,$first->quoteHash(),$identity['attempt_id'],$transaction,'',$driftTransport,true);
+    }catch(RuntimeException $e){$refused=$e->getMessage()==='Review the currently authenticated sandbox gateway revision.';}
+    finally{query('UPDATE '.table('payment_gateways').' SET revision=1 WHERE environment=?',['sandbox']);}
+    pss_ok('Mid-readback gateway drift prevents transaction lookup',$refused&&$driftCalls===1);
+    $mark=static fn(int $revision=7,?string $document=null,string $reason='duplicate')=>
+        software_plan_switch_flag_payment($first->id,1,$first->quoteHash(),$identity['attempt_id'],$document??$heldInvoice['sha256'],$revision,$reason);
+    $staleHold='The held invoice changed or is already under review. Reload its history.';
+    pss_ok('Owner review form pins the immutable held invoice',str_contains($renderReports(),'value="software_switch_flag_payment"')
+        &&str_contains($renderReports(),$heldInvoice['sha256']));
+    pss_session(2);
+    pss_refuse('Delegated catalog administrator cannot flag payments',$mark,'Your account does not have access to this action.');
+    pss_session(1);
+    $_GET['support']='1';
+    pss_refuse('Support mode blocks payment review',$mark,'Leave support mode before reviewing plan switch payment.');
+    unset($_GET['support']);
+    pss_refuse('Stale payment revision cannot flag a bound invoice',fn()=>$mark(6),$staleHold);
+    pss_refuse('Forged invoice digest cannot flag payment',fn()=>$mark(7,str_repeat('0',64)),$staleHold);
+    pss_refuse('Review cannot accept arbitrary evidence',fn()=>$mark(7,null,'paid'),'Select a reason and review the exact held invoice.');
+    $beforeFlag=cwp_test_authority_snapshot();
+    $mark();
+    $afterFlag=cwp_test_authority_snapshot();
+    foreach(['audit','software_plan_switches'] as $allowed){
+        pss_ok('Escalation records '.$allowed,$afterFlag['tables'][$prefix.$allowed]!==$beforeFlag['tables'][$prefix.$allowed]);
+        unset($beforeFlag['tables'][$prefix.$allowed],$afterFlag['tables'][$prefix.$allowed]);
+    }
+    pss_ok('Flagging changes only the journal and audit log',$beforeFlag===$afterFlag);
+    $reviewEvidence=$status()['payment_evidence'];
+    $reviewLog=one('SELECT user_id,detail FROM '.table('audit').' WHERE action=? ORDER BY id DESC LIMIT 1',['license.software.plan_switch.review']);
+    pss_ok('Uncertain outcome retains exact actor and audit evidence',
+        $reviewEvidence['outcome']==='unknown'&&(int)$reviewLog['user_id']===1
+        &&$reviewLog['detail']==='Attempt '.$identity['attempt_id'].' reason duplicate evidence '.$reviewEvidence['sha256']);
+    pss_ok('Owner can see the persistent review warning after reload',str_contains($renderReports(),'Payment outcome under review.')
+        &&software_plan_switch_review_label($status())==='Possible duplicate payment');
+    pss_refuse('Repeated escalation cannot append a second event',$mark,$staleHold);
+
     $uncertain=$store->load($first->id,1);
     pss_ok('Reservation identity remains recoverable after unknown outcome',
         $uncertain->state()===PlanSwitch::PAYMENT_REVIEW&&$uncertain->paymentReservation()===$identity

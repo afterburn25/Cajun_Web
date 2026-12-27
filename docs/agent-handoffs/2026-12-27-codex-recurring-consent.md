@@ -15,3 +15,11 @@ Unassigned reversals and disputes are checked by transaction and paid invoice as
 Local tests passed 38 contract, 30 replay, 17 transition and 575 native commerce checks. The Windows plan setup run exercised the new refusals before private storage correctly rejected non-POSIX permissions. Hosted Linux evidence is required for the complete setup suite. The independent recovery branch 5851e9b7 has separate Debian UPDATE evidence. Do not transfer that evidence to the combined candidate.
 
 These checks bind stored predecessor evidence only. They do not authenticate a new payment, certify the current live merchant, terminate billing or deliver successor access. Real merchant acceptance, supported cutover, independently verified recovery and owner-approved terms remain mandatory. No provider or payment operation, public release or deployment is authorized by this handoff.
+
+## Held payment review
+
+The original reserving owner can select a controlled reason under Invoices awaiting reconciliation and mark one exact held attempt for review. The controller requires confirmation. The transaction verifies the customer, quote, attempt, invoice document, revision, current owner and nonpayable state. Review is a one-way transition to an unknown outcome. Its audit and journal evidence are committed together. It cannot settle or retry a payment, stop billing, issue an entitlement or change the source subscription. Preserve the original invoice, reconcile it with independent merchant records and keep inconclusive or conflicting outcomes on hold.
+
+Merchant reporting checks the exact held record and sandbox configuration again before looking up the transaction after merchant authentication. Revocation or a changed authenticated revision must stop the second call. Reporting remains read-only apart from redacted audit evidence.
+
+A disposable local Chromium check used native setup data through the held invoice step, signed in through the administrator UI and escalated one of two invoices. Its controlled reason survived reload and only the selected action disappeared. Verify the packaged screen and the complete hosted suite independently.

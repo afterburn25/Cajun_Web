@@ -95,6 +95,12 @@ function software_switch_admin_action(string $action):never{
         $data=$pending['data'];
         software_plan_switch_portal_invoice($data['switch_id'],$data['client_id'],$data['quote_hash'],$data['review_hash']);
         flash('One unpaid invoice is on hold. No payment was requested and no license changed.');
+    }elseif($action==='software_switch_flag_payment'){
+        if(!$confirmed)throw new InvalidArgumentException('Confirm that the payment outcome requires review.');
+        software_plan_switch_flag_payment(posted('switch_id',96),gint($_POST,'customer_id',1,9999999),
+            posted('quote_hash',64),posted('attempt_id',64),posted('invoice_hash',64),
+            gint($_POST,'revision',6,7),posted('review_reason',20));
+        flash('Payment marked for review. Keep the invoice on hold until independently reconciled. No payment or access changed.');
     }elseif(in_array($action,['software_switch_sandbox_bind','software_switch_sandbox_report'],true)){
         if(!https_request())throw new AdminCorrectiveException('Sandbox reporting requires HTTPS.');
         if(!$confirmed)throw new InvalidArgumentException('Confirm the selected sandbox reporting action.');

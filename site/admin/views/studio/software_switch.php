@@ -114,7 +114,8 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
         echo '<p class="notice error">A held invoice could not be verified. Preserve the records for reconciliation.</p>';
         continue;
     } ?>
-<details<?=($reports['review']??false)?' open':''?>><summary><?php if($reports['review']??false): ?>Reconciliation required &middot; <?php endif; ?>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
+<?php $needsReview=$record['state']==='payment-review'||($reports['review']??false); ?>
+<details<?=$needsReview?' open':''?>><summary><?php if($needsReview): ?>Reconciliation required &middot; <?php endif; ?>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
 <p>Quote <?=esc($item['switch_id'])?>. No payment or license change is authorized by this record.</p>
 <p>Invoice <code><?=esc(chunk_split($invoice['invoice_id'],16,' '))?></code></p>
 <p>Attempt <code><?=esc(chunk_split($invoice['attempt_id'],16,' '))?></code></p>
@@ -124,8 +125,21 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
         studio_hidden('customer_id',$item['client_id']);
         foreach(['switch_id','quote_hash','attempt_id'] as $name)studio_hidden($name,$item[$name]);
     };
-    if($pin):
-?>
+    if($record['state']==='payment-review'): ?>
+<p class="notice error" role="alert">Payment outcome under review. <?php if($reason=software_plan_switch_review_label($record)): ?><strong><?=esc($reason)?></strong>. <?php endif; ?>Preserve the invoice and existing access. Check the original merchant records before taking further action. Do not retry payment.</p>
+<?php elseif($original&&$record['state']==='payment-pending'&&in_array($record['revision'],[6,7],true)): ?>
+<details><summary>Flag an uncertain payment</summary>
+<form method="post"><?php admin_action('software_switch_flag_payment');$identity();
+studio_hidden('revision',$record['revision']);studio_hidden('invoice_hash',$invoice['sha256']); ?>
+<label>Reason for review<select name="review_reason" required><option value="">Choose a reason</option>
+<?php foreach(software_plan_switch_review_reasons() as $code=>$label): ?>
+<option value="<?=esc($code)?>"><?=esc($label)?></option>
+<?php endforeach; ?></select></label>
+<?php admin_check('confirm','Keep this attempt on hold for independent review. This cannot be undone here.',false); ?>
+<button class="btn outline">Mark payment for review</button>
+</form></details>
+<?php endif; ?>
+<?php if($pin): ?>
 <h4>Sandbox reporting only</h4>
 <p>Invoice reference <code><?=esc($pin['merchant_reference'])?></code> &middot; Customer <code><?=esc($pin['customer_reference'])?></code>
  &middot; Gateway revision <?=(int)$pin['gateway_revision']?></p>
