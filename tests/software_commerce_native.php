@@ -1460,6 +1460,13 @@ try{
     $verifyOriginal=fn()=>SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,$holdAccount,'650009002');
     $reviewCalls=count($GLOBALS['swa_calls']??[]);
     swdenied(fn()=>cwp_test_owner_revoked($verifyOriginal),'Original receipt linkage requires current owner authority');
+    try{
+        SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,$holdAccount,'650009003');
+        throw new LogicException('Unrelated receipt was accepted');
+    }catch(AdminCorrectiveException $reviewError){
+        swok($reviewError->getMessage()==='The original subscription, paid invoice and unreversed gateway receipt must agree.',
+            'Owner receives a specific receipt correction without gateway credentials or identifiers');
+    }
     swdenied(fn()=>SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,$holdAccount,'650009003'),
         'Unrelated transaction cannot establish the original account');
     $GLOBALS['swa_account_override']=['mode'=>'sandbox','login'=>'synthetic-merchant'];

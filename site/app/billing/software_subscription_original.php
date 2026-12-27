@@ -9,7 +9,7 @@ function software_subscription_original_receipt(int $invoice,string $sid,string 
     $sub=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
     if(!$sub||$sub['gateway_account_sha256']!==null||$sub['gateway_subscription_id']!==$sid
         ||!in_array($sub['status'],['active','payment_failed','billing_suspended','cancelled'],true)){
-        throw new RuntimeException('Only a previously linked, unbound subscription with paid history can be reviewed.');
+        throw new \AdminCorrectiveException('Only a previously linked, unbound subscription with paid history can be reviewed.');
     }
     $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
     $i=one('SELECT i.*,j.client_id FROM '.table('studio_invoices').' i JOIN '.table('studio_jobs').' j ON j.id=i.job_id WHERE i.id=? FOR UPDATE',[$invoice]);
@@ -26,7 +26,7 @@ function software_subscription_original_receipt(int $invoice,string $sid,string 
         ||$entries[0]['external_hash']!==hash('sha256','authorize-net|'.$tx)||ledger_balance($i)['paid_cents']!==$amount
         ||one('SELECT id FROM '.table('software_payment_reversals').' WHERE subscription_invoice_id=? OR invoice_id=? LIMIT 1 FOR UPDATE',[$invoice,$invoice])
         ||one('SELECT r.gateway_transaction_id FROM '.table('software_payment_reversals').' r JOIN '.table('software_subscription_receipts').' s ON s.gateway_transaction_id=r.original_transaction_id WHERE s.subscription_invoice_id=? LIMIT 1 FOR UPDATE',[$invoice])){
-        throw new RuntimeException('The original subscription, paid invoice and unreversed gateway receipt must agree.');
+        throw new \AdminCorrectiveException('The original subscription, paid invoice and unreversed gateway receipt must agree.');
     }
     return compact('sub','order','i','receipt','entries');
 }
@@ -37,14 +37,15 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
     }
     $owner=staff_owner('');
     $ownerId=$owner['id'];$version=$owner['auth_version'];
-    if(!software_commerce_ready()||!ledger_ready()||!software_subscription_binding_ready()){
-        throw new RuntimeException('Prepare the software subscription and ledger records first.');
+    if(!ledger_ready())throw new \AdminCorrectiveException('Open Invoice payments and review the ledger setup and backup requirements before verifying the original merchant.');
+    if(!software_commerce_ready()||!software_subscription_binding_ready()){
+        throw new \AdminCorrectiveException('Prepare the software subscription and ledger records first.');
     }
     $before=staff_transaction(fn()=>software_subscription_original_receipt($invoice,$sid,$tx));
     $sub=$before['sub'];
     unset($GLOBALS['cwp_settings']);
     $gateway=software_anet_settings();
-    if($gateway['mode']!=='production')throw new RuntimeException('Only an original production receipt can establish the merchant account.');
+    if($gateway['mode']!=='production')throw new \AdminCorrectiveException('Only an original production receipt can establish the merchant account.');
     $account=software_subscription_account($gateway);
     $details=software_anet_execute('getTransactionDetailsRequest',['transId'=>$tx],$gateway);
     $charge=software_anet_subscription_charge_details($details,$tx);
@@ -53,7 +54,7 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
         ||$charge['transaction_status']!=='settledSuccessfully'||($t['transactionType']??'')!=='authCaptureTransaction'
         ||software_charge_exact_cents($t['settleAmount']??null)!==$amount
         ||(array_key_exists('currencyCode',$t)&&$t['currencyCode']!=='USD')){
-        throw new RuntimeException('The gateway must confirm the exact original settled subscription payment.');
+        throw new \AdminCorrectiveException('The gateway must confirm the exact original settled subscription payment.');
     }
     $arb=software_anet_execute('ARBGetSubscriptionRequest',['subscriptionId'=>$sid,'includeTransactions'=>false],$gateway);
     $created=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$sub['created_at'],new DateTimeZone('UTC'));
@@ -61,7 +62,7 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
     if(!$created||$created->format('Y-m-d H:i:s')!==$sub['created_at']
         ||!in_array($start,[$created->modify('+2 days')->format('Y-m-d'),$created->modify('+3 days')->format('Y-m-d')],true)
         ||(string)($arb['subscription']['id']??$sid)!==$sid||(string)($arb['subscriptionId']??$sid)!==$sid){
-        throw new RuntimeException('The gateway subscription or enrollment window differs from the original.');
+        throw new \AdminCorrectiveException('The gateway subscription or enrollment window differs from the original.');
     }
     software_anet_subscription_profile_details($arb,$sid,$invoice,$amount,(int)$sub['interval_months'],$start);
     staff_locked(fn()=>staff_transaction(function()use($ownerId,$version,$invoice,$sid,$tx,$before,$account,$gateway):void{
@@ -69,10 +70,10 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
         $actor=staff_owner('');
         if($actor['id']!==$ownerId||$actor['auth_version']!==$version
             ||software_subscription_original_receipt($invoice,$sid,$tx)!==$before||software_anet_settings()!==$gateway){
-            throw new RuntimeException('Owner, subscription or merchant details changed during verification.');
+            throw new \AdminCorrectiveException('Owner, subscription or merchant details changed during verification.');
         }
         $changed=query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=? WHERE id=? AND gateway_account_sha256 IS NULL',[$account,$before['sub']['id']]);
-        if($changed->rowCount()!==1)throw new RuntimeException('Subscription account changed. Review it again.');
+        if($changed->rowCount()!==1)throw new \AdminCorrectiveException('Subscription account changed. Review it again.');
         license_audit((int)$actor['id'],'subscription.account.verify','Original merchant verified for software invoice '.$invoice.' subscription '.$sid.' receipt '.$tx);
     }));
 }

@@ -138,9 +138,6 @@ if(isset($_SESSION['license_key_created'])){
 }
 ?>
 
-<?php if(!$softwareReady): ?>
-<section class="workspace-card" id="software-setup"><h2>Enable advanced software licensing</h2><p>Add trial, temporary, master and paid software tracking, customer purchases, payment checks and private downloads. Existing licenses and invoices are retained.</p><?php if(catalog_ready()): ?><form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare software commerce</button></form><?php else: ?><p>Prepare the service catalog first, then return here to enable software licensing.</p><a class="btn gold" href="<?=esc(admin_url('catalog'))?>">Prepare service catalog</a><?php endif; ?></section>
-<?php endif; ?>
 <?php if($softwareReady&&!software_subscription_binding_ready()): ?>
 <section class="workspace-card" id="subscription-storage"><h2>Prepare subscription account records</h2>
 <p>Record the payment environment and merchant account for new subscriptions. Existing subscriptions need a separate account review. Paid license terms stay unchanged.</p>
@@ -159,6 +156,10 @@ admin_input('transaction_id','First settled transaction ID','','text','required 
 <button class="btn gold">Verify and link original account</button>
 </form></details>
 <?php endif; ?></section>
+<?php endif; ?>
+
+<?php if(!$softwareReady): ?>
+<section class="workspace-card" id="software-setup"><h2>Enable advanced software licensing</h2><p>Add trial, temporary, master and paid software tracking, customer purchases, payment checks and private downloads. Existing licenses and invoices are retained.</p><?php if(catalog_ready()): ?><form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare software commerce</button></form><?php else: ?><p>Prepare the service catalog first, then return here to enable software licensing.</p><a class="btn gold" href="<?=esc(admin_url('catalog'))?>">Prepare service catalog</a><?php endif; ?></section>
 <?php endif; ?>
 <div id="licensing-financing"></div>
 <?php if(!$financingReady): ?>
