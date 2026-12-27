@@ -16,7 +16,7 @@ function software_plan_switch_ready(): bool {
 }
 
 /**
- * Owner-only additive setup. Deliberately not registered as an HTTP action.
+ * Owner-only additive setup. Explicit confirmation is required in the owner interface.
  * Does not create quotes, select a billing policy or activate switching.
  */
 function software_plan_switch_prepare(): void {

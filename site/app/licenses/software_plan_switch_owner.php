@@ -1,5 +1,5 @@
 <?php
-/** Owner-authenticated, unrouted quote creation for retained paid software grants. */
+/** Owner-authenticated quote creation for retained paid software grants. */
 declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 
@@ -24,18 +24,26 @@ use CajunWebPro\Foundation\Software\PlanSwitchReplay;
  */
 function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseId,
     int $targetProductId,int $targetCatalogRevision,int $targetPolicyRevision,array $policy,bool $portal=false):PlanSwitch{
+    return software_plan_switch_owner_process($id,$clientId,$licenseId,$targetProductId,$targetCatalogRevision,
+        $targetPolicyRevision,$policy,$portal,false,null)['quote'];
+}
+
+/** Both passes resolve the same locked records. Only the second may persist a quote. */
+function software_plan_switch_owner_process(string $id,int $clientId,int $licenseId,int $targetProductId,
+    int $targetCatalogRevision,int $targetPolicyRevision,array $policy,bool $portal,bool $preview,?array $review):array{
     if($clientId<1||$licenseId<1||$targetProductId<1||$targetCatalogRevision<1||$targetPolicyRevision<1){
         throw new InvalidArgumentException('Select the exact customer, license and current target offer.');
     }
-    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$licenseId,$targetProductId,$targetCatalogRevision,$targetPolicyRevision,$policy,$portal):PlanSwitch{
+    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$licenseId,$targetProductId,$targetCatalogRevision,$targetPolicyRevision,$policy,$portal,$preview,$review):array{
         if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before preparing a plan switch.');
         $owner=staff_owner('');
         staff_require('catalog.manage');
         if(($owner['role']??null)!=='owner')throw new RuntimeException('A currently authorized owner account is required.');
         if(!software_plan_switch_ready()||!catalog_ready())throw new RuntimeException('Plan switch storage is unavailable.');
-        $client=one('SELECT id,active FROM '.table('studio_clients').' WHERE id=? FOR UPDATE',[$clientId]);
+        $client=one('SELECT id,active,name,email,auth_version FROM '.table('studio_clients').' WHERE id=? FOR UPDATE',[$clientId]);
         if(!$client||(int)$client['active']!==1)throw new InvalidArgumentException('Select an active customer.');
-        $source=software_plan_switch_source($clientId,$licenseId);
+        $binding=software_plan_switch_source_binding($clientId,$licenseId);
+        $source=$binding['source'];
         $target=catalog_quote($targetProductId,$targetCatalogRevision,1,true);
         $targetPolicyRow=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=? FOR UPDATE',[$targetProductId]);
         if($target['family']!=='software'||(int)$target['setup_cents']!==0||!$targetPolicyRow
@@ -47,6 +55,7 @@ function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseI
             ||!software_dependencies_satisfied($clientId,$targetPolicy['dependency_skus'])){
             throw new RuntimeException('Target licensing policy or required dependencies are unavailable.');
         }
+        if($preview&&$portal)$policy['policy_hash']=software_plan_switch_portal_digest($id,$target,$targetPolicy);
         $shareable=trim((string)$target['terms'])!==''&&is_string($policy['policy_hash']??null)
             &&hash_equals(software_plan_switch_portal_digest($id,$target,$targetPolicy),$policy['policy_hash']);
         if($portal!==$shareable){
@@ -59,16 +68,22 @@ function software_plan_switch_owner_quote(string $id,int $clientId,int $licenseI
             $policy,'owner:'.(int)$owner['id'],gmdate('Y-m-d\TH:i:s\Z'));
         $store=new PlanSwitchStore(db(),config()['db']['prefix']);
         if($store->load($id,$clientId)!==null)throw new RuntimeException('Plan switch quote identity already exists; review the retained quote.');
+        $snapshot=[
+            'owner'=>(int)$owner['id'],'authority'=>hash('sha256',(string)$owner['auth_version']),
+            'customer'=>$client['name'],'email'=>$client['email'],'client_version'=>hash('sha256',(string)$client['auth_version']),
+            'source'=>$binding,'offer'=>$target,'licensing'=>$targetPolicy,'policy'=>$policy,'id'=>$id,'client_id'=>$clientId
+        ];
+        if($preview)return ['quote'=>$quote,'snapshot'=>$snapshot];
+        if($review!==null&&$snapshot!==$review)throw new AdminCorrectiveException('The customer, license or offer changed. Prepare a fresh review.');
         $store->create($quote);
         license_audit((int)$owner['id'],'software.plan_switch.quote','Plan switch '.$id.' quote '.$quote->quoteHash());
-        return $quote;
+        return ['quote'=>$quote];
     }));
 }
 
 /**
  * Withdraw only an exact, unpaid quote. This does not cancel a subscription,
- * refund a payment or modify an entitlement. HTTP POST/CSRF is a future route
- * responsibility. Pending or uncertain payments must remain reviewable.
+ * refund a payment or modify an entitlement. The administration controller checks POST and CSRF. Pending or uncertain payments must remain reviewable.
  */
 function software_plan_switch_owner_cancel(string $id,int $clientId,int $revision,string $hash):int{
     if($clientId<1||!in_array($revision,[1,2],true)||!preg_match('/^[a-f0-9]{64}$/D',$hash)){

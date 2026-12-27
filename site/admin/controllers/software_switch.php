@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+if(!defined('CWP_BOOT')){http_response_code(404);exit;}
+require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_owner.php';
+
+function software_switch_review(array $owner):?array{
+    $review=$_SESSION['software_switch_review']??null;
+    if(!is_array($review))return null;
+    $snapshot=$review['snapshot'];
+    if($review['expires']<=time()||$snapshot['owner']!==(int)$owner['id']
+        ||!hash_equals($snapshot['authority'],hash('sha256',(string)$owner['auth_version']))
+        ||$snapshot['policy']['effective_at']<=gmdate('Y-m-d\TH:i:s\Z')){
+        unset($_SESSION['software_switch_review']);
+        return null;
+    }
+    return $review;
+}
+
+function software_switch_utc(string $value):string{
+    $instant=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$value,new DateTimeZone('UTC'));
+    if(!$instant||$instant->format('Y-m-d\TH:i')!==$value)throw new InvalidArgumentException('Choose a valid UTC date and time.');
+    return $instant->format('Y-m-d\TH:i:s\Z');
+}
+
+function software_switch_admin_action(string $action):never{
+    $owner=staff_owner('');
+    staff_require('catalog.manage');
+    if(($owner['role']??null)!=='owner'||support_current()||array_key_exists('support',$_GET)){
+        throw new AdminCorrectiveException('Use your owner account outside support access.');
+    }
+    $confirmed=posted('confirm',1)==='1';
+    if($action==='software_switch_setup'){
+        if(!$confirmed)throw new InvalidArgumentException('Confirm optional storage preparation.');
+        software_plan_switch_prepare();
+        flash('Plan change storage is ready. No quotes have been created by setup.');
+    }elseif($action==='software_switch_preview'){
+        unset($_SESSION['software_switch_review']);
+        $id='quote-'.bin2hex(random_bytes(16));
+        $license=gint($_POST,'license_id',1,9999999);
+        $source=one('SELECT customer_id FROM '.table('website_licenses').' WHERE id=?',[$license]);
+        $product=gint($_POST,'target_id',1,9999999);
+        $row=one('SELECT p.revision,s.revision AS policy_revision FROM '.table('catalog_products').' p JOIN '
+            .table('software_product_policies').' s ON s.product_id=p.id WHERE p.id=?',[$product]);
+        if(!$source||!$row)throw new InvalidArgumentException('Choose a current license and offer.');
+        $overlap=posted('overlap',16);
+        $retain=posted('retain',3);
+        if(!in_array($retain,['yes','no'],true))throw new InvalidArgumentException('Choose whether existing access continues.');
+        $charge=gint($_POST,'charge',0,9999999,-1);
+        $credit=gint($_POST,'credit',0,9999999,-1);
+        $policy=['effective_at'=>software_switch_utc(posted('effective',16)),
+            'overlap_until'=>$overlap===''?null:software_switch_utc($overlap),
+            'proration'=>$charge?($credit?'charge-and-credit':'charge'):($credit?'credit':'none'),
+            'proration_charge_cents'=>$charge,'credit_cents'=>$credit,'retain_source_access'=>$retain==='yes'];
+        $preview=software_plan_switch_owner_process($id,(int)$source['customer_id'],$license,$product,
+            (int)$row['revision'],(int)$row['policy_revision'],$policy,true,true,null);
+        $_SESSION['software_switch_review']=['token'=>bin2hex(random_bytes(32)),'expires'=>time()+600,
+            'snapshot'=>$preview['snapshot']];
+    }elseif($action==='software_switch_share'){
+        $review=software_switch_review($owner);
+        if(!$confirmed||!$review||!hash_equals($review['token'],posted('review_token',64))){
+            throw new AdminCorrectiveException('Confirm the current review before sharing. Expired reviews must be prepared again.');
+        }
+        unset($_SESSION['software_switch_review']);
+        $s=$review['snapshot'];
+        software_plan_switch_owner_process($s['id'],$s['client_id'],$s['source']['source']['license_id'],
+            (int)$s['offer']['id'],(int)$s['offer']['revision'],$s['licensing']['revision'],$s['policy'],true,false,$s);
+        flash('Quote shared in My Software. No payment, license change or notification was triggered.');
+    }elseif($action==='software_switch_withdraw'){
+        if(!$confirmed)throw new InvalidArgumentException('Confirm withdrawal of this exact unpaid quote.');
+        software_plan_switch_owner_cancel(posted('switch_id',96),gint($_POST,'customer_id',1,9999999),
+            gint($_POST,'revision',1,2),posted('quote_hash',64));
+        flash('Quote withdrawn. Existing access and billing are unchanged.');
+    }else throw new InvalidArgumentException('Unknown plan change action.');
+    redirect(admin_url('studio-licenses').'#plan-changes');
+}

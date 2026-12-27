@@ -226,6 +226,44 @@ try{
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Portal decisions retain all commerce records',$commerceBefore===$commerceAfter);
     pss_session(1);
+    require_once CWP_CODE_ROOT.'/admin/controllers/software_switch.php';
+    pss_ok('Owner form normalizes UTC minute precision',software_switch_utc('2031-06-10T18:05')==='2031-06-10T18:05:00Z');
+    pss_refuse('Impossible UTC date cannot roll over to another month',fn()=>software_switch_utc('2031-02-29T10:00'),
+        'Choose a valid UTC date and time.');
+    $preview=static fn()=>software_plan_switch_owner_process('owner-review-001',1,$license,$products[1],1,1,$policy,true,true,null);
+    pss_session(2);
+    pss_refuse('Catalog staff cannot preview owner plan changes',$preview,'Your account does not have access to this action.');
+    pss_session(1);
+    $reviewed=$preview()['snapshot'];
+    pss_ok('Preview is private and does not create a quote',$store->load('owner-review-001',1)===null
+        &&$reviewed['source']['source']['license_id']===$license&&$reviewed['offer']['terms']==='Synthetic terms');
+    $_SESSION['software_switch_review']=['snapshot'=>$reviewed,'token'=>str_repeat('a',64),'expires'=>time()-1];
+    pss_ok('Expired owner reviews cannot be shared',software_switch_review(staff_owner(''))===null
+        &&!isset($_SESSION['software_switch_review']));
+    $commitReview=static fn()=>software_plan_switch_owner_process('owner-review-001',1,$license,$products[1],1,1,
+        $reviewed['policy'],true,false,$reviewed);
+    query('UPDATE '.table('studio_clients').' SET name=? WHERE id=1',['Changed buyer']);
+    pss_refuse('Changed customer blocks sharing after preview',$commitReview,
+        'The customer, license or offer changed. Prepare a fresh review.');
+    query('UPDATE '.table('studio_clients').' SET name=? WHERE id=1',[$reviewed['customer']]);
+    query('UPDATE '.table('software_entitlements').' SET max_installations=3 WHERE license_id=?',[$license]);
+    pss_refuse('Changed source entitlement blocks sharing after preview',$commitReview,
+        'The customer, license or offer changed. Prepare a fresh review.');
+    query('UPDATE '.table('software_entitlements').' SET max_installations=2 WHERE license_id=?',[$license]);
+    $shared=$commitReview()['quote'];
+    pss_ok('Confirmed owner review persists the reviewed offer',$shared->policy===$reviewed['policy']
+        &&$store->load($shared->id,1)->quoteHash()===$shared->quoteHash());
+    pss_refuse('Same reviewed request cannot create a second quote',$commitReview,
+        'Plan switch quote identity already exists; review the retained quote.');
+    $login(1);
+    $submit($shared,'accept');
+    pss_session(1);
+    pss_refuse('Stale owner withdrawal preserves a newer customer decision',
+        fn()=>software_plan_switch_owner_cancel($shared->id,1,1,$shared->quoteHash()),
+        'The unpaid plan switch is unavailable or has changed.');
+    pss_ok('Current owner may withdraw the exact accepted unpaid quote',
+        software_plan_switch_owner_cancel($shared->id,1,2,$shared->quoteHash())===3
+        &&$store->load($shared->id,1)->state()===PlanSwitch::CANCELLED);
     $withdraw=$make('owner-withdraw-0001');
     $withdrawHash=$withdraw->quoteHash();
     pss_session(2);

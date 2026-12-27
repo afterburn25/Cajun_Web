@@ -260,6 +260,9 @@ function studio_admin_action(string $action,array $user): never {
             ?'Software production review recorded. Production checkout still remains unavailable until the separate mode-selection release work is explicitly completed.'
             :'Software production review cleared.');
         redirect(admin_url('studio-licenses'));
+    }elseif(str_starts_with($action,'software_switch_')){
+        require_once CWP_CODE_ROOT.'/admin/controllers/software_switch.php';
+        software_switch_admin_action($action);
     }elseif($action==='software_commerce_setup'){
         require_once CWP_CODE_ROOT.'/database/migrations/software_commerce_migrate.php';
         software_commerce_prepare(posted('current_password',200));
