@@ -139,7 +139,8 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
             $expected=match($action){'order'=>is_int($outcome['result'])&&$outcome['result']>0,'charge'=>$outcome['result']==='declined',
                 'enroll'=>$outcome['result']==='pending_first_payment','cancel'=>$outcome['result']==='cancelled'};
             $check($outcome['allowed']&&$expected,'Current '.$action.' positive control reaches its expected local outcome');
-            $check(count($GLOBALS['swa_calls'])===match($action){'order'=>0,'cancel'=>2,default=>1}
+            $check(count($GLOBALS['swa_calls'])===match($action){'order'=>0,'cancel'=>3,default=>1}
+                &&($action!=='cancel'||array_column($GLOBALS['swa_calls'],'method')===['ARBGetSubscriptionRequest','ARBCancelSubscriptionRequest','ARBGetSubscriptionRequest'])
                 &&!array_filter($GLOBALS['swa_calls'],fn(array $call):bool=>$call['transaction'])&&!db()->inTransaction(),
                 'Current '.$action.' positive control contacts only synthetic transport after commit');
         }
