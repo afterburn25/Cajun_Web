@@ -141,6 +141,11 @@ if(isset($_SESSION['license_key_created'])){
 <?php if(!$softwareReady): ?>
 <section class="workspace-card" id="software-setup"><h2>Enable advanced software licensing</h2><p>Add trial, temporary, master and paid software tracking, customer purchases, payment checks and private downloads. Existing licenses and invoices are retained.</p><?php if(catalog_ready()): ?><form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare software commerce</button></form><?php else: ?><p>Prepare the service catalog first, then return here to enable software licensing.</p><a class="btn gold" href="<?=esc(admin_url('catalog'))?>">Prepare service catalog</a><?php endif; ?></section>
 <?php endif; ?>
+<?php if($softwareReady&&catalog_ready()&&staff_ready()&&staff_can('staff.manage')&&staff_can('catalog.manage')
+    &&!support_current()&&!array_key_exists('support',$_GET)){
+    require_once CWP_CODE_ROOT.'/admin/controllers/software_switch.php';
+    require CWP_CODE_ROOT.'/admin/views/studio/software_switch.php';
+} ?>
 <div id="licensing-financing"></div>
 <?php if(!$financingReady): ?>
 <section class="workspace-card"><h2>Enable financed-site licensing</h2><p>Prepare website-license payment enforcement. Only issued unpaid installments beyond the agreed grace period may suspend a site; full payoff permanently removes the payment lock.</p>

@@ -32,6 +32,15 @@ function software_portal_render(?array $client,string $error=''):never{
         echo '<p>Software purchases have not been enabled. Your existing hosting, domains and project records remain available.</p>';
     }else{
         $clientId=(int)$client['id'];
+        if($canPurchase&&!array_key_exists('support',$_GET)&&setting('software_plan_switch_version')==='1'){
+            require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_client.php';
+            try{
+                echo software_portal_quotes($clientId);
+            }catch(Throwable $exception){
+                report_error($exception);
+                echo '<p class="notice error">Plan change quotes are temporarily unavailable. Contact billing for help.</p>';
+            }
+        }
         echo '<h2>My licenses</h2><div class="workspace-grid">';
         $licenses=all('SELECT l.*,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
             .'s.status AS billing_status,s.billing_access_hold FROM '.table('website_licenses').' l '
@@ -236,4 +245,52 @@ function software_portal_render(?array $client,string $error=''):never{
     }
     site_foot(false);
     exit;
+}
+
+/** Only verified, current quotes for the primary customer appear here. */
+function software_portal_quotes(int $clientId):string{
+    if(!software_plan_switch_ready())return '';
+    return staff_transaction(function()use($clientId):string{
+        software_current_client($clientId);
+        $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+        $html='';
+        $cadence=['once'=>'one-time','month'=>'monthly','year'=>'annual'];
+        $money=static fn(int $value):string=>'USD '.intdiv($value,100).'.'.str_pad((string)($value%100),2,'0',STR_PAD_LEFT);
+        $rows=all('SELECT switch_id FROM '.table('software_plan_switches')
+            ." WHERE client_id=? AND state='quoted' AND revision=1 ORDER BY switch_id",[$clientId]);
+        foreach($rows as $row){
+            $q=$store->load($row['switch_id'],$clientId);
+            if(!$q||$q->state()!=='quoted'||$q->policy['effective_at']<=gmdate('Y-m-d\TH:i:s\Z'))continue;
+            $current=software_plan_switch_portal_offer($q,false);
+            if(!$current)continue;
+            [$offer,$policy]=$current;
+            $from=$q->source;$to=$q->target;$terms=$q->policy;
+            $html.='<article class="card"><h3>'.esc($offer['title']).'</h3><p>Reference '.esc($q->id)
+                .' for license #'.$from['license_id'].' &middot; '.esc($from['sku']).' ('.$cadence[$from['cadence']].')'
+                .' &rarr; '.esc($to['sku']).' ('.$cadence[$to['cadence']].')</p>'
+                .'<p>Plan price '.esc($money($to['amount_cents'])).' &middot; Proration charge '.$money($terms['proration_charge_cents'])
+                .' &middot; Credit '.$money($terms['credit_cents']).'</p>'
+                .'<p>Decide before the proposed start time of '.esc($terms['effective_at']).'. '
+                .($from['perpetual']?'Your existing perpetual license stays in place.'
+                    :'Paid through '.esc($from['paid_through']).'. Overlap through '.esc($terms['overlap_until']).'. '
+                    .($terms['retain_source_access']?'Existing access retained.':'Existing access ends after overlap.')).'</p>'
+                .'<p>Installation limit '.(int)$policy['max_installations'].'.'
+                .($to['cadence']!=='once'?' Updates through the paid period.'
+                    :($policy['update_months']>0?' Updates for '.$policy['update_months'].' months.':' No fixed update cutoff.'))
+                .($policy['dependency_skus']?' Requires '.esc(implode(', ',$policy['dependency_skus'])).'.':'').'</p>'
+                .'<h4>Offer terms</h4><p>'.nl2br(esc($offer['terms'])).'</p>'
+                .'<p>This decision records your choice only. It does not authorize payment, cancel a subscription or change access.</p>'
+                .'<form method="post">'.support_csrf_field()
+                .'<input type="hidden" name="action" value="software_switch_decision">'
+                .'<input type="hidden" name="switch_id" value="'.esc($q->id).'">'
+                .'<input type="hidden" name="revision" value="1">'
+                .'<input type="hidden" name="quote_hash" value="'.esc($q->quoteHash()).'">'
+                .'<fieldset><legend>Decision for '.esc($q->id).'</legend>'
+                .'<label><input type="radio" name="choice" value="accept" required> Accept quote</label>'
+                .'<label><input type="radio" name="choice" value="decline" required> Decline quote</label>'
+                .'<label><input type="checkbox" name="confirm" value="1" required> I reviewed the quote and terms above.</label>'
+                .'<button class="btn" type="submit">Record decision</button></fieldset></form></article>';
+        }
+        return $html===''?'':'<section><h2>Plan change quotes</h2>'.$html.'</section>';
+    });
 }
