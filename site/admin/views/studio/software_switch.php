@@ -61,7 +61,7 @@ admin_check('confirm','I reviewed the customer, offer, terms, dates, adjustments
 <label>Credit in USD cents (0 for none)<input name="credit" type="number" min="0" max="9999999" required></label>
 <button class="btn outline">Review plan change</button></form></details>
 <?php else: ?><p>Prepare a customer license and a published software offer with terms, licensing policy and no setup fee to start.</p><?php endif; ?>
-<?php if(!software_plan_switch_invoice_ready()): ?>
+<?php $invoiceReady=software_plan_switch_invoice_ready();if(!$invoiceReady): ?>
 <details><summary>Optional held invoice storage</summary>
 <p>Quote decisions work without this step. This prepares separate records for unpaid invoices and does not enable payment or change a license.</p>
 <form method="post"><?php admin_action('software_switch_invoice_setup');
@@ -69,10 +69,58 @@ admin_check('confirm','Prepare held invoice storage. I have verified my backup.'
 <button class="btn outline">Prepare held invoice storage</button></form>
 </details>
 <?php else: ?><p>Held invoice storage is ready. Payment remains separate.</p><?php endif; ?>
+<?php if($invoiceReady):
+    $pending=software_switch_invoice_review($owner);
+    if($pending):$data=$pending['data']; ?>
+<h3>Review a held invoice</h3>
+<p>Customer #<?=$data['client_id']?> &middot; License #<?=$data['source_license']?> &middot; <?=esc($data['switch_id'])?></p>
+<p><?=esc($data['target_sku'])?> &middot; <?=$money($data['target_period_amount_cents'])?> (<?=esc($data['target_cadence'])?>)
+ &middot; Proposed start <?=esc($data['effective_at'])?></p>
+<p><?=nl2br(esc($data['terms']))?></p>
+<p>This reserves one attempt and locks this license against another switch until reconciliation.
+The invoice cannot be paid through checkout. It does not authorize a charge, change access or stop renewal.
+You cannot withdraw the quote after placing the hold.</p>
+<form method="post"><?php admin_action('software_switch_invoice_hold');studio_hidden('review_token',$pending['token']);
+admin_check('confirm','I reviewed this exact accepted quote and authorize a non-payable hold only.',false); ?>
+<button class="btn outline">Place invoice on hold</button></form>
+<?php endif;
+    $held=all('SELECT i.switch_id,i.client_id,i.attempt_id,s.quote_hash FROM '.table('software_plan_switch_invoices').' i JOIN '
+        .table('software_plan_switches')." s ON s.switch_id=i.switch_id AND s.client_id=i.client_id WHERE s.state IN ('payment-pending','payment-review') ORDER BY i.client_id,i.switch_id");
+    if($held): ?><h3>Invoices awaiting reconciliation</h3>
+<?php foreach($held as $item):
+    try{
+        $record=software_plan_switch_owner_payment_status($item['switch_id'],(int)$item['client_id'],$item['quote_hash'],$item['attempt_id']);
+        $invoice=$record['held_invoice'];
+        if(!$invoice||$invoice['payable']!==false)throw new RuntimeException('Held record requires review.');
+    }catch(Throwable $failure){
+        report_error($failure);
+        echo '<p class="notice error">A held invoice could not be verified. Preserve the records for reconciliation.</p>';
+        continue;
+    } ?>
+<details><summary>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
+<p>Quote <?=esc($item['switch_id'])?>. No payment or license change is authorized by this record.</p>
+<p>Invoice <code><?=esc(chunk_split($invoice['invoice_id'],16,' '))?></code></p>
+<p>Attempt <code><?=esc(chunk_split($invoice['attempt_id'],16,' '))?></code></p></details>
+<?php endforeach;endif;endif; ?>
 <?php $open=all('SELECT switch_id,client_id,revision,quote_hash,state FROM '.table('software_plan_switches')
     ." WHERE state IN ('quoted','accepted') ORDER BY client_id,switch_id");
 if($open): ?><h3>Unpaid quotes</h3>
 <?php foreach($open as $row): ?>
+<?php if($row['state']==='accepted'&&(int)$row['revision']===2&&$invoiceReady):
+    try{
+        $candidate=(new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']))->load($row['switch_id'],(int)$row['client_id']);
+        $eligible=$candidate&&$candidate->policy['proration']==='none'&&$candidate->policy['effective_at']>gmdate('Y-m-d\TH:i:s\Z')
+            &&software_plan_switch_portal_offer($candidate,false);
+    }catch(Throwable $failure){
+        report_error($failure);
+        echo '<p class="notice error">This quote could not be verified. Preserve the records for reconciliation.</p>';
+        continue;
+    }
+    if($eligible): ?>
+<form method="post"><?php admin_action('software_switch_invoice_review');studio_hidden('customer_id',$row['client_id']);
+studio_hidden('switch_id',$row['switch_id']);studio_hidden('quote_hash',$row['quote_hash']); ?>
+<button class="btn outline">Review held invoice for <?=esc($row['switch_id'])?></button></form>
+<?php else: ?><p>Check accepted terms, expiry and adjustments before preparing an invoice. Adjusted payments remain unavailable.</p><?php endif;endif; ?>
 <form method="post"><?php admin_action('software_switch_withdraw');
 studio_hidden('customer_id',$row['client_id']);studio_hidden('switch_id',$row['switch_id']);
 studio_hidden('revision',$row['revision']);studio_hidden('quote_hash',$row['quote_hash']);

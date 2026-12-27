@@ -22,6 +22,18 @@ function software_switch_utc(string $value):string{
     return $instant->format('Y-m-d\TH:i:s\Z');
 }
 
+function software_switch_invoice_review(array $owner):?array{
+    $pending=$_SESSION['software_switch_invoice_review']??null;
+    if(!is_array($pending))return null;
+    if($pending['expires']<=time()||$pending['data']['owner_id']!==(int)$owner['id']
+        ||!hash_equals($pending['authority'],hash('sha256',(string)$owner['auth_version']))
+        ||$pending['data']['effective_at']<=gmdate('Y-m-d\TH:i:s\Z')){
+        unset($_SESSION['software_switch_invoice_review']);
+        return null;
+    }
+    return $pending;
+}
+
 function software_switch_admin_action(string $action):never{
     $owner=staff_owner('');
     staff_require('catalog.manage');
@@ -69,6 +81,20 @@ function software_switch_admin_action(string $action):never{
         software_plan_switch_owner_process($s['id'],$s['client_id'],$s['source']['source']['license_id'],
             (int)$s['offer']['id'],(int)$s['offer']['revision'],$s['licensing']['revision'],$s['policy'],true,false,$s);
         flash('Quote shared in My Software. No payment, license change or notification was triggered.');
+    }elseif($action==='software_switch_invoice_review'){
+        unset($_SESSION['software_switch_invoice_review']);
+        $data=software_plan_switch_portal_invoice(posted('switch_id',96),gint($_POST,'customer_id',1,9999999),posted('quote_hash',64));
+        $_SESSION['software_switch_invoice_review']=['token'=>bin2hex(random_bytes(32)),'expires'=>time()+600,
+            'authority'=>hash('sha256',(string)$owner['auth_version']),'data'=>$data];
+    }elseif($action==='software_switch_invoice_hold'){
+        $pending=software_switch_invoice_review($owner);
+        if(!$confirmed||!$pending||!hash_equals($pending['token'],posted('review_token',64))){
+            throw new AdminCorrectiveException('Review and confirm the current held invoice first.');
+        }
+        unset($_SESSION['software_switch_invoice_review']);
+        $data=$pending['data'];
+        software_plan_switch_portal_invoice($data['switch_id'],$data['client_id'],$data['quote_hash'],$data['review_hash']);
+        flash('One unpaid invoice is on hold. No payment was requested and no license changed.');
     }elseif($action==='software_switch_withdraw'){
         if(!$confirmed)throw new InvalidArgumentException('Confirm withdrawal of this exact unpaid quote.');
         software_plan_switch_owner_cancel(posted('switch_id',96),gint($_POST,'customer_id',1,9999999),

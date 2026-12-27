@@ -748,6 +748,62 @@ try{
         'Held plan switch invoice differs from the retained journal; preserve and review it.');
     query('UPDATE '.table('software_plan_switch_invoices').' SET document_json=? WHERE switch_id=?',[$row['document_json'],$first->id]);
     pss_ok('Restored exact invoice matches the original status',$status()===$observed);
+    // An accepted portal decision must never create a partial attempt.
+    $conflict=$share('portal-conflict-001');
+    $login(1);
+    $submit($conflict,'accept');
+    pss_session(1);
+    pss_refuse('Separate payment history blocks a portal hold for the same source',
+        fn()=>software_plan_switch_portal_invoice($conflict->id,1,$conflict->quoteHash()),
+        'Another plan switch has payment history for this license; reconcile it first.');
+    $portalKey=license_create(1,'SOFTWARE-PS-SOURCE',1);
+    $portalLicense=(int)one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$portalKey])['id'];
+    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$portalLicense,'standard','Portal hold buyer',null,null,2,1,1,'',null,null,gmdate('Y-m-d H:i:s')]);
+    $portalPolicy=$policy;
+    $portalPolicy['policy_hash']=software_plan_switch_portal_digest('portal-invoice-001',catalog_quote($products[1],1,1),
+        software_product_policy_current_snapshot(software_product_policy($products[1])));
+    $portal=software_plan_switch_owner_quote('portal-invoice-001',1,$portalLicense,$products[1],1,1,$portalPolicy,true);
+    $login(1);
+    $submit($portal,'accept');
+    pss_session(1);
+    $portalHold=static fn(?string $digest=null):array=>software_plan_switch_portal_invoice(
+        $portal->id,1,$portal->quoteHash(),$digest);
+    $beforePortal=cwp_test_authority_snapshot();
+    $portalReview=$portalHold();
+    pss_ok('Portal hold review binds the displayed terms without writing an attempt',
+        $portalReview['terms']==='Synthetic terms'&&$portalReview['source_license']===$portalLicense
+        &&$portalReview['target_period_amount_cents']===2000&&$beforePortal===cwp_test_authority_snapshot());
+    $retain=static fn():array=>$portalHold($portalReview['review_hash']);
+    pss_session(2);
+    pss_refuse('Catalog administrator cannot place the reviewed hold',$retain,'Your account does not have access to this action.');
+    pss_session(1);
+    pss_refuse('Wrong review cannot reserve a payment',fn()=>$portalHold(str_repeat('0',64)),
+        'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Revised terms',$products[1]]);
+    pss_refuse('Same price with changed customer terms blocks initial review',$portalHold,
+        'The accepted terms are no longer current. Request a new quote.');
+    pss_refuse('Changed terms block the entire hold after review',$retain,
+        'The accepted terms are no longer current. Request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Synthetic terms',$products[1]]);
+    $beforeFault=cwp_test_authority_snapshot();
+    db()->exec('CREATE TRIGGER pssetupci_test_refuse_invoice BEFORE INSERT ON '.table('software_plan_switch_invoices')
+        ." FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic final invoice failure'");
+    $refused=false;
+    try{$retain();}catch(PDOException $e){$refused=$e->getCode()==='45000'&&str_contains($e->getMessage(),'Synthetic final invoice failure');}
+    finally{db()->exec('DROP TRIGGER pssetupci_test_refuse_invoice');}
+    pss_ok('Late invoice failure rolls back reservation, claim, billing intent and audits',
+        $refused&&!db()->inTransaction()&&$beforeFault===cwp_test_authority_snapshot());
+    $held=$retain();
+    $recovered=software_plan_switch_owner_payment_status($portal->id,1,$portal->quoteHash(),$held['reservation']['attempt_id']);
+    pss_ok('A single confirmed portal hold retains exactly one recoverable non-payable attempt',
+        $held['revision']===6&&$held['state']===PlanSwitch::PAYMENT_PENDING
+        &&$held['held_invoice']['payable']===false&&$held['held_invoice']['status']==='held'
+        &&$held['held_invoice']['attempt_id']===$held['reservation']['attempt_id']
+        &&$held['held_invoice']['review_hash']===$portalReview['review_hash']
+        &&$recovered['held_invoice']===$held['held_invoice']&&$recovered['payment_evidence']===null
+        &&$recovered['sandbox_binding']===null);
+    pss_refuse('Replay cannot duplicate the held attempt',$retain,'The accepted plan switch is unavailable or has changed.');
     // Prepare a disposable encrypted sandbox configuration. No real provider
     // operation is performed: all reporting traffic below uses a CLI fixture.
     require_once CWP_CODE_ROOT.'/app/billing/payments.php';

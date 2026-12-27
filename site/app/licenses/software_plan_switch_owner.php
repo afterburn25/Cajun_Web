@@ -166,21 +166,36 @@ function software_plan_switch_owner_payment_bind_sandbox(string $id,int $clientI
     return software_plan_switch_owner_payment_admit($id,$clientId,$revision,$hash,$catalogRevision,$expectedReviewHash,false,$attemptId,false,false,$gatewayRevision);
 }
 
+/**
+ * A null review means preview only. Confirmation replays all four transitions
+ * under a single lock and transaction. Nothing here sends a provider request.
+ */
+function software_plan_switch_portal_invoice(string $id,int $clientId,string $hash,?string $reviewHash=null):array{
+    $commit=$reviewHash!==null;
+    return software_plan_switch_owner_payment_admit($id,$clientId,2,$hash,null,$reviewHash,$commit,null,false,false,null,$commit);
+}
+
 /** Internal transaction boundary shared by review, reservation, claim, billing hold and invoice. */
 function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $revision,string $hash,
-    int $catalogRevision,?string $expectedReviewHash,bool $reserve,?string $claimAttemptId=null,bool $holdBilling=false,bool $bindInvoice=false,?int $sandboxRevision=null):array{
-    $claim=$claimAttemptId!==null;$bindSandbox=$sandboxRevision!==null;
-    if($clientId<1||$revision!==($bindSandbox?6:($bindInvoice?5:($holdBilling?4:($claim?3:2))))||(($holdBilling||$bindInvoice||$bindSandbox)&&!$claim)||((int)$holdBilling+(int)$bindInvoice+(int)$bindSandbox>1)||($bindSandbox&&$sandboxRevision<1)||$catalogRevision<1||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
-        ||($claim&&($reserve||!preg_match('/^[a-f0-9]{64}$/D',$claimAttemptId)))||(($reserve||$claim)&&$expectedReviewHash===null)||($expectedReviewHash!==null&&!preg_match('/^[a-f0-9]{64}$/D',$expectedReviewHash))){
-        throw new InvalidArgumentException('Review the exact accepted plan switch before preparing payment.');
+    ?int $catalogRevision,?string $expectedReviewHash,bool $reserve,?string $claimAttemptId=null,bool $holdBilling=false,bool $bindInvoice=false,?int $sandboxRevision=null,?bool $portalInvoice=null):array{
+    if($portalInvoice!==null&&($revision!==2||$claimAttemptId!==null||$holdBilling||$bindInvoice||$sandboxRevision!==null
+        ||$reserve!==$portalInvoice||$reserve!==($expectedReviewHash!==null))){
+        throw new InvalidArgumentException('Review the accepted quote before preparing a held invoice.');
     }
-    return staff_locked(fn()=>staff_transaction(function()use($id,$clientId,$revision,$hash,$catalogRevision,$expectedReviewHash,$reserve,$claim,$claimAttemptId,$holdBilling,$bindInvoice,$sandboxRevision,$bindSandbox):array{
+    // Keep the single-step service and the portal path on the same checks.
+    $step=static function(int $revision,bool $reserve,?string $claimAttemptId,bool $holdBilling,bool $bindInvoice)
+        use($id,$clientId,$hash,$catalogRevision,$expectedReviewHash,$sandboxRevision,$portalInvoice):array{
+        $claim=$claimAttemptId!==null;$bindSandbox=$sandboxRevision!==null;
+        if($clientId<1||$revision!==($bindSandbox?6:($bindInvoice?5:($holdBilling?4:($claim?3:2))))||(($holdBilling||$bindInvoice||$bindSandbox)&&!$claim)||((int)$holdBilling+(int)$bindInvoice+(int)$bindSandbox>1)||($bindSandbox&&$sandboxRevision<1)||($portalInvoice===null&&$catalogRevision<1)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/D',$id)||!preg_match('/^[a-f0-9]{64}$/D',$hash)
+            ||($claim&&($reserve||!preg_match('/^[a-f0-9]{64}$/D',$claimAttemptId)))||(($reserve||$claim)&&$expectedReviewHash===null)||($expectedReviewHash!==null&&!preg_match('/^[a-f0-9]{64}$/D',$expectedReviewHash))){
+            throw new InvalidArgumentException('Review the exact accepted plan switch before preparing payment.');
+        }
         if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode before reviewing plan switch payment.');
         $owner=staff_owner('');
         staff_require('catalog.manage');
         if(($owner['role']??null)!=='owner')throw new RuntimeException('A currently authorized owner account is required.');
         if(!software_plan_switch_ready()||!catalog_ready()||!ledger_ready())throw new RuntimeException('Plan switch payment review storage is unavailable.');
-        if(($bindInvoice||$bindSandbox)&&!software_plan_switch_invoice_ready())throw new RuntimeException('Held plan switch invoice storage is unavailable.');
+        if(($portalInvoice!==null||$bindInvoice||$bindSandbox)&&!software_plan_switch_invoice_ready())throw new RuntimeException('Held plan switch invoice storage is unavailable.');
         $client=one('SELECT id,active FROM '.table('studio_clients').' WHERE id=? FOR UPDATE',[$clientId]);
         if(!$client||(int)$client['active']!==1)throw new InvalidArgumentException('Select an active customer.');
         $store=new PlanSwitchStore(db(),config()['db']['prefix']);
@@ -247,6 +262,11 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         }
         if($binding['source']!==$switch->source)throw new RuntimeException('The source license changed; request a new quote.');
         $target=$switch->target;
+        if($portalInvoice!==null){
+            $offer=software_plan_switch_portal_offer($switch,true);
+            if(!$offer)throw new AdminCorrectiveException('The accepted terms are no longer current. Request a new quote.');
+            $catalogRevision=(int)$offer[0]['revision'];
+        }
         $product=catalog_quote($target['product_id'],$catalogRevision,1,true);
         $policyRow=one('SELECT * FROM '.table('software_product_policies').' WHERE product_id=? FOR UPDATE',[$target['product_id']]);
         if(!$policyRow||$product['sku']!==$target['sku']||$product['family']!=='software'
@@ -312,7 +332,11 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
             return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>$next,'state'=>$switch->state(),
                 'reservation'=>$switch->paymentReservation(),'claim'=>$claimed];
         }
-        if(!$reserve)return $review+['review_hash'=>$reviewHash];
+        if(!$reserve){
+            if($portalInvoice===false)$review+=['source_license'=>$switch->source['license_id'],
+                'target_sku'=>$target['sku'],'terms'=>$product['terms'],'effective_at'=>$switch->policy['effective_at']];
+            return $review+['review_hash'=>$reviewHash];
+        }
         // Still under the owner/customer/history/source/catalog locks. No
         // provider action or dispatch token may be generated by this call.
         $switch->reservePayment($reviewHash,'owner:'.(int)$owner['id'],gmdate('Y-m-d\TH:i:s\Z'));
@@ -322,6 +346,14 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         license_audit((int)$owner['id'],'software.plan_switch.reserve','Plan switch '.$id.' attempt '.$reservation['attempt_id']);
         return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>$next,'state'=>$switch->state(),
             'reservation'=>$reservation];
+    };
+    return staff_locked(fn()=>staff_transaction(static function()use($step,$revision,$reserve,$claimAttemptId,$holdBilling,$bindInvoice,$portalInvoice):array{
+        $result=$step($revision,$reserve,$claimAttemptId,$holdBilling,$bindInvoice);
+        if($portalInvoice!==true)return $result;
+        $attempt=$result['reservation']['attempt_id'];
+        $step(3,false,$attempt,false,false);
+        $step(4,false,$attempt,true,false);
+        return $step(5,false,$attempt,false,true);
     }));
 }
 
