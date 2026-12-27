@@ -357,4 +357,6 @@ client_workspace_ok($selectorQueries!==[]
     &&!str_contains((string)$source,"ORDER BY name'),'name','id')"), 'Both project-creation modes share the searched 101-row sentinel query and no unbounded selector read remains.');
 client_workspace_ok(str_contains((string)$source, "admin_action('studio_client')") && str_contains((string)$source, "admin_action('studio_invite')") && str_contains((string)$source, "admin_action('studio_contact')") && str_contains((string)$source, "admin_action('studio_contact_invite')"), 'The page retains all established protected client and contact actions.');
 
+client_workspace_ok(str_contains((string)$source, 'data-client-table role="region" aria-label="Filtered client accounts" tabindex="0"'),
+    'The wide client table has a named keyboard-scroll region.');
 echo json_encode(['passed' => true, 'checks' => $checks], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).PHP_EOL;
