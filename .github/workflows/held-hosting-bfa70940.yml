@@ -1,0 +1,319 @@
+# Validation-only child. Never merge or publish this workflow.
+name: Held hosting checkout validation bfa70940
+on:
+  push:
+    branches: ['validation/hosting-partial-bfa70940-20261227']
+permissions:
+  contents: read
+jobs:
+  checkout-admission:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/validation/hosting-partial-bfa70940-20261227'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      required: ${{ steps.paths.outputs.required }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify validation-only child and the entire tested source against its pinned parent
+        env:
+          PREVIOUS: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$PREVIOUS" = '0718df309f7956dc407d592970dc0920eab55b37'
+          test "$(git show -s --format=%P HEAD)" = 'bfa7094055dbc26cc910cbad1c90cdef9c133cbe'
+          test "$(git rev-parse HEAD^^)" = "$PREVIOUS"
+          test "$(git rev-parse HEAD^1^{tree})" = '6da84a3f604deba0dedb2f95318e920a23046ba7'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/held-hosting-bfa70940.yml'
+          test "$(git diff --name-only HEAD^ -- site foundation tests tools)" = ""
+          test "$(git status --porcelain)" = ""
+      - name: Admit exact source and checkout dependencies without narrowing historical triggers
+        id: paths
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 - <<'CHECKOUT_PATHS'
+          import ast, json, os, re, subprocess
+          from pathlib import Path
+          root = Path.cwd()
+          def git(*args):
+              return subprocess.check_output(['git', *args], cwd=root).decode().strip()
+          head = git('rev-parse', 'HEAD')
+          if head != os.environ['GITHUB_SHA'] or os.environ['GITHUB_RUN_ATTEMPT'] != '1':
+              raise SystemExit('Use the actual first-attempt GitHub source; retain earlier attempts')
+          event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
+          branch = 'refs/heads/chatgpt/checkout-current-main-20261103'
+          explicit = os.environ['GITHUB_REF'] == branch or os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+          paths = []
+          if not explicit:
+              before = event['pull_request']['base']['sha'] if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' else event['before']
+              if not re.fullmatch('[a-f0-9]{40}', before) or before == '0' * 40:
+                  raise SystemExit('An actual comparison base is required for dependency admission')
+              paths = subprocess.check_output(['git', 'diff', '--name-only', '-z', before, head], cwd=root).decode().split('\0')
+              paths = [path for path in paths if path]
+          tree = ast.parse((root/'tests/hosting_checkout_http_browser.py').read_bytes())
+          declarations = [node for node in tree.body if isinstance(node, ast.Assign)
+                          and any(isinstance(target, ast.Name) and target.id == 'SOURCE_PATHS' for target in node.targets)]
+          if len(declarations) != 1:
+              raise SystemExit('Exact checkout dependency declaration required')
+          declared = ast.literal_eval(declarations[0].value)
+          if not isinstance(declared, list) or len(declared) != len(set(declared)) or not all(isinstance(path, str) and path for path in declared):
+              raise SystemExit('Exact unique checkout dependencies required')
+          dependencies = set(declared) | {
+              '.github/scripts/prepare_ubuntu_apt.py',
+              '.github/workflows/consolidation-after-backups.yml', 'AGENTS.md', 'VERSION',
+              'tools/build.py', 'tools/directory-map.json', 'tools/acceptance-contract.json', 'tools/acceptance-reports.json',
+              'tests/acceptance_environment.py', 'tests/installed_owner_authority_test.py',
+              'tests/combined_source_composition.py', 'tests/combined_source_composition_test.py',
+              'docs/COMBINED_SOURCE_COMPOSITION_20261102.json',
+          }
+          relevant = sorted(path for path in paths if path in dependencies or path.startswith(('site/', 'foundation/')))
+          required = explicit or bool(relevant)
+          out = root/'qa/checkout-admission'; out.mkdir(parents=True)
+          record = {'head': head, 'tree': git('rev-parse', 'HEAD^{tree}'), 'run_id': os.environ['GITHUB_RUN_ID'],
+                    'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'event': os.environ['GITHUB_EVENT_NAME'],
+                    'ref': os.environ['GITHUB_REF'], 'explicit': explicit, 'changed_paths': paths,
+                    'relevant_paths': relevant, 'required': required,
+                    'scope': 'Dependency admission only; this record is not runtime acceptance.'}
+          (out/'admission.json').write_text(json.dumps(record, indent=2) + '\n')
+          with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
+              output.write('required=' + ('true' if required else 'false') + '\n')
+          CHECKOUT_PATHS
+      - name: Retain the actual dependency decision
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: checkout-admission-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa/checkout-admission/
+          if-no-files-found: error
+          retention-days: 14
+  checkout-current:
+    needs: checkout-admission
+    if: needs.checkout-admission.outputs.required == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.4']
+        database: [mariadb-10.11, mysql-8.4]
+    services:
+      checkout_database:
+        image: ${{ matrix.database == 'mysql-8.4' && 'mysql:8.4' || 'mariadb:10.11' }}
+        env:
+          MARIADB_ROOT_PASSWORD: isolated-ci-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+          MYSQL_ROOT_PASSWORD: isolated-ci-root-only
+          MYSQL_DATABASE: cwp_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: local-ci-only
+        ports: ['3306']
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_PHP_VERSION: ${{ matrix.php }}
+      CWP_DATABASE: ${{ matrix.database }}
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+      CWP_TEST_HOSTING_PAYMENT_FOREIGN_DATABASE: cwp_hpay_foreign
+      PHP_BINARY: /usr/bin/php${{ matrix.php }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Record exact current source before runtime setup
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          git merge-base --is-ancestor d9e34d2f8483fcd7630d799725fac773561f5183 HEAD
+          git diff --exit-code
+          git diff --cached --exit-code
+          mkdir -p qa/checkout-current-source
+          python3 - <<'CHECKOUT_SOURCE'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          root = Path.cwd()
+          git = lambda *args: subprocess.check_output(['git', *args], cwd=root).decode().strip()
+          paths = ['.github/scripts/prepare_ubuntu_apt.py', '.github/workflows/consolidation-after-backups.yml',
+                   'tests/hosting_checkout_native.php',
+                   'tests/hosting_checkout_http_fixture.php', 'tests/hosting_checkout_http_browser.py',
+                   'tests/hosting_checkout_http_guards.py', 'tests/hosting_billing_options_wiring.py',
+                   'tests/installed_owner_authority.py', 'tests/installed_owner_authority.php', 'tests/acceptance_environment.py',
+                   'tools/build.py', 'tools/directory-map.json']
+          record = {'commit': git('rev-parse', 'HEAD'), 'tree': git('rev-parse', 'HEAD^{tree}'),
+                    'parents': git('show', '-s', '--format=%P', 'HEAD').split(), 'github_sha': os.environ['GITHUB_SHA'],
+                    'event': os.environ['GITHUB_EVENT_NAME'], 'ref': os.environ['GITHUB_REF'],
+                    'run_id': os.environ['GITHUB_RUN_ID'], 'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+                    'selected_php': os.environ['CWP_PHP_VERSION'], 'selected_database': os.environ['CWP_DATABASE'],
+                    'files': {p: hashlib.sha256((root/p).read_bytes()).hexdigest() for p in paths},
+                    'scope': 'Current checkout matrix only; not full Application, release publication or deployment.'}
+          (root/'qa/checkout-current-source/source.json').write_text(json.dumps(record, indent=2) + '\n')
+          CHECKOUT_SOURCE
+      - name: Prepare the maintained selected PHP database and browser environment
+        env:
+          CWP_ASSIGNED_PORT: ${{ job.services.checkout_database.ports[3306] }}
+        run: |
+          set -euo pipefail
+          printf 'CWP_TEST_PORT=%s\n' "$CWP_ASSIGNED_PORT" >> "$GITHUB_ENV"
+          export CWP_TEST_PORT="$CWP_ASSIGNED_PORT"
+          sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-ubuntu
+          cwp_apt_get() {
+            local cwp_apt_attempt
+            for cwp_apt_attempt in 1 2 3; do
+              if sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/etc/apt/cwp-sources.list.d -o Dir::State::lists=/var/lib/apt/cwp-lists "$@"; then
+                return 0
+              fi
+              if [ "$cwp_apt_attempt" -eq 3 ]; then
+                return 1
+              fi
+              echo "::warning::apt-get attempt ${cwp_apt_attempt}/3 failed; retrying on a fresh connection" >&2
+              sleep 5
+            done
+          }
+          # Use one package source for the versioned CLI, extensions and Apache module.
+          # Ubuntu 24.04 retains its distro PHP 8.3 path; other selected versions
+          # require the PHP maintainer's signed Ubuntu Noble package repository.
+          if [ "$CWP_PHP_VERSION" != "8.3" ]; then
+            cwp_apt_get -o Acquire::Retries=1 -o APT::Update::Error-Mode=any update -qq
+            cwp_apt_get -o Acquire::Retries=1 install -y gnupg
+            # setup-php f3e473d116dcccaddc5834248c87452386958240 publishes the
+            # reviewed mirror/key pair. Install the pinned key and source locally;
+            # do not depend on Launchpad's API to synthesize the source stanza.
+            sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-php-ppa
+          fi
+          sudo test ! -e /etc/apt/apt.conf.d/zz-cwp-source-isolation
+          sudo mv --no-clobber /etc/apt/cwp-source-isolation.conf.pending /etc/apt/apt.conf.d/zz-cwp-source-isolation
+          sudo test ! -e /etc/apt/cwp-source-isolation.conf.pending
+          test "$(sudo stat -c '%u:%g:%a:%h:%F' /etc/apt/apt.conf.d/zz-cwp-source-isolation)" = '0:0:644:1:regular file'
+          printf 'Dir::Etc::sourcelist "/dev/null";\nDir::Etc::sourceparts "/etc/apt/cwp-sources.list.d";\nDir::State::lists "/var/lib/apt/cwp-lists";\n' | sudo cmp -s - /etc/apt/apt.conf.d/zz-cwp-source-isolation
+          python3 -I .github/scripts/prepare_ubuntu_apt.py verify-effective
+          cwp_apt_get -o Acquire::Retries=1 -o APT::Update::Error-Mode=any -o APT::Get::List-Cleanup=true update -qq
+          python3 -I .github/scripts/prepare_ubuntu_apt.py verify-releases
+          cwp_apt_get -o Acquire::Retries=1 install -y "php${CWP_PHP_VERSION}-cli" "php${CWP_PHP_VERSION}-mysql" "php${CWP_PHP_VERSION}-gd" "php${CWP_PHP_VERSION}-zip" "php${CWP_PHP_VERSION}-curl" "php${CWP_PHP_VERSION}-xml" "php${CWP_PHP_VERSION}-mbstring"
+          export PHP_BINARY="/usr/bin/php${CWP_PHP_VERSION}"
+          test -x "$PHP_BINARY"
+          printf 'PHP_BINARY=%s\n' "$PHP_BINARY" >> "$GITHUB_ENV"
+          "$PHP_BINARY" -v
+          "$PHP_BINARY" -m
+          if [ "$CWP_DATABASE" = "mysql-8.4" ]; then
+            docker exec -e MYSQL_PWD=isolated-ci-root-only ${{ job.services.checkout_database.id }} mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=1'
+          fi
+          docker exec -e MYSQL_PWD=isolated-ci-root-only ${{ job.services.checkout_database.id }} mysql -uroot -e "CREATE DATABASE cwp_hpay_foreign; GRANT SELECT,CREATE,DROP,REFERENCES ON cwp_hpay_foreign.* TO 'cwp_test'@'%';"
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --disable-pip-version-check requests beautifulsoup4 cryptography==50.0.1 playwright
+          .ci-venv/bin/python -m playwright install --with-deps chromium
+          python3 tests/acceptance_environment.py --lane native
+      - name: Refresh canonical source and build archives from the exact clean CI commit
+        run: |
+          set -euo pipefail
+          test -x "$PHP_BINARY"
+          for ignored in .ci-venv/bin/python qa/checkout-current-source/source.json qa/native-environment-results.json dist/checkout-package-probe; do
+            git check-ignore --quiet -- "$ignored"
+          done
+          python3 tools/build.py --refresh > qa/checkout-current-source/refresh.stdout.log 2> qa/checkout-current-source/refresh.stderr.log
+          test ! -s qa/checkout-current-source/refresh.stderr.log
+          git diff --exit-code
+          git diff --cached --exit-code
+          python3 tools/build.py --commit "$GITHUB_SHA" > qa/checkout-current-source/build.stdout.log 2> qa/checkout-current-source/build.stderr.log
+          test ! -s qa/checkout-current-source/build.stderr.log
+      - name: Retain exact native output package and historical callback contracts
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/python tests/hosting_checkout_http_guards.py > qa/checkout-current-source/output-guards.json 2> qa/checkout-current-source/output-guards.stderr.log
+          test ! -s qa/checkout-current-source/output-guards.stderr.log
+          .ci-venv/bin/python tests/hosting_billing_options_wiring.py --report qa/checkout-current-source/billing-wiring.json > qa/checkout-current-source/billing-wiring.stdout.log 2> qa/checkout-current-source/billing-wiring.stderr.log
+          test ! -s qa/checkout-current-source/billing-wiring.stderr.log
+      - name: Run all 85 native checkout assertions and isolated payment safety proof
+        run: |
+          set -euo pipefail
+          CWP_TEST_HOSTING_CHECKOUT=1 "$PHP_BINARY" -d display_errors=0 -d zend.exception_ignore_args=1 -d allow_url_fopen=0 -d disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open tests/hosting_checkout_native.php > qa/checkout-current-source/native.stdout.log 2> qa/checkout-current-source/native.stderr.log
+          test ! -s qa/checkout-current-source/native.stderr.log
+          CWP_TEST_HOSTING_PAYMENT=1 "$PHP_BINARY" -d display_errors=0 -d zend.exception_ignore_args=1 -d allow_url_fopen=0 -d disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open tests/hosting_payment_native.php > qa/checkout-current-source/payment-native.stdout.log 2> qa/checkout-current-source/payment-native.stderr.log
+          test ! -s qa/checkout-current-source/payment-native.stderr.log
+      - name: Continue the same native state through the actual packaged current-clock browser
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/python tests/hosting_checkout_http_browser.py --full-suite > qa/checkout-current-source/browser.stdout.log 2> qa/checkout-current-source/browser.stderr.log
+          test ! -s qa/checkout-current-source/browser.stderr.log
+      - name: Require exact current source runtime named outcomes and every original capture
+        run: |
+          set -euo pipefail
+          .ci-venv/bin/python - <<'CHECKOUT_COMPLETE'
+          import hashlib, json, os, re, subprocess, sys
+          from pathlib import Path
+          root = Path.cwd(); qa = root/'qa'
+          sys.path.insert(0, str(root/'tests'))
+          import hosting_checkout_http_browser as driver
+          def require(value, message):
+              if not value:
+                  raise SystemExit(message)
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+          native_raw = (qa/'hosting-checkout-native-results.json').read_bytes()
+          native = driver.validate_native(native_raw, (root/'tests/hosting_checkout_native.php').read_text(), os.environ['CWP_PHP_VERSION'])
+          payment_raw = (qa/'hosting-payment-native-results.json').read_bytes()
+          payment = json.loads(payment_raw)
+          payment_source = (root/'tests/hosting_payment_native.php').read_text().split('\ntry {\n', 1)[1]
+          payment_tokens = re.findall(r"\bhp_(?:(?:ok|deny)\('([^']*)'|cross_schema_fk_refused\('([^']*)')", payment_source)
+          payment_labels = [literal or f'Cross-database {child} relationship is refused before schema adoption'
+                            for literal, child in payment_tokens]
+          browser = json.loads((qa/'hosting-checkout-http-results.json').read_bytes())
+          environment = json.loads((qa/'native-environment-results.json').read_bytes())
+          require(environment['passed'] is True and all(row['passed'] is True for row in environment['checks']), 'Actual selected environment failed')
+          require(environment['selected'] == {'php': os.environ['CWP_PHP_VERSION'], 'database': os.environ['CWP_DATABASE']}, 'Selected runtime changed')
+          require(native['runtime'] == {'php': environment['cli']['version'], 'database': environment['database_version']}, 'Actual native runtime changed')
+          require(payment['passed'] is True and [row['name'] for row in payment['checks']] == payment_labels and len(payment_labels) == len(set(payment_labels)) and all(row['passed'] is True for row in payment['checks']), 'Hosting payment native outcomes failed')
+          require(payment['runtime'] == native['runtime'] and payment['live_gateway_calls'] == payment['live_provider_calls'] == 0, 'Hosting payment runtime or live-call boundary changed')
+          require(browser['passed'] is True and browser['failure'] is None and browser['checks'] and all(row['passed'] is True for row in browser['checks']), 'Original browser outcomes failed')
+          source = browser['source']
+          require(source['commit'] == os.environ['GITHUB_SHA'] == subprocess.check_output(['git', 'rev-parse', 'HEAD']).decode().strip(), 'Actual source changed')
+          require(source['tree'] == subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}']).decode().strip() and source['run'] == os.environ['GITHUB_RUN_ID'] and source['attempt'] == os.environ['GITHUB_RUN_ATTEMPT'] == '1', 'Source/run/attempt binding changed')
+          require(source['native_report_sha256'] == sha(native_raw) and browser['runtime']['native'] == native['runtime'], 'Native-to-browser proof changed')
+          require(set(source['files']) == set(driver.SOURCE_PATHS) and all(source['files'][p] == sha((root/p).read_bytes()) for p in driver.SOURCE_PATHS), 'Actual driver dependencies changed')
+          require(browser['full_acceptance'] is False and browser['visual_approval'] is False, 'Do not claim full acceptance or visual approval')
+          require(len(driver.ALL_CAPTURES) == len(set(driver.ALL_CAPTURES)) == 40, 'All original and payment capture names are required')
+          for name in driver.ALL_CAPTURES:
+              require(name in browser['files'] and (qa/name).is_file() and not (qa/name).is_symlink() and (qa/name).stat().st_size > 0, 'Missing actual capture: ' + name)
+          for name, fact in browser['files'].items():
+              path = qa/name
+              require(Path(name).name == name and path.is_file() and not path.is_symlink(), 'Unsafe owned browser evidence')
+              require(fact == {'bytes': path.stat().st_size, 'sha256': sha(path.read_bytes())}, 'Owned browser evidence changed: ' + name)
+          archive = root/'dist'/browser['package']['name']
+          manifest = archive.with_suffix('.manifest.json')
+          require(archive.is_file() and not archive.is_symlink() and sha(archive.read_bytes()) == browser['package']['sha256'] and archive.stat().st_size == browser['package']['bytes'], 'Actual tested COMPLETE package changed')
+          require(sha(manifest.read_bytes()) == browser['package']['manifest_sha256'] and json.loads(manifest.read_bytes())['source_commit'] == source['commit'], 'Tested package source manifest changed')
+          result = {'passed': True, 'source': source, 'runtime': native['runtime'], 'native_checks': len(native['checks']),
+                    'payment_native_checks': len(payment['checks']), 'browser_check_entries': len(browser['checks']), 'captures': list(driver.ALL_CAPTURES),
+                    'native_report_sha256': sha(native_raw), 'browser_report_sha256': sha((qa/'hosting-checkout-http-results.json').read_bytes()),
+                    'payment_native_report_sha256': sha(payment_raw),
+                    'scope': 'Exact dedicated checkout matrix lane only. Nested callback lists repeat parent outcomes and are not added to execution counts. Visual review and full Application acceptance remain separate.'}
+          (qa/'checkout-current-source/completion.json').write_text(json.dumps(result, indent=2) + '\n')
+          CHECKOUT_COMPLETE
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: Preserve original outcomes captures diagnostics and the exact tested package on failure or success
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: checkout-current-${{ matrix.php }}-${{ matrix.database }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            qa/
+            dist/*-COMPLETE-UPLOAD.zip
+            dist/*-COMPLETE-UPLOAD.manifest.json
+            dist/*-COMPLETE-UPLOAD.directories.txt
+          if-no-files-found: error
+          retention-days: 14
