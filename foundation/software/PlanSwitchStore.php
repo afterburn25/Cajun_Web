@@ -88,6 +88,41 @@ final class PlanSwitchStore
         $stmt->execute([$id,$clientId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row === false) { return null; }
+        return $this->restoreRow($row, $id, $clientId);
+    }
+
+    /**
+     * Used during an owner-locked catalog identity edit. Include all terminal
+     * states and both ends of each quote. Verify bounded pages against the
+     * same checkpoints as an individual read, including held invoice records.
+     */
+    public function referencesProduct(int $productId, string $sku): bool
+    {
+        if (!$this->db->inTransaction() || $productId < 1 || $sku === '') {
+            throw new LogicException('Product lookup requires a catalog transaction and identity.');
+        }
+        $cursor = null;
+        do {
+            $sql = 'SELECT * FROM '.$this->table.($cursor === null ? '' : ' WHERE switch_id>?')
+                .' ORDER BY switch_id LIMIT 32';
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute($cursor === null ? [] : [$cursor]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                $cursor = $row['switch_id'];
+                $switch = $this->restoreRow($row, $cursor, (int)$row['client_id']);
+                foreach ([$switch->source, $switch->target] as $item) {
+                    if ($item['product_id'] === $productId || $item['sku'] === $sku) {
+                        return true;
+                    }
+                }
+            }
+        } while (count($rows) === 32);
+        return false;
+    }
+
+    private function restoreRow(array $row, string $id, int $clientId): PlanSwitch
+    {
         $quote = json_decode($row['quote_json'],true,32,JSON_THROW_ON_ERROR);
         $history = json_decode($row['history_json'],true,32,JSON_THROW_ON_ERROR);
         if (!is_array($quote) || !is_array($history) || count($history) < 1

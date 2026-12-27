@@ -47,6 +47,21 @@ storage_ok('Established missing table refuses setup',storage_refuses(fn()=>softw
 storage_ok('Unknown setup version refused',storage_refuses(fn()=>software_plan_switch_setup_decision('2','','absent',null)));
 $db->exec($store->schema());
 try {
+    storage_ok('Catalog identity lookup requires a transaction',storage_refuses(fn()=>$store->referencesProduct(101,'OTHER')));
+    $db->beginTransaction();
+    try{
+        for($n=0;$n<32;$n++)$store->create(ps_quote(sprintf('page-one-%03d',$n)));
+        $last=PlanSwitch::quote('page-two-001',19,ps_source(),
+            array_replace(ps_target(),['product_id'=>303,'sku'=>'SOFTWARE-ARCHIVED-YEAR']),
+            ps_policy(),'owner:7','2027-01-01T00:00:00Z');
+        $store->create($last);
+        $last->decline(19,$last->quoteHash(),'2027-01-02T00:00:00Z');
+        $store->append(1,$last);
+        storage_ok('Catalog protects a quoted source product',$store->referencesProduct(101,'OTHER'));
+        storage_ok('Terminal target ID on second page is protected',$store->referencesProduct(303,'OTHER'));
+        storage_ok('Terminal target SKU on second page is protected',$store->referencesProduct(304,'SOFTWARE-ARCHIVED-YEAR'));
+        storage_ok('A similar SKU without history stays independent',!$store->referencesProduct(304,'SOFTWARE-ARCHIVED-YEAR-2'));
+    }finally{if($db->inTransaction())$db->rollBack();}
     storage_ok('Exact created schema accepted',software_plan_switch_schema_status($db,$prefix)==='valid');
     storage_ok('Unmarked table is not adopted',storage_refuses(fn()=>software_plan_switch_setup_decision('','','valid',0)));
     storage_ok('Marked empty interrupted table can resume',software_plan_switch_setup_decision('','1','valid',0)==='resume');

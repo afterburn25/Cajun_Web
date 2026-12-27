@@ -141,6 +141,34 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
             foreach($ids as $id)if((int)$id===$productId)return true;
         }
     }
+    // The target can have a customer quote before its first asset, order
+    // or license. The catalog save and quote writer share the staff mutex.
+    $unverified='Plan change records need review. Preserve software identities until the records are verified.';
+    $hasJournal=catalog_table_exists('software_plan_switches');
+    $hasInvoices=catalog_table_exists('software_plan_switch_invoices');
+    if(!$hasJournal){
+        if($hasInvoices||setting('software_plan_switch_version')!==''||setting('software_plan_switch_pending')!==''
+            ||setting('software_plan_switch_invoice_version')!==''||setting('software_plan_switch_invoice_pending')!==''){
+            throw new AdminCorrectiveException($unverified);
+        }
+        return false;
+    }
+    require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
+    if(!software_plan_switch_ready())throw new AdminCorrectiveException($unverified);
+    if($hasInvoices||setting('software_plan_switch_invoice_version')!==''||setting('software_plan_switch_invoice_pending')!==''){
+        if(!software_plan_switch_invoice_ready()||one('SELECT i.switch_id FROM '.table('software_plan_switch_invoices')
+            .' i LEFT JOIN '.table('software_plan_switches').' s ON s.switch_id=i.switch_id AND s.client_id=i.client_id'
+            .' WHERE s.switch_id IS NULL LIMIT 1'))throw new AdminCorrectiveException($unverified);
+    }
+    $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+    try{
+        $used=$store->referencesProduct($productId,$sku);
+    }catch(PDOException $e){
+        throw $e;
+    }catch(JsonException|LogicException|RuntimeException $e){
+        throw new AdminCorrectiveException($unverified);
+    }
+    if($used)throw new AdminCorrectiveException('A plan change references this product. Keep its SKU and billing term. Retire the offer to stop new sales.');
     return false;
 }
 function catalog_public_fields(): string {return 'id,sku,title,family,term,currency,amount_cents,setup_cents,summary,features,terms,revision';}

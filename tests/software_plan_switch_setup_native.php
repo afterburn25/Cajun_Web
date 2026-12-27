@@ -139,6 +139,36 @@ try{
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
     pss_ok('Client decisions change no invoices, charges, subscriptions or licenses',$commerceAfter===$commerceBefore);
     require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_owner.php';
+    pss_session(1);
+    $editTarget=['sku'=>'SOFTWARE-PS-TARGET','title'=>'Synthetic offer','family'=>'software','status'=>'published',
+        'term'=>'month','currency'=>'USD','amount'=>'20.00','setup'=>'0.00','cost'=>'','summary'=>'Synthetic offer',
+        'terms'=>'Synthetic terms','sort_order'=>'0','provider_ref'=>'','features'=>''];
+    $saveTarget=static fn(array $change)=>catalog_save($products[1],1,array_replace($editTarget,$change));
+    $preserve='A plan change references this product. Keep its SKU and billing term. Retire the offer to stop new sales.';
+    pss_refuse('Quote-only target protects the original SKU',fn()=>$saveTarget(['sku'=>'SOFTWARE-PS-RENAMED']),$preserve);
+    pss_refuse('Quote-only target protects the original billing cadence',fn()=>$saveTarget(['term'=>'year']),$preserve);
+    pss_refuse('Retirement cannot conceal an identity change',fn()=>$saveTarget(['term'=>'year','status'=>'retired']),$preserve);
+    $unused=catalog_save(0,0,array_replace($editTarget,['sku'=>'SOFTWARE-PS-UNUSED','status'=>'draft']));
+    $editUnused=static fn()=>catalog_save($unused,1,array_replace($editTarget,
+        ['sku'=>'SOFTWARE-PS-NEW-DRAFT','status'=>'draft','term'=>'year']));
+    $savedQuote=one('SELECT quote_json FROM '.table('software_plan_switches').' WHERE switch_id=?',[$q->id]);
+    query('UPDATE '.table('software_plan_switches').' SET quote_json=? WHERE switch_id=?',['{',$q->id]);
+    pss_refuse('Unreadable switch history fails closed on a proposed rename',$editUnused,
+        'Plan change records need review. Preserve software identities until the records are verified.');
+    query('UPDATE '.table('software_plan_switches').' SET quote_json=? WHERE switch_id=?',[$savedQuote['quote_json'],$q->id]);
+    pss_ok('A genuinely unused draft remains editable with quote storage installed',$editUnused()===$unused);
+    $priorRecords=cwp_test_authority_snapshot();
+    $retired=false;
+    try{
+        staff_locked(fn()=>staff_transaction(static function()use($products,$editTarget):void{
+            catalog_save_in_transaction($products[1],1,array_replace($editTarget,['status'=>'retired']));
+            if(one('SELECT status FROM '.table('catalog_products').' WHERE id=?',[$products[1]])['status']==='retired'){
+                throw new RuntimeException('Rollback synthetic retirement probe.');
+            }
+        }));
+    }catch(RuntimeException $e){$retired=$e->getMessage()==='Rollback synthetic retirement probe.';}
+    pss_ok('Retirement with retained identity remains available and reversible in a transaction',
+        $retired&&cwp_test_authority_snapshot()===$priorRecords);
     $policy=['effective_at'=>gmdate('Y-m-d\TH:i:s\Z',time()+86400),'overlap_until'=>null,
         'proration'=>'none','proration_charge_cents'=>0,'credit_cents'=>0,
         'policy_hash'=>hash('sha256','synthetic owner-reviewed policy'),'retain_source_access'=>true];
