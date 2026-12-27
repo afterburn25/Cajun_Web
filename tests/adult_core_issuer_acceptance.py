@@ -254,6 +254,9 @@ def issue(work, env, archive):
     require(len(db("SELECT id FROM ci_software_product_offers")) == 6
             and len(db("SELECT id FROM ci_software_product_releases")) == 1,
             "Expected six offers on one shared release")
+    # Allow six real rate-limit windows before the paid-through deadline.
+    deadline = (int(time.time()) // 60 + 10) * 60
+    expires = time.strftime("%Y-%m-%dT%H:%M", time.gmtime(deadline))
     grants = []
     for idx, (sku, edition, term) in enumerate(products):
         domain = f"ac{idx}.example"
@@ -261,7 +264,7 @@ def issue(work, env, archive):
             "product_id": sku, "customer_id": "1",
             "license_type": "standard" if term == "once" else "temporary",
             "licensee_name": "Disposable QA", "domain": domain,
-            "expires_at": "" if term == "once" else "2030-01-01T00:00",
+            "expires_at": "" if term == "once" else expires,
         })
         issued = post(session, review.url, "software_license_issue", {"confirm": "1"})
         item = BeautifulSoup(issued.content, "html.parser").select_one("#created-license-key")
@@ -278,7 +281,50 @@ def issue(work, env, archive):
             and db("SELECT COUNT(*) AS n FROM ci_software_entitlements WHERE license_type='temporary' "
                    "AND expires_at IS NOT NULL") == [{"n": 4}], "Expected finite, non-renewing grants")
     session.close()
-    return grants
+    require(len({item["key"] for item in grants}) == 6, "Manual keys must be distinct")
+    check_manual_state(work, env, grants, deadline)
+    return grants, deadline
+
+
+def check_manual_state(work, env, grants, deadline):
+    def rows(sql):
+        payload = json.dumps({"sql": sql, "params": []}).encode()
+        return json.loads(run(["php", "tests/fixture_db.php"], env, work, payload))
+
+    expected = sorted((g["sku"], "standard" if g["term"] == "once" else "temporary",
+                       None if g["term"] == "once" else time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(deadline)))
+                      for g in grants)
+    state = rows("SELECT l.product_id,e.license_type,e.expires_at FROM ci_website_licenses l "
+                 "JOIN ci_software_entitlements e ON e.license_id=l.id "
+                 "WHERE l.is_active=1 AND l.is_master=0 AND e.invoice_id IS NULL AND e.unit_number IS NULL")
+    actual = sorted((r["product_id"], r["license_type"], r["expires_at"]) for r in state)
+    require(len(expected) == 6 and expected == actual, "Unexpected manual grant type, linkage or UTC deadline")
+    for table in ("orders", "charges", "charge_attempts", "subscriptions", "subscription_receipts"):
+        require(rows("SELECT COUNT(*) AS n FROM ci_software_" + table) == [{"n": 0}],
+                "Unexpected billing record for manual grants")
+
+
+def verify_manual_expiry(work, env, grants, deadline):
+    # Wait for wall-clock expiry, leaving the grants, server clock and rate limits intact.
+    remaining = deadline - time.time()
+    require(0 < remaining <= 600, "Missing pre-expiry observation window")
+    time.sleep(max(61, remaining + 2))
+    require(time.time() > deadline, "Clock did not pass the paid-through deadline")
+    with requests.Session() as session:
+        session.trust_env = False
+        for grant in grants:
+            payload = {"license_key": grant["key"], "product_id": grant["sku"], "domain": grant["domain"]}
+            result = session.post(BASE + "/api/validate.php", json=payload, allow_redirects=False, timeout=20)
+            require(result.status_code == 200, "Inconclusive post-expiry response")
+            verdict = result.json()
+            active = grant["term"] == "once"
+            require(verdict.get("authorized") is active and
+                    verdict.get("error") == (None if active else
+                        "License expired, over its installation limit, or not authorized"),
+                    "Unexpected paid-through verdict")
+    check_manual_state(work, env, grants, deadline)
+    print(json.dumps({"expired_denials": 4, "perpetual_authorizations": 2,
+                      "manual_billing_records": 0}), flush=True)
 
 
 def observe(work, env, archive, grants):
@@ -344,8 +390,9 @@ def main():
                         time.sleep(.2)
                 else:
                     raise RuntimeError("Issuer failed to start")
-                grants = issue(work, fixture_env, archive)
+                grants, deadline = issue(work, fixture_env, archive)
                 results = observe(work, fixture_env, archive, grants)
+                verify_manual_expiry(work, fixture_env, grants, deadline)
     print(json.dumps({"source": args.issuer_commit, "package_sha256": digest(package),
                       "adult_source": AC_SOURCE, "adult_sha256": AC_SHA, "grants": len(results),
                       "denials": sum(x["denials"] for x in results), "installations": sum(
