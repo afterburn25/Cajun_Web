@@ -23,7 +23,11 @@ function software_anet_cents(mixed $amount): int {
 /** Transaction details are fetched directly from Authorize.net after a signed notification. */
 function software_subscription_settle(array $details,string $transactionId,string $account): string {
     if(!software_commerce_ready()||!ledger_ready())throw new RuntimeException('Payments not prepared.');
+    unset($GLOBALS['cwp_settings']);
     $gateway=software_anet_settings();
+    if(!hash_equals(software_subscription_account($gateway),$account)){
+        throw new RuntimeException('The payment account changed before subscription settlement.');
+    }
     $verified=software_anet_subscription_charge_details($details,$transactionId);
     if($gateway['mode']!=='production')return 'sandbox_verified';
     $id=$verified['subscription_id'];

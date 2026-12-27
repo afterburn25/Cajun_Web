@@ -1451,6 +1451,66 @@ try{
         &&one('SELECT status FROM '.table('studio_invoices').' WHERE id=?',[$reconcileMonthly])['status']==='paid'
         &&(int)one('SELECT attempts FROM '.table('software_notices').' WHERE invoice_id=?',[$reconcileMonthly])['attempts']===0,
         'Older first payment is credited without releasing access or attempting delivery');
+    // Model a pre-binding upgrade retaining its first paid invoice, suspended status and complete ledger.
+    require_once CWP_CODE_ROOT.'/app/billing/software_subscription_original.php';
+    $originalRow=fn()=>one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $boundRow=$originalRow();
+    query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    $legacyRow=$originalRow();
+    $verifyOriginal=fn()=>SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,$holdAccount,'650009002');
+    $reviewCalls=count($GLOBALS['swa_calls']??[]);
+    swdenied(fn()=>cwp_test_owner_revoked($verifyOriginal),'Original receipt linkage requires current owner authority');
+    swdenied(fn()=>SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,$holdAccount,'650009003'),
+        'Unrelated transaction cannot establish the original account');
+    $GLOBALS['swa_account_override']=['mode'=>'sandbox','login'=>'synthetic-merchant'];
+    swdenied($verifyOriginal,'Sandbox account cannot adopt a paid subscription');
+    swdenied(fn()=>$settle('650009002',$boundary,$hold),'A production readback cannot become a sandbox success after a mode change');
+    unset($GLOBALS['swa_account_override']);
+    query('INSERT INTO '.table('software_payment_reversals').' (gateway_transaction_id,original_transaction_id,kind,amount_cents,created_at) VALUES (?,?,?,?,?)',
+        ['650009099','650009002','refund',1,$now]);
+    swdenied($verifyOriginal,'Even an unassigned partial refund prevents automatic account linkage');
+    query('DELETE FROM '.table('software_payment_reversals').' WHERE gateway_transaction_id=?',['650009099']);
+    swok(count($GLOBALS['swa_calls']??[])===$reviewCalls,'Local authority and receipt failures make no merchant calls');
+    $originalAmount=number_format((int)$hold['amount_cents']/100,2,'.','');
+    $GLOBALS['swa_receipts']['650009002']=[
+        'transId'=>'650009002','transactionType'=>'authCaptureTransaction','transactionStatus'=>'capturedPendingSettlement',
+        'subscription'=>['id'=>$holdAccount],'authAmount'=>$originalAmount,'settleAmount'=>$originalAmount,
+        'order'=>['invoiceNumber'=>'CWP-'.$reconcileMonthly],
+    ];
+    $GLOBALS['swa_provider'][$holdAccount]=[
+        'status'=>'suspended','name'=>'CajunWebPro software '.$reconcileMonthly,'amount'=>$originalAmount,
+        'order'=>['invoiceNumber'=>'CWP-'.$reconcileMonthly],
+        'paymentSchedule'=>['totalOccurrences'=>9999,'interval'=>['length'=>12,'unit'=>'months'],
+            'startDate'=>(new DateTimeImmutable($hold['created_at'],new DateTimeZone('UTC')))->modify('+2 days')->format('Y-m-d')],
+    ];
+    swdenied($verifyOriginal,'Unsettled original charge cannot establish the merchant');
+    $GLOBALS['swa_receipts']['650009002']['transactionStatus']='settledSuccessfully';
+    swdenied($verifyOriginal,'Annual gateway schedule cannot establish a monthly account');
+    $GLOBALS['swa_provider'][$holdAccount]['paymentSchedule']['interval']['length']=1;
+    $GLOBALS['swa_receipts']['650009002']['settleAmount']='0.00';
+    swdenied($verifyOriginal,'Different settlement amount prevents verification');
+    $GLOBALS['swa_receipts']['650009002']['settleAmount']=$originalAmount;
+    $GLOBALS['swa_receipts']['650009002']['currencyCode']='EUR';
+    swdenied($verifyOriginal,'Conflicting transaction currency prevents verification');
+    $GLOBALS['swa_receipts']['650009002']['currencyCode']='USD';
+    $GLOBALS['swa_provider'][$holdAccount]['id']='423456781';
+    swdenied($verifyOriginal,'Conflicting subscription response ID prevents verification');
+    unset($GLOBALS['swa_provider'][$holdAccount]['id']);
+    $GLOBALS['swa_after_reservation']=static function():void{$GLOBALS['swa_account_override']=['mode'=>'production','login'=>'changed'];};
+    swdenied($verifyOriginal,'Merchant drift during original receipt lookup prevents linking');
+    unset($GLOBALS['swa_account_override']);
+    $GLOBALS['swa_after_reservation']=static function()use($reconcileMonthly):void{
+        query('UPDATE '.table('software_subscriptions').' SET billing_access_hold_at=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    };
+    swdenied($verifyOriginal,'A changed access hold during merchant lookup prevents linking');
+    query('UPDATE '.table('software_subscriptions').' SET billing_access_hold_at=? WHERE invoice_id=?',[$legacyRow['billing_access_hold_at'],$reconcileMonthly]);
+    swok($originalRow()===$legacyRow,'Failed original merchant reviews preserve unbound history');
+    $verifyOriginal();
+    swok($originalRow()===$boundRow&&one('SELECT id FROM '.table('audit').' WHERE action=?',['license.subscription.account.verify'])
+        &&array_column(array_slice($GLOBALS['swa_calls'],-2),'method')===['getTransactionDetailsRequest','ARBGetSubscriptionRequest'],
+        'Matching first receipt and ARB profile restore only merchant binding and audit the link');
+    swdenied($verifyOriginal,'Original merchant verification cannot reassign a bound account');
+    unset($GLOBALS['swa_receipts']['650009002'],$GLOBALS['swa_provider'][$holdAccount]);
     $before=one('SELECT expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly]);
     swok($settle('650009003',$boundary,$hold)==='payment_recorded_hold'
         &&$settle('650009003',$boundary,$hold)==='replay',

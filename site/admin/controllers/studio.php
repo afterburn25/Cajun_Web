@@ -115,6 +115,12 @@ function studio_admin_action(string $action,array $user): never {
         $changed=software_product_model_release_visibility(gint($_POST,'release_id',1,PHP_INT_MAX),$visible,posted('current_password',200));
         flash($changed?'Shared software release visibility updated as one unit.':'Shared software release visibility was already set that way.');
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_subscription_verify_original'){
+        require_once CWP_CODE_ROOT.'/app/billing/software_subscription_original.php';
+        if(posted('confirm_original',12)!=='verified')throw new InvalidArgumentException('Confirm the original merchant receipt first.');
+        software_subscription_verify_original(gint($_POST,'invoice_id',1,2147483647),posted('gateway_subscription_id',25),posted('transaction_id',30));
+        flash('Original merchant verified. Review outstanding payments and cancellation requests separately. No billing or license terms changed.');
+        redirect(admin_url('studio-licenses'));
     }elseif($action==='software_subscription_charge_reconcile'){
         require_once CWP_CODE_ROOT.'/app/billing/software_subscription_settle.php';
         $state=software_subscription_charge_reconcile(

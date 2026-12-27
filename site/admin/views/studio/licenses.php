@@ -147,7 +147,18 @@ if(isset($_SESSION['license_key_created'])){
 <form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare subscription records</button></form></section>
 <?php elseif($softwareReady&&one('SELECT id FROM '.table('software_subscriptions').' WHERE gateway_account_sha256 IS NULL LIMIT 1')): ?>
 <section class="workspace-card" id="subscription-review"><h2>Review existing subscription accounts</h2>
-<p>Older subscriptions have no verified merchant account. Automatic renewals and cancellations through this site are on hold for those records. The gateway may still bill customers. Check the original merchant account for scheduled charges and cancellation requests before making changes. Do not enroll customers again.</p></section>
+<p>Older subscriptions have no verified merchant account. Automatic renewals and cancellations through this site are on hold for those records. The gateway may still bill customers. Check the original merchant account for scheduled charges and cancellation requests before making changes. Do not enroll customers again.</p>
+<?php if(staff_can('staff.manage')): ?>
+<details><summary>Verify an original paid subscription</summary>
+<p>Use the original production merchant records. Enter the first settled payment, even if there have been renewals. This links only the verified account and allows future events. Review any missed events separately. Keep unpaid, disputed or unmatched subscriptions in manual review.</p>
+<form method="post"><?php admin_action('software_subscription_verify_original');
+admin_input('invoice_id','Original software invoice number','','number','required min="1" max="2147483647"');
+admin_input('gateway_subscription_id','Original Authorize.net subscription ID','','text','required pattern="[0-9]{1,25}" maxlength="25"');
+admin_input('transaction_id','First settled transaction ID','','text','required pattern="[0-9]{5,30}" maxlength="30"'); ?>
+<label><input type="checkbox" name="confirm_original" value="verified" required> I checked the original merchant receipt and found no unresolved dispute.</label>
+<button class="btn gold">Verify and link original account</button>
+</form></details>
+<?php endif; ?></section>
 <?php endif; ?>
 <div id="licensing-financing"></div>
 <?php if(!$financingReady): ?>

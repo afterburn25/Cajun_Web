@@ -4,12 +4,15 @@ declare(strict_types=1);
 namespace SoftwareClientAuthority;
 if(PHP_SAPI!=='cli'||getenv('CWP_TEST_DATABASE')!=='cwp_test'||getenv('CWP_TEST_HOST')!=='127.0.0.1')exit(2);
 
-function software_anet_settings():array{return ['mode'=>'production','login'=>'synthetic-merchant']; /* Synthetic mode, never merchant configuration. */}
+function software_anet_settings():array{return $GLOBALS['swa_account_override']??['mode'=>'production','login'=>'synthetic-merchant']; /* Synthetic mode, never merchant configuration. */}
 function software_anet_execute(string $method,array $request):array{
     $GLOBALS['swa_calls'][]=['method'=>$method,'transaction'=>\db()->inTransaction()];
     if(\db()->inTransaction())throw new \LogicException('Gateway boundary must follow the reservation commit.');
     if($GLOBALS['swa_after_reservation']??null){
         $callback=$GLOBALS['swa_after_reservation'];$GLOBALS['swa_after_reservation']=null;$callback();
+    }
+    if($method==='getTransactionDetailsRequest'&&isset($GLOBALS['swa_receipts'][$request['transId']])){
+        return ['messages'=>['resultCode'=>'Ok'],'transaction'=>$GLOBALS['swa_receipts'][$request['transId']]];
     }
     if($method==='createTransactionRequest')return ['messages'=>['resultCode'=>'Ok'],'transactionResponse'=>['responseCode'=>'2']];
     if($method==='ARBCreateSubscriptionRequest'){
@@ -52,6 +55,7 @@ foreach([
     'app/billing/software_subscription_enroll.php'=>'software_subscription_enroll',
     'app/billing/software_subscription_cancel.php'=>'software_subscription_cancel',
     'app/billing/software_subscription_settle.php'=>'software_subscription_settle',
+    'app/billing/software_subscription_original.php'=>'software_subscription_verify_original',
 ] as $relative=>$name){
     $source=file_get_contents(CWP_CODE_ROOT.'/'.$relative);$body=source_function($source,$name);
     if($name==='software_subscription_cancel'){
