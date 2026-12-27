@@ -9,6 +9,7 @@ require CWP_CODE_ROOT.'/database/schema/base.php';
 require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
 require_once __DIR__.'/current_owner_authority.php';
+require_once CWP_CODE_ROOT.'/app/billing/authorize_net_contract.php';
 
 use CajunWebPro\Foundation\Software\PlanSwitch;
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
@@ -380,6 +381,14 @@ try{
 
     query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
         [$invoice,'910000001',$invoice,$now]);
+    pss_refuse('Unverified legacy merchant blocks recurring quotes',fn()=>$recurring('recurring-0001'),$error);
+    $merchant=software_subscription_account(['mode'=>'production','login'=>'synthetic-switch']);
+    $setMerchant=static fn(?string $value)=>query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=? WHERE invoice_id=?',[$value,$invoice]);
+    $setMerchant($merchant);
+    query('INSERT INTO '.table('software_payment_disputes').' (case_reference,original_transaction_id,evidence,recorded_by,created_at) VALUES (?,?,?,?,?)',
+        ['switch-missing-link','910000001','Synthetic dispute',1,$now]);
+    pss_refuse('Unlinked dispute on the first payment prevents quote creation',fn()=>$recurring('recurring-0001'),$error);
+    query('DELETE FROM '.table('software_payment_disputes').' WHERE case_reference=?',['switch-missing-link']);
     query('UPDATE '.table('software_subscriptions').' SET client_id=2 WHERE invoice_id=?',[$invoice]);
     pss_refuse('Subscription owned by another customer cannot be quoted',fn()=>$recurring('recurring-0001'),$error);
     query('UPDATE '.table('software_subscriptions').' SET client_id=1,interval_months=12 WHERE invoice_id=?',[$invoice]);
@@ -405,6 +414,21 @@ try{
     pss_refuse('An inconsistent active but closed subscription cannot be quoted',fn()=>$recurring('recurring-0001'),$error);
     query('UPDATE '.table('software_subscriptions').' SET billing_closed_at=NULL WHERE invoice_id=?',[$invoice]);
     $monthly=$recurring('recurring-0001');
+    $quotedHistory=$monthly->source['history_sha256'];
+    pss_ok('Recurring quote retains only the history digest',preg_match('/^[a-f0-9]{64}$/D',$quotedHistory)===1
+        &&$store->load($monthly->id,1)->source['history_sha256']===$quotedHistory
+        &&!str_contains(json_encode($monthly->source,JSON_THROW_ON_ERROR),$merchant));
+    $acceptMonthly=static fn()=>software_plan_switch_client_decide($monthly->id,1,$monthly->quoteHash(),'accept');
+    $staleSource='The source license changed; request a new quote.';
+    $login(1);
+    $setMerchant(null);
+    pss_refuse('Missing merchant blocks recurring consent',$acceptMonthly,$staleSource);
+    $setMerchant(software_subscription_account(['mode'=>'sandbox','login'=>'synthetic-switch']));
+    pss_refuse('Same login in another environment cannot inherit consent',$acceptMonthly,$staleSource);
+    $setMerchant($merchant);
+    query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000102',$invoice]);
+    pss_refuse('Different subscription cannot inherit an outstanding quote',$acceptMonthly,$staleSource);
+    query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000101',$invoice]);
     pss_ok('Monthly-to-annual quote binds verified paid-through and price',
         $monthly->source['license_id']===$recurringLicense&&$monthly->source['cadence']==='month'
         &&$monthly->source['perpetual']===false&&$monthly->source['paid_through']===$recurringPolicy['overlap_until']
@@ -463,10 +487,15 @@ try{
         &&$store->load($monthly->id,1)->state()===PlanSwitch::ACCEPTED);
     query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000102',$invoice]);
     pss_refuse('Changed subscription identity invalidates previously reviewed digest',fn()=>$review($reviewed['review_hash']),
-        'Plan switch payment review changed; review the current records again.');
+        $staleSource);
+    pss_refuse('Owner cannot issue a new payment review using stale customer consent',fn()=>$review(),$staleSource);
+    $changedBinding=staff_transaction(fn()=>software_plan_switch_source_binding(1,$recurringLicense));
     pss_ok('Changed subscription identity produces a different source binding',
-        $review()['source_binding_sha256']!==$reviewed['source_binding_sha256']);
+        $changedBinding['sha256']!==$reviewed['source_binding_sha256']&&$changedBinding['sha256']!==$quotedHistory);
+    $setMerchant(software_subscription_account(['mode'=>'production','login'=>'different-switch']));
     query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000101',$invoice]);
+    pss_refuse('Changed merchant cannot reuse consent for the same subscription ID',fn()=>$review(),$staleSource);
+    $setMerchant($merchant);
     query('UPDATE '.table('invoice_payments').' SET external_hash=? WHERE invoice_id=?',[str_repeat('0',64),$invoice]);
     pss_refuse('Missing exact gateway ledger proof blocks payment review',fn()=>$review($reviewed['review_hash']),
         'The source license changed; request a new quote.');

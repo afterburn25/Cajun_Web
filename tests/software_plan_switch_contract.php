@@ -39,6 +39,19 @@ function ps_quote(string $id='switch-0001'):PlanSwitch{
 }
 
 $quote=ps_quote();$hash=$quote->quoteHash();
+$historicalQuote=static fn(array $source)=>PlanSwitch::quote('switch-0001',19,$source,ps_target(),ps_policy(),'owner:7','2027-01-01T00:00:00Z');
+$sealedSource=ps_source()+['history_sha256'=>hash('sha256','retained source A')];
+$sealedQuote=$historicalQuote($sealedSource);
+ps_ok('A receipt-bound quote never reuses a legacy or different predecessor consent',
+    $sealedQuote->quoteHash()!==$hash
+    &&$sealedQuote->quoteHash()!==$historicalQuote(array_replace($sealedSource,['history_sha256'=>hash('sha256','retained source B')]))->quoteHash());
+ps_ok('Receipt-bound source field order is canonical',
+    $sealedQuote->quoteHash()===$historicalQuote(array_reverse($sealedSource,true))->quoteHash());
+foreach([null,[],str_repeat('A',64),str_repeat('b',63),str_repeat('f',64)."\n"] as $badIndex=>$badDigest){
+    ps_ok('Malformed source history refused '.$badIndex,ps_refuses(fn()=>$historicalQuote(ps_source()+['history_sha256'=>$badDigest])));
+}
+ps_ok('Receipt-bound sources still reject extra fields',ps_refuses(fn()=>$historicalQuote($sealedSource+['merchant'=>'unexpected'])));
+
 ps_ok('Quote starts immutable and owner-attributed',$quote->state()===PlanSwitch::QUOTED
     &&preg_match('/^[a-f0-9]{64}$/D',$hash)===1
     &&$quote->history()===[[

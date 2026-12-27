@@ -56,7 +56,7 @@ final class PlanSwitch
     }
 
     /**
-     * @param array{license_id:int,product_id:int,sku:string,cadence:string,paid_through:?string,perpetual:bool} $source
+     * @param array{license_id:int,product_id:int,sku:string,cadence:string,paid_through:?string,perpetual:bool,history_sha256?:string} $source
      * @param array{product_id:int,sku:string,cadence:string,policy_revision:int,amount_cents:int,currency:string} $target
      * @param array{effective_at:string,overlap_until:?string,proration:string,proration_charge_cents:int,credit_cents:int,policy_hash:string,retain_source_access:bool} $policy
      */
@@ -75,7 +75,17 @@ final class PlanSwitch
         if ($clientId < 1 || trim($owner) === '') {
             throw new InvalidArgumentException('Plan switch needs an exact client and owner actor.');
         }
-        self::exactKeys($source, ['license_id', 'product_id', 'sku', 'cadence', 'paid_through', 'perpetual'], 'source');
+        // Preserve the exact legacy shape for replay and withdrawal. Installed
+        // recurring quotes now require the retained history for consent and payment.
+        $sourceKeys = ['license_id', 'product_id', 'sku', 'cadence', 'paid_through', 'perpetual'];
+        if (array_key_exists('history_sha256', $source)) {
+            if (!in_array($source['cadence'] ?? null, ['month', 'year'], true)
+                || !is_string($source['history_sha256']) || !preg_match('/^[a-f0-9]{64}$/D', $source['history_sha256'])) {
+                throw new \InvalidArgumentException('Invalid recurring source history.');
+            }
+            $sourceKeys[] = 'history_sha256';
+        }
+        self::exactKeys($source, $sourceKeys, 'source');
         self::exactKeys($target, ['product_id', 'sku', 'cadence', 'policy_revision', 'amount_cents', 'currency'], 'target');
         self::exactKeys($policy, [
             'effective_at', 'overlap_until', 'proration', 'proration_charge_cents',
@@ -141,7 +151,7 @@ final class PlanSwitch
         );
 
         // Hash the contract's schema order, not caller-specific PHP array order.
-        $source = self::ordered($source, ['license_id', 'product_id', 'sku', 'cadence', 'paid_through', 'perpetual']);
+        $source = self::ordered($source, $sourceKeys);
         $target = self::ordered($target, ['product_id', 'sku', 'cadence', 'policy_revision', 'amount_cents', 'currency']);
         $policy = self::ordered($policy, [
             'effective_at', 'overlap_until', 'proration', 'proration_charge_cents',

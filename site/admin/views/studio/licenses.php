@@ -138,6 +138,26 @@ if(isset($_SESSION['license_key_created'])){
 }
 ?>
 
+<?php if($softwareReady&&!software_subscription_binding_ready()): ?>
+<section class="workspace-card" id="subscription-storage"><h2>Prepare subscription account records</h2>
+<p>Record the payment environment and merchant account for new subscriptions. Existing subscriptions need a separate account review. Paid license terms stay unchanged.</p>
+<form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare subscription records</button></form></section>
+<?php elseif($softwareReady&&one('SELECT id FROM '.table('software_subscriptions').' WHERE gateway_account_sha256 IS NULL LIMIT 1')): ?>
+<section class="workspace-card" id="subscription-review"><h2>Review existing subscription accounts</h2>
+<p>Older subscriptions have no verified merchant account. Automatic renewals and cancellations through this site are on hold for those records. The gateway may still bill customers. Check the original merchant account for scheduled charges and cancellation requests before making changes. Do not enroll customers again.</p>
+<?php if(staff_can('staff.manage')): ?>
+<details><summary>Verify an original paid subscription</summary>
+<p>Use the original production merchant records. Enter the first settled payment, even if there have been renewals. This links only the verified account and allows future events. Review any missed events separately. Keep unpaid, disputed or unmatched subscriptions in manual review.</p>
+<form method="post"><?php admin_action('software_subscription_verify_original');
+admin_input('invoice_id','Original software invoice number','','number','required min="1" max="2147483647"');
+admin_input('gateway_subscription_id','Original Authorize.net subscription ID','','text','required pattern="[0-9]{1,25}" maxlength="25"');
+admin_input('transaction_id','First settled transaction ID','','text','required pattern="[0-9]{5,30}" maxlength="30"'); ?>
+<label><input type="checkbox" name="confirm_original" value="verified" required> I checked the original merchant receipt and found no unresolved dispute.</label>
+<button class="btn gold">Verify and link original account</button>
+</form></details>
+<?php endif; ?></section>
+<?php endif; ?>
+
 <?php if(!$softwareReady): ?>
 <section class="workspace-card" id="software-setup"><h2>Enable advanced software licensing</h2><p>Add trial, temporary, master and paid software tracking, customer purchases, payment checks and private downloads. Existing licenses and invoices are retained.</p><?php if(catalog_ready()): ?><form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare software commerce</button></form><?php else: ?><p>Prepare the service catalog first, then return here to enable software licensing.</p><a class="btn gold" href="<?=esc(admin_url('catalog'))?>">Prepare service catalog</a><?php endif; ?></section>
 <?php endif; ?>

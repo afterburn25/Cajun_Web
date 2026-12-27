@@ -21,9 +21,13 @@ function software_anet_cents(mixed $amount): int {
 }
 
 /** Transaction details are fetched directly from Authorize.net after a signed notification. */
-function software_subscription_settle(array $details,string $transactionId): string {
+function software_subscription_settle(array $details,string $transactionId,string $account): string {
     if(!software_commerce_ready()||!ledger_ready())throw new RuntimeException('Payments not prepared.');
+    unset($GLOBALS['cwp_settings']);
     $gateway=software_anet_settings();
+    if(!hash_equals(software_subscription_account($gateway),$account)){
+        throw new RuntimeException('The payment account changed before subscription settlement.');
+    }
     $verified=software_anet_subscription_charge_details($details,$transactionId);
     if($gateway['mode']!=='production')return 'sandbox_verified';
     $id=$verified['subscription_id'];
@@ -33,6 +37,8 @@ function software_subscription_settle(array $details,string $transactionId): str
     try{
         $sub=one('SELECT * FROM '.table('software_subscriptions').' WHERE gateway_subscription_id=? FOR UPDATE',[$id]);
         if(!$sub) {db()->commit();return 'unknown_subscription';}
+        software_subscription_require_account($sub,$account);
+        software_subscription_require_account($sub,software_subscription_account($gateway));
         $previous=one('SELECT invoice_id FROM '.table('software_subscription_receipts').' WHERE gateway_transaction_id=?',[$transactionId]);
         if($previous){db()->commit();return 'replay';}
         $history=one('SELECT id FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=? ORDER BY id LIMIT 1',
@@ -146,12 +152,14 @@ function software_subscription_charge_reconcile(int $invoice,string $transaction
     }
     staff_require('staff.manage');
     staff_owner($password); // authenticate before gateway readback
-    $sub=one('SELECT gateway_subscription_id,amount_cents FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice]);
+    $sub=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice]);
     if(!$sub||$sub['gateway_subscription_id']===null){
         throw new RuntimeException('Reconcile the gateway subscription identity before reconciling its charges.');
     }
     $gateway=software_anet_settings();
-    $details=software_anet_execute('getTransactionDetailsRequest',['transId'=>$transactionId]);
+    $account=software_subscription_account($gateway);
+    software_subscription_require_account($sub,$account);
+    $details=software_anet_execute('getTransactionDetailsRequest',['transId'=>$transactionId],$gateway);
     $verified=software_anet_subscription_charge_details($details,$transactionId);
     if((string)$verified['subscription_id']!==(string)$sub['gateway_subscription_id']
         ||(int)$verified['amount_cents']!==(int)$sub['amount_cents']
@@ -172,7 +180,7 @@ function software_subscription_charge_reconcile(int $invoice,string $transaction
             'Owner authorized recurring transaction reconciliation for software invoice '.$invoice.
             ' transaction '.$transactionId);
     });
-    $state=software_subscription_settle($details,$transactionId);
+    $state=software_subscription_settle($details,$transactionId,$account);
     try{
         staff_locked(function()use($password,$invoice,$transactionId,$state):void{
             $actor=staff_owner($password);
@@ -184,15 +192,16 @@ function software_subscription_charge_reconcile(int $invoice,string $transaction
 }
 
 /** Verify a sandbox capture against local state without mutating payment or entitlement records. */
-function software_sandbox_capture_verify(array $details,string $transactionId):string{
+function software_sandbox_capture_verify(array $details,string $transactionId,?string $account=null):string{
     if(!preg_match('/^[0-9]{5,30}$/D',$transactionId))throw new InvalidArgumentException('Invalid gateway transaction ID.');
     $tx=$details['transaction']??null;
     if(!is_array($tx))throw new RuntimeException('Sandbox transaction readback is invalid.');
     if(isset($tx['subscription']['id'])){
         $verified=software_anet_subscription_charge_details($details,$transactionId);
-        $sub=one('SELECT invoice_id,amount_cents,gateway_subscription_id FROM '.table('software_subscriptions').
+        $sub=one('SELECT * FROM '.table('software_subscriptions').
             ' WHERE gateway_subscription_id=?',[$verified['subscription_id']]);
         if(!$sub)return 'sandbox_subscription_unmatched';
+        software_subscription_require_account($sub,$account??'');
         if((string)$sub['gateway_subscription_id']!==(string)$verified['subscription_id']
             ||(int)$sub['amount_cents']!==(int)$verified['amount_cents']
             ||(string)$verified['invoice_number']!==substr('CWP-'.(int)$sub['invoice_id'],0,20)){
@@ -237,7 +246,9 @@ function software_webhook_process(string $raw,string $signature):string{
     $secret=one('SELECT credentials FROM '.table('payment_gateways').' WHERE environment=?',[$gateway['mode']]);
     if(!$secret)throw new RuntimeException('Gateway credentials missing.');
     $keys=payments_unseal($gateway['mode'],$secret['credentials']);
-    if(!software_anet_signature_matches($raw,$signature,(string)$keys['signature_key'])){
+    if(!hash_equals((string)$gateway['login'],(string)$keys['api_login_id'])
+        ||!hash_equals((string)$gateway['key'],(string)$keys['transaction_key'])
+        ||!software_anet_signature_matches($raw,$signature,(string)$keys['signature_key'])){
         throw new InvalidArgumentException('Invalid webhook signature.');
     }
     $event=software_anet_event_details($raw);
@@ -284,7 +295,7 @@ function software_webhook_process(string $raw,string $signature):string{
                 $finance=license_finance_charge_webhook_review($details,$txId);
                 if($finance!=='finance_payment_unmatched')return $finance;
             }
-            return software_sandbox_capture_verify($details,$txId);
+            return software_sandbox_capture_verify($details,$txId,software_subscription_account($gateway));
         }
         return 'sandbox_event';
     }
@@ -309,7 +320,7 @@ function software_webhook_process(string $raw,string $signature):string{
         if(license_finance_subscription_known_gateway_id($subscriptionId)){
             return license_finance_subscription_lifecycle_review($event['type'],$subscriptionId);
         }
-        return software_subscription_lifecycle_review($event['type'],$subscriptionId,$event['event_id'],$event['event_date']);
+        return software_subscription_lifecycle_review($event['type'],$subscriptionId,software_subscription_account($gateway),$event['event_id'],$event['event_date']);
     }
 
     if(!in_array($event['type'],[
@@ -326,7 +337,7 @@ function software_webhook_process(string $raw,string $signature):string{
         if(license_finance_subscription_known_gateway_id($sid)){
             return license_finance_subscription_settle($details,$txId);
         }
-        return software_subscription_settle($details,$txId);
+        return software_subscription_settle($details,$txId,software_subscription_account($gateway));
     }
     $hosting=$hostingGateway===null?'hosting_payment_unmatched':hosting_payment_webhook_capture_review($details,$txId,$hostingGateway);
     if($hosting!=='hosting_payment_unmatched')return $hosting;

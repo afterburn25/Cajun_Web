@@ -179,9 +179,10 @@ function software_subscription_enroll_reconcile(int $invoice,string $gatewayId,#
         throw new RuntimeException('Local subscription creation timestamp is invalid.');
     }
     $gateway=software_anet_settings();
+    software_subscription_require_account($sub,software_subscription_account($gateway));
     $details=software_anet_execute('ARBGetSubscriptionRequest',[
         'subscriptionId'=>$gatewayId,'includeTransactions'=>false
-    ]);
+    ],$gateway);
     $gatewayStart=(string)($details['subscription']['paymentSchedule']['startDate']??'');
     $allowedStarts=[
         $created->modify('+2 days')->format('Y-m-d'),
@@ -203,6 +204,8 @@ function software_subscription_enroll(array $client,int $invoice,string $descrip
     if(!software_commerce_ready()||!ledger_ready())throw new RuntimeException('Prepare software payments and billing first.');
     software_anet_nonce($descriptor,$nonce); // malformed local input must not consume the one allowed enrollment attempt
     $gateway=software_anet_settings();
+    $account=software_subscription_account($gateway);
+    if(!software_subscription_binding_ready())throw new RuntimeException('Ask the owner to prepare subscription account records in Software licensing.');
     if(db()->inTransaction())throw new LogicException('Subscription enrollment must own its transaction.');
     db()->beginTransaction();
     try{
@@ -223,8 +226,8 @@ function software_subscription_enroll(array $client,int $invoice,string $descrip
         if(one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=? FOR UPDATE',[$invoice]))
             throw new RuntimeException('A subscription has already been attempted. Reconcile that attempt before retrying.');
         $now=gmdate('Y-m-d H:i:s');$months=$order['billing_term']==='year'?12:1;
-        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?)',
-            [$invoice,(int)$client['id'],$months,(int)$i['amount_cents'],'creating',$order['created_at'],$now]);
+        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+            [$invoice,(int)$client['id'],$months,(int)$i['amount_cents'],'creating',$order['created_at'],$now,$account]);
         db()->commit();
     }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
     $approvedId=null;
@@ -232,7 +235,7 @@ function software_subscription_enroll(array $client,int $invoice,string $descrip
         // ARB is not an immediate charge: the first payment is scheduled later.
         $start=gmdate('Y-m-d',time()+2*86400);
         $request=software_anet_arb_opaque($invoice,(int)$i['amount_cents'],$months,$start,$descriptor,$nonce);
-        $response=software_anet_execute('ARBCreateSubscriptionRequest',$request);
+        $response=software_anet_execute('ARBCreateSubscriptionRequest',$request,$gateway);
         $id=$response['subscriptionId']??null;
         if(($response['messages']['resultCode']??'')!=='Ok'||(!is_string($id)&&!is_int($id))
             ||!preg_match('/^[0-9]{1,25}$/D',(string)$id)){

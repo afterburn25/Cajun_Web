@@ -72,9 +72,9 @@ function software_plan_switch_source_binding(int $clientId,int $licenseId):array
         // Refuse ambiguous multi-grant orders and any retained reversal/dispute.
         $grants=all('SELECT license_id FROM '.table('software_entitlements').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
         if(count($grants)!==1||(int)$grants[0]['license_id']!==$licenseId)throw new RuntimeException($error);
-        foreach(['software_payment_reversals','software_payment_disputes'] as $reviewTable){
-            if(one('SELECT id FROM '.table($reviewTable).' WHERE subscription_invoice_id=? LIMIT 1 FOR UPDATE',[$invoice]))throw new RuntimeException($error);
-        }
+        $merchant=$sub['gateway_account_sha256']??null;
+        if(!is_string($merchant)||!preg_match('/^[a-f0-9]{64}$/D',$merchant)
+            ||software_subscription_has_review($invoice))throw new RuntimeException($error);
         $receipts=all('SELECT id,invoice_id,gateway_transaction_id FROM '.table('software_subscription_receipts')
             .' WHERE subscription_invoice_id=? ORDER BY id FOR UPDATE',[$invoice]);
         if(!$receipts||(int)$receipts[0]['invoice_id']!==$invoice)throw new RuntimeException($error);
@@ -102,15 +102,17 @@ function software_plan_switch_source_binding(int $clientId,int $licenseId):array
         }
         $proof['recurring']=['order_id'=>(int)$order['id'],'order_snapshot_sha256'=>hash('sha256',(string)$order['snapshot']),
             'order_request_hash'=>(string)$order['request_hash'],'order_domain_sha256'=>hash('sha256',(string)$order['domain']),
-            'subscription_id'=>(int)$sub['id'],
+            'subscription_id'=>(int)$sub['id'],'merchant_sha256'=>$merchant,
             'gateway_identity_sha256'=>hash('sha256',(string)$sub['gateway_subscription_id']),
             'amount_cents'=>$amount,'interval_months'=>(int)$sub['interval_months'],'receipts'=>$receiptProof];
     }
     $source=['license_id'=>$licenseId,'product_id'=>(int)$product['id'],'sku'=>(string)$product['sku'],
         'cadence'=>$term,'paid_through'=>$expiry,'perpetual'=>$term==='once'];
-    return ['source'=>$source,'sha256'=>hash('sha256',json_encode([
+    $digest=hash('sha256',json_encode([
         'format'=>'cwp-plan-switch-source-v1','customer_id'=>$clientId,'source'=>$source,'proof'=>$proof],
-        JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES))];
+        JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
+    if($term!=='once')$source['history_sha256']=$digest;
+    return ['source'=>$source,'sha256'=>$digest];
 }
 
 function software_plan_switch_source(int $clientId,int $licenseId):array{

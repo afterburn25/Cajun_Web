@@ -114,8 +114,23 @@ function software_commerce_add_v4_asset_columns(): void {
     }
     query('UPDATE '.table('software_assets').' SET released_at=created_at WHERE is_published=1 AND released_at IS NULL');
 }
+function software_subscription_binding_ready():bool {
+    $column=one('SELECT DATA_TYPE,CHARACTER_MAXIMUM_LENGTH,COLLATION_NAME,IS_NULLABLE,COLUMN_DEFAULT,EXTRA FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?',
+        [config()['db']['prefix'].'software_subscriptions','gateway_account_sha256']);
+    if(!$column)return false;
+    if($column['DATA_TYPE']!=='char'||(int)$column['CHARACTER_MAXIMUM_LENGTH']!==64||$column['COLLATION_NAME']!=='ascii_bin'
+        ||$column['IS_NULLABLE']!=='YES'||!in_array($column['COLUMN_DEFAULT'],[null,'NULL'],true)||$column['EXTRA']!==''){
+        throw new RuntimeException('Unexpected subscription account storage. Preserve and review the original schema.');
+    }
+    return true;
+}
 function software_commerce_add_subscription_access_hold(): void {
     $table=table('software_subscriptions');
+    if(!software_subscription_binding_ready()){
+        // A current credential cannot establish which merchant originally enrolled an existing subscription.
+        db()->exec('ALTER TABLE '.$table.' ADD COLUMN gateway_account_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER gateway_subscription_id');
+        if(!software_subscription_binding_ready())throw new RuntimeException('Subscription account storage was not prepared.');
+    }
     if(!software_commerce_column_present('software_subscriptions','billing_access_hold')){
         db()->exec('ALTER TABLE '.$table.' ADD COLUMN billing_access_hold TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER status');
     }
