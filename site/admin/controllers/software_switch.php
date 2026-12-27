@@ -111,11 +111,16 @@ function software_switch_admin_action(string $action):never{
                 throw new AdminCorrectiveException('Reporting limit reached. Wait before checking another sandbox transaction.');
             }
             try{
-                software_plan_switch_owner_sandbox_readback($id,$client,$hash,$attempt,posted('transaction_id',20),'',null,true);
+                $proof=software_plan_switch_owner_sandbox_readback($id,$client,$hash,$attempt,posted('transaction_id',20),'',null,true);
             }catch(RuntimeException|InvalidArgumentException $e){
                 throw new AdminCorrectiveException('Sandbox settlement could not be verified. Check the bound account, invoice and transaction. Preserve the hold.');
             }
-            flash('The sandbox settlement matched this held invoice. The observation was recorded. No real payment or license change was authorized.');
+            $reports=software_plan_switch_sandbox_observations($proof['attempt_id'],$proof['binding_sha256']);
+            if($reports['review']||!$reports['last']){
+                flash('Sandbox reports require reconciliation. Keep the invoice on hold and check the merchant records. Do not retry payment.','error');
+            }else{
+                flash('The sandbox settlement matched this held invoice. The observation was recorded. No real payment or license change was authorized.');
+            }
         }
     }elseif($action==='software_switch_withdraw'){
         if(!$confirmed)throw new InvalidArgumentException('Confirm withdrawal of this exact unpaid quote.');

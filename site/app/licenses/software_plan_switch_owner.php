@@ -496,6 +496,27 @@ function software_plan_switch_sandbox_proof(array $binding,#[SensitiveParameter]
 }
 
 /**
+ * Only the redacted sandbox audit records for this exact immutable binding.
+ * A second distinct proof can mean a duplicate settlement. Never infer that
+ * a charge is safe from missing, expired or repeated observations.
+ */
+function software_plan_switch_sandbox_observations(string $attempt,string $binding):array{
+    if(!preg_match('/^[a-f0-9]{64}$/D',$attempt)||!preg_match('/^[a-f0-9]{64}$/D',$binding)){
+        throw new InvalidArgumentException('Invalid sandbox observation identity.');
+    }
+    $prefix='Attempt '.$attempt.' binding '.$binding.' proof ';
+    $rows=all('SELECT CAST(detail AS BINARY) AS evidence,MAX(created_at) AS observed FROM '.table('audit')
+        .' WHERE action=? AND detail LIKE ? GROUP BY CAST(detail AS BINARY) ORDER BY observed DESC LIMIT 2',
+        ['license.software.plan_switch.sandbox_match',$prefix.'%']);
+    $invalid=false;
+    foreach($rows as $row){
+        if(!str_starts_with($row['evidence'],$prefix)
+            ||!preg_match('/^[a-f0-9]{64}$/D',substr($row['evidence'],strlen($prefix))))$invalid=true;
+    }
+    return ['last'=>$rows[0]['observed']??null,'review'=>$invalid||count($rows)>1];
+}
+
+/**
  * Read-only gateway reporting. Optional local audit retains only reference hashes.
  * The provider responses
  * are never stored or returned. Reauthenticate and compare before/after

@@ -107,30 +107,31 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
         $record=software_plan_switch_owner_payment_status($item['switch_id'],(int)$item['client_id'],$item['quote_hash'],$item['attempt_id']);
         $invoice=$record['held_invoice'];
         if(!$invoice||$invoice['payable']!==false)throw new RuntimeException('Held record requires review.');
+        $pin=$record['sandbox_binding'];
+        $reports=$pin?software_plan_switch_sandbox_observations($item['attempt_id'],$pin['sha256']):null;
     }catch(Throwable $failure){
         report_error($failure);
         echo '<p class="notice error">A held invoice could not be verified. Preserve the records for reconciliation.</p>';
         continue;
     } ?>
-<details><summary>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
+<details<?=($reports['review']??false)?' open':''?>><summary><?php if($reports['review']??false): ?>Reconciliation required &middot; <?php endif; ?>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
 <p>Quote <?=esc($item['switch_id'])?>. No payment or license change is authorized by this record.</p>
 <p>Invoice <code><?=esc(chunk_split($invoice['invoice_id'],16,' '))?></code></p>
 <p>Attempt <code><?=esc(chunk_split($invoice['attempt_id'],16,' '))?></code></p>
 <?php
-    $pin=$record['sandbox_binding'];
     $original=$record['reservation']['actor']==='owner:'.(int)$owner['id'];
     $identity=static function()use($item):void{
         studio_hidden('customer_id',$item['client_id']);
         foreach(['switch_id','quote_hash','attempt_id'] as $name)studio_hidden($name,$item[$name]);
     };
     if($pin):
-        $last=one('SELECT created_at FROM '.table('audit').' WHERE action=? AND detail LIKE ? ORDER BY id DESC LIMIT 1',
-            ['license.software.plan_switch.sandbox_match','Attempt '.$item['attempt_id'].' binding '.$pin['sha256'].' proof %']);
 ?>
 <h4>Sandbox reporting only</h4>
 <p>Invoice reference <code><?=esc($pin['merchant_reference'])?></code> &middot; Customer <code><?=esc($pin['customer_reference'])?></code>
  &middot; Gateway revision <?=(int)$pin['gateway_revision']?></p>
-<?php if($last): ?><p>Last recorded sandbox match <?=esc($last['created_at'])?> UTC. Historical observation only. No payment or entitlement was approved.</p><?php endif; ?>
+<?php if($reports['review']): ?>
+<p class="notice error" role="alert">Multiple or inconsistent sandbox reports for this invoice. Check for duplicate settlements in the merchant account using the invoice and customer references. Preserve the hold. Do not retry payment or change access.</p>
+<?php elseif($reports['last']): ?><p>Last recorded sandbox match <?=esc($reports['last'])?> UTC. Historical observation only. No payment or entitlement was approved.</p><?php endif; ?>
 <?php endif; ?>
 <?php if(!$original): ?><p>Only the owner who reserved this attempt can check sandbox reports.</p>
 <?php elseif(!https_request()): ?><p>Sandbox reporting requires HTTPS. The invoice stays on hold.</p>

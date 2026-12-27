@@ -956,6 +956,35 @@ try{
     foreach($beforeRead['tables'] as $name=>$value)if($changedAfterReport['tables'][$name]!==$value)$touched[]=$name;
     pss_ok('Only the audit changed on a recorded sandbox match',
         $touched===[$prefix.'audit']&&$beforeRead['files']===$changedAfterReport['files']);
+    // Disposable audit fixtures exercise historical rendering without a provider request.
+    $observe=static fn():array=>software_plan_switch_sandbox_observations($identity['attempt_id'],$sandboxBinding['sha256']);
+    pss_ok('Fixture observations cannot approve a sandbox match or raise a real conflict',
+        $observe()===['last'=>null,'review'=>false]&&!str_contains($renderReports(),'Last recorded sandbox match'));
+    $portalObservation=static fn():array=>software_plan_switch_sandbox_observations(
+        $held['reservation']['attempt_id'],$portalPin['sandbox_binding']['sha256']);
+    $originalDetail=$matches[0]['detail'];
+    $recordObservation=static fn(string $detail)=>license_audit(1,'software.plan_switch.sandbox_match',$detail);
+    $recordObservation($originalDetail);
+    $recordObservation($originalDetail);
+    $single=$observe();
+    pss_ok('Duplicate audit copies of one proof are a single historical observation',
+        $single['last']!==null&&!$single['review']&&str_contains($renderReports(),'Last recorded sandbox match'));
+    $secondDetails=$details;
+    $secondDetails['transaction']['transId']='910000125';
+    $secondProof=software_plan_switch_sandbox_proof($sandboxBinding,'910000125',$merchant,$secondDetails);
+    $secondDetail=str_replace($proof['sha256'],$secondProof['sha256'],$originalDetail);
+    $recordObservation($secondDetail);
+    $recordObservation($originalDetail);
+    $conflictHtml=$renderReports();
+    pss_ok('Two distinct settlements for one pinned invoice demand visible reconciliation even after replay',
+        $secondDetail!==$originalDetail&&$observe()['review']&&$portalObservation()===['last'=>null,'review'=>false]
+        &&substr_count($conflictHtml,'<details open><summary>Reconciliation required')===1
+        &&str_contains($conflictHtml,'Check for duplicate settlements')&&!str_contains($conflictHtml,'Last recorded sandbox match')
+        &&!str_contains($conflictHtml,$secondProof['sha256'])&&!str_contains($conflictHtml,'910000125')
+        &&$status()['payment_evidence']===null&&$status()['state']===PlanSwitch::PAYMENT_PENDING);
+    $recordObservation('Attempt '.$held['reservation']['attempt_id'].' binding '.$portalPin['sandbox_binding']['sha256'].' proof malformed');
+    pss_ok('An unreadable observation never renders as a matched settlement',
+        $portalObservation()['review']&&substr_count($renderReports(),'Check for duplicate settlements')===2);
     $wrongTx=static fn():array=>software_plan_switch_owner_sandbox_readback(
         $portal->id,1,$portal->quoteHash(),$held['reservation']['attempt_id'],$transaction,'',$transport,true);
     pss_refuse('A report for another attempt cannot create a match',$wrongTx,
