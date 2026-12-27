@@ -29,6 +29,10 @@ LANDED_SOURCE = 'c2e7eee2de2cccf305c99d765c391f1c16af83f6'
 REPAIR_BRANCH = 'codex/diagnostic-acceptance-beta2-pricing-20261227'
 REPAIR_SEAL = 'tests/recovery_main_diagnostic.json'
 DIAGNOSTIC = '.github/workflows/diagnostic-tests.yml'
+REPAIR_HEAD = 'efc8da6d9968ae289299b54e9029976c649f05fa'
+DISPATCH_SEAL = 'tests/recovery_dispatch_proof.json'
+DISPATCH_TEST = 'tests/recovery_pr_proof_test.py'
+DISPATCH_TEST_SHA256 = 'd4893d5407d6ffe1fc2fa844f4d4ab08d69a9d8fa943b95e8bb6ff8e81e28ccc'
 REPAIR_FILES = {
     '.github/workflows/diagnostic-tests.yml': '9fe691446ebfe06a5718213ac98f7ac2a71ca00bb2596bf77ae1843351b92728',
     'site/admin/views/software_onboarding.php': '975d91992a572655439116b1673b993f635929b9f01e2e449dc7090fffe4a9e5',
@@ -464,7 +468,19 @@ def checkout_source(root, head, *, repair=False, suite=None):
     elif len(history) == 1:
         require(ref != 'refs/heads/main', 'Main requires the exact two-parent integration')
         if repair and (event or workflow or ref):
-            require(diagnostic, 'Unexpected direct repair checkout')
+            # A manual branch run checks out the sealed head, never the PR merge.
+            # Keep workflow and job paired so helper access cannot imply composition access.
+            jobs = {
+                (f'{REPOSITORY}/{APPLICATION}@{ref}', 'composition'): {COMPOSITION},
+                (f'{REPOSITORY}/{APPLICATION}@{ref}', 'build'): {HELPERS},
+                (f'{REPOSITORY}/{ACCOUNT}@{ref}', 'source'): ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {HELPERS},
+            }
+            manual = (event == 'workflow_dispatch' and ref == 'refs/heads/' + REPAIR_BRANCH
+                      and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                      and os.environ.get('GITHUB_WORKFLOW_SHA') == os.environ.get('GITHUB_SHA')
+                      == os.environ.get('CWP_SOURCE_SHA') == head
+                      and suite in jobs.get((workflow, os.environ.get('GITHUB_JOB')), ()))
+            require(diagnostic or manual, 'Unexpected direct repair checkout')
         return head
     else:
         require(event in {'push', 'workflow_dispatch'}
@@ -504,9 +520,14 @@ def validate_repair(root, source):
     require(parents(root, LANDED) == [MAIN, LANDED_SOURCE]
             and sha(root, LANDED + '^{tree}') == sha(root, LANDED_SOURCE + '^{tree}') == LANDED_TREE,
             'Unexpected integrated beta.2 baseline')
-    validate_proof_step(root, source, LANDED, REPAIR_SEAL, {'M\t' + path for path in REPAIR_FILES})
+    validate_proof_step(root, REPAIR_HEAD, LANDED, REPAIR_SEAL, {'M\t' + path for path in REPAIR_FILES})
+    validate_proof_step(root, source, REPAIR_HEAD, DISPATCH_SEAL, {'M\t' + DISPATCH_TEST})
+    require(proof.digest(proof.actual_ordinary(root, DISPATCH_TEST)) == DISPATCH_TEST_SHA256,
+            'Unexpected dispatch regression checks')
     for path, expected in REPAIR_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        original = git(root, 'cat-file', 'blob', REPAIR_HEAD + ':' + path)
+        require(proof.digest(original) == expected
+                and (path == DISPATCH_TEST or proof.actual_ordinary(root, path) == original),
                 'Unexpected diagnostic or pricing correction: ' + path)
     original = git(root, 'cat-file', 'blob', LANDED + ':' + DIAGNOSTIC)
     old = b'    timeout-minutes: 45\n'
@@ -691,7 +712,7 @@ def validate_envelope(root, suite=None):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
-    changed_paths.update(set(REPAIR_FILES) | {REPAIR_SEAL})
+    changed_paths.update(set(REPAIR_FILES) | {REPAIR_SEAL, DISPATCH_SEAL})
     changed_paths.update({DURATION_SEAL, APPLICATION})
     changed_paths.update(set(SUMMARY_FILES) | {SUMMARY_SEAL})
     changed_paths.update(set(WEBHOOK_HOLD_FILES) | {WEBHOOK_HOLD_SEAL})

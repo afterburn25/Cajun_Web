@@ -111,6 +111,39 @@ class CheckoutSourceTests(unittest.TestCase):
                 with self.subTest(side=side, key=key), self.assertRaises(AssertionError):
                     resolve({**pr, side: {**pr[side], key: val}})
 
+    def test_manual_repair_dispatch_is_bound_to_the_exact_source_job(self):
+        ref = 'refs/heads/' + recovery.REPAIR_BRANCH
+        cases = [
+            (recovery.APPLICATION, 'composition', {recovery.COMPOSITION}),
+            (recovery.APPLICATION, 'build', {recovery.HELPERS}),
+            (recovery.ACCOUNT, 'source', recovery.ACCOUNT_SCRIPTS | recovery.INTEGRATION_SCRIPTS
+             | {recovery.HELPERS}),
+        ]
+        for path, job, allowed in cases:
+            event = {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': ref,
+                     'GITHUB_SHA': self.head, 'CWP_SOURCE_SHA': self.head,
+                     'GITHUB_WORKFLOW_SHA': self.head, 'GITHUB_JOB': job,
+                     'GITHUB_REPOSITORY': recovery.REPOSITORY,
+                     'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{path}@{ref}'}
+            for suite in sorted(allowed):
+                args = dict(repair=True, suite=suite)
+                with self.subTest(job=job, suite=suite):
+                    self.assertEqual(self.resolve([self.source], environment=event, **args), self.head)
+                    for key in event:
+                        wrong = 'push' if key == 'GITHUB_EVENT_NAME' else 'wrong'
+                        with self.subTest(key=key), self.assertRaises(AssertionError):
+                            self.resolve([self.source], environment={**event, key: wrong}, **args)
+                    for other in ('refs/heads/main', 'refs/heads/other', 'refs/tags/test'):
+                        with self.assertRaises(AssertionError):
+                            self.resolve([self.source], environment={
+                                **event, 'GITHUB_REF': other,
+                                'GITHUB_WORKFLOW_REF': f'{recovery.REPOSITORY}/{path}@{other}'}, **args)
+                    with self.assertRaises(AssertionError):
+                        self.resolve([recovery.LANDED, self.source], environment=event, **args)
+            for invalid in {recovery.COMPOSITION, recovery.HELPERS, recovery.BILLING, None} - allowed:
+                with self.subTest(job=job, suite=invalid), self.assertRaises(AssertionError):
+                    self.resolve([self.source], environment=event, repair=True, suite=invalid)
+
     def test_direct_dispatch(self):
         self.assertEqual(self.resolve([self.source], environment={}), self.head)
 
