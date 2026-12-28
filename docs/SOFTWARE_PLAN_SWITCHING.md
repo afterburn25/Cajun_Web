@@ -24,6 +24,12 @@ In Studio, open licensing and find **Software plan changes**. Use an owner sessi
 
 For authorized sandbox reporting only, use HTTPS. Configure and authenticate an Authorize.net sandbox account in Payments and select sandbox mode for software. The server needs the sandbox API login ID and transaction key in the configured gateway. Never paste credentials into a quote, audit entry or ticket. The original owner must verify the account and attempt before choosing **Bind sandbox account**. This permanently restricts that attempt to sandbox reporting. **Check sandbox settlement** reads reports for an existing sandbox transaction ID. It cannot submit a transaction. Stop and review any mismatch.
 
+## Customer decision history
+
+In **My Software**, the primary customer can review **Plan change decisions** in quote reference order, five per page. The record shows the license, target SKU and UTC decision time. An accepted quote withdrawn before billing also shows when it was withdrawn. Declining a quote leaves the current license in place. These receipts have no payment controls.
+
+The portal records a separate entry with each new verified customer decision. A receipt requires that entry and an intact matching decision history. Internal quotes, unanswered withdrawals, older decisions without this entry and records whose audit evidence has expired stay hidden. A later change to the catalog does not erase a verified decision. Once billing starts, consult **Plan change status** or contact billing before making another payment. Absence of a receipt is never evidence of payment or cancellation.
+
 ## Rules for integration
 
 The quote binds the customer and original license, product, SKU, cadence, paid-through time and perpetual rights. It also binds target identity, pricing, currency, policy revision, effective time, overlap, proration, charge, credit, access decision and policy digest. The canonical quote hash is independent of input field order. Reject extra or unknown fields. Preserve the original consent and every attributed transition.

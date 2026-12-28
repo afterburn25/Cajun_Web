@@ -269,6 +269,18 @@ try{
         'Plan switch quote is unavailable or has changed.');
     query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Synthetic terms',$products[1]]);
     $commerceAfter=[];foreach(array_keys($commerceBefore) as $name)$commerceAfter[$name]=all('SELECT * FROM '.table($name));
+    $receipts=software_portal_decisions(1,['software'=>1]);
+    pss_ok('Exact shared decisions survive catalog changes without payment controls',
+        str_contains($receipts,$public->id)&&str_contains($receipts,$decline->id)
+        &&str_contains($receipts,'Quote accepted')&&str_contains($receipts,'Quote declined')
+        &&!str_contains($receipts,'<form')&&!str_contains($receipts,$public->quoteHash()));
+    pss_ok('Internal decisions and unanswered quotes have no portal receipt',
+        !str_contains($receipts,$q2->id)&&!str_contains($receipts,$private->id)&&substr_count($receipts,'<article')===2);
+    $login(2);
+    pss_ok('Other client has no decision receipts',software_portal_decisions(2,['software'=>1])==='');
+    pss_refuse('Receipt read rechecks primary identity',fn()=>software_portal_decisions(1,['software'=>1]),
+        'Sign in as the selected primary client outside support access.');
+    $login(1);
     pss_ok('Portal decisions retain all commerce records',$commerceBefore===$commerceAfter);
     pss_session(1);
     require_once CWP_CODE_ROOT.'/admin/controllers/software_switch.php';
@@ -963,9 +975,11 @@ try{
     $login(1);
     $_SESSION['contact_id']=1;
     pss_refuse('Delegated contacts cannot read payment holds',$customerStatus,$primaryOnly);
+    pss_refuse('Delegated contacts cannot read quote decisions',fn()=>software_portal_decisions(1,['software'=>1]),$primaryOnly);
     $login(1);
     $_GET['support']='1';
     pss_refuse('Support sessions cannot read payment holds',$customerStatus,$primaryOnly);
+    pss_refuse('Support sessions cannot read quote decisions',fn()=>software_portal_decisions(1,['software'=>1]),$primaryOnly);
     pss_session(1);
     // Prepare a disposable encrypted sandbox configuration. No real provider
     // operation is performed: all reporting traffic below uses a CLI fixture.

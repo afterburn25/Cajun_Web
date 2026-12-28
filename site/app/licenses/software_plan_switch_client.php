@@ -258,6 +258,9 @@ function software_plan_switch_client_decide(string $id,int $revision,string $has
         }
         $next=$store->append($revision,$switch);
         license_audit($clientId,'software.plan_switch.'.$decision,'Plan switch '.$id.' quote '.$hash);
+        // Internal quotes can also have client-attributed transitions. Record
+        // portal provenance only after the exact shared offer and decision pass.
+        if($portal)license_audit($clientId,'software.plan_switch.portal_'.$decision,$id.' '.$hash);
         return $next;
     });
 }

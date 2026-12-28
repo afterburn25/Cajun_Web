@@ -200,6 +200,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             page.wait_for_load_state()
             assert page.goto(portal).status==200 and page.locator('[data-software-licenses]').count()==1
             assert page.locator('[data-plan-change-interrupted]').count()==0
+            assert page.locator('#software-decisions').count()==0 and 'decision-review-' not in page.content()
             other=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
             other.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin) else route.abort())
             second=other.new_page()
@@ -219,6 +220,22 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert warning.locator('a,form,button,input').count()==0
             assert warning.evaluate('(node) => node.scrollWidth <= node.clientWidth')
             warning.screenshot(path=str(dest/'client-switch-recovery-390.png'))
+            decisions=second.locator('#software-decisions')
+            assert decisions.locator('article').count()==5
+            assert all(label in decisions.inner_text() for label in ('Quote accepted','Quote declined','Withdrawn after acceptance','2027-01-03T00:00:00Z'))
+            assert 'decision-review-06' not in decisions.inner_text() and 'decision-review-07' not in decisions.inner_text()
+            assert decisions.locator('input,form,button').count()==0
+            assert decisions.evaluate('(node) => node.scrollWidth <= node.clientWidth')
+            decisions.screenshot(path=str(dest/'decision-history-390.png'))
+            decisions.get_by_role('link',name='Next decisions').click()
+            second.wait_for_load_state()
+            assert decisions.locator('article').count()==1 and 'decision-review-06' in decisions.inner_text()
+            assert 'decision-review-07' not in second.content() and warning.is_visible()
+            decisions.get_by_role('link',name='Previous decisions').click()
+            second.wait_for_load_state()
+            assert decisions.locator('article').count()==5
+            for query in ('sw_decisions[]=1','sw_decisions=0','sw_decisions=9999999','sw_decisions=01'):
+                assert second.goto(portal+'&'+query).status==400
             other.close()
             def follow(label):
                 page.get_by_role('link',name=label,exact=True).click()
