@@ -311,6 +311,7 @@ function studio_admin_action(string $action,array $user): never {
     }elseif($action==='software_license_review'){
         if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
         staff_require('staff.manage');
+        unset($_SESSION['software_license_review']);
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
         $rawExpiry=posted('expires_at',19);
         if($rawExpiry!==''&&!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/D',$rawExpiry)){
@@ -365,6 +366,8 @@ function studio_admin_action(string $action,array $user): never {
         }
         if(db()->inTransaction())throw new LogicException('License issuance owns its transaction.');
         require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
+        // Consume the confirmed review even when account or package checks fail.
+        unset($_SESSION['software_license_review']);
         $issued=staff_locked(function()use($draft,$input,$user):array{
             if(support_current())throw new AdminCorrectiveException('Leave client support before issuing a customer license.');
             staff_require('staff.manage');
@@ -387,7 +390,7 @@ function studio_admin_action(string $action,array $user): never {
                 if(!is_string($draft['snapshot_hash']??null)
                     ||!hash_equals($draft['snapshot_hash'],software_grant_manual_review_hash($current))){
                     unset($_SESSION['software_license_review']);
-                    throw new RuntimeException('The product, customer, license policy or approved release changed. Review the current details again before issuing.');
+                    throw new AdminCorrectiveException('The product, customer, license policy or approved release changed. Review the current details again before issuing.');
                 }
                 $result=software_grant_create((int)$input['customer_id'],(string)$input['product_id'],
                     (string)$input['license_type'],(string)$input['licensee_name'],

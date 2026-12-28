@@ -423,13 +423,17 @@ else: if(!$softwareCustomers): admin_component_notice('info','No active customer
 <dl>
 <dt><strong>Software product</strong></dt><dd><a href="<?=esc(admin_url('catalog',['id'=>$licenseReviewSnapshot['product']['id']]))?>#product-editor"><?=esc($licenseReviewSnapshot['product']['title'])?></a> · <?=esc($licenseReviewSnapshot['product']['sku'])?></dd>
 <dt><strong>Billing cadence</strong></dt><dd><?=esc(match($licenseReviewSnapshot['product']['billing_term']){'month'=>'Monthly','year'=>'Annual',default=>'One-time'})?><?=$licenseReviewSnapshot['product']['billing_term']==='once'?'':' · owner-issued paid-through grant; automatic renewal is not enrolled by this action'?></dd>
-<dt><strong>Customer</strong></dt><dd><?=esc($licenseReviewSnapshot['customer']['name'])?></dd>
+<dt><strong>Customer</strong></dt><dd>#<?=(int)$licenseReviewSnapshot['customer']['id']?> · <?=esc($licenseReviewSnapshot['customer']['name'])?>
+<?php if(isset($licenseReviewSnapshot['customer']['email'])): ?><br><?=esc($licenseReviewSnapshot['customer']['email'])?><?php endif; ?></dd>
 <dt><strong>Domain</strong></dt><dd><?=esc($licenseReviewSnapshot['license']['domain'])?></dd>
 <dt><strong>Type / licensee</strong></dt><dd><?=esc(ucfirst($licenseReviewSnapshot['license']['type']))?> · <?=esc($licenseReviewSnapshot['license']['licensee'])?></dd>
 <dt><strong>Expires</strong></dt><dd><?=esc($licenseReviewSnapshot['license']['expires_at']??'Never')?></dd>
 <dt><strong>License settings</strong></dt><dd><?=(int)$reviewPolicy['max_installations']?> concurrent installation<?=((int)$reviewPolicy['max_installations']===1?'':'s')?> · <?=$reviewPolicy['update_months']===0?'lifetime updates':(int)$reviewPolicy['update_months'].' months of updates'?> · revision <?=(int)$reviewPolicy['revision']?></dd>
 <dt><strong>Required software</strong></dt><dd><?=$reviewPolicy['dependency_skus']?esc(implode(', ',$reviewPolicy['dependency_skus'])):'None'?></dd>
 <dt><strong>Approved customer release</strong></dt><dd><?=$reviewRelease?'v'.esc($reviewRelease['version']).' · '.esc($reviewRelease['title']):'No customer-visible release yet'?></dd>
+<?php if(isset($reviewRelease['sha256'])): ?>
+<dt><strong>Package SHA-256</strong></dt><dd><code style="overflow-wrap:anywhere"><?=esc($reviewRelease['sha256'])?></code></dd>
+<?php endif; ?>
 </dl>
 <?php if(!$reviewRelease): ?><p class="notice warning"><strong>License issuance is unavailable until a customer release is approved.</strong> <a href="<?=esc(admin_url('catalog',['software_product'=>$licenseReviewSnapshot['product']['id']]))?>#software-existing-package-tools">Add another version</a> or review an existing private release below.</p>
 <?php else: ?><form method="post"><?php admin_action('software_license_issue');studio_hidden('review_token',$licenseReview['token']);admin_check('confirm','I reviewed this customer, product, billing cadence, domain and license policy. Issue this license without a charge, automatic renewal, or message.',false);?><button class="btn gold">5. Issue reviewed license</button></form><?php endif; ?>

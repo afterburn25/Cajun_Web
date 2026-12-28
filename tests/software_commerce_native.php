@@ -435,8 +435,45 @@ try{
             'Universal Adult Core staging installation',$zipPath,$password);
         $adultCoreAssets[]=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$adultCoreAsset]);
         $adultCoreExpiry=$adultCoreTerm==='once'?null:gmdate('Y-m-d H:i:s',time()+($adultCoreTerm==='year'?366:31)*86400);
+        $manualReview=static fn()=>software_grant_manual_review(1,$adultCoreSku,
+            $adultCoreTerm==='once'?'standard':'temporary','Adult Core staging buyer',
+            'adult-core-'.$adultCoreIndex.'.example.com',$adultCoreExpiry);
+        $initialReview=$manualReview();
+        swok($initialReview['release']['sha256']===hash_file('sha256',$zipPath)
+            &&$initialReview['release']['byte_size']===filesize($zipPath)
+            &&!str_contains(json_encode($initialReview,JSON_THROW_ON_ERROR),basename($zipPath))
+            &&$initialReview['license']['expires_at']===$adultCoreExpiry,
+            'Manual review binds exact private package and finite or perpetual term: '.$adultCoreSku);
+        if($adultCoreIndex===0){
+            $identity=one('SELECT email,auth_version FROM '.table('studio_clients').' WHERE id=1');
+            $reviewDigest=software_grant_manual_review_hash($initialReview);
+            swok($initialReview['customer']['email']===$identity['email']
+                &&!str_contains(json_encode($initialReview,JSON_THROW_ON_ERROR),$identity['auth_version']),
+                'Review identifies the recipient without exposing credential version');
+            db()->beginTransaction();
+            try{
+                query('UPDATE '.table('studio_clients').' SET email=? WHERE id=1',['new-recipient@example.invalid']);
+                swok(software_grant_manual_review_hash($manualReview())!==$reviewDigest,
+                    'Changed recipient email invalidates the same name and account review');
+                query('UPDATE '.table('studio_clients').' SET email=?,auth_version=? WHERE id=1',[$identity['email'],bin2hex(random_bytes(16))]);
+                swok(software_grant_manual_review_hash($manualReview())!==$reviewDigest,
+                    'Rotated recipient authority invalidates an otherwise identical review');
+            }finally{db()->rollBack();}
+            $original=file_get_contents($zipPath);
+            $substitute=$original;$substitute[0]=chr(ord($original[0])^1);
+            try{
+                if(file_put_contents($zipPath,$substitute)!==strlen($original))throw new RuntimeException('Synthetic package write failed.');
+                swdenied($manualReview,'Same-size changed private bytes block customer issuance review');
+            }finally{
+                if(file_put_contents($zipPath,$original)!==strlen($original))throw new RuntimeException('Synthetic package restore failed.');
+            }
+            swok(software_grant_manual_review_hash($manualReview())===$reviewDigest,
+                'Restoring the approved ZIP and account yields the exact original review');
+        }
         db()->beginTransaction();
         try{
+            swok(software_grant_manual_review_hash($manualReview())===software_grant_manual_review_hash($initialReview),
+                'Locked customer and release still match the displayed review: '.$adultCoreSku);
             $adultCoreLicenses[]=software_grant_create(1,$adultCoreSku,
                 $adultCoreTerm==='once'?'standard':'temporary','Adult Core staging buyer',
                 'adult-core-'.$adultCoreIndex.'.example.com',$adultCoreExpiry,1);
