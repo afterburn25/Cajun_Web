@@ -9,6 +9,32 @@ require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
 require_once CWP_CODE_ROOT.'/app/billing/software_client.php';
 
+/**
+ * Pin only public release identity and byte evidence. Listings check availability
+ * cheaply. Order creation and first payment both verify bytes under row locks.
+ */
+function software_order_package(array $product,bool $lock):array{
+    if($lock&&!db()->inTransaction())throw new LogicException('Package verification requires a transaction.');
+    $error='The software installer is unavailable or changed. Please review the offer before payment.';
+    $sku=(string)$product['sku'];
+    if($sku!==strtoupper(trim($sku)))throw new RuntimeException($error);
+    $asset=software_product_model_release_asset($sku,null,true,$product,$lock);
+    if(!$asset)throw new RuntimeException($error);
+    require_once CWP_CODE_ROOT.'/app/licenses/software_assets.php';
+    $path=software_asset_resolve_path($asset['file_path']);
+    $bytes=(int)$asset['byte_size'];
+    if(!$path||$bytes<22||$bytes>300*1024*1024||!preg_match('/^[a-f0-9]{64}$/D',$asset['sha256'])){
+        throw new RuntimeException($error);
+    }
+    clearstatcache(true,$path);
+    if(!is_readable($path)||filesize($path)!==$bytes
+        ||($lock&&!hash_equals($asset['sha256'],(string)hash_file('sha256',$path)))){
+        throw new RuntimeException($error);
+    }
+    return ['group_id'=>(int)$asset['group_id'],'release_id'=>(int)$asset['release_id'],
+        'asset_id'=>(int)$asset['id'],'version'=>$asset['version'],'byte_size'=>$bytes,'sha256'=>$asset['sha256']];
+}
+
 function software_order_offer(array $product):bool {
     $legacySku=preg_match('/^(SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)($product['sku']??''))===1;
     if(!(($product['family']??'')==='software'||$legacySku)
@@ -19,6 +45,7 @@ function software_order_offer(array $product):bool {
         $rules=software_product_model_entitlement_rules_for_product($productId,false);
         if($rules!==null){
             if(software_product_model_entitlement_rules_for_product($productId,true)===null)return false;
+            software_order_package($product,false);
             if(($product['term']??'')!=='once'&&(int)$rules['license_duration_days']>0)return false;
         }
         return software_product_policy($productId)['revision']>0;
@@ -68,7 +95,13 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
         $quote=catalog_quote($productId,$revision,$quantity,true);
         if(!software_order_offer($quote))throw new InvalidArgumentException('Choose a published software product.');
         $policy=software_product_policy_current_snapshot(software_product_policy($productId));
-        $editionRules=software_product_model_entitlement_rules_for_product($productId,true);
+        $editionRules=software_product_model_entitlement_rules_for_product($productId,false,true);
+        if($editionRules!==null){
+            if($quote['term']!=='once'&&(int)$editionRules['license_duration_days']>0){
+                throw new RuntimeException('Review the recurring software terms before ordering.');
+            }
+            $quote['software_package']=software_order_package($quote,true);
+        }
         if($policyRevision!==null&&(int)$policy['revision']!==$policyRevision){
             throw new RuntimeException('This software licensing policy changed. Reload and review the current entitlement terms.');
         }

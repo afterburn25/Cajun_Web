@@ -286,7 +286,7 @@ function software_product_model_for_product(int $productId):?array{
 }
 
 /** Immutable entitlement-rule source for one explicit normalized offer. */
-function software_product_model_entitlement_rules_for_product(int $productId,bool $sellableOnly=false):?array{
+function software_product_model_entitlement_rules_for_product(int $productId,bool $sellableOnly=false,bool $lock=false):?array{
     if($productId<1)throw new InvalidArgumentException('Software product is required.');
     if(!software_product_model_ready()){
         if(setting('software_product_model_version')!==''||setting('software_product_model_pending')!==''
@@ -300,7 +300,7 @@ function software_product_model_entitlement_rules_for_product(int $productId,boo
         'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
         'JOIN '.table('software_product_groups').' g ON g.id=e.group_id '.
         'LEFT JOIN '.table('software_edition_rules').' er ON er.edition_id=e.id '.
-        'WHERE o.product_id=? LIMIT 2',[$productId]);
+        'WHERE o.product_id=? LIMIT 2'.($lock?' FOR UPDATE':''),[$productId]);
     if($rows===[])return null;
     if(count($rows)!==1||$rows[0]['edition_id']===null){
         throw new RuntimeException('Software entitlement-rule relationship needs recovery.');
@@ -311,7 +311,8 @@ function software_product_model_entitlement_rules_for_product(int $productId,boo
 }
 
 /** Customer-safe full-package lookup for one exact catalog offer; never infer groups from SKU text. */
-function software_product_model_release_asset(string $sku,?string $version=null,bool $publishedOnly=true):?array{
+function software_product_model_release_asset(string $sku,?string $version=null,bool $publishedOnly=true,
+    ?array $checkout=null,bool $lock=false):?array{
     $sku=strtoupper(trim($sku));
     if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku)
         ||($version!==null&&!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))){
@@ -332,6 +333,12 @@ function software_product_model_release_asset(string $sku,?string $version=null,
         :'';
     $parameters=[$sku];$versionCondition='';
     if($version!==null){$versionCondition=' AND r.version=?';$parameters[]=$version;}
+    if($checkout!==null){
+        // Apply storefront restrictions only to new sales, never to existing license holders.
+        $conditions.=" AND c.id=? AND BINARY c.sku=? AND c.status='published' AND c.term=? AND o.billing_term=c.term".
+            " AND o.enabled=1 AND e.status='active' AND g.status='active' AND g.visibility='public'";
+        array_push($parameters,(int)$checkout['id'],$checkout['sku'],$checkout['term']);
+    }
     $rows=all('SELECT a.*,g.id AS group_id,r.id AS release_id,\'full\' AS package_kind FROM '.table('catalog_products').' c '.
         'JOIN '.table('software_product_offers').' o ON o.product_id=c.id '.
         'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
@@ -339,7 +346,7 @@ function software_product_model_release_asset(string $sku,?string $version=null,
         'JOIN '.table('software_product_releases').' r ON r.group_id=g.id '.
         'JOIN '.table('software_product_packages').' p ON p.group_id=g.id AND p.package_kind=\'full\' AND p.asset_id=r.full_asset_id '.
         'JOIN '.table('software_assets').' a ON a.id=p.asset_id AND a.version=r.version WHERE c.sku=?'.
-        $versionCondition.$conditions.' ORDER BY r.created_at DESC,r.id DESC LIMIT 2',$parameters);
+        $versionCondition.$conditions.' ORDER BY r.created_at DESC,r.id DESC LIMIT 2'.($lock?' FOR UPDATE':''),$parameters);
     if($rows===[])return null;
     if($version!==null&&count($rows)!==1)throw new RuntimeException('Software release relationship needs recovery.');
     return $rows[0];

@@ -17,11 +17,11 @@ function software_payment_obligation(array $order,array $policy):array{
     $invoice=one('SELECT i.*,j.client_id,c.active,c.name AS client_name FROM '.table('studio_invoices').' i '.
         'JOIN '.table('studio_jobs').' j ON j.id=i.job_id JOIN '.table('studio_clients').' c ON c.id=j.client_id '.
         'WHERE i.id=? FOR UPDATE',[$order['invoice_id']]);
-    return software_payment_review_details($order,$policy,$invoice);
+    return software_payment_review_details($order,$policy,$invoice,true);
 }
 
 /** Read-only portal preflight. Reservation independently repeats this with locked rows. */
-function software_payment_review_details(array $order,array $policy,?array $invoice):array{
+function software_payment_review_details(array $order,array $policy,?array $invoice,bool $lock=false):array{
     $quote=json_decode($order['snapshot'],true,24,JSON_THROW_ON_ERROR);
     $error='Software order and invoice details no longer match. Review the original purchase before payment.';
     $integer=static function(mixed $value)use($error):int{
@@ -64,6 +64,14 @@ function software_payment_review_details(array $order,array $policy,?array $invo
             &&hash_equals($order['request_hash'],hash('sha256',json_encode($request,JSON_THROW_ON_ERROR)));
     }
     if(!$matches)throw new RuntimeException($error);
+    $rules=software_product_model_entitlement_rules_for_product((int)$order['product_id'],false,$lock);
+    if($rules!==null||isset($quote['software_edition_rules'])||array_key_exists('software_package',$quote)){
+        // Older normalized invoices without a package pin require a fresh review.
+        if(!$rules||$rules!==software_order_edition_rules_snapshot($order)
+            ||($quote['software_package']??null)!==software_order_package($quote,$lock)){
+            throw new RuntimeException('Software edition or installer changed. Review the offer before payment.');
+        }
+    }
     return $invoice;
 }
 

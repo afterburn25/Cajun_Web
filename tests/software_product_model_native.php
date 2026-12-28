@@ -222,8 +222,59 @@ try{
     $_SESSION['client_id']=$clientId;$_SESSION['client_auth']=str_repeat('c',32);
     $_SESSION['client_login']=time();$_SESSION['client_last']=time();
     $client=one('SELECT * FROM '.table('studio_clients').' WHERE id=?',[$clientId]);
+    require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
+    $fullPath=$privateRoot.DIRECTORY_SEPARATOR.$fullName;
+    $original=file_get_contents($fullPath);
+    $changed=$original;$changed[0]='X';
+    $place=fn()=>software_order_place($client,$yearProductId,1,1,'blocked.example.com',hash('sha256','unavailable installer'),true,1);
+    $counts=fn()=>array_map(static fn(string $name)=>(int)one('SELECT COUNT(*) AS n FROM '.table($name))['n'],
+        ['studio_invoices','software_orders','software_charges','software_subscriptions']);
+    $before=$counts();
+    try{
+        unlink($fullPath);
+        spmn_ok(!software_order_offer($modelOffer),'Missing full installer hides the offer despite an available upgrade ZIP');
+        spmn_refuse($place,'Missing full installer blocks new annual orders','published software product');
+        file_put_contents($fullPath,$changed);
+        spmn_refuse($place,'Same-length installer corruption blocks order creation','installer is unavailable');
+    }finally{file_put_contents($fullPath,$original);}
+    spmn_ok($before===$counts(),'Refused orders leave invoice and payment tables untouched');
     $paidInvoice=software_order_place($client,$yearProductId,1,1,'paid.example.com',hash('sha256','native annual normalized paid order'),true,1);
     $paidInvoiceRow=ledger_invoice($paidInvoice);
+    $pending=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$paidInvoice]);
+    $pin=json_decode($pending['snapshot'],true,24,JSON_THROW_ON_ERROR)['software_package'];
+    spmn_ok($pin['asset_id']===(int)$fullAsset&&$pin['release_id']===(int)$releaseId
+        &&$pin['sha256']===$fullEvidence['sha256']&&!str_contains($pending['snapshot'],$fullName),
+        'Order pins the approved full installer without retaining its private path');
+    $verify=static function(array $order):array{
+        db()->beginTransaction();
+        try{return software_payment_obligation($order,software_order_policy_snapshot($order));}
+        finally{db()->rollBack();}
+    };
+    $onceId=(int)one('SELECT id FROM '.table('catalog_products')." WHERE term='once' AND id IN (".implode(',',array_map('intval',array_values($productIds))).')')['id'];
+    $onceInvoice=software_order_place($client,$onceId,1,1,'perpetual.example.com',hash('sha256','perpetual'),false,1);
+    $before=$counts();
+    try{
+        file_put_contents($fullPath,$changed);
+        spmn_refuse(fn()=>$verify($pending),'Annual reservation rejects changed bytes before enrollment','installer is unavailable');
+        spmn_refuse(fn()=>software_charge_prepare($onceInvoice,$clientId,hash('sha256','blocked charge')),
+            'Perpetual checkout refuses corrupt bytes before creating a charge','installer is unavailable');
+        query('UPDATE '.table('software_assets').' SET sha256=? WHERE id=?',[hash('sha256',$changed),$fullAsset]);
+        spmn_refuse(fn()=>$verify($pending),'Replacement with matching new digest cannot reuse an old invoice','installer changed');
+    }finally{
+        file_put_contents($fullPath,$original);
+        query('UPDATE '.table('software_assets').' SET sha256=? WHERE id=?',[$fullEvidence['sha256'],$fullAsset]);
+    }
+    try{
+        query('UPDATE '.table('software_assets').' SET is_published=0 WHERE id=?',[$fullAsset]);
+        spmn_refuse(fn()=>$verify($pending),'Withdrawn full package stops an unpaid order','installer is unavailable');
+        spmn_refuse($place,'Withdrawn full package stops new orders','published software product');
+    }finally{query('UPDATE '.table('software_assets').' SET is_published=1 WHERE id=?',[$fullAsset]);}
+    $unpinned=$pending;$oldQuote=json_decode($pending['snapshot'],true,24,JSON_THROW_ON_ERROR);
+    unset($oldQuote['software_package']);$unpinned['snapshot']=json_encode($oldQuote,JSON_THROW_ON_ERROR);
+    spmn_refuse(fn()=>$verify($unpinned),'Pre-pin normalized orders require review before initial payment','installer changed');
+    spmn_ok($before===$counts()&&(int)$verify($pending)['id']===$paidInvoice,
+        'No failed reservation leaves a payment attempt and restored original installer passes');
+
     db()->beginTransaction();
     try{
         ledger_insert($paidInvoiceRow,0,'gateway',(int)$paidInvoiceRow['amount_cents'],'authorize_net',
