@@ -66,15 +66,29 @@ with tempfile.TemporaryDirectory(prefix='vps-browser-') as tmp:
             for element in panel.locator('summary').all():
                 element.click()
             text=panel.inner_text()
-            for term in ('317, 678','317, 901','Skipped 2','authentication','Historical list'):
+            for term in ('317, 678','317, 901','Skipped 2','20i refused access','Historical list'):
                 assert term in text,term
             assert 'never-save' not in page.content() and 'SYNTHETIC_' not in page.content()
             for action in ['list','managed']:
                 assert panel.locator(f'form:has(input[value="provider_inventory_vps_{action}"])').count()==1
             for width in [390,1360]:
-                page.set_viewport_size({'width':width,'height':900})
+                page.set_viewport_size({'width':width,'height':844})
+                page.goto(url+'#vps-inventory')
+                page.wait_for_function('''() => {
+                    const h=document.querySelector('#vps-inventory h2'), b=h.getBoundingClientRect();
+                    return b.top>=0 && b.bottom<=innerHeight && h.contains(document.elementFromPoint(b.left+10,b.top+b.height/2));
+                }''')
                 assert panel.evaluate('(el)=>el.scrollWidth<=el.clientWidth+1')
+                for details in panel.locator('details').all():
+                    if not details.evaluate('(el)=>el.open'):
+                        details.locator('summary').click()
+                for button in panel.locator('button').all():
+                    button.evaluate("(el)=>el.scrollIntoView({block:'center',behavior:'instant'})")
+                    button.click(trial=True)
+                page.set_viewport_size({'width':width,'height':int(panel.bounding_box()['height'])+220})
+                panel.evaluate("(el)=>el.scrollIntoView({block:'center',behavior:'instant'})")
                 panel.screenshot(path=str(dest/f'vps-identities-{width}.png'))
+                page.goto(url)
             form=panel.locator('form:has(input[value=provider_inventory_vps_list])')
             assert not form.locator('input[type=password]').count()
             form.locator('[name=csrf]').evaluate("(el)=>el.value='invalid'")

@@ -13,7 +13,7 @@ provider_settings_manager();
 <?php else: try {
 if(!provider_vps_ready()): ?>
 <form method="post">
-<?php admin_action('provider_inventory_vps_prepare');admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?>
+<?php admin_action('provider_inventory_vps_prepare'); ?>
 <button class="btn gold">Prepare VPS inventory</button></form>
 <?php elseif(!$record): ?>
 <p>Save a 20i connection to refresh VPS inventory.</p>
@@ -21,8 +21,15 @@ if(!provider_vps_ready()): ?>
 foreach([[InventoryRead::VPS_LIST,'list','VPS'],[InventoryRead::MANAGED_VPS_LIST,'managed','Managed VPS']] as [$vpsOperation,$vpsAction,$vpsLabel]):
     [$vpsLatest,$vpsSaved,$vpsIds,$vpsMatches]=provider_vps_view($profileId,$vpsOperation); ?>
 <h3><?=esc($vpsLabel)?></h3>
-<?php if($vpsLatest): ?>
-<p>Latest attempt <?=esc($vpsLatest['started_at'])?> UTC &middot; <?=esc($vpsLatest['state']??'no recorded result')?> <?=esc(str_replace('_',' ',$vpsLatest['reason']??''))?></p>
+<?php if($vpsLatest):
+    $vpsReason=match($vpsLatest['reason']??''){
+        'authentication'=>'20i refused access. Check the saved key and account permissions.',
+        'rate_limited'=>'20i limited requests. Wait before trying again.',
+        ''=>'',
+        default=>'The list could not be refreshed. Check the connection before trying again.',
+    }; ?>
+<p>Latest attempt <?=esc($vpsLatest['started_at'])?> UTC &middot; <?=esc($vpsLatest['state']??'no recorded result')?></p>
+<?php if($vpsReason!==''): ?><p><?=esc($vpsReason)?></p><?php endif; ?>
 <?php endif; ?>
 <?php if($vpsSaved): ?>
 <p>Observed <?=esc($vpsSaved['started_at'])?> UTC on account revision <?=(int)$vpsSaved['profile_revision']?>.</p>
@@ -40,7 +47,6 @@ foreach([[InventoryRead::VPS_LIST,'list','VPS'],[InventoryRead::MANAGED_VPS_LIST
 <?php admin_action('provider_inventory_vps_'.$vpsAction); ?>
 <input type="hidden" name="profile_id" value="<?=esc($profileId)?>">
 <input type="hidden" name="revision" value="<?=(int)$record['revision']?>">
-<?php admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?>
 <button class="btn outline">Refresh <?=esc($vpsLabel)?> list</button></form>
 <?php endif; endforeach; endif;
 } catch(RuntimeException $e){if($e instanceof PDOException)throw $e; ?>
