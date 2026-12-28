@@ -14,7 +14,7 @@ function software_portal_history_query():array{
         if($_GET['sw_history']!=='recurring')fail_page('Invalid software history filter.',400);
         $params['sw_history']='recurring';
     }
-    foreach(['sw_before','sw_after','sw_invoice','sw_older','sw_newer'] as $name){
+    foreach(['sw_before','sw_after','sw_invoice','sw_older','sw_newer','sw_license_before','sw_license_after','sw_release_for','sw_release_before'] as $name){
         if(!array_key_exists($name,$_GET))continue;
         $value=$_GET[$name];
         if(!is_string($value)||!preg_match('/^[1-9][0-9]{0,19}\z/D',$value)
@@ -24,16 +24,19 @@ function software_portal_history_query():array{
         $params[$name]=$value;
     }
     if(isset($params['sw_before'],$params['sw_after'])||isset($params['sw_older'],$params['sw_newer'])
+        ||isset($params['sw_license_before'],$params['sw_license_after'])
+        ||(isset($params['sw_release_before'])&&!isset($params['sw_release_for']))
         ||isset($params['sw_invoice'])!==(isset($params['sw_older'])||isset($params['sw_newer']))){
         fail_page('Invalid software history position.',400);
     }
     return $params;
 }
 
-/** Both queries supply an authenticated ownership predicate before seeking. */
-function software_portal_history_page(string $sql,array $bindings,array $params,?string $invoice=null):array{
+/** All queries supply an authenticated ownership predicate before seeking. */
+function software_portal_history_page(string $sql,array $bindings,array $params,?string $invoice=null,bool $licenses=false):array{
     $orders=$invoice===null;
     [$older,$newer,$column,$size]=$orders?['sw_before','sw_after','o.id',25]:['sw_older','sw_newer','r.id',12];
+    if($licenses)[$older,$newer,$column,$size]=['sw_license_before','sw_license_after','l.id',20];
     $active=$orders||($params['sw_invoice']??null)===$invoice;
     $forward=$active&&isset($params[$newer]);
     $pivot=$active?($params[$newer]??$params[$older]??null):null;
@@ -49,6 +52,11 @@ function software_portal_history_page(string $sql,array $bindings,array $params,
     if($orders)unset($base['sw_before'],$base['sw_after']);
     $anchor=$orders?'#software-orders':'#renewals-'.$invoice;
     $label=$orders?'orders':'renewals';
+    if($licenses){
+        $base=array_diff_key($params,array_flip([$older,$newer,'sw_release_for','sw_release_before']));
+        $anchor='#software-licenses';
+        $label='licenses';
+    }
     $links=[];
     if($pivot!==null)$links['Latest '.$label]=$base;
     if(!$orders)$base['sw_invoice']=$invoice;
@@ -95,12 +103,15 @@ function software_portal_render(?array $client,string $error=''):never{
                 echo '<p class="notice error">Plan change status and quotes are temporarily unavailable. Check with billing before making another payment.</p>';
             }
         }
-        echo '<h2>My licenses</h2><div class="workspace-grid">';
-        $licenses=all('SELECT l.*,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
+        echo '<h2 id="software-licenses">My licenses</h2><div class="workspace-grid" data-software-licenses>';
+        $canSoftwareDownloads=!$review&&contact_can('downloads');
+        $summary=array_diff_key($history,array_flip(['sw_release_for','sw_release_before']));
+        $selected=null;
+        [$licenses,$licenseLinks]=software_portal_history_page('SELECT l.*,l.id AS cursor_id,e.invoice_id AS grant_invoice,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
             .'s.status AS billing_status,s.billing_access_hold FROM '.table('website_licenses').' l '
             .'JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
             .'LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=e.invoice_id AND s.client_id=l.customer_id '
-            .'WHERE l.customer_id=? AND l.is_master=0 ORDER BY l.id DESC LIMIT 100',[$clientId]);
+            .'WHERE l.customer_id=? AND l.is_master=0',[$clientId],$history,null,true);
         foreach($licenses as $lic){
             $expired=$lic['expires_at']!==null && $lic['expires_at']<=gmdate('Y-m-d H:i:s');
             $activeDomains=(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=? AND is_active=1',[$lic['id']])->fetchColumn();
@@ -115,16 +126,27 @@ function software_portal_render(?array $client,string $error=''):never{
             $canManageInstallations=!$review&&$lifecycle['state']==='active'&&!$expired;
             echo '<article class="workspace-card"><h3>'.esc($lic['product_id']).'</h3>';
             echo '<p>'.esc(ucfirst($lic['license_type'])).' · '.esc($status).'</p>';
+            if($lic['license_type']===SoftwareLicensePolicy::TEMPORARY&&$lic['expires_at']!==null){
+                if($lic['grant_invoice']===null){
+                    echo '<p>Owner-issued license. This grant does not enroll you in automatic renewal.</p>';
+                }elseif($lic['billing_status']!==null){
+                    echo '<p>Paid through '.esc($lic['expires_at']).' UTC. See order #'.(int)$lic['grant_invoice'].' for billing status.</p>';
+                }
+            }
             if($billingHold)echo '<p class="notice info">Software access is suspended until a verified subscription payment clears.</p>';
             echo '<p>Licensed to: '.esc($lic['licensee']).'</p>';
             echo '<p>Key: <code>'.esc($lic['license_key']).'</code></p>';
-            if($lic['expires_at']!==null)echo '<p>Expires '.esc($lic['expires_at']).' UTC</p>';
+            if($lic['expires_at']!==null&&($lic['license_type']!==SoftwareLicensePolicy::TEMPORARY||$lic['billing_status']===null))echo '<p>Expires '.esc($lic['expires_at']).' UTC</p>';
             if($lic['license_type']==='trial'&&$lic['expires_at']!==null&&!$expired){
                 $remaining=max(0,(int)ceil((strtotime($lic['expires_at'].' UTC')-time())/86400));
                 echo '<p>Trial: '.$remaining.' day'.($remaining===1?'':'s').' remaining</p>';
             }
             echo '<p>Updates: '.($lic['updates_until']===null?'Lifetime while license is valid':'through '.esc($lic['updates_until']).' UTC').'</p>';
             echo '<p>Installations: '.$activeDomains.' / '.(int)$lic['max_installations'].'</p>';
+            if($canSoftwareDownloads){
+                if(($history['sw_release_for']??null)===(string)$lic['id'])$selected=(int)$lic['id'];
+                echo '<p><a href="'.esc(studio_url($summary+['sw_release_for'=>$lic['id']])).'#software-downloads">Browse releases for license #'.(int)$lic['id'].'</a></p>';
+            }
             echo '<h4>Installation domains</h4>';
             foreach(license_domains((int)$lic['id']) as $domain){
                 if(!(int)$domain['is_active'])continue;
@@ -167,10 +189,19 @@ function software_portal_render(?array $client,string $error=''):never{
             }
             echo '</article>';
         }
-        if(!$licenses)echo '<p>No issued software licenses yet.</p>';
-        echo '</div><h2>Purchased downloads</h2>';
-        $canSoftwareDownloads=!$review&&contact_can('downloads');
-        $assets=$canSoftwareDownloads?software_asset_candidates_for_client($clientId):[];
+        if(!$licenses)echo $licenseLinks?'<p>No licenses on this page.</p>':'<p>No issued software licenses yet.</p>';
+        echo '</div>'.$licenseLinks.'<h2 id="software-downloads">Purchased downloads</h2>';
+        $assets=[];$next=null;
+        $filtered=isset($history['sw_release_for']);
+        if($canSoftwareDownloads&&$filtered){
+            echo '<p><a href="'.esc(studio_url($summary)).'#software-downloads">Download overview</a></p>';
+            if($selected!==null){
+                echo '<h3>License #'.$selected.'</h3>';
+                [$assets,$next]=software_asset_page_for_license($clientId,$selected,$history['sw_release_before']??null);
+            }
+        }elseif($canSoftwareDownloads){
+            $assets=software_asset_candidates_for_client($clientId);
+        }
         $shown=[];$downloadCount=0;
         foreach($assets as $asset){
             if(isset($shown[(int)$asset['id']]))continue;
@@ -181,7 +212,13 @@ function software_portal_render(?array $client,string $error=''):never{
                 :' · owner-issued license #'.(int)$asset['license_id'];
             echo '<p><a href="'.esc(site_url('api/software-download.php?id='.$asset['id'].'&license='.$asset['license_id'])).'">'.esc($asset['title'].' · v'.$asset['version']).' — Download ZIP</a>'.esc($source).'</p>';
         }
-        if($downloadCount===0)echo $canSoftwareDownloads?'<p>No eligible software downloads yet.</p>':'<p>Your contact permissions do not include downloads.</p>';
+        if($downloadCount===0&&$filtered&&$canSoftwareDownloads)echo '<p>No eligible downloads on this page.</p>';
+        elseif($downloadCount===0)echo $canSoftwareDownloads?'<p>No eligible software downloads yet.</p>':'<p>Your contact permissions do not include downloads.</p>';
+        if($selected!==null){
+            $latest=$summary+['sw_release_for'=>$selected];
+            if(isset($history['sw_release_before']))echo '<p><a href="'.esc(studio_url($latest)).'#software-downloads">Latest releases</a></p>';
+            if($next!==null)echo '<p><a href="'.esc(studio_url($latest+['sw_release_before'=>$next])).'#software-downloads">Older releases</a></p>';
+        }
         echo '<h2 id="software-orders">Software orders and invoices</h2>';
         $recurringOnly=isset($history['sw_history']);
         echo '<p>'.($recurringOnly?'<a href="'.esc(studio_url(['software'=>1])).'#software-orders">All orders</a> · <strong>Recurring orders</strong>':

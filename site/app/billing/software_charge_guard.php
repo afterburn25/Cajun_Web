@@ -20,8 +20,8 @@ function software_payment_obligation(array $order,array $policy):array{
     return software_payment_review_details($order,$policy,$invoice,true);
 }
 
-/** Read-only portal preflight. Reservation independently repeats this with locked rows. */
-function software_payment_review_details(array $order,array $policy,?array $invoice,bool $lock=false):array{
+/** Validate the historical obligation without applying today's catalog or account eligibility. */
+function software_payment_saved_quote(array $order,array $policy,?array $invoice):array{
     $quote=json_decode($order['snapshot'],true,24,JSON_THROW_ON_ERROR);
     $error='Software order and invoice details no longer match. Review the original purchase before payment.';
     $integer=static function(mixed $value)use($error):int{
@@ -32,7 +32,7 @@ function software_payment_review_details(array $order,array $policy,?array $invo
     if(!$invoice||!is_array($quote)||(int)$invoice['id']!==(int)$order['invoice_id']
         ||!in_array($order['billing_term'],['once','month','year'],true)
         ||(int)$invoice['client_id']!==(int)$order['client_id']
-        ||(int)$invoice['active']!==1||$invoice['currency']!=='USD'||($quote['currency']??null)!=='USD'
+        ||$invoice['currency']!=='USD'||($quote['currency']??null)!=='USD'
         ||($quote['sku']??null)!==$order['sku']||($quote['term']??null)!==$order['billing_term']
         ||$integer($quote['id']??null)!==(int)$order['product_id']
         ||($quote['title']??null)!==$invoice['title']){
@@ -64,6 +64,16 @@ function software_payment_review_details(array $order,array $policy,?array $invo
             &&hash_equals($order['request_hash'],hash('sha256',json_encode($request,JSON_THROW_ON_ERROR)));
     }
     if(!$matches)throw new RuntimeException($error);
+    return $quote;
+}
+
+/** Read-only portal preflight. Reservation independently repeats this with locked rows. */
+function software_payment_review_details(array $order,array $policy,?array $invoice,bool $lock=false):array{
+    if(!$invoice||(int)$invoice['active']!==1){
+        throw new RuntimeException('Software order and invoice details no longer match. Review the original purchase before payment.');
+    }
+    $quote=software_payment_saved_quote($order,$policy,$invoice);
+    $recurring=$order['billing_term']!=='once';
     $rules=software_product_model_entitlement_rules_for_product((int)$order['product_id'],false,$lock);
     if($rules!==null||isset($quote['software_edition_rules'])||array_key_exists('software_package',$quote)){
         // Older normalized invoices without a package pin require a fresh review.

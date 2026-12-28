@@ -8,6 +8,7 @@ require_once CWP_CODE_ROOT.'/app/billing/software_client.php';
 require_once CWP_CODE_ROOT.'/app/billing/software_subscriptions.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
 require_once CWP_CODE_ROOT.'/app/billing/ledger.php';
+require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
 
 use CajunWebPro\Foundation\Software\PlanSwitch;
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
@@ -85,6 +86,9 @@ function software_plan_switch_source_binding(int $clientId,int $licenseId):array
             if(!$i||(int)$i['client_id']!==$clientId||$i['status']!=='paid'||$i['currency']!=='USD'
                 ||(int)$i['amount_cents']!==$amount||!preg_match('/^[0-9]{5,30}$/D',(string)$receipt['gateway_transaction_id'])){
                 throw new RuntimeException($error);
+            }
+            if((int)$i['id']===$invoice){
+                software_payment_saved_quote($order,software_order_policy_snapshot($order),$i);
             }
             $entries=all('SELECT id,client_id,job_id,kind,method,amount_cents,currency,external_hash,invoice_hash FROM '
                 .table('invoice_payments').' WHERE invoice_id=? FOR UPDATE',[$i['id']]);

@@ -399,6 +399,18 @@ try{
     $merchant=software_subscription_account(['mode'=>'production','login'=>'synthetic-switch']);
     $setMerchant=static fn(?string $value)=>query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=? WHERE invoice_id=?',[$value,$invoice]);
     $setMerchant($merchant);
+    $purchase=one('SELECT request_hash,snapshot,domain FROM '.table('software_orders').' WHERE invoice_id=?',[$invoice]);
+    $changed=json_decode($purchase['snapshot'],true,24,JSON_THROW_ON_ERROR);
+    $changed['amount_cents']=(int)$changed['amount_cents']+1;
+    foreach(['request_hash'=>str_repeat('0',64),'snapshot'=>json_encode($changed,JSON_THROW_ON_ERROR),
+             'domain'=>'another-site.example.com'] as $column=>$value){
+        $change='UPDATE '.table('software_orders').' SET '.$column.'=? WHERE invoice_id=?';
+        try{
+            query($change,[$value,$invoice]);
+            pss_refuse('Recurring plan switch rejects a changed '.$column,fn()=>$recurring('recurring-0001'),
+                'Software order and invoice details no longer match. Review the original purchase before payment.');
+        }finally{query($change,[$purchase[$column],$invoice]);}
+    }
     query('INSERT INTO '.table('software_payment_disputes').' (case_reference,original_transaction_id,evidence,recorded_by,created_at) VALUES (?,?,?,?,?)',
         ['switch-missing-link','910000001','Synthetic dispute',1,$now]);
     pss_refuse('Unlinked dispute on the first payment prevents quote creation',fn()=>$recurring('recurring-0001'),$error);

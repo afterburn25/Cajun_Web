@@ -43,6 +43,8 @@ try{
     apn_ok('Fixture renders successfully in minimal PHP',$exit===0&&str_contains($html,'Sandbox notifications'));
     apn_ok('Existing staff permission remains required',str_contains($html,'<!--permission:staff.manage-->'));
     apn_ok('Safety copy keeps receipt separate from payment evidence',str_contains($html,'Receipt is not payment evidence')&&str_contains($html,'Production checkout, live charges, customer messages and provisioning remain disabled'));
+    apn_ok('Owner inbox explicitly states the checkout restriction',
+        str_contains($html,'Notification inbox')&&str_contains($html,'Production and client checkout remain disabled'));
     apn_ok('Real persisted totals drive all four summary links',str_contains($html,'<strong>51</strong><p>All events</p>')&&str_contains($html,'<strong>51</strong><p>Queued</p>')&&str_contains($html,'<strong>0</strong><p>Verified</p>')&&str_contains($html,'<strong>0</strong><p>Ignored</p>'));
     apn_ok('Selected summary exposes the active status filter',substr_count($html,'aria-current="page"')===1&&preg_match('/<a class="metric" aria-current="page" href="[^"]*status=queued"/',$html)===1);
     apn_ok('Receiver readiness truthfully requires authenticated matching revision',str_contains($html,'Ready for signed sandbox events')&&str_contains($html,'>READY<'));

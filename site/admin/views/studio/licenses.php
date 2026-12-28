@@ -8,6 +8,7 @@ require_once CWP_CODE_ROOT.'/app/licenses/financing_offers.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_license_wizard.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_product_model.php';
 require_once CWP_CODE_ROOT.'/database/migrations/license_finance_gateway_migrate.php';
+require_once CWP_CODE_ROOT.'/admin/views/studio/subscription_lists.php';
 $softwareReady=software_commerce_ready();
 $financingReady=license_financing_feature_state()===true;
 $financeOffersReady=license_finance_offers_ready();
@@ -144,8 +145,25 @@ if(isset($_SESSION['license_key_created'])){
 <form method="post"><?php admin_action('software_commerce_setup');admin_input('current_password','Current owner password','','password','required autocomplete="current-password"');?><button class="btn gold">Prepare subscription records</button></form></section>
 <?php elseif($softwareReady&&one('SELECT id FROM '.table('software_subscriptions').' WHERE gateway_account_sha256 IS NULL LIMIT 1')): ?>
 <section class="workspace-card" id="subscription-review"><h2>Review existing subscription accounts</h2>
-<p>Older subscriptions have no verified merchant account. Automatic renewals and cancellations through this site are on hold for those records. The gateway may still bill customers. Check the original merchant account for scheduled charges and cancellation requests before making changes. Do not enroll customers again.</p>
+<p>Some subscriptions have no verified merchant account. Automatic renewals and cancellations through this site are on hold for those records. The gateway may still bill customers. Check the original merchant account for scheduled charges and cancellation requests before making changes. Do not enroll customers again.</p>
 <?php if(staff_can('staff.manage')): ?>
+<?php $merchantPage=subscription_admin_page('merchant'); ?>
+<hr><h3>Invoices without a verified merchant</h3>
+<p>Compare the original invoice with your merchant records. A local receipt alone cannot verify the account. Resolve missing or conflicting records separately.</p>
+<?php if(!$merchantPage['rows']): ?><p>No further invoices on this page.</p><?php endif; ?>
+<ul data-merchant-review>
+<?php foreach($merchantPage['rows'] as $item):
+    $invoice=(int)$item['invoice_id'];
+    $term=[1=>'Monthly',12=>'Annual'][(int)$item['interval_months']]??'Check period';
+    $receipt=$item['first_invoice']===null?'No receipt recorded':
+        ((int)$item['first_invoice']===$invoice?'Original receipt recorded':'Check first receipt against invoice');
+    ?>
+    <li><strong>Invoice #<?=$invoice?></strong> &middot; <?=esc($term)?> &middot; <?=esc(ucfirst(str_replace('_',' ',$item['status'])))?>
+    <?php if($item['billing_access_hold']): ?> &middot; Access on hold<?php endif; ?>
+    <br><?=esc($receipt)?><?php if(!$item['has_reference']): ?> &middot; Missing subscription reference<?php endif; ?></li>
+<?php endforeach; ?>
+</ul>
+<?php subscription_admin_links($merchantPage,'subscription-review','unverified invoices'); ?>
 <details><summary>Verify an original paid subscription</summary>
 <p>Use the original production merchant records. Enter the first settled payment, even if there have been renewals. This links only the verified account and allows future events. Review any missed events separately. Keep unpaid, disputed or unmatched subscriptions in manual review.</p>
 <form method="post"><?php admin_action('software_subscription_verify_original');
@@ -539,8 +557,10 @@ $chargeReviews=all('SELECT ch.invoice_id,ch.status,ch.transaction_id,o.sku,c.nam
     ['processing','uncertain','review']);
 $reversals=all('SELECT r.*,COALESCE(direct_order.sku,subscription_order.sku) AS sku,c.name FROM '.table('software_payment_reversals').' r LEFT JOIN '.table('software_orders').' direct_order ON direct_order.invoice_id=r.invoice_id LEFT JOIN '.table('software_orders').' subscription_order ON subscription_order.invoice_id=r.subscription_invoice_id LEFT JOIN '.table('studio_clients').' c ON c.id=COALESCE(direct_order.client_id,subscription_order.client_id) ORDER BY r.id DESC LIMIT 30');
 $disputes=all('SELECT d.*,COALESCE(direct_order.sku,subscription_order.sku) AS sku,c.name FROM '.table('software_payment_disputes').' d LEFT JOIN '.table('software_orders').' direct_order ON direct_order.invoice_id=d.invoice_id LEFT JOIN '.table('software_orders').' subscription_order ON subscription_order.invoice_id=d.subscription_invoice_id LEFT JOIN '.table('studio_clients').' c ON c.id=COALESCE(direct_order.client_id,subscription_order.client_id) ORDER BY d.id DESC LIMIT 30');
-$subscriptionReviews=all('SELECT s.invoice_id,s.gateway_subscription_id,s.status,o.sku,c.name FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id JOIN '.table('studio_clients').' c ON c.id=s.client_id WHERE s.billing_access_hold=1 OR s.status IN (?,?,?,?) ORDER BY s.id DESC LIMIT 30',['creating','payment_failed','billing_suspended','review']);
-$subscriptionChargeCandidates=all('SELECT s.invoice_id,s.gateway_subscription_id,s.status,o.sku,c.name FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id JOIN '.table('studio_clients').' c ON c.id=s.client_id WHERE s.gateway_subscription_id IS NOT NULL AND s.status IN (?,?,?,?,?,?,?) ORDER BY s.id DESC LIMIT 30',['pending_first_payment','active','payment_failed','billing_suspended','cancelling','cancelled','review']);
+$subscriptionReviewsPage=subscription_admin_page('payment_review');
+$subscriptionReviews=$subscriptionReviewsPage['rows'];
+$subscriptionChargeCandidatesPage=subscription_admin_page('reconciliation');
+$subscriptionChargeCandidates=$subscriptionChargeCandidatesPage['rows'];
 ?>
 <section class="workspace-card"><h2>Uncertain one-time charge reconciliation</h2>
 <p>Use this only after confirming the transaction ID in Authorize.net. CajunWebPro re-fetches the gateway transaction and requires the exact invoice number and amount before any paid transition. Sandbox verification never fulfills software.</p>
@@ -577,9 +597,9 @@ $subscriptionChargeCandidates=all('SELECT s.invoice_id,s.gateway_subscription_id
 <p><?=esc(($r['name']??'Unknown customer').' · '.($r['sku']??'Unknown software'))?> · <?=esc($r['kind'])?> · event <?=esc($r['gateway_transaction_id'])?> · original <?=esc($r['original_transaction_id'])?><?php if($r['amount_cents']!==null): ?> · $<?=esc(number_format((int)$r['amount_cents']/100,2))?><?php endif; ?></p>
 <?php endforeach; ?>
 </section>
-<section class="workspace-card"><h2>Recurring transaction reconciliation</h2>
+<section class="workspace-card" id="subscription-transactions"><h2>Recurring transaction reconciliation</h2>
 <p>If a signed recurring-payment webhook was missed or arrived before the local ARB identity was linked, enter the verified Authorize.net transaction ID here. CajunWebPro re-fetches transaction details and requires the exact subscription ID, original invoice reference, and amount. Sandbox readback never grants paid access.</p>
-<?php if(!$subscriptionChargeCandidates): ?><p class="muted">No linked software subscriptions are available for recurring transaction reconciliation.</p><?php endif; ?>
+<?php if(!$subscriptionChargeCandidates&&$subscriptionChargeCandidatesPage['cursor']!==null): ?><p>No further records on this page.</p><?php elseif(!$subscriptionChargeCandidates): ?><p class="muted">No linked software subscriptions are available for recurring transaction reconciliation.</p><?php endif; ?>
 <?php foreach($subscriptionChargeCandidates as $r): ?>
 <div class="workspace-card">
 <p><?=esc($r['name'].' · '.$r['sku'])?> · Original invoice <?=(int)$r['invoice_id']?> · local state <?=esc($r['status'])?> · Gateway subscription <?=esc((string)$r['gateway_subscription_id'])?></p>
@@ -591,10 +611,11 @@ $subscriptionChargeCandidates=all('SELECT s.invoice_id,s.gateway_subscription_id
 </form>
 </div>
 <?php endforeach; ?>
+<?php subscription_admin_links($subscriptionChargeCandidatesPage,'subscription-transactions','recurring transactions'); ?>
 </section>
-<section class="workspace-card"><h2>Subscription payment review</h2>
+<section class="workspace-card" id="subscription-payments"><h2>Subscription payment review</h2>
 <p>Interrupted enrollment, failed, suspended, terminated, or reversed recurring payments remain here until an owner resolves the billing state. Paid-through access is not silently revoked.</p>
-<?php if(!$subscriptionReviews): ?><p class="muted">No software subscriptions currently require review.</p><?php endif; ?>
+<?php if(!$subscriptionReviews&&$subscriptionReviewsPage['cursor']!==null): ?><p>No further records on this page.</p><?php elseif(!$subscriptionReviews): ?><p class="muted">No software subscriptions currently require review.</p><?php endif; ?>
 <?php foreach($subscriptionReviews as $r): ?>
 <div class="workspace-card">
 <p><?=esc($r['name'].' · '.$r['sku'])?> · Original invoice <?=(int)$r['invoice_id']?> · local state <?=esc($r['status'])?><?php if($r['gateway_subscription_id']!==null): ?> · Gateway subscription <?=esc((string)$r['gateway_subscription_id'])?><?php endif; ?></p>
@@ -606,6 +627,7 @@ $subscriptionChargeCandidates=all('SELECT s.invoice_id,s.gateway_subscription_id
 </form>
 </div>
 <?php endforeach; ?>
+<?php subscription_admin_links($subscriptionReviewsPage,'subscription-payments','payment reviews'); ?>
 </section>
 <?php endif; ?>
 <h2 id="license-register">License register</h2>

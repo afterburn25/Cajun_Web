@@ -53,6 +53,17 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
                 login.locator('button').click()
             page.wait_for_load_state()
             assert page.goto(url).status == 200
+            license_cards=page.locator('[data-software-licenses] article')
+            for months,expected in zip((1,12),sys.argv[3:],strict=True):
+                card=license_cards.filter(has_text=f'manual-{months}.example.com')
+                assert card.count()==1 and f'Paid through {expected} UTC.' in card.inner_text()
+                assert f'Updates: through {expected} UTC' in card.inner_text()
+                assert 'Owner-issued license.' not in card.inner_text()
+            manual=license_cards.filter(has_text='nonrenewing.example.com')
+            assert manual.count()==1 and 'does not enroll you in automatic renewal' in manual.inner_text()
+            assert 'Paid through ' not in manual.inner_text()
+            (dest/'conversion-browser.json').write_text(json.dumps(dict(
+                dates=sys.argv[3:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
             quote = page.locator('article.card:has(input[name=switch_id][value="site-review-001"])')
             assert quote.count() == 1 and 'Registered sites for this change: review.example.com.' in quote.inner_text()
             assert quote.locator('[name=choice][value=accept]').count() == 1

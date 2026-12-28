@@ -267,6 +267,23 @@ function software_grant_upgrade_existing(int $clientId,string $sku,string $domai
     if(!$candidates)return null;
     $candidate=$candidates[0];$licenseId=(int)$candidate['id'];
     $now=new DateTimeImmutable('now',new DateTimeZone('UTC'));
+    // A manually issued recurring product has paid-through time but no
+    // subscription. Preserve it when binding this exact key to its first
+    // verified order. Trials and one-time purchases are not prepaid terms.
+    if($recurring&&$candidate['license_type']===SoftwareLicensePolicy::TEMPORARY){
+        if($targetKind!==SoftwareLicensePolicy::TEMPORARY||$targetExpires===null||!is_string($candidate['expires_at'])){
+            throw new RuntimeException('Missing paid-through date during software conversion. Owner review is required.');
+        }
+        $through=SoftwareLicensePolicy::expiry($candidate['expires_at']);
+        if($through===null)throw new RuntimeException('Invalid paid-through date during software conversion.');
+        if($through>$now){
+            $months=$paidBinding['billing_term']==='year'?12:1;
+            $targetExpires=software_subscription_extend_expiry($candidate['expires_at'],$months,$now);
+            if(strlen($targetExpires)!==19){
+                throw new RuntimeException('Converted paid-through date exceeds storage limits. Owner review is required.');
+            }
+        }
+    }
     $policy=software_entitlement_policy_snapshot($sku,$targetExpires,$recurring,$now,$purchasePolicy);
     $active=(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=? AND is_active=1',[$licenseId])->fetchColumn();
     if($active>(int)$policy['max_installations']){
