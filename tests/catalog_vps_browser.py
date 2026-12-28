@@ -80,10 +80,21 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             stale=p.url.split("#")[0]
             old=ctx.new_page();old.goto(stale)
             field('vps_ram').fill('8')
+            field('vps_review').select_option('record')
+            field('vps_observed_date').fill('2025-04-01')
+            field('vps_observed_access').select_option('listed')
+            field('vps_observed_remaining').fill('0')
+            field('vps_observed_funding').select_option('credit')
             assert submit(form)==303
             assert field('vps_ram').input_value()=='8'
             assert field('vps_management').input_value()=='managed' and field('vps_transfer').input_value()=='2000'
             before=data()
+            review=json.loads(before[0]['snapshot'])['vps_observation']
+            assert review==dict(date='2025-04-01',access='listed',remaining=0,funding='credit')
+            assert field('vps_review').input_value()=='keep'
+            field('vps_ram').fill('16')
+            assert submit(form)==200 and data()==before
+            assert 'clear or replace' in p.locator('body').inner_text().lower()
             assert int(before[0]['revision'])==2
             old.locator('#product-editor button').last.click()
             old.wait_for_load_state()
@@ -112,14 +123,23 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             expanded=data()
             assert len(expanded)==3 and all(r['status']=='draft' for r in expanded)
             source=panel.locator('tbody tr').filter(has_text='Studio small')
+            note=source.locator('[data-vps-observation]').inner_text()
+            assert all(x in note for x in ('2025-04-01 UTC','Servers remaining: 0','Listed in account','Prepaid credit'))
+            assert panel.get_by_text('No account observation',exact=True).count()==2
             option=source.locator('[data-label="Larger drafts"]')
             for msg in ('VPS-TEST-C','+2 vCPU','+1000 GB transfer/month','+$15.00 per month'):
              assert msg in option.inner_text(),(msg,option.inner_text())
             assert panel.locator('[data-label="Larger drafts"] a').count()==1
             assert 'Fully managed' in source.inner_text()
+            p.set_viewport_size(dict(width=390,height=844))
+            for link in panel.get_by_role('link').all():
+             link.evaluate("(e)=>e.scrollIntoView({block:'center',behavior:'instant'})")
+             link.click(trial=True)
+             assert link.evaluate("(e)=>{const b=e.getBoundingClientRect();return e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}")
+            assert p.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
             for width in (390,1360):
-             p.set_viewport_size(dict(width=width,height=1080))
-             panel.scroll_into_view_if_needed()
+             p.set_viewport_size(dict(width=width,height=2400))
+             panel.evaluate("(e)=>e.scrollIntoView({block:'center',behavior:'instant'})")
              panel.screenshot(path=str(dest/(tag+'-compare-'+str(width)+'.png')))
             option.locator('a').click()
             assert field('sku').input_value()=='VPS-TEST-C' and field('vps_transfer').input_value()=='3000'
@@ -127,11 +147,19 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             assert submit(form)==303 and panel.locator('[data-label="Larger drafts"] a').count()==0
             assert sql("echo query('SELECT COUNT(*) FROM '.table('studio_invoices'))->fetchColumn();")=='0'
             assert int(next(r for r in data() if r['sku']=='VPS-TEST-C')['revision'])==2
+            source.get_by_role('link').first.click()
+            assert field('sku').input_value()=='VPS-TEST-A'
+            field('vps_review').select_option('clear')
+            field('vps_ram').fill('16')
+            assert submit(form)==303
+            assert source.locator('[data-vps-observation]').inner_text()=='No account observation'
+            assert 'vps_observation' not in json.loads(next(r for r in data() if r['sku']=='VPS-TEST-A')['snapshot'])
+            assert sql("echo query('SELECT COUNT(*) FROM '.table('studio_invoices'))->fetchColumn();")=='0'
             print('PASS comparison and management change, no invoice')
             print('PASS two draft records, three revisions, two denied invalid submissions, stale form denied, no invoice')
             b.close()
             evidence=dict(upload=hashlib.sha256(archive.read_bytes()).hexdigest(),fixture=rows,comparison=expanded,after_change=data(),
-                          denied=['stale','cores','published'],invoices=0,
+                          denied=['stale','cores','published','observation-mismatch'],invoices=0,
                           scope='Disposable catalog estimates only. No provider requests.')
             (dest/(tag+'-browser.json')).write_text(json.dumps(evidence,indent=2))
     finally:

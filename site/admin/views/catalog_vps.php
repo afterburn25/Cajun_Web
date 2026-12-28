@@ -3,8 +3,15 @@ declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 require_once CWP_CODE_ROOT.'/app/billing/catalog_vps.php';
 
+function catalog_vps_observation_label(?array $review):string {
+    if(!$review)return 'No account observation';
+    return 'Observed '.$review['date'].' UTC · '.catalog_vps_access_choices()[$review['access']??'']
+        .' · '.($review['remaining']===null?'Quota unknown':'Servers remaining: '.$review['remaining'])
+        .' · '.catalog_vps_funding_choices()[$review['funding']??''];
+}
+
 function catalog_vps_editor(?array $product,bool $retry):void {
-    $values=$product?catalog_vps_read([$product])[(int)$product['id']]??null:catalog_vps_snapshot([]);
+    $values=$product?catalog_vps_read([$product],$observations)[(int)$product['id']]??null:catalog_vps_snapshot([]);
     if($values===null){
         echo '<p class="notice warning">Reload to check this VPS revision. Resource details are unavailable.</p>';
         return;
@@ -19,12 +26,24 @@ function catalog_vps_editor(?array $product,bool $retry):void {
         $limit=catalog_vps_limits()[$key]??null;
         admin_input($name,$label,$value,$limit?'number':'text',$limit?'min="1" max="'.$limit.'" step="1"':'maxlength="120"');
     }
+    $saved=$product?($observations[(int)$product['id']]??null):null;
+    $posted=static fn($name,$fallback='')=>$retry&&is_string($_POST[$name]??null)?$_POST[$name]:$fallback;
+    ?></fieldset>
+    <fieldset><legend>Provider account review</legend>
+    <p><?=esc(catalog_vps_observation_label($saved))?></p>
+    <p>Record only what you saw for this offer. Leave unknowns blank. These dated notes cannot authorize a sale or reserve capacity. Clear or replace them if the offer changes.</p>
+    <?php
+    admin_select('vps_review','Account observation',['keep'=>'Keep current record','record'=>'Record a new observation','clear'=>'Clear from this revision'],$posted('vps_review','keep'));
+    admin_input('vps_observed_date','Date checked (UTC)',$posted('vps_observed_date'),'date','max="'.gmdate('Y-m-d').'"');
+    admin_select('vps_observed_access','Product access',catalog_vps_access_choices(),$posted('vps_observed_access'));
+    admin_input('vps_observed_remaining','Servers remaining under quota',$posted('vps_observed_remaining'),'number','min="0" max="999999999" step="1"');
+    admin_select('vps_observed_funding','Provider billing',catalog_vps_funding_choices(),$posted('vps_observed_funding'));
     ?></fieldset><?php
 }
 
 function catalog_vps_compare(array $products):void {
     $plans=array_filter($products,static fn($row)=>$row['family']==='vps'&&$row['status']==='draft');
-    $resources=catalog_vps_read($plans);
+    $resources=catalog_vps_read($plans,$observations);
     ?><section id="vps-comparison" aria-labelledby="vps-comparison-title">
     <h3 id="vps-comparison-title">Compare private VPS drafts</h3>
     <p>Only drafts on this page appear here. Prices and costs are internal estimates in USD for the listed period. No provider availability, checkout or provisioning is enabled.</p>
@@ -44,7 +63,8 @@ function catalog_vps_compare(array $products):void {
         <td data-label="Period and estimates"><?=esc(catalog_terms()[$plan['term']]??'Period unknown')?>
         <?php foreach(['amount_cents'=>'Price','cost_cents'=>'Cost','setup_cents'=>'Setup'] as $field=>$label): ?>
             <br><?=esc($label)?> <?=($plan[$field]===null||$plan['currency']!=='USD')?'Unknown':'$'.esc(gmoney((int)$plan[$field]))?>
-        <?php endforeach; ?></td>
+        <?php endforeach; ?>
+        <p data-vps-observation><?=esc($spec?catalog_vps_observation_label($observations[$id]??null):'Observation unavailable')?></p></td>
         <td data-label="Larger drafts"><?php
         if(!$spec||in_array(null,$spec,true))echo 'Complete resource details to compare';
         elseif($plan['term']==='once')echo 'Recurring plans only';

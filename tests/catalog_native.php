@@ -80,6 +80,31 @@ try{
     catalog_save($vpsId,2,array_replace($vps,['status'=>'retired']));
     cat_ok('Retirement without a resource form preserves VPS planning history',
         $revision(3)['vps_resources']===$spec&&$revision(2)['vps_resources']===$spec);
+    $review=$configured+['vps_review'=>'record','vps_observed_date'=>'2025-04-01','vps_observed_access'=>'listed',
+        'vps_observed_remaining'=>'0','vps_observed_funding'=>'credit'];
+    $observed=['date'=>'2025-04-01','access'=>'listed','remaining'=>0,'funding'=>'credit'];
+    cat_ok('Legacy revisions imply no account observation',catalog_vps_saved_observation($revision(3))===null);
+    foreach(['vps_observed_date'=>['2025-02-29','9999-12-31',''], 'vps_observed_access'=>['yes',[]],
+        'vps_observed_remaining'=>['-1','01','1e3','1000000000',[]],'vps_observed_funding'=>['auto']] as $key=>$cases){
+        foreach($cases as $n=>$bad)cat_deny("Invalid account observation $key $n",fn()=>catalog_save($vpsId,3,array_replace($review,[$key=>$bad])));
+    }
+    cat_deny('Decline empty account review',fn()=>catalog_save($vpsId,3,array_replace($review,['vps_observed_access'=>'','vps_observed_remaining'=>'','vps_observed_funding'=>''])));
+    cat_deny('Decline a silently ignored quota',fn()=>catalog_save($vpsId,3,array_replace($review,['vps_review'=>'keep'])));
+    cat_deny('Reject noncanonical persisted quota',fn()=>catalog_vps_saved_observation(['vps_observation'=>array_replace($observed,['remaining'=>'0'])]));
+    catalog_save($vpsId,3,$review);
+    catalog_vps_read([$plan()],$accountNotes);
+    cat_ok('Zero available servers retained with account review',$accountNotes===[$vpsId=>$observed]&&$revision(4)['vps_observation']===$observed);
+    foreach(['term'=>'year','sku'=>'VPS-OTHER','provider_ref'=>'other','vps_ram'=>'16'] as $key=>$change){
+        cat_deny('Do not carry quota across changed '.$key,fn()=>catalog_save($vpsId,4,array_replace($configured,[$key=>$change])));
+    }
+    cat_deny('An observed VPS cannot be sold',fn()=>catalog_save($vpsId,4,array_replace($configured,['status'=>'published','amount'=>'1.00'])));
+    cat_deny('An observed VPS cannot be invoiced',fn()=>catalog_issue(1,$vpsId,4,1,'Test only',str_repeat('7',64)));
+    catalog_save($vpsId,4,$configured);
+    cat_ok('Legacy form preserves account review when offer is unchanged',$revision(5)['vps_observation']===$observed);
+    catalog_save($vpsId,5,array_replace($review,['vps_observed_remaining'=>'','vps_observed_access'=>'blocked']));
+    cat_ok('Unknown quota is not zero and prior review remains immutable',$revision(6)['vps_observation']===array_replace($observed,['remaining'=>null,'access'=>'blocked'])&&$revision(4)['vps_observation']===$observed);
+    catalog_save($vpsId,6,array_replace($configured,['vps_review'=>'clear','status'=>'retired']));
+    cat_ok('Clear removes only current observation without publishing',!isset($revision(7)['vps_observation'])&&isset($revision(6)['vps_observation'])&&catalog_public()===[]);
     $id=catalog_save($id,1,array_replace($data,['status'=>'published']));$public=catalog_public();
     cat_ok('Configured price appears in public projection',count($public)===1&&(int)$public[0]['amount_cents']===12510);
     cat_ok('Public projection excludes internal cost and provider reference',!array_key_exists('cost_cents',$public[0])&&!str_contains(json_encode($public),'private-provider-identifier'));

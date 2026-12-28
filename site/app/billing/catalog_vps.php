@@ -60,8 +60,69 @@ function catalog_vps_snapshot(array $snapshot):array {
     return $data;
 }
 
+/** Operator observations are dated history, never an entitlement or a reservation. */
+function catalog_vps_access_choices():array {
+    return [''=>'Access unknown','listed'=>'Listed in account','blocked'=>'Unavailable in account'];
+}
+
+function catalog_vps_funding_choices():array {
+    return [''=>'Funding unknown','credit'=>'Prepaid credit','monthly'=>'Separate monthly charge'];
+}
+
+function catalog_vps_observation(array $fields):array {
+    if(array_keys($fields)!==['date','access','remaining','funding']
+        ||count(array_filter($fields,'is_string'))!==4){
+        throw new AdminCorrectiveException('Complete the VPS account review fields.');
+    }
+    ['date'=>$date,'access'=>$access,'remaining'=>$remaining,'funding'=>$funding]=$fields;
+    if(!preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/',$date,$parts)
+        ||!checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1])||$date>gmdate('Y-m-d')){
+        throw new AdminCorrectiveException('Enter the date you checked the provider account, up to today in UTC.');
+    }
+    if(!isset(catalog_vps_access_choices()[$access],catalog_vps_funding_choices()[$funding])
+        ||($remaining!==''&&!preg_match('/\A(?:0|[1-9][0-9]{0,8})\z/',$remaining))
+        ||($access===''&&$remaining===''&&$funding==='')){
+        throw new AdminCorrectiveException('Record at least one account detail. Use a whole number for remaining servers or leave it empty.');
+    }
+    return ['date'=>$date,'access'=>$access?:null,'remaining'=>$remaining===''?null:(int)$remaining,'funding'=>$funding?:null];
+}
+
+function catalog_vps_saved_observation(array $snapshot):?array {
+    if(!array_key_exists('vps_observation',$snapshot))return null;
+    $value=$snapshot['vps_observation'];
+    if(!is_array($value)||array_filter($value,static fn($v)=>$v!==null&&!is_string($v)&&!is_int($v))
+        ||catalog_vps_observation(array_map('strval',$value))!==$value){
+        throw new AdminCorrectiveException('Review the saved VPS account observation.');
+    }
+    return $value;
+}
+
+function catalog_vps_record_observation(array $input,?array $old,array $data,array $previous,?array $saved):array {
+    $mode=array_key_exists('vps_review',$input)?$input['vps_review']:'keep';
+    $fields=[];
+    foreach(['date','access','remaining','funding'] as $key){
+        $name='vps_observed_'.$key;
+        if(array_key_exists($name,$input))$fields[$key]=$input[$name];
+    }
+    if($mode==='record'){
+        $data['vps_observation']=catalog_vps_observation($fields);
+        return $data;
+    }
+    if(!in_array($mode,['keep','clear'],true)||array_filter($fields,static fn($v)=>$v!=='')){
+        throw new AdminCorrectiveException('Select Record a new observation to save account details.');
+    }
+    if($mode==='clear'||!$saved)return $data;
+    foreach(['sku','term','provider_ref'] as $field){
+        if($data[$field]!==$old[$field])throw new AdminCorrectiveException('Clear or replace the account observation for a different VPS offer.');
+    }
+    if($previous!==$data['vps_resources'])throw new AdminCorrectiveException('Clear or replace the account observation when changing VPS resources.');
+    $data['vps_observation']=$saved;
+    return $data;
+}
+
 /** One bounded read for a filtered page. Never associate resources with a newer price. */
-function catalog_vps_read(array $products):array {
+function catalog_vps_read(array $products,?array &$observations=null):array {
+    $observations=[];
     $expected=[];
     foreach($products as $row)if($row['family']==='vps')$expected[(int)$row['id']]=(int)$row['revision'];
     if(!$expected)return [];
@@ -74,7 +135,11 @@ function catalog_vps_read(array $products):array {
         if(($expected[$id]??null)!==(int)$row['revision'])continue;
         try{
             $snapshot=json_decode($row['snapshot'],true,32,JSON_THROW_ON_ERROR);
-            if(is_array($snapshot)&&($snapshot['family']??null)==='vps')$result[$id]=catalog_vps_snapshot($snapshot);
+            if(is_array($snapshot)&&($snapshot['family']??null)==='vps'){
+                $spec=catalog_vps_snapshot($snapshot);
+                $observations[$id]=catalog_vps_saved_observation($snapshot);
+                $result[$id]=$spec;
+            }
         }catch(JsonException|AdminCorrectiveException){ /* Keep unavailable data distinct from unknown fields. */ }
     }
     return $result;
@@ -82,13 +147,14 @@ function catalog_vps_read(array $products):array {
 
 /** Called only after validating permissions and locking the previous revision. */
 function catalog_vps_revision(array $input,?array $old,array $data):array {
-    $previous=catalog_vps_snapshot([]);
+    $previous=catalog_vps_snapshot([]);$saved=null;
     if(($old['family']??null)==='vps'){
-        $rows=catalog_vps_read([$old]);
+        $rows=catalog_vps_read([$old],$observations);
+        $saved=$observations[(int)$old['id']]??null;
         $previous=$rows[(int)$old['id']]??throw new AdminCorrectiveException('The VPS revision is unavailable. Reload and verify its history before saving.');
     }
     if($data['family']!=='vps'){
-        if(isset($input['vps_edit'])||array_filter($previous,static fn($v)=>$v!==null)){
+        if($saved||isset($input['vps_edit'])||array_filter($previous,static fn($v)=>$v!==null)){
             throw new AdminCorrectiveException('Keep this configuration as a VPS draft. Create a separate product for another family.');
         }
         return $data;
@@ -99,7 +165,7 @@ function catalog_vps_revision(array $input,?array $old,array $data):array {
         $input['vps_management']=(string)$previous['management'];
     }
     $data['vps_resources']=array_key_exists('vps_edit',$input)?catalog_vps_resources($input):$previous;
-    return $data;
+    return catalog_vps_record_observation($input,$old,$data,$previous,$saved);
 }
 
 /** Private comparisons only. Never infer a provider migration or change of billing. */
