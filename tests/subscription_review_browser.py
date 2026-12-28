@@ -1,0 +1,128 @@
+"""Installed owner queues on disposable SQL with no merchant requests."""
+from pathlib import Path
+import hashlib, json, os, re, shutil, socket, subprocess, tempfile, time, zipfile
+from playwright.sync_api import sync_playwright
+
+if not __debug__ or os.environ.get('CWP_TEST_DATABASE') != 'cwp_product_model_test':
+    raise RuntimeError('Requires disposable product model database and assertions')
+root = Path(__file__).resolve().parents[1]
+dest = root / 'qa'
+dest.mkdir(exist_ok=True)
+archive, = (root / 'dist').glob('*-COMPLETE-UPLOAD.zip')
+base = 'http://127.0.0.1:8091/existing/admin/index.php?view='
+url = base + 'studio-licenses'
+with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
+    temp = Path(tmp)
+    web = temp / 'web'
+    web.mkdir()
+    with zipfile.ZipFile(archive) as z:
+        for member in z.namelist():
+            assert (temp / 'site' / member).resolve().is_relative_to(temp / 'site')
+            assert (root / 'site' / member).read_bytes() == z.read(member)
+        z.extractall(temp / 'site')
+    shutil.copyfile(root / 'test-runtime/config-fixture.php', temp / 'fixture.php')
+    shutil.copyfile(root / 'tests/subscription_review_fixture.php', temp / 'seed.php')
+    subprocess.run(['php','seed.php'], cwd=temp, check=True)
+    (temp / 'site').rename(web / 'existing')
+
+    def state():
+        code = """define('CWP_BOOT',true);require 'includes/bootstrap.php';$GLOBALS['cwp_config']=require 'config.php';
+        foreach(['software_subscriptions','software_subscription_receipts','studio_invoices','software_orders','website_licenses'] as $name){
+            echo hash('sha256',serialize(all('SELECT * FROM '.table($name).' ORDER BY id')));
+        }"""
+        return subprocess.check_output(['php','-r',code],cwd=web / 'existing')
+
+    before = state()
+    assert len(before) == 320
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',8091))
+    server = subprocess.Popen(['php','-S','127.0.0.1:8091','-t',str(web)],cwd=temp,stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        assert server.poll() is None
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            def login(role):
+                ctx = browser.new_context(viewport={'width':390,'height':844},service_workers='block')
+                ctx.route('**/*',lambda route: route.continue_()
+                          if route.request.url.startswith('http://127.0.0.1:8091/') else route.abort())
+                page = ctx.new_page()
+                page.set_default_timeout(10000)
+                assert page.goto(base+'login').status == 200
+                form = page.locator('form:has(input[value=login])')
+                form.locator('[name=email]').fill(role+'@example.invalid')
+                form.locator('[name=password]').fill('Synthetic review only')
+                with page.expect_response(lambda r:r.request.method=='POST') as post:
+                    form.locator('button').click()
+                page.wait_for_load_state()
+                assert post.value.status == 303 and form.count() == 0
+                return page
+
+            p = login('owner')
+            writes = []
+            p.on('request',lambda request: writes.append(request.method) if request.method!='GET' else None)
+            assert p.goto(url).status == 200
+            area = p.locator('#subscription-review')
+            items = area.locator('[data-merchant-review]')
+            assert items.count()==1, p.locator('body').inner_text()[:250]
+            for label in ('Payment failed','Original receipt recorded','Missing subscription reference','Access on hold','Check first receipt against invoice','No receipt recorded'):
+                assert label in items.inner_text(), label
+            assert '9910' not in area.inner_html() and '7700' not in area.inner_html()
+            area.locator('summary').click()
+            for name in ('invoice_id','transaction_id','gateway_subscription_id'):
+                assert area.locator('[name='+name+']').input_value()==''
+            assert not area.locator('[name=confirm_original]').is_checked()
+            area.locator('summary').click()
+            for width in (390,1360):
+                p.set_viewport_size(dict(width=width,height=1900))
+                area.evaluate("(e)=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                area.screenshot(path=str(dest/f'review-{width}.png'))
+            p.set_viewport_size(dict(width=390,height=844))
+
+            def scan(section,label,expected):
+                seen = []
+                while True:
+                    if section=='subscription-review':
+                        ids = [int(n) for n in re.findall(r'Invoice #([0-9]+)',items.inner_text())]
+                    else:
+                        ids = [int(f.input_value()) for f in p.locator('#'+section+' [name=invoice_id]').all()]
+                    assert ids and not set(ids).intersection(seen)
+                    seen.extend(ids)
+                    older = p.get_by_role('link',name='Older '+label,exact=True)
+                    if not older.count():
+                        break
+                    older.click()
+                    p.wait_for_load_state()
+                    assert p.url.endswith('#'+section)
+                assert seen==expected,(label,seen)
+                p.get_by_role('link',name='Newest '+label,exact=True).click()
+                p.wait_for_load_state()
+                return len(seen)
+
+            unbound=scan('subscription-review','unverified invoices',[i for i in range(5035,5000,-1) if i!=5033])
+            transactions=scan('subscription-transactions','recurring transactions',[i for i in range(5035,5000,-1) if i!=5034])
+            payments=scan('subscription-payments','payment reviews',list(range(5034,5000,-1)))
+            for raw in ('0','-1','01','1e3','18446744073709551616','%5B%5D=2'):
+                query = raw if raw.startswith('%') else '='+raw
+                assert p.goto(url+'&before_merchant'+query).status==200
+                assert 'Invalid page reference' in area.inner_text() and 'Invoice #5035' in items.inner_text()
+            assert p.goto(url+'&before_merchant=1').status==200
+            assert 'No further invoices' in area.inner_text() and items.locator('li').count()==0
+            p.get_by_role('link',name='Newest unverified invoices',exact=True).click()
+            p.wait_for_load_state()
+            assert 'Invoice #5035' in items.inner_text()
+            assert p.goto(url+'&support=fixture').status==403
+            assert p.locator('[data-merchant-review],#subscription-payments,#subscription-transactions').count()==0
+            assert not writes
+            limited=login('assistant')
+            assert limited.goto(url).status in (200,403)
+            assert limited.locator('[data-merchant-review],#subscription-payments,#subscription-transactions,[value=software_subscription_verify_original]').count()==0
+            assert '99105035' not in limited.content()
+            browser.close()
+        assert before == state()
+        (dest/'review-queues.json').write_text(json.dumps(dict(unbound=unbound,transactions=transactions,
+            payments=payments,invalid=6,unchanged=True,limited_denied=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
+        print('PASS subscription review queues',unbound,transactions,payments)
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
