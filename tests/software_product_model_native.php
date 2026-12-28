@@ -297,6 +297,10 @@ try{
         spmn_refuse($place,'Same-length installer corruption blocks order creation','installer is unavailable');
     }finally{file_put_contents($fullPath,$original);}
     spmn_ok($before===$counts(),'Refused orders leave invoice and payment tables untouched');
+    $monthId=(int)one('SELECT id FROM '.table('catalog_products')." WHERE term='month' AND id IN (".implode(',',array_map('intval',array_values($productIds))).')')['id'];
+    $month=fn(string $domain,string $nonce)=>software_order_place($client,$monthId,1,1,$domain,hash('sha256',$nonce),true,1);
+    $earlierInvoice=$month('www.paid.example.com','earlier monthly offer');
+    $earlierOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$earlierInvoice]);
     $paidInvoice=software_order_place($client,$yearProductId,1,1,'paid.example.com',hash('sha256','native annual normalized paid order'),true,1);
     $paidInvoiceRow=ledger_invoice($paidInvoice);
     $pending=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$paidInvoice]);
@@ -345,6 +349,65 @@ try{
     $paidEntitlement=one('SELECT * FROM '.table('software_entitlements').' WHERE license_id=?',[(int)$paidGrant['id']]);
     $paidRules=json_decode((string)$paidEntitlement['edition_rules'],true,24,JSON_THROW_ON_ERROR);
     $paidSubscription=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$paidInvoice]);
+    $beforeOverlap=$counts();
+    $lifecycle=static function(string $state,?string $closed=null)use($paidInvoice):void{
+        query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=? WHERE invoice_id=?',
+            [$state,$closed,$paidInvoice]);
+    };
+    try{
+        foreach(['active','creating','pending_first_payment','payment_failed','billing_suspended','cancelling','review','cancelled'] as $state){
+            $lifecycle($state);
+            spmn_refuse(fn()=>$month('WWW.PAID.EXAMPLE.COM','overlap '.$state),'Same-site annual to monthly overlap refused for '.$state,'existing subscription');
+            spmn_refuse(fn()=>$verify($earlierOrder),'Earlier alternate invoice cannot bypass '.$state.' billing','existing subscription');
+        }
+        $lifecycle('active');
+        spmn_refuse(fn()=>software_order_place($client,$yearProductId,1,1,'paid.example.com',hash('sha256','new key same plan'),true,1),
+            'Fresh request key cannot duplicate annual billing','existing subscription');
+        spmn_refuse(fn()=>software_payment_review_details($earlierOrder,software_order_policy_snapshot($earlierOrder),
+            ledger_invoice($earlierInvoice)+['active'=>1,'client_id'=>$clientId]),
+            'Unlocked portal preflight detects an alternate billing schedule','existing subscription');
+        $lifecycle('active',gmdate('Y-m-d H:i:s'));
+        spmn_refuse(fn()=>$verify($earlierOrder),'Closure date alone cannot authorize a second billing schedule','existing subscription');
+        $lifecycle('active');
+        spmn_ok(software_order_place($client,$yearProductId,1,1,'paid.example.com',hash('sha256','native annual normalized paid order'),true,1)===$paidInvoice,
+            'Exact original order replay returns its invoice without starting a new subscription');
+        license_register_domain((int)$paidGrant['id'],'alternate.example.com',1);
+        spmn_refuse(fn()=>$month('alternate.example.com','second active domain'),'Active secondary domain cannot start parallel billing','existing subscription');
+        license_deactivate_domain((int)$paidGrant['id'],'alternate.example.com',1);
+        spmn_ok($beforeOverlap===$counts(),'All overlapping reservations leave the prior invoices and billing records intact');
+        $lifecycle('cancelled',gmdate('Y-m-d H:i:s'));
+        spmn_refuse(fn()=>$verify($earlierOrder),'Unbound cancellation cannot authorize a second schedule','existing subscription');
+        query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,gateway_account_sha256=? WHERE invoice_id=?',
+            ['85710123',hash('sha256','synthetic merchant'),$paidInvoice]);
+        $lifecycle('cancelled',gmdate('Y-m-d H:i:s',time()+86400));
+        spmn_refuse(fn()=>$verify($earlierOrder),'Future closure cannot authorize fresh enrollment','existing subscription');
+        $lifecycle('cancelled',gmdate('Y-m-d H:i:s'));
+        spmn_ok((int)$verify($earlierOrder)['id']===$earlierInvoice,'Recorded billing closure permits independent fresh enrollment review');
+    }finally{
+        $lifecycle($paidSubscription['status'],$paidSubscription['billing_closed_at']);
+        query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,gateway_account_sha256=? WHERE invoice_id=?',
+            [$paidSubscription['gateway_subscription_id'],$paidSubscription['gateway_account_sha256'],$paidInvoice]);
+    }
+    $otherInvoice=$month('separate.example.com','independent monthly site');
+    $otherOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$otherInvoice]);
+    spmn_ok((int)$verify($otherOrder)['id']===$otherInvoice,'Another site remains eligible for a monthly plan');
+    if(getenv('CWP_TEST_OVERLAP_BROWSER')==='1'){
+        require_once CWP_CODE_ROOT.'/app/billing/payments.php';
+        $_SERVER['DOCUMENT_ROOT']=CWP_ROOT;
+        save_setting('payments_schema_version','2');
+        save_setting('software_gateway_mode','sandbox');
+        if(file_exists($privateRoot.'/payment-master.key'))throw new RuntimeException('Use empty disposable test storage.');
+        $sealed=payments_seal('sandbox',['api_login_id'=>'synthetic_overlap','transaction_key'=>'1234567890abcdef',
+            'signature_key'=>str_repeat('a',128),'public_client_key'=>'synthetic-public']);
+        query('INSERT INTO '.table('payment_gateways').' (environment,credentials,revision,validation,updated_at) VALUES (?,?,?,?,?)',
+            ['sandbox',$sealed,1,'authenticated',gmdate('Y-m-d H:i:s')]);
+        $beforeHttp=$counts();
+        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix],
+            [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
+        if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
+        spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,
+            'Installed portal blocks overlapping billing, preserves the separate site and creates no invoice');
+    }
     $paidAsset=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$fullAsset]);
     spmn_ok((int)$paidReplay['id']===(int)$paidGrant['id']&&(int)$paidEntitlement['invoice_id']===$paidInvoice
         &&$paidRules['max_activations']===3&&(int)$paidEntitlement['max_activations']===3

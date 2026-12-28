@@ -196,6 +196,7 @@ function software_portal_render(?array $client,string $error=''):never{
                     one('SELECT status,client_id,amount_cents FROM '.table('software_charges').' WHERE invoice_id=?',[$order['invoice_id']]);
                 $retryable=!$recurring&&$prior&&in_array($prior['status'],['declined','sandbox_test'],true);
                 require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
+                $overlap=false;
                 $consistent=!$prior||((int)$prior['client_id']===$clientId&&(int)$prior['amount_cents']===(int)$order['amount_cents']);
                 if($consistent&&(!$prior||$retryable)){
                     try{
@@ -203,9 +204,13 @@ function software_portal_render(?array $client,string $error=''):never{
                             'id'=>$order['invoice_id'],'client_id'=>$clientId,'active'=>$order['owner_active'],
                             'currency'=>$order['invoice_currency'],'amount_cents'=>$order['amount_cents'],'title'=>$order['invoice_title'],
                         ]);
+                    }catch(SoftwareSubscriptionOverlap){
+                        $overlap=true;
                     }catch(JsonException|RuntimeException){$consistent=false;}
                 }
-                if(!$consistent){
+                if($overlap){
+                    echo '<p class="notice warning">Enrollment paused. Ask billing to review the existing subscription for this software and domain before paying.</p>';
+                }elseif(!$consistent){
                     echo '<p class="notice warning">Checkout paused. Ask billing to verify this invoice against your original software order before paying.</p>';
                 }elseif($prior&&!$retryable){
                     echo '<p class="notice info">Payment status: '.esc($prior['status']).'. Contact billing before attempting another charge.</p>';
@@ -249,6 +254,7 @@ function software_portal_render(?array $client,string $error=''):never{
             echo '<input type="hidden" name="request_key" value="'.bin2hex(random_bytes(32)).'">';
             echo '<label>Installation domain<input name="domain" maxlength="253" required placeholder="example.com"></label>';
             echo '<label>Licenses<input name="quantity" type="number" min="1" max="25" value="1" required></label>';
+            if($offer['term']!=='once')echo '<p class="hint">Already subscribed on this site? Ask billing for a plan change before ordering another term.</p>';
             if($offer['term']!=='once')echo '<label><input name="subscribe" type="checkbox" value="1" required> I authorize the '.esc($offer['term']).' subscription and understand recurring charges and cancellation terms.</label>';
             echo '<button class="btn gold" type="submit">Create invoice</button></form></article>';
         }

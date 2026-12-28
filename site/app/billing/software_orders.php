@@ -43,6 +43,39 @@ function software_order_edition_eligible(array $rules,array $policy,array $produ
         &&$rules['update_months']===$policy['update_months'];
 }
 
+final class SoftwareSubscriptionOverlap extends RuntimeException {}
+
+/**
+ * A second invoice must not start another billing schedule for the same site.
+ * Both order creation and enrollment already hold the primary customer's row
+ * through commit. Re-read subscription state with locks at those boundaries.
+ */
+function software_order_check_subscription(int $clientId,int $groupId,string $domain,int $invoiceId,bool $lock):void{
+    if($lock&&!db()->inTransaction())throw new LogicException('Subscription admission requires a transaction.');
+    $site=SoftwareLicensePolicy::domain($domain);
+    $alias='www.'.$site;
+    $rows=all('SELECT o.snapshot,e.group_id,s.status,s.client_id,s.billing_closed_at,s.created_at,'.
+        's.gateway_subscription_id,s.gateway_account_sha256,UTC_TIMESTAMP(6) AS checked_at FROM '.table('software_orders').' o '.
+        'JOIN '.table('software_subscriptions').' s ON s.invoice_id=o.invoice_id '.
+        'LEFT JOIN '.table('software_product_offers').' f ON f.product_id=o.product_id '.
+        'LEFT JOIN '.table('software_product_editions').' e ON e.id=f.edition_id '.
+        'LEFT JOIN '.table('software_entitlements').' t ON t.invoice_id=o.invoice_id '.
+        'LEFT JOIN '.table('license_domains').' d ON d.license_id=t.license_id AND d.is_active=1 AND d.domain IN (?,?) '.
+        'WHERE o.client_id=? AND o.invoice_id<>? AND (o.domain IN (?,?) OR d.id IS NOT NULL)'.
+        ($lock?' FOR UPDATE':''),[$site,$alias,$clientId,$invoiceId,$site,$alias]);
+    foreach($rows as $row){
+        // Keep the original group binding even if a catalog mapping changes.
+        $prior=json_decode($row['snapshot'],true,24,JSON_THROW_ON_ERROR);
+        if((int)$row['group_id']!==$groupId&&(int)($prior['software_package']['group_id']??0)!==$groupId)continue;
+        if((int)$row['client_id']===$clientId&&$row['status']==='cancelled'
+            &&$row['billing_closed_at']!==null&&$row['billing_closed_at']>=$row['created_at']
+            &&$row['billing_closed_at']<=$row['checked_at']
+            &&preg_match('/^[0-9]{1,25}$/D',(string)$row['gateway_subscription_id'])
+            &&preg_match('/^[a-f0-9]{64}$/D',(string)$row['gateway_account_sha256']))continue;
+        throw new SoftwareSubscriptionOverlap('Review the existing subscription for this software and domain with billing before enrolling again.');
+    }
+}
+
 function software_order_offer(array $product):bool {
     $legacySku=preg_match('/^(SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)($product['sku']??''))===1;
     if(!(($product['family']??'')==='software'||$legacySku)
@@ -110,6 +143,9 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
                 throw new RuntimeException('Review the software edition and licensing policy before ordering.');
             }
             $quote['software_package']=software_order_package($quote,true);
+            if($quote['term']!=='once'){
+                software_order_check_subscription($clientId,$quote['software_package']['group_id'],$domain,0,true);
+            }
         }
         if($policyRevision!==null&&(int)$policy['revision']!==$policyRevision){
             throw new RuntimeException('This software licensing policy changed. Reload and review the current entitlement terms.');
