@@ -107,7 +107,7 @@ function software_portal_render(?array $client,string $error=''):never{
         $canSoftwareDownloads=!$review&&contact_can('downloads');
         $summary=array_diff_key($history,array_flip(['sw_release_for','sw_release_before']));
         $selected=null;
-        [$licenses,$licenseLinks]=software_portal_history_page('SELECT l.*,l.id AS cursor_id,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
+        [$licenses,$licenseLinks]=software_portal_history_page('SELECT l.*,l.id AS cursor_id,e.invoice_id AS grant_invoice,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
             .'s.status AS billing_status,s.billing_access_hold FROM '.table('website_licenses').' l '
             .'JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
             .'LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=e.invoice_id AND s.client_id=l.customer_id '
@@ -126,10 +126,17 @@ function software_portal_render(?array $client,string $error=''):never{
             $canManageInstallations=!$review&&$lifecycle['state']==='active'&&!$expired;
             echo '<article class="workspace-card"><h3>'.esc($lic['product_id']).'</h3>';
             echo '<p>'.esc(ucfirst($lic['license_type'])).' · '.esc($status).'</p>';
+            if($lic['license_type']===SoftwareLicensePolicy::TEMPORARY&&$lic['expires_at']!==null){
+                if($lic['grant_invoice']===null){
+                    echo '<p>Owner-issued license. This grant does not enroll you in automatic renewal.</p>';
+                }elseif($lic['billing_status']!==null){
+                    echo '<p>Paid through '.esc($lic['expires_at']).' UTC. See order #'.(int)$lic['grant_invoice'].' for billing status.</p>';
+                }
+            }
             if($billingHold)echo '<p class="notice info">Software access is suspended until a verified subscription payment clears.</p>';
             echo '<p>Licensed to: '.esc($lic['licensee']).'</p>';
             echo '<p>Key: <code>'.esc($lic['license_key']).'</code></p>';
-            if($lic['expires_at']!==null)echo '<p>Expires '.esc($lic['expires_at']).' UTC</p>';
+            if($lic['expires_at']!==null&&($lic['license_type']!==SoftwareLicensePolicy::TEMPORARY||$lic['billing_status']===null))echo '<p>Expires '.esc($lic['expires_at']).' UTC</p>';
             if($lic['license_type']==='trial'&&$lic['expires_at']!==null&&!$expired){
                 $remaining=max(0,(int)ceil((strtotime($lic['expires_at'].' UTC')-time())/86400));
                 echo '<p>Trial: '.$remaining.' day'.($remaining===1?'':'s').' remaining</p>';

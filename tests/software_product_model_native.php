@@ -439,6 +439,50 @@ try{
     $otherInvoice=$month('separate.example.com','independent monthly site');
     $otherOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$otherInvoice]);
     spmn_ok((int)$verify($otherOrder)['id']===$otherInvoice,'Another site remains eligible for a monthly plan');
+    // A manual paid-through grant has no gateway schedule. A first settled
+    // purchase on that exact SKU and site must retain its unused calendar time.
+    $conversionDates=[];
+    $leap=(int)gmdate('Y')+1;
+    while(!checkdate(2,29,$leap))$leap++;
+    $monthSku=one('SELECT sku FROM '.table('catalog_products').' WHERE id=?',[$monthId])['sku'];
+    foreach([[$monthId,$monthSku,1,$leap.'-01-31',$leap.'-02-29'],
+             [$yearProductId,$yearSku,12,$leap.'-02-29',($leap+1).'-02-28']] as [$productId,$sku,$months,$until,$expected]){
+        $site='manual-'.$months.'.example.com';
+        $until.=' 18:40:22';$expected.=' 18:40:22';
+        $conversionDates[]=$expected;
+        $subscriptions=static fn()=>(int)query('SELECT COUNT(*) FROM '.table('software_subscriptions'))->fetchColumn();
+        $initial=$subscriptions();
+        $manual=spmn_transaction(fn()=>software_grant_create($clientId,$sku,SoftwareLicensePolicy::TEMPORARY,
+            'Normalized Customer',$site,$until,1));
+        $fetch=static fn()=>one('SELECT l.license_key,e.* FROM '.table('software_entitlements').' e JOIN '.
+            table('website_licenses').' l ON l.id=e.license_id WHERE e.license_id=?',[$manual['id']]);
+        $prior=$fetch();
+        spmn_ok($prior['invoice_id']===null&&$prior['unit_number']===null&&$prior['expires_at']===$until
+            &&$subscriptions()===$initial,'Manual '.$months.' month grant is finite and creates no subscription');
+        $purchase=software_order_place($client,$productId,1,1,$site,hash('sha256','manual conversion '.$site),true,1);
+        spmn_refuse(fn()=>software_fulfill_paid_order($purchase),'Unpaid conversion refuses '.$months.' month order','verified full payment');
+        spmn_ok($fetch()===$prior&&$subscriptions()===$initial,'Unpaid order preserves manual '.$months.' month grant');
+        $receipt=ledger_invoice($purchase);
+        spmn_transaction(function()use($receipt,$purchase,$months){
+            ledger_insert($receipt,0,'gateway',(int)$receipt['amount_cents'],'authorize_net',
+                'Synthetic verified manual conversion '.$months,gmdate('Y-m-d'));
+            query('UPDATE '.table('studio_invoices').' SET status=?,paid_at=? WHERE id=?',['paid',gmdate('Y-m-d H:i:s'),$purchase]);
+        });
+        $converted=software_fulfill_paid_order($purchase);
+        $after=$fetch();
+        spmn_ok((int)$converted['id']===(int)$manual['id']&&$after['license_key']===$prior['license_key']
+            &&$after['expires_at']===$expected&&$after['updates_until']===$expected
+            &&(int)$after['invoice_id']===$purchase&&(int)$after['unit_number']===1
+            &&$after['created_at']===$prior['created_at']&&$after['issued_by']===$prior['issued_by'],
+            'Paid '.$months.' month conversion retains key and unused time with calendar clamping');
+        $again=software_fulfill_paid_order($purchase);
+        $schedule=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$purchase]);
+        spmn_ok((int)$again['id']===(int)$manual['id']&&$fetch()===$after&&$subscriptions()===$initial+1
+            &&(int)$schedule['interval_months']===$months&&$schedule['gateway_subscription_id']===null
+            &&$schedule['status']==='awaiting_gateway_setup',
+            'Replayed '.$months.' month conversion adds no second term or gateway enrollment');
+    }
+
     if(getenv('CWP_TEST_OVERLAP_BROWSER')==='1'){
         require_once CWP_CODE_ROOT.'/app/billing/payments.php';
         $_SERVER['DOCUMENT_ROOT']=CWP_ROOT;
@@ -478,7 +522,9 @@ try{
             all('SELECT * FROM '.table('software_subscription_receipts').' ORDER BY id')];
         $originalHistory=$historyState();
         $beforeHttp=$counts();
-        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix],
+        spmn_transaction(fn()=>software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TEMPORARY,
+            'Normalized Customer','nonrenewing.example.com',gmdate('Y-m-d H:i:s',time()+86400*7),1));
+        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,...$conversionDates],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
         spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,
