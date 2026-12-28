@@ -76,11 +76,12 @@ function software_subscription_settle(array $details,string $transactionId,strin
             $invoiceId=(int)$i['id'];
         }else{
             // Verify the first settlement without treating later review activity as a new purchase.
-            if(!$history||(int)$history['invoice_id']!==$invoice
-                ||!one('SELECT id FROM '.table('invoice_payments').' WHERE invoice_id=? AND external_hash=? AND kind=? AND method=?'.
+            $payment=$history&&(int)$history['invoice_id']===$invoice
+                ?one('SELECT invoice_hash FROM '.table('invoice_payments').' WHERE invoice_id=? AND external_hash=? AND kind=? AND method=?'.
                     ' AND client_id=? AND job_id=? AND amount_cents=? AND currency=? FOR UPDATE',
                     [$invoice,hash('sha256','authorize-net|'.$history['gateway_transaction_id']),'gateway','authorize_net',
-                     $sub['client_id'],$original['job_id'],$sub['amount_cents'],'USD'])){
+                     $sub['client_id'],$original['job_id'],$sub['amount_cents'],'USD']):null;
+            if(!$payment||!hash_equals((string)$payment['invoice_hash'],ledger_invoice_hash($original))){
                 throw new RuntimeException('Renewal cannot verify the original gateway receipt.');
             }
             $grants=all('SELECT e.license_id,e.unit_number,e.license_type,e.expires_at,e.updates_until,l.customer_id,l.product_id,l.is_active,l.is_master'.

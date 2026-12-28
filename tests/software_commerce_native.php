@@ -1572,6 +1572,15 @@ try{
     $GLOBALS['swa_provider'][$holdAccount]['id']='423456781';
     swdenied($verifyOriginal,'Conflicting subscription response ID prevents verification');
     unset($GLOBALS['swa_provider'][$holdAccount]['id']);
+    $savedRequest=one('SELECT request_hash FROM '.table('software_orders').' WHERE invoice_id=?',[$reconcileMonthly])['request_hash'];
+    try{
+        query('UPDATE '.table('software_orders').' SET request_hash=? WHERE invoice_id=?',[str_repeat('0',64),$reconcileMonthly]);
+        $prior=$renewalState();
+        swdenied($verifyOriginal,'Changed original order prevents merchant recovery');
+        swok(!db()->inTransaction()&&$prior===$renewalState(),'Refused merchant recovery leaves purchase and merchant unchanged');
+    }finally{
+        query('UPDATE '.table('software_orders').' SET request_hash=? WHERE invoice_id=?',[$savedRequest,$reconcileMonthly]);
+    }
     $GLOBALS['swa_after_reservation']=static function():void{$GLOBALS['swa_account_override']=['mode'=>'production','login'=>'changed'];};
     swdenied($verifyOriginal,'Merchant drift during original receipt lookup prevents linking');
     unset($GLOBALS['swa_account_override']);
@@ -1600,6 +1609,8 @@ try{
         ['software_orders','quantity','invoice_id',$reconcileMonthly,2],
         ['software_orders','request_hash','invoice_id',$reconcileMonthly,str_repeat('0',64)],
         ['software_subscription_receipts','gateway_transaction_id','subscription_invoice_id',$reconcileMonthly,'650009088'],
+        ['studio_invoices','instructions','id',$reconcileMonthly,'Changed after first settlement'],
+        ['invoice_payments','invoice_hash','invoice_id',$reconcileMonthly,str_repeat('0',64)],
     ] as [$target,$field,$keyField,$keyValue,$changed]){
         $where=' WHERE '.$keyField.'=?';
         $saved=one('SELECT '.$field.' FROM '.table($target).$where,[$keyValue])[$field];

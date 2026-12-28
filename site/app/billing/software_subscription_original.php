@@ -27,6 +27,7 @@ function software_subscription_original_receipt(int $invoice,string $sid,string 
         ||software_subscription_has_review($invoice)){
         throw new \AdminCorrectiveException('The original subscription, paid invoice and unreversed gateway receipt must agree.');
     }
+    software_payment_saved_quote($order,software_order_policy_snapshot($order),$i);
     return compact('sub','order','i','receipt','entries');
 }
 
