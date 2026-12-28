@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 def run_browser(env, browser):
     check, fixture, qa = env['check'], env['fixture'], env['QA']
     seed = env['seed']; site = env['BASE'] + '/hosting-purchase'
-    portal = site + '/portal/index.php'; providers = site + '/admin/index.php?view=provider-settings'
+    portal = site + '/portal/index.php'; providers = site + '/admin/index.php?view=provider-settings&section=services'
     agreement = site + '/admin/index.php?view=service-agreement&record=' + seed['agreement']
     owner_password = 'Synthetic joined hosting owner'; client_password = 'Synthetic joined hosting client'
     contexts = []; errors = []; blocked = []; captures = []
