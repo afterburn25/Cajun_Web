@@ -19,7 +19,7 @@ if(!provider_vps_ready()): ?>
 <p>Save a 20i connection to refresh VPS inventory.</p>
 <?php else:
 foreach([[InventoryRead::VPS_LIST,'list','VPS'],[InventoryRead::MANAGED_VPS_LIST,'managed','Managed VPS']] as [$vpsOperation,$vpsAction,$vpsLabel]):
-    [$vpsLatest,$vpsSaved,$vpsIds,$vpsMatches]=provider_vps_view($profileId,$vpsOperation); ?>
+    [$vpsLatest,$vpsSaved,$vpsIds,$vpsMatches]=provider_vps_view($profileId,$vpsOperation,$vpsComparison); ?>
 <h3><?=esc($vpsLabel)?></h3>
 <?php if($vpsLatest):
     $vpsReason=match($vpsLatest['reason']??''){
@@ -41,6 +41,21 @@ foreach([[InventoryRead::VPS_LIST,'list','VPS'],[InventoryRead::MANAGED_VPS_LIST
 <details><summary>View <?=count($vpsIds)?> observed IDs</summary>
 <p style="overflow-wrap:anywhere"><?=esc(implode(', ',$vpsIds))?></p></details>
 <?php else: ?><p>No IDs were validated in this response.</p><?php endif; ?>
+<?php if($vpsComparison!==null): ?>
+<div data-vps-comparison="<?=esc($vpsAction)?>">
+<h4>Changes between saved lists</h4>
+<p>Compared with <?=esc($vpsComparison['previous_at'])?> UTC on the same account revision.
+IDs in both lists: <?=(int)$vpsComparison['both']?>.</p>
+<?php if($vpsComparison['partial']): ?>
+<p>At least one list was partial. Earlier entries skipped: <?=(int)$vpsComparison['previous_skipped']?>.</p>
+<?php endif; ?>
+<?php foreach(['later_only'=>'Only in the later list','earlier_only'=>'Only in the earlier list'] as $side=>$heading): ?>
+<p style="overflow-wrap:anywhere;max-height:12rem;overflow:auto"<?=$vpsComparison[$side]&&count($vpsComparison[$side])>20?' tabindex="0"':''?>><strong><?=esc($heading)?> (<?=count($vpsComparison[$side])?>)</strong><br>
+<?=esc($vpsComparison[$side]?implode(', ',$vpsComparison[$side]):'None')?></p>
+<?php endforeach; ?>
+<p>Check the provider account before acting. These differences do not prove creation or deletion.</p>
+</div>
+<?php endif; ?>
 <?php else: ?><p>No saved list.</p><?php endif; ?>
 <?php if((int)$record['enabled']===1&&$record['has_credentials']): ?>
 <form method="post">

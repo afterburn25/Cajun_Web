@@ -68,6 +68,14 @@ with tempfile.TemporaryDirectory(prefix='vps-browser-') as tmp:
             text=panel.inner_text()
             for term in ('317, 678','317, 901','Skipped 2','20i refused access','Historical list'):
                 assert term in text,term
+            comparison=panel.locator('[data-vps-comparison="managed"]')
+            assert comparison.count()==1 and panel.locator('[data-vps-comparison="list"]').count()==0
+            assert all(label in comparison.inner_text() for label in (
+                'IDs in both lists: 1','Earlier entries skipped: 1','Only in the later list (1)',
+                'Only in the earlier list (1)','do not prove creation or deletion'))
+            assert comparison.locator('p').filter(has_text='Only in the later').inner_text().strip().endswith('317')
+            assert comparison.locator('p').filter(has_text='Only in the earlier').inner_text().strip().endswith('724')
+            assert comparison.locator('a,form,button,input').count()==0
             assert 'never-save' not in page.content() and 'SYNTHETIC_' not in page.content()
             for action in ['list','managed']:
                 assert panel.locator(f'form:has(input[value="provider_inventory_vps_{action}"])').count()==1
@@ -82,6 +90,7 @@ with tempfile.TemporaryDirectory(prefix='vps-browser-') as tmp:
                 for details in panel.locator('details').all():
                     if not details.evaluate('(el)=>el.open'):
                         details.locator('summary').click()
+                assert comparison.evaluate('(el)=>el.scrollWidth<=el.clientWidth+1')
                 for button in panel.locator('button').all():
                     button.evaluate("(el)=>el.scrollIntoView({block:'center',behavior:'instant'})")
                     button.click(trial=True)
@@ -99,6 +108,7 @@ with tempfile.TemporaryDirectory(prefix='vps-browser-') as tmp:
             limited=login(2)
             assert limited.goto(url).status in (200,403)
             assert not limited.locator('#vps-inventory').count() and '317, 901' not in limited.content()
+            assert 'Only in the earlier list' not in limited.content()
             browser.close()
         assert snapshot()==before
         (dest/'vps-browser.json').write_text(json.dumps(dict(upload=hashlib.sha256(archive.read_bytes()).hexdigest(),
