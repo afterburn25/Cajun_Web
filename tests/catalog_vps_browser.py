@@ -92,6 +92,25 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             review=json.loads(before[0]['snapshot'])['vps_observation']
             assert review==dict(date='2025-04-01',access='listed',remaining=0,funding='credit')
             assert field('vps_review').input_value()=='keep'
+            # Simulate a partially restored catalog row while the editor is open.
+            saved_ref=json.loads(before[0]['snapshot'])['provider_ref']
+            def set_reference(value):
+             sql("query('UPDATE '.table('catalog_products').' SET provider_ref=? WHERE sku=?',["+
+                 json.dumps(value)+",'VPS-TEST-A']);")
+            assert saved_ref!='fixture-mismatch'
+            try:
+             set_reference('fixture-mismatch')
+             assert submit(form)==200 and data()==before
+             assert p.goto(stale).status==200
+             assert 'This VPS offer could not be verified' in p.locator('#product-editor').inner_text()
+             assert field('vps_review').count()==0
+             assert panel.locator('[data-vps-observation]').inner_text()=='Observation unavailable'
+             assert 'Servers remaining' not in panel.inner_text()
+            finally:
+             set_reference(saved_ref)
+            assert p.reload().status==200 and data()==before
+            assert field('vps_review').input_value()=='keep'
+            assert 'Servers remaining: 0' in panel.inner_text()
             field('vps_ram').fill('16')
             assert submit(form)==200 and data()==before
             assert 'clear or replace' in p.locator('body').inner_text().lower()
@@ -158,7 +177,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             print('PASS comparison and management change, no invoice')
             print('PASS two draft records, three revisions, two denied invalid submissions, stale form denied, no invoice')
             b.close()
-            evidence=dict(upload=hashlib.sha256(archive.read_bytes()).hexdigest(),fixture=rows,comparison=expanded,after_change=data(),
+            evidence=dict(revision_mismatch_blocked=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest(),fixture=rows,comparison=expanded,after_change=data(),
                           denied=['stale','cores','published','observation-mismatch'],invoices=0,
                           scope='Disposable catalog estimates only. No provider requests.')
             (dest/(tag+'-browser.json')).write_text(json.dumps(evidence,indent=2))

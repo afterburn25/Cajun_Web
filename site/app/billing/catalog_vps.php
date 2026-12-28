@@ -120,22 +120,37 @@ function catalog_vps_record_observation(array $input,?array $old,array $data,arr
     return $data;
 }
 
+/** Match both the displayed offer and the current database row to the recorded revision. */
+function catalog_vps_offer_matches(array $snapshot,array $product):bool {
+    foreach(['sku','family','title','status','term','currency','provider_ref','summary','features','terms'] as $field){
+        if(!is_string($snapshot[$field]??null)||$snapshot[$field]!==($product[$field]??null))return false;
+    }
+    foreach(['amount_cents','cost_cents','setup_cents','sort_order'] as $field){
+        if(!array_key_exists($field,$snapshot)||!array_key_exists($field,$product))return false;
+        $saved=$snapshot[$field];$current=$product[$field];
+        if($saved===null){
+            if($current!==null||!in_array($field,['amount_cents','cost_cents'],true))return false;
+        }elseif(!is_int($saved)||($current!==$saved&&$current!==(string)$saved))return false;
+    }
+    return true;
+}
+
 /** One bounded read for a filtered page. Never associate resources with a newer price. */
 function catalog_vps_read(array $products,?array &$observations=null):array {
     $observations=[];
     $expected=[];
-    foreach($products as $row)if($row['family']==='vps')$expected[(int)$row['id']]=(int)$row['revision'];
+    foreach($products as $row)if($row['family']==='vps')$expected[(int)$row['id']]=$row;
     if(!$expected)return [];
     if(count($expected)>50)throw new LogicException('Too many VPS products on one page.');
     $result=[];
     $marks=implode(',',array_fill(0,count($expected),'?'));
-    foreach(all('SELECT r.product_id,r.revision,r.snapshot FROM '.table('catalog_revisions').' r JOIN '.table('catalog_products').
+    foreach(all('SELECT p.*,r.snapshot FROM '.table('catalog_revisions').' r JOIN '.table('catalog_products').
         " p ON p.id=r.product_id AND p.revision=r.revision WHERE p.family='vps' AND p.id IN (".$marks.')',array_keys($expected)) as $row){
-        $id=(int)$row['product_id'];
-        if(($expected[$id]??null)!==(int)$row['revision'])continue;
+        $id=(int)$row['id'];
+        if(!isset($expected[$id])||(int)$expected[$id]['revision']!==(int)$row['revision'])continue;
         try{
             $snapshot=json_decode($row['snapshot'],true,32,JSON_THROW_ON_ERROR);
-            if(is_array($snapshot)&&($snapshot['family']??null)==='vps'){
+            if(is_array($snapshot)&&catalog_vps_offer_matches($snapshot,$row)&&catalog_vps_offer_matches($snapshot,$expected[$id])){
                 $spec=catalog_vps_snapshot($snapshot);
                 $observations[$id]=catalog_vps_saved_observation($snapshot);
                 $result[$id]=$spec;
