@@ -34,6 +34,52 @@ try{
     cat_deny('Unsupported currency denied',fn()=>catalog_save(0,0,array_replace($data,['currency'=>'EUR'])));
     cat_deny('Unconfigured publication denied',fn()=>catalog_save(0,0,array_replace($data,['sku'=>'NO-PRICE','status'=>'published','amount'=>''])));
     cat_deny('Unverified hosting publication denied',fn()=>catalog_save(0,0,array_replace($data,['sku'=>'HOST','status'=>'published','family'=>'hosting'])));
+    $vps=array_replace($data,['sku'=>'VPS-PRIVATE','family'=>'vps','term'=>'month','amount'=>'','cost'=>'','setup'=>'0.00']);
+    $vpsId=catalog_save(0,0,$vps);
+    $plan=static fn()=>one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$vpsId]);
+    $revision=static fn($n)=>json_decode(one('SELECT snapshot FROM '.table('catalog_revisions').' WHERE product_id=? AND revision=?',[$vpsId,$n])['snapshot'],true,32,JSON_THROW_ON_ERROR);
+    $empty=array_fill_keys(['cores','ram','disk','region','image','transfer','management'],null);
+    cat_ok('Blank VPS estimates and legacy missing specifications remain unknown',
+        $plan()['amount_cents']===null&&$plan()['cost_cents']===null&&catalog_vps_snapshot([])===$empty
+        &&catalog_vps_read([$plan()])===[$vpsId=>$empty]);
+    $configured=$vps+['vps_edit'=>'2','vps_transfer'=>'2000','vps_management'=>'managed','vps_cores'=>'2','vps_ram'=>'8','vps_disk'=>'80','vps_region'=>'Test West','vps_image'=>'Linux <test>'];
+    $original=$plan();
+    catalog_save($vpsId,1,$configured);
+    $spec=['cores'=>2,'ram'=>8,'disk'=>80,'region'=>'Test West','image'=>'Linux <test>','transfer'=>2000,'management'=>'managed'];
+    $legacy=array_slice($spec,0,5,true);
+    cat_ok('Read pre-update revision with no invented capacity',catalog_vps_snapshot(['vps_resources'=>$legacy])===$legacy+['transfer'=>null,'management'=>null]);
+    cat_deny('Incomplete extended revision rejected',fn()=>catalog_vps_snapshot(['vps_resources'=>$legacy+['transfer'=>2000]]));
+    $oldForm=['vps_edit'=>'1','vps_cores'=>'4','vps_ram'=>'8','vps_disk'=>'80','vps_region'=>'Test West','vps_image'=>'Linux <test>'];
+    cat_ok('Old editor retains transfer and management',catalog_vps_revision($oldForm,$plan(),$vps)['vps_resources']===array_replace($spec,['cores'=>4]));
+    $basePlan=array_replace($plan(),['amount_cents'=>2500]);
+    $nextPlan=array_replace($basePlan,['id'=>$vpsId+1,'amount_cents'=>4000,'sku'=>'VPS-LARGER']);
+    $more=array_replace($spec,['cores'=>4,'transfer'=>3000]);
+    $options=fn($next,$to)=>catalog_vps_upgrades($basePlan,[$basePlan,$next],[$vpsId=>$spec,$vpsId+1=>$to]);
+    $path=$options($nextPlan,$more);
+    cat_ok('Larger draft compares exact changes and price',count($path)===1&&$path[0]['difference']===1500&&$path[0]['gains']===['cores'=>2,'transfer'=>1000]);
+    cat_ok('Unknown upgrade price stays unknown',$options(array_replace($nextPlan,['amount_cents'=>null]),$more)[0]['difference']===null);
+    cat_ok('Equal capacities do not suggest a move',$options($nextPlan,$spec)===[]);
+    foreach(['region'=>'East','image'=>'Other','management'=>'self','transfer'=>1999,'cores'=>1,'ram'=>7,'disk'=>79] as $key=>$value){
+        cat_ok('Exclude incompatible or smaller '.$key,$options($nextPlan,array_replace($more,[$key=>$value]))===[]);
+        cat_ok('Exclude unknown '.$key,$options($nextPlan,array_replace($more,[$key=>null]))===[]);
+    }
+    foreach(['term'=>'year','family'=>'hosting','status'=>'retired','currency'=>'EUR'] as $key=>$value)
+        cat_ok('Exclude unmatched '.$key,$options(array_replace($nextPlan,[$key=>$value]),$more)===[]);
+    cat_ok('Exact revision holds private VPS resources without changing feature text',
+        catalog_vps_read([$original])===[]&&catalog_vps_read([$plan()])===[$vpsId=>$spec]&&$plan()['features']===$data['features']
+        &&$revision(1)['vps_resources']===$empty&&$revision(2)['vps_resources']===$spec);
+    foreach([['vps_cores'=>'0'],['vps_ram'=>'513'],['vps_disk'=>'8193'],['vps_cores'=>'1e2'],['vps_region'=>[]],['vps_transfer'=>'-1'],['vps_transfer'=>'1000000000'],['vps_management'=>'other'],
+             ['vps_image'=>"Line\nbreak"],['status'=>'published'],['family'=>'web-design']] as $pos=>$invalid){
+        cat_deny('VPS rejects invalid edit '.$pos,fn()=>catalog_save($vpsId,2,array_replace($configured,$invalid)));
+    }
+    cat_deny('Stale VPS editor cannot overwrite resources',fn()=>catalog_save($vpsId,1,$vps));
+    cat_deny('Configured VPS draft cannot be invoiced',fn()=>catalog_issue(1,$vpsId,2,1,'Test only',str_repeat('8',64)));
+    cat_ok('Refusals preserve the current VPS revision without invoices or online sales',
+        (int)$plan()['revision']===2&&$revision(2)['vps_resources']===$spec&&catalog_public()===[]
+        &&!one('SELECT id FROM '.table('studio_invoices').' LIMIT 1'));
+    catalog_save($vpsId,2,array_replace($vps,['status'=>'retired']));
+    cat_ok('Retirement without a resource form preserves VPS planning history',
+        $revision(3)['vps_resources']===$spec&&$revision(2)['vps_resources']===$spec);
     $id=catalog_save($id,1,array_replace($data,['status'=>'published']));$public=catalog_public();
     cat_ok('Configured price appears in public projection',count($public)===1&&(int)$public[0]['amount_cents']===12510);
     cat_ok('Public projection excludes internal cost and provider reference',!array_key_exists('cost_cents',$public[0])&&!str_contains(json_encode($public),'private-provider-identifier'));
