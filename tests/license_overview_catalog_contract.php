@@ -51,9 +51,9 @@ function all(string $sql,array $args=[]):array{
         ['id'=>51,'group_id'=>41,'name'=>'Starter','status'=>'retired','revision'=>1],
     ];
     if(str_contains($sql,'fixture_software_product_offers'))return [
-        ['id'=>63,'edition_id'=>52,'billing_term'=>'once','enabled'=>1,'trial_days'=>0,'sku'=>'SECRET-ONCE','family'=>'software','catalog_term'=>'once','catalog_status'=>'published','currency'=>'USD','amount_cents'=>19900,'product_revision'=>1],
-        ['id'=>62,'edition_id'=>52,'billing_term'=>'month','enabled'=>1,'trial_days'=>14,'sku'=>'SECRET-MONTH','family'=>'software','catalog_term'=>'month','catalog_status'=>'published','currency'=>'USD','amount_cents'=>1900,'product_revision'=>1],
-        ['id'=>61,'edition_id'=>52,'billing_term'=>'year','enabled'=>1,'trial_days'=>30,'sku'=>'SECRET-YEAR','family'=>'software','catalog_term'=>'year','catalog_status'=>'draft','currency'=>'USD','amount_cents'=>19000,'product_revision'=>1],
+        ['id'=>63,'edition_id'=>52,'billing_term'=>'once','enabled'=>1,'trial_days'=>0,'sku'=>'SECRET-ONCE','family'=>'software','catalog_term'=>'once','catalog_status'=>'published','currency'=>'USD','amount_cents'=>19900,'setup_cents'=>550,'product_revision'=>1],
+        ['id'=>62,'edition_id'=>52,'billing_term'=>'month','enabled'=>1,'trial_days'=>14,'sku'=>'SECRET-MONTH','family'=>'software','catalog_term'=>'month','catalog_status'=>'published','currency'=>'USD','amount_cents'=>1900,'setup_cents'=>0,'product_revision'=>1],
+        ['id'=>61,'edition_id'=>52,'billing_term'=>'year','enabled'=>1,'trial_days'=>30,'sku'=>'SECRET-YEAR','family'=>'software','catalog_term'=>'year','catalog_status'=>'draft','currency'=>'USD','amount_cents'=>19000,'setup_cents'=>125,'product_revision'=>1],
     ];
     throw new RuntimeException('Unexpected query: '.$sql);
 }
@@ -76,7 +76,20 @@ contract_assert(!str_contains($serialized,'SECRET-'),'Internal SKUs never leave 
 contract_assert(!preg_match('/"(?:id|group_id|edition_id)"\s*:/',$serialized),'Internal identifiers never leave the summary reader.');
 contract_assert(($summary['groups'][0]['editions'][0]['offers'][2]['billing_term']??null)==='year','Annual offerings are retained generically.');
 
-function software_product_model_admin_summary():array{global $summary;return $summary;}
+$contractQueries=[];
+contract_software_product_model_admin_summary('50%_off',2);
+contract_assert(count($contractQueries)===3&&$contractQueries[0]['args']===['50%_off','50%_off']
+    &&str_contains($contractQueries[0]['sql'],'LOCATE(?,g.name)')
+    &&str_contains($contractQueries[0]['sql'],'LOCATE(?,e.name)')
+    &&str_contains($contractQueries[0]['sql'],'LIMIT 101 OFFSET 100'),'Bind literal search and retain the bounded page size.');
+$contractQueries=[];
+foreach([['',0],['',42949674],[str_repeat('x',121),1]] as [$name,$page]){
+    try{contract_software_product_model_admin_summary($name,$page);throw new RuntimeException('Invalid filter accepted.');}
+    catch(InvalidArgumentException){}
+}
+contract_assert(!$contractQueries,'Invalid filters never run catalog queries.');
+
+function software_product_model_admin_summary(string $search='',int $page=1):array{global $summary;return $summary;}
 function catalog_ready():bool{return true;}
 function esc(string $value):string{return htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function admin_url(string $view,array $query=[]):string{return '/admin.php?'.http_build_query(['view'=>$view]+$query);}
@@ -97,6 +110,8 @@ contract_assert(str_contains($html,'Generic Suite &lt;One&gt;')&&!str_contains($
 contract_assert(str_contains($html,'One-time · $199.00'),'One-time stored pricing is shown.');
 contract_assert(str_contains($html,'Monthly · $19.00 / month · 14-day trial'),'Monthly stored pricing and trial are shown.');
 contract_assert(str_contains($html,'Annual · $190.00 / year · Draft · 30-day trial'),'Annual stored pricing, status and trial are shown.');
+contract_assert(str_contains($html,'$5.50 setup')&&str_contains($html,'$204.50 total'),'Include setup in a single-license one-time total.');
+contract_assert(str_contains($html,'$1.25 setup')&&str_contains($html,'Recurring setup must be zero'),'Flag incompatible recurring fees.');
 contract_assert(!str_contains($html,'SECRET-'),'The view does not expose catalog SKUs.');
 contract_assert(!preg_match('/\b(?:group|edition|product)\s*#\s*\d+/i',$html),'The view does not expose internal identifiers.');
 

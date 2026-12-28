@@ -280,3 +280,10 @@
 @container (max-width:245px){.software-pricing-table table{min-width:471px}.software-pricing-table thead th:first-child{width:102px}.software-pricing-table :is(th,td){padding-inline:5px}}
 .software-onboarding-layout form:has(.software-pricing-table){container-type:inline-size}
 @container (min-width:510px){.software-pricing-hint{display:none}}
+/* Keep search and paging targets below the fixed Studio navigation. */
+#software-overview-title{scroll-margin-top:110px}
+#licensing-overview form[role=search]{align-items:end;margin:1rem 0;gap:12px}
+#licensing-overview form[role=search] label{min-width:0;max-width:100%;margin:0}
+#licensing-overview form[role=search] input{margin-bottom:0;max-width:100%}
+#licensing-overview .overview-offer{display:grid;gap:6px;justify-items:start;max-width:100%}
+#licensing-overview .overview-offer .chip{white-space:normal;overflow-wrap:anywhere}

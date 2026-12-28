@@ -196,11 +196,18 @@ function software_product_model_admin_require():array{
  * This intentionally excludes rules, packages and releases; those have their
  * own focused screens and must not turn one overview into per-product reads.
  */
-function software_product_model_admin_summary():array{
+function software_product_model_admin_summary(string $search='',int $page=1):array{
     software_product_model_admin_require();
     if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
 
-    $groups=all('SELECT id,name,description,status,visibility,revision FROM '.table('software_product_groups').' ORDER BY id DESC LIMIT 101');
+    if($page<1||$page>42949673||strlen($search)>480||!preg_match('/\A[^\x00-\x1F\x7F]{0,120}\z/u',$search)){
+        throw new InvalidArgumentException('Invalid software overview filter.');
+    }
+    // Literal matching also handles product names containing percent and underscore.
+    $where=$search===''?'':' WHERE LOCATE(?,g.name)>0 OR EXISTS (SELECT 1 FROM '.table('software_product_editions').
+        ' e WHERE e.group_id=g.id AND LOCATE(?,e.name)>0)';
+    $groups=all('SELECT id,name,description,status,visibility,revision FROM '.table('software_product_groups').
+        ' g'.$where.' ORDER BY id DESC LIMIT 101 OFFSET '.(($page-1)*100),$search===''?[]:[$search,$search]);
     $truncated=count($groups)>100;if($truncated)$groups=array_slice($groups,0,100);
     $groupIndexes=[];$summary=[];
     foreach($groups as $group){
@@ -233,12 +240,16 @@ function software_product_model_admin_summary():array{
     if(!$editionIndexes)return ['groups'=>$summary,'truncated'=>$truncated];
 
     $editionIds=array_keys($editionIndexes);$editionMarks=implode(',',array_fill(0,count($editionIds),'?'));
-    $offers=all('SELECT o.id,o.edition_id,o.billing_term,o.enabled,o.trial_days,p.sku,p.family,p.term AS catalog_term,p.status AS catalog_status,p.currency,p.amount_cents,p.revision AS product_revision FROM '.table('software_product_offers').' o JOIN '.table('catalog_products')." p ON p.id=o.product_id WHERE o.edition_id IN (".$editionMarks.") AND o.enabled=1 AND p.status<>'retired' ORDER BY o.edition_id,o.sort_order,o.id LIMIT 15001",$editionIds);
+    $offers=all('SELECT o.id,o.edition_id,o.billing_term,o.enabled,o.trial_days,p.sku,p.family,p.term AS catalog_term,p.status AS catalog_status,p.currency,p.amount_cents,p.setup_cents,p.revision AS product_revision FROM '.table('software_product_offers').' o JOIN '.table('catalog_products')." p ON p.id=o.product_id WHERE o.edition_id IN (".$editionMarks.") AND o.enabled=1 AND p.status<>'retired' ORDER BY o.edition_id,o.sort_order,o.id LIMIT 15001",$editionIds);
     if(count($offers)>15000)throw new RuntimeException('Software billing summary is too large.');
     $perEdition=[];$terms=[];
     foreach($offers as $offer){
         $editionId=(int)($offer['edition_id']??0);$term=(string)($offer['billing_term']??'');$trial=(int)($offer['trial_days']??-1);
         $amount=$offer['amount_cents']??null;
+        $setup=$offer['setup_cents']??null;
+        if((!is_int($setup)&&!is_string($setup))||!preg_match('/\A(?:0|[1-9][0-9]{0,7})\z/',(string)$setup)){
+            throw new RuntimeException('Software setup fee needs review.');
+        }
         if(!isset($editionIndexes[$editionId])||($offer['enabled']??null)!=1
             ||!in_array($term,['once','month','year'],true)||isset($terms[$editionId.'.'.$term])
             ||(($perEdition[$editionId]??0)+1)>3||$trial<0||$trial>365
@@ -251,7 +262,7 @@ function software_product_model_admin_summary():array{
         $amount=$amount===null?null:(int)$amount;if($amount!==null&&$amount<0)throw new RuntimeException('Software billing summary needs review.');
         [$groupIndex,$editionIndex]=$editionIndexes[$editionId];$terms[$editionId.'.'.$term]=true;$perEdition[$editionId]=($perEdition[$editionId]??0)+1;
         $summary[$groupIndex]['editions'][$editionIndex]['offers'][]=[
-            'billing_term'=>$term,'catalog_status'=>$offer['catalog_status'],'amount_cents'=>$amount,'trial_days'=>$trial,
+            'billing_term'=>$term,'catalog_status'=>$offer['catalog_status'],'amount_cents'=>$amount,'trial_days'=>$trial,'setup_cents'=>(int)$setup,
         ];
     }
     return ['groups'=>$summary,'truncated'=>$truncated];

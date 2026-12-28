@@ -66,6 +66,28 @@ for($n=1;$n<=252;$n++){
     query('INSERT INTO '.table('software_assets').' (sku,version,title,file_path,sha256,byte_size,is_published,released_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
         ['HISTORY','1.0.'.$n,'Archive '.$n,'original.zip',hash_file('sha256',$file),filesize($file),$n===252?0:1,$now,$now]);
 }
+// Synthetic private catalog estimates only. Never use fixture amounts for customer offers.
+require_once CWP_CODE_ROOT.'/database/schema/software_product_model_schema.php';
+foreach(software_product_model_schema($prefix) as $sql)db()->exec($sql);
+save_setting('software_product_model_version','2');
+save_setting('software_product_model_pending','');
+for($n=1;$n<=101;$n++){
+    query('INSERT INTO '.table('software_product_groups').' (group_key,name,description,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+        ['private-'.$n,$n===1?'Studio archive':'Studio collection '.$n,'',1,1,$now,$now]);
+}
+foreach(['Starter','Professional'] as $edition){
+    query('INSERT INTO '.table('software_product_editions').' (group_id,edition_key,name,description,created_at,updated_at) VALUES (?,?,?,?,?,?)',
+        [1,strtolower($edition),$edition,'',$now,$now]);
+    $eid=(int)db()->lastInsertId();
+    foreach(['once','month','year'] as $sort=>$term){
+        $sku=strtoupper('SOFTWARE-ARCHIVE-'.$edition.'-'.$term);
+        query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$sku,'Private '.$edition,'software','draft',$term,'USD',[$edition==='Starter'?2000:3000,200,2000][$sort],
+             $term==='once'?525:($edition==='Professional'&&$term==='year'?100:0),null,'','','','',0,1,$now,$now]);
+        query('INSERT INTO '.table('software_product_offers').' (edition_id,product_id,billing_term,enabled,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+            [$eid,(int)db()->lastInsertId(),$term,1,$sort,$now,$now]);
+    }
+}
 $out=fopen(__DIR__.'/site/config.php','xb');
 fwrite($out,'<?php return '.var_export($cfg,true).';');
 fclose($out);

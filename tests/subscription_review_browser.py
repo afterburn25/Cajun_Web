@@ -37,13 +37,13 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
 
     def state():
         code = """define('CWP_BOOT',true);require 'includes/bootstrap.php';$GLOBALS['cwp_config']=require 'config.php';
-        foreach(['software_subscriptions','software_subscription_receipts','studio_invoices','software_orders','website_licenses'] as $name){
+        foreach(['software_subscriptions','software_subscription_receipts','studio_invoices','software_orders','website_licenses','software_product_groups','software_product_editions','software_product_offers','catalog_products'] as $name){
             echo hash('sha256',serialize(all('SELECT * FROM '.table($name).' ORDER BY id')));
         }"""
         return subprocess.check_output(['php','-r',code],cwd=web / 'existing')
 
     before = state()
-    assert len(before) == 320
+    assert len(before) == 576
     server = subprocess.Popen(['php','-S',f'127.0.0.1:{port}','-t',str(web)],cwd=temp,stderr=subprocess.DEVNULL)
     try:
         time.sleep(1)
@@ -70,6 +70,39 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             writes = []
             p.on('request',lambda request: writes.append(request.method) if request.method!='GET' else None)
             assert p.goto(url).status == 200
+            overview=p.locator('[aria-labelledby=software-overview-title]')
+            assert 'Studio archive' not in overview.inner_text()
+            overview.get_by_role('link',name='Older products').click()
+            assert 'Studio archive' in overview.inner_text()
+            assert 'SOFTWARE-ARCHIVE' not in overview.inner_html()
+            for label in ('One-time','Monthly','Annual'):
+                assert overview.inner_text().count(label)==2
+            for label in ('$25.25 total','$35.25 total','Recurring setup must be zero'):
+                assert label in overview.inner_text()
+            overview.get_by_role('link',name='Newer products').click()
+            assert 'Studio archive' not in overview.inner_text()
+            for name in ('Professional','Studio archive','%','_'):
+                overview.get_by_role('searchbox').fill(name)
+                overview.get_by_role('button',name='Find software').click()
+                p.wait_for_load_state()
+                if name in ('%','_'):
+                    assert 'No matching software' in overview.inner_text()
+                else:
+                    assert 'Studio archive' in overview.inner_text() and 'Studio collection' not in overview.inner_text()
+            assert p.goto(url+'&overview_search=Professional').status==200
+            for width in (390,1360):
+                p.set_viewport_size(dict(width=width,height=900))
+                assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                p.locator('#software-overview-title').evaluate("e=>{document.activeElement.blur();e.scrollIntoView({block:'start',behavior:'instant'})}")
+                assert p.locator('#software-overview-title').evaluate('''e=>{
+                    const r=e.getBoundingClientRect()
+                    return r.top>=0 && e.contains(document.elementFromPoint(r.left+12,r.top+r.height/2))
+                }''')
+                p.screenshot(path=str(dest/f'catalog-overview-{width}.png'))
+            p.set_viewport_size(dict(width=390,height=844))
+            assert p.goto(url+'&overview_page[]=2').status==200
+            assert 'Studio collection 101' in overview.inner_text()
+            assert p.goto(url).status==200
             area = p.locator('#subscription-review')
             items = area.locator('[data-merchant-review]')
             assert items.count()==1, p.locator('body').inner_text()[:250]
@@ -126,6 +159,10 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert limited.goto(url).status in (200,403)
             assert limited.locator('[data-merchant-review],#subscription-payments,#subscription-transactions,[value=software_subscription_verify_original]').count()==0
             assert '99105035' not in limited.content()
+            assert limited.goto(url+'&overview_search=Professional').status in (200,403)
+            assert 'Studio archive' not in limited.content() and 'SOFTWARE-ARCHIVE' not in limited.content()
+            (dest/'catalog-overview.json').write_text(json.dumps(dict(groups=101,editions=2,options=6,
+                literal_search=True,limited_denied=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
             client=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
             client.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin) else route.abort())
             page=client.new_page()
