@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
         z.extractall(temp / 'site')
     shutil.copyfile(root / 'test-runtime/config-fixture.php', temp / 'fixture.php')
     shutil.copyfile(root / 'tests/subscription_review_fixture.php', temp / 'seed.php')
+    (temp/'private').mkdir()
+    original = temp/'private/original.zip'
+    with zipfile.ZipFile(original,'w') as package:
+        package.writestr('hello.txt','Historical release')
     subprocess.run(['php','seed.php',str(port)], cwd=temp, check=True)
     (temp / 'site').rename(web / 'existing')
 
@@ -122,8 +126,68 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert limited.goto(url).status in (200,403)
             assert limited.locator('[data-merchant-review],#subscription-payments,#subscription-transactions,[value=software_subscription_verify_original]').count()==0
             assert '99105035' not in limited.content()
+            client=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
+            client.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin) else route.abort())
+            page=client.new_page()
+            page.set_default_timeout(10000)
+            portal=origin+'existing/portal/index.php?software=1'
+            assert page.goto(portal).status==200
+            form=page.locator('form:has(input[value=login])')
+            form.locator('[name=email]').fill('review-client@example.invalid')
+            form.locator('[name=password]').fill('Synthetic review only')
+            with page.expect_response(lambda r:r.request.method=='POST'):
+                form.locator('button').click()
+            page.wait_for_load_state()
+            def follow(label):
+                page.get_by_role('link',name=label,exact=True).click()
+                page.wait_for_load_state()
+            def entries():
+                return [int(i) for i in re.findall(r'History fixture (\d+)',page.locator('[data-software-licenses]').inner_text())]
+            downloads=page.locator('a[href*="software-download.php"]')
+            for query in ('sw_release_before=2','sw_release_for[]=1','sw_license_before=1&sw_license_after=2','sw_license_after=01'):
+                assert page.goto(portal+'&'+query).status==400
+            for lid in (101,102,103):
+                assert page.goto(portal+'&sw_release_for='+str(lid)).status==200
+                assert not downloads.count() and 'Archive ' not in page.locator('body').inner_text()
+            assert page.goto(portal+'&sw_license_before=1').status==200 and entries()==[]
+            follow('Latest licenses')
+            assert page.goto(portal+'&sw_history=recurring&sw_before=20').status==200
+            licenses=entries()
+            assert len(licenses)==20
+            while page.get_by_role('link',name='Older licenses',exact=True).count():
+                follow('Older licenses')
+                licenses.extend(entries())
+            assert licenses==list(range(101,0,-1))
+            follow('Newer licenses')
+            assert entries()==list(range(21,1,-1))
+            follow('Older licenses')
+            assert entries()==[1] and 'history1.example.com' in page.locator('[data-software-licenses]').inner_text()
+            follow('Browse releases for license #1')
+            versions=[]
+            while True:
+                assert 'sw_history=recurring' in page.url and 'sw_before=20' in page.url
+                assert 0<downloads.count()<=20
+                versions.extend(int(re.match(r'Archive (\d+)',title)[1]) for title in downloads.all_inner_texts())
+                if not page.get_by_role('link',name='Older releases',exact=True).count():
+                    break
+                follow('Older releases')
+            assert versions==list(range(251,0,-1))
+            link=downloads.last.get_attribute('href')
+            assert link.startswith(origin) and link.endswith('id=1&license=1')
+            response=client.request.get(link)
+            assert response.status==200 and response.body()==original.read_bytes()
+            for lid in (2,101,102,103):
+                assert client.request.get(link[:-1]+str(lid)).status==404
+            assert client.request.get(link.replace('?id=1','?id=252')).status==404
+            follow('Latest releases')
+            assert downloads.count()==20
+            follow('Download overview')
+            assert 'sw_release_for' not in page.url and entries()==[1]
             browser.close()
         assert before == state()
+        (dest/'license-history.json').write_text(json.dumps(dict(licenses=len(licenses),releases=len(versions),
+            mismatches_denied=4,unpublished_denied=True,oldest_zip=True,unchanged=True,
+            upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
         (dest/'review-queues.json').write_text(json.dumps(dict(unbound=unbound,transactions=transactions,
             payments=payments,invalid=6,unchanged=True,limited_denied=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
         print('PASS subscription review queues',unbound,transactions,payments)

@@ -14,6 +14,7 @@ if($cfg['db']['name']!==getenv('CWP_TEST_DATABASE')||$cfg['db']['host']!=='127.0
     ||file_exists(__DIR__.'/site/config.php'))exit(2);
 $port=$argv[1]??'';
 if(!preg_match('/^[1-9][0-9]{3,4}$/D',$port)||(int)$port<1024||(int)$port>65535||$port==='8091')exit(2);
+$cfg['storage']=__DIR__.'/private';
 $cfg['site_url']='http://127.0.0.1:'.$port.'/existing';
 $prefix='srq_'.bin2hex(random_bytes(6)).'_';
 $cfg['db']['prefix']=$prefix;$GLOBALS['cwp_config']=$cfg;
@@ -34,7 +35,7 @@ staff_seed_owner(1);
 query('INSERT INTO '.table('staff_profiles').' (user_id,role,enabled,permissions) VALUES (?,?,?,?)',
     [2,'administrator',1,json_encode(['clients.manage','payments.manage','catalog.manage'])]);
 query('INSERT INTO '.table('studio_clients').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
-    ['Testing client','review-client@example.invalid',password_hash(bin2hex(random_bytes(16)),PASSWORD_DEFAULT),str_repeat('c',32),$now]);
+    ['Testing client','review-client@example.invalid',password_hash('Synthetic review only',PASSWORD_DEFAULT),str_repeat('c',32),$now]);
 query('INSERT INTO '.table('studio_jobs').' (client_id,title,summary,stage,milestones,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
     [1,'Subscription review','','care','',$now,$now]);
 for($n=1;$n<=35;$n++){
@@ -49,6 +50,21 @@ for($n=1;$n<=35;$n++){
 foreach([5035=>5035,5032=>5031] as $subscription=>$invoice){
     query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
         [$subscription,(string)(77000000+$invoice),$invoice,$now]);
+}
+query('INSERT INTO '.table('studio_clients').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
+    ['Other','foreign@example.invalid',password_hash(bin2hex(random_bytes(16)),PASSWORD_DEFAULT),str_repeat('d',32),$now]);
+for($n=1;$n<=103;$n++){
+    query('INSERT INTO '.table('website_licenses').' (license_key,customer_id,product_id,is_master,created_at,updated_at) VALUES (?,?,?,?,?,?)',
+        ['fixture-'.$n,$n===102?2:1,($n===1||$n>=101)?'HISTORY':'OTHER',$n===103?1:0,$now,$now]);
+    query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,created_at) VALUES (?,?,?,?)',
+        [$n,$n===103?'master':'standard',sprintf('History fixture %03d',$n),$now]);
+    if($n!==101)query('INSERT INTO '.table('license_domains').' (license_id,domain,registered_at) VALUES (?,?,?)',
+        [$n,'history'.$n.'.example.com',$now]);
+}
+$file=$cfg['storage'].'/original.zip';
+for($n=1;$n<=252;$n++){
+    query('INSERT INTO '.table('software_assets').' (sku,version,title,file_path,sha256,byte_size,is_published,released_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        ['HISTORY','1.0.'.$n,'Archive '.$n,'original.zip',hash_file('sha256',$file),filesize($file),$n===252?0:1,$now,$now]);
 }
 $out=fopen(__DIR__.'/site/config.php','xb');
 fwrite($out,'<?php return '.var_export($cfg,true).';');

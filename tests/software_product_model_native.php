@@ -491,6 +491,9 @@ try{
         $lifecycle($paidSubscription['status'],$paidSubscription['billing_closed_at']);
     }
     $paidAsset=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$fullAsset]);
+    [$historyAssets]=software_asset_page_for_license($clientId,(int)$paidGrant['id'],null);
+    if(!in_array((int)$fullAsset,array_map('intval',array_column($historyAssets,'id')),true))
+        throw new RuntimeException('Normalized paid license history omitted the published full package.');
     spmn_ok((int)$paidReplay['id']===(int)$paidGrant['id']&&(int)$paidEntitlement['invoice_id']===$paidInvoice
         &&$paidRules['max_activations']===3&&(int)$paidEntitlement['max_activations']===3
         &&(int)$paidSubscription['interval_months']===12
