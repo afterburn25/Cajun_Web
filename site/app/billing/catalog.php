@@ -152,7 +152,8 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
     $hasJournal=catalog_table_exists('software_plan_switches');
     $hasInvoices=catalog_table_exists('software_plan_switch_invoices');
     if(!$hasJournal){
-        if($hasInvoices||setting('software_plan_switch_version')!==''||setting('software_plan_switch_pending')!==''
+        require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
+        if($hasInvoices||software_plan_switch_recorded()||setting('software_plan_switch_version')!==''||setting('software_plan_switch_pending')!==''
             ||setting('software_plan_switch_invoice_version')!==''||setting('software_plan_switch_invoice_pending')!==''){
             throw new AdminCorrectiveException($unverified);
         }

@@ -134,6 +134,32 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             page.get_by_text('Review the existing subscription for this software', exact=False).first.wait_for()
             assert blocked.count() == 1 and control.locator('form[data-authorize-net]').count() == 1
             assert held.count() == 1 and held.locator('form[data-authorize-net]').count() == 0
+            # Simulate an incomplete restore only on the disposable product-model schema.
+            def marker(old,new):
+                php = """define('CWP_BOOT',true);require 'includes/bootstrap.php';
+                $cfg=require 'config.php';$GLOBALS['cwp_config']=$cfg;
+                if($cfg['db']['name']!=='cwp_product_model_test'||$cfg['db']['host']!=='127.0.0.1'
+                    ||$cfg['db']['prefix']!==$argv[1]||$cfg['db']['user']!=='cwp_test')exit(2);
+                $stmt=query('UPDATE '.table('settings').' SET value=? WHERE name=? AND value=?',
+                    [$argv[3],'software_plan_switch_version',$argv[2]]);
+                if($stmt->rowCount()!==1)exit(3);"""
+                subprocess.run(['php','-r',php,prefix,old,new],cwd=site,check=True)
+            marker('1','')
+            try:
+                assert page.goto(url+'&sw_history=recurring').status==200
+                notice=page.get_by_text('Plan change status and quotes are temporarily unavailable.',exact=False)
+                assert notice.count()==1 and notice.is_visible()
+                paused=cards.filter(has_text='Domain: perpetual-source.example.com')
+                assert paused.count()==1 and 'Checkout paused.' in paused.inner_text()
+                assert paused.locator('form[data-authorize-net]').count()==0
+                assert control.count()==1 and control.locator('form[data-authorize-net]').count()==0
+                assert cancel.count()==1
+                notice.screenshot(path=str(dest/'switch-restore.png'))
+            finally:
+                marker('','1')
+            assert page.goto(url+'&sw_history=recurring').status==200
+            assert held.count()==1 and held.locator('form[data-authorize-net]').count()==0
+            assert control.locator('form[data-authorize-net]').count()==1 and notice.count()==0
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,

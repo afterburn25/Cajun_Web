@@ -424,6 +424,20 @@ try{
     spmn_ok($reserve['revision']===3&&$beforeHold===$counts(),'Switch reservation does not start billing');
     spmn_refuse(fn()=>$verify($priorOrder),'Older invoice cannot enroll against a reserved switch','pending plan change');
     spmn_refuse(fn()=>$month('WWW.PERPETUAL-SOURCE.EXAMPLE.COM','alias while reserved'),'Alias cannot start competing billing','pending plan change');
+    $reservedRow=one('SELECT * FROM '.table('software_plan_switches').' WHERE switch_id=?',[$switchId]);
+    $storageReview='Review plan switch storage before enrolling.';
+    try{
+        save_setting('software_plan_switch_version','');
+        spmn_refuse(fn()=>$verify($priorOrder),'Missing switch marker blocks existing invoice enrollment',$storageReview);
+        spmn_refuse(fn()=>$month($originalSite,'restore while reserved'),'Missing switch marker blocks a second order',$storageReview);
+        save_setting('software_plan_switch_version','1');
+        setting('software_plan_switch_version');
+        query('DELETE FROM '.table('settings').' WHERE name=?',['software_plan_switch_version']);
+        spmn_refuse(fn()=>$verify($priorOrder),'Stale settings cannot hide missing switch markers',$storageReview);
+    }finally{save_setting('software_plan_switch_version','1');}
+    spmn_refuse(fn()=>$verify($priorOrder),'Restored marker still respects the reservation','pending plan change');
+    spmn_ok($beforeHold===$counts()&&$reservedRow===one('SELECT * FROM '.table('software_plan_switches').' WHERE switch_id=?',[$switchId]),
+        'Incomplete restore preserves reservation and billing records');
     $otherSource=spmn_transaction(fn()=>software_grant_create($clientId,$onceSku,SoftwareLicensePolicy::STANDARD,
         'Normalized Customer',$originalSite,null,1));
     spmn_refuse(fn()=>software_plan_switch_owner_process('other-source-001',$clientId,(int)$otherSource['id'],$yearProductId,1,1,$terms,true,true,null),

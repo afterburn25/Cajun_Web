@@ -52,6 +52,11 @@ try{
     pss_session(1);
     software_commerce_prepare('');
     pss_ok('Fresh plan-switch setup is optional and not ready',!software_plan_switch_ready());
+    pss_ok('An untouched optional setup permits ordinary subscription checks',!software_plan_switch_checkout_ready());
+    $reviewStorage='Review plan switch storage before enrolling.';
+    save_setting('software_plan_switch_invoice_pending','1');
+    pss_refuse('Unfinished invoice storage cannot masquerade as unused',fn()=>software_plan_switch_checkout_ready(),$reviewStorage);
+    save_setting('software_plan_switch_invoice_pending','');
     pss_session(2);
     pss_refuse('Catalog administrator cannot prepare plan-switch storage',fn()=>software_plan_switch_prepare(),
         'Your account does not have access to this action.');
@@ -61,6 +66,7 @@ try{
     pss_ok('Revoked owner refusal preserves schema and records',$revoked);
     $store=new PlanSwitchStore(db(),$prefix);
     db()->exec($store->schema());
+    pss_refuse('Unmarked journal blocks recurring admission',fn()=>software_plan_switch_checkout_ready(),$reviewStorage);
     pss_refuse('Unmarked existing storage is not adopted',fn()=>software_plan_switch_prepare(),
         'Unrecognized or populated plan switch storage; preserve and review it.');
     save_setting('software_plan_switch_pending','1');
@@ -81,7 +87,17 @@ try{
     // Exercise a separate fresh setup after deleting only this empty synthetic table.
     db()->exec('DROP TABLE '.table('software_plan_switches'));
     save_setting('software_plan_switch_version','');save_setting('software_plan_switch_pending','');
-    software_plan_switch_prepare();
+    pss_refuse('Retained setup audit alone blocks enrollment',fn()=>software_plan_switch_checkout_ready(),$reviewStorage);
+    pss_refuse('Completed journal cannot be silently recreated',fn()=>software_plan_switch_prepare(),
+        'Restore the original plan switch records before preparing storage.');
+    // Isolate the fresh-install scenario from the earlier synthetic completion.
+    // Keep its original row and restore its exact action before checking both audits.
+    $originalAction='license.software.plan_switch.setup';
+    $previousAudit=one('SELECT * FROM '.table('audit').' WHERE action=?',[$originalAction]);
+    query('UPDATE '.table('audit').' SET action=? WHERE id=?',['fixture.prior_setup',$previousAudit['id']]);
+    try{software_plan_switch_prepare();}
+    finally{query('UPDATE '.table('audit').' SET action=? WHERE id=?',[$originalAction,$previousAudit['id']]);}
+    pss_ok('Original synthetic completion retained',one('SELECT * FROM '.table('audit').' WHERE id=?',[$previousAudit['id']])===$previousAudit);
     pss_ok('Fresh owner preparation creates exact storage and clears pending marker',software_plan_switch_ready());
     pss_ok('Fresh owner preparation records begin and completion',
         (int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.setup.begin'])->fetchColumn()===1
@@ -816,6 +832,19 @@ try{
         'Established plan switch storage is inconsistent; preserve and review it.');
     db()->exec('ALTER TABLE '.table('software_plan_switch_invoices').' DROP COLUMN unexpected');
     pss_ok('Restored invoice schema is ready',software_plan_switch_invoice_ready());
+    pss_ok('Both complete stores permit normal history replay',software_plan_switch_checkout_ready());
+    save_setting('software_plan_switch_invoice_version','');
+    pss_refuse('Unmarked invoice history blocks enrollment',fn()=>software_plan_switch_checkout_ready(),$reviewStorage);
+    db()->exec('RENAME TABLE '.table('software_plan_switch_invoices').' TO '.table('fixture_saved_invoices'));
+    try{
+        pss_refuse('Invoice completion audit alone blocks enrollment',fn()=>software_plan_switch_checkout_ready(),$reviewStorage);
+        pss_refuse('Completed invoices cannot be silently recreated',fn()=>software_plan_switch_invoice_prepare(),
+            'Restore the original held invoice records before preparing storage.');
+    }finally{
+        db()->exec('RENAME TABLE '.table('fixture_saved_invoices').' TO '.table('software_plan_switch_invoices'));
+        save_setting('software_plan_switch_invoice_version','1');
+    }
+    pss_ok('Restoring the original invoice table and marker restores verification',software_plan_switch_checkout_ready());
     $beforeView=cwp_test_authority_snapshot();
     $intentPanel=$renderReports();
     pss_ok('Uninvoiced billing intent stays visible without payment actions or database writes',
