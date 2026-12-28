@@ -1,0 +1,135 @@
+name: Installed mailbox draft capabilities
+on:
+  push:
+    branches: [validation/mail-capabilities-9903a27f-20261228]
+permissions:
+  contents: read
+jobs:
+  checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mariadb, mysql]
+    services:
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7' || 'mysql:8.4@sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f' }}
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-root-only
+          MYSQL_DATABASE: cwp_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 9903a27fe6822ed7edac7e5da7ee84f8545dde58
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "9903a27fe6822ed7edac7e5da7ee84f8545dde58"
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring php-gd php-xml python3-venv
+      - name: Verify immutable source and build customer ZIPs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = '829416d418701e4258299d4364f450d16b56b6e1'
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          mkdir -p qa
+          git rev-parse HEAD > qa/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/tree.txt
+          sha256sum dist/*-COMPLETE-UPLOAD.zip dist/*-UPDATE.zip > qa/packages.sha256
+          php tests/admin_mail_accounts_list_view_contract.php | tee qa/mail-views.log
+          sha256sum site/admin/views/mail_accounts.php site/install/inventory.generated.php tests/mail_accounts_cases.py tests/admin_mail_accounts_list_view_contract.php > qa/source.sha256
+          python3 -m venv /tmp/mail-test
+          /tmp/mail-test/bin/pip install --disable-pip-version-check requests beautifulsoup4 playwright
+          /tmp/mail-test/bin/python -m playwright install --with-deps chromium
+          /tmp/mail-test/bin/python -B - <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright,expect
+          import ast,json,os,subprocess,sys,time,shutil,zipfile,requests,textwrap
+          sys.path.insert(0,'tests')
+          from bs4 import BeautifulSoup
+          from urllib.parse import urljoin
+          helpers=Path('tests/browser_acceptance.py').read_text()
+          exec(helpers[helpers.index('def soup('):helpers.index('def login(')])
+          from owner_browser_forms import assert_no_owner_reprompt
+          assert os.environ['CWP_TEST_DATABASE']=='cwp_test' and os.environ['CWP_TEST_HOST']=='127.0.0.1'
+          work=Path('test-runtime')
+          QA=Path('qa')
+          legacy=work/'legacy'
+          with zipfile.ZipFile('tests/fixtures/CajunWebPro-1.0.8-COMPLETE-UPLOAD.zip') as z:z.extractall(legacy)
+          data=subprocess.check_output(['php','-r',"define('CWP_BOOT',true);require $argv[1];echo json_encode(['schema'=>schema_statements('ci_'),'settings'=>default_settings()],JSON_THROW_ON_ERROR);",str(legacy/'app/schema.php')])
+          (work/'legacy-schema.json').write_bytes(data)
+          subprocess.run(['php','tests/native.php'],check=True,stdout=subprocess.DEVNULL)
+          site=work/'web/existing'
+          with zipfile.ZipFile(next(Path('dist').glob('*-COMPLETE-UPLOAD.zip'))) as z:z.extractall(site)
+          assert (site/'admin/views/mail_accounts.php').read_bytes()==Path('site/admin/views/mail_accounts.php').read_bytes()
+          shutil.copyfile(work/'config-fixture.php',site/'config.php')
+          root='http://127.0.0.1:8091/existing/admin/index.php'
+          new=root+'?view=mail-account'
+          OWNER='Synthetic owner passphrase 2026'
+          service=subprocess.Popen(['php','-S','127.0.0.1:8091','-t',str(site.parent)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          try:
+           with requests.Session() as session,sync_playwright() as pw:
+            time.sleep(1)
+            assert service.poll() is None
+            session.trust_env=False
+            assert 'Sales pipeline' in submit(session,root+'?view=login','login',{'email':'owner@example.invalid','password':OWNER}).text
+            assert submit(session,root+'?view=staff','staff_migrate',{'owner_id':'1','confirm':'1'}).status_code==200
+            assert 'Email account storage enabled' in submit(session,root+'?view=mail-accounts','mail_accounts_setup',{'current_password':OWNER}).text
+            case=Path('tests/mail_accounts_cases.py').read_text()
+            fields=ast.literal_eval(next(l for l in case.splitlines() if l.startswith('    fields={')).split('=',1)[1])
+            results=[]
+            def check(label,ok):
+             assert ok,label
+             results.append(label)
+            browser=pw.chromium.launch(headless=True)
+            exec(textwrap.dedent(case[case.index('    context=browser.new_context'):]))
+            assert len(results)==6
+            page=browser.new_page(viewport={'width':390,'height':844})
+            page.goto(root+'?view=login')
+            page.locator('[name=email]').fill('owner@example.invalid')
+            page.locator('[name=password]').fill(OWNER)
+            page.locator('form button').first.click()
+            page.wait_for_url(root+'?view=dashboard')
+            page.goto(root+'?view=mail-accounts')
+            notice=page.locator('p.notice').filter(has_text='Send saved plaintext drafts')
+            expect(notice).to_be_visible()
+            expect(notice).to_contain_text('A draft can also include a formatted HTML alternative alongside the plain text.')
+            notice.screenshot(path=str(QA/'notice.png'))
+            browser.close()
+            (QA/'mail.json').write_text(json.dumps(results))
+          finally:
+           service.terminate()
+           service.wait(timeout=12)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mail-9903a27f-${{ matrix.database }}
+          if-no-files-found: error
+          path: |
+            qa/commit.txt
+            qa/tree.txt
+            qa/source.sha256
+            qa/packages.sha256
+            qa/mail-views.log
+            qa/mail.json
+            qa/Email-Accounts-*.png
+            qa/notice.png
