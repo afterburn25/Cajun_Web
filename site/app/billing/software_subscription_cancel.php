@@ -65,7 +65,13 @@ function software_subscription_cancel_finalize(int $subscriptionId,int $clientId
 function software_subscription_cancel(array $client,int $invoice):string{
     if(support_current()||!software_commerce_ready())throw new RuntimeException('Subscription cancellation unavailable.');
     if(db()->inTransaction())throw new LogicException('Subscription cancellation owns its transaction.');
-    $gateway=software_anet_settings();
+    try{
+        $gateway=software_anet_settings();
+    }catch(RuntimeException $e){
+        // Configuration belongs to the merchant. No cancellation was dispatched.
+        $ref=report_error($e);
+        throw new RuntimeException('We could not confirm cancellation. Renewals may continue. Contact billing with reference '.$ref.'.');
+    }
     db()->beginTransaction();
     try{
         software_current_client((int)$client['id']);

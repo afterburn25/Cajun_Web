@@ -28,7 +28,10 @@ function db():Tx{return $GLOBALS['tx'];}
 function support_current():bool{return false;}
 function software_commerce_ready():bool{return true;}
 function software_current_client(int $id):void{if($id!==2||!db()->inTransaction()||$GLOBALS['revoked'])throw new RuntimeException('Wrong client');}
-function software_anet_settings():array{return $GLOBALS['cfg'];}
+function software_anet_settings():array{
+    if($GLOBALS['scenario']==='unconfigured')throw new RuntimeException('Merchant setup detail');
+    return $GLOBALS['cfg'];
+}
 function table(string $name):string{return $name;}
 function one(string $sql,array $params):array{
     if(!db()->inTransaction()||!str_contains($sql,'FOR UPDATE')||!in_array($params,[[42,2,2],[7,42,2,2]],true)){
@@ -43,7 +46,7 @@ function query(string $sql,array $params):void{
     $GLOBALS['row']['status']=$params[0];
 }
 function license_audit(int $id,string $event,string $message):void{$GLOBALS['events'][]=$event;}
-function report_error(\Throwable $e):void{$GLOBALS['diagnostic']=$e->getMessage();}
+function report_error(\Throwable $e):string{$GLOBALS['diagnostic']=$e->getMessage();return 'ABCDEF12';}
 function authorize_net_execute_configured(string $label,string $method,array $request,array $cfg):array{
     global $calls,$scenario,$profile,$row;
     $calls[]=$method;
@@ -76,7 +79,7 @@ function authorize_net_execute_configured(string $label,string $method,array $re
 }
 $get='ARBGetSubscriptionRequest';$cancel='ARBCancelSubscriptionRequest';
 $drift=['order_drift','replacement','consent_drift','late_replacement','late_merchant','late_order'];
-$cases=[...$drift,'revoked','late_revocation','other_account','legacy','invalid_account','lost_read','lost_confirmation','rotate_key','switch_mode','suspended','wrong_invoice','wrong_amount','wrong_interval','wrong_start','wrong_id','wrong_mode','bad_term','expired','rotate','race',
+$cases=[...$drift,'unconfigured','revoked','late_revocation','other_account','legacy','invalid_account','lost_read','lost_confirmation','rotate_key','switch_mode','suspended','wrong_invoice','wrong_amount','wrong_interval','wrong_start','wrong_id','wrong_mode','bad_term','expired','rotate','race',
     'already_canceled','lost','still_active','changed_after','monthly','annual','sandbox'];
 foreach($cases as $scenario){
     $revoked=false;$events=[];$calls=[];$tx=new Tx();$diagnostic='';
@@ -86,6 +89,15 @@ foreach($cases as $scenario){
         'billing_term'=>$months===12?'year':'month','interval_months'=>$months,'created_at'=>'2026-12-01 00:00:00',
         'status'=>in_array($scenario,['sandbox','wrong_mode'],true)?'sandbox_test':'active'];
     $row['gateway_account_sha256']=software_subscription_account($cfg);
+    if($scenario==='unconfigured'){
+        $before=$row;
+        try{software_subscription_cancel(['id'=>2],42);throw new \LogicException('Unconfigured gateway allowed');}
+        catch(RuntimeException $e){
+            if($e->getMessage()!=='We could not confirm cancellation. Renewals may continue. Contact billing with reference ABCDEF12.'
+                ||$diagnostic!=='Merchant setup detail'||$calls||$events||$tx->held||$row!==$before)throw $e;
+        }
+        continue;
+    }
     if(in_array($scenario,['other_account','legacy','invalid_account'],true)){
         if($scenario==='other_account')$cfg['login']='another';
         if($scenario==='legacy')$row['gateway_account_sha256']=null;
