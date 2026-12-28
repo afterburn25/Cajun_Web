@@ -65,6 +65,43 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             page.get_by_text('Quote declined. No payment was taken.', exact=False).first.wait_for()
             assert quote.count() == 0
             cards = page.locator('article.workspace-card')
+            def follow(label):
+                page.get_by_role('link',name=label,exact=True).click()
+                page.wait_for_load_state()
+                assert 'OTHER-PRIVATE-RENEWAL' not in page.locator('body').inner_text()
+            def purchases():
+                return [int(x) for x in re.findall(r'purchase-(\d+)\.example\.com',page.locator('body').inner_text())]
+            assert purchases()==list(range(101,76,-1))
+            follow('Older orders')
+            assert purchases()==list(range(76,51,-1))
+            follow('Newer orders')
+            assert purchases()==list(range(101,76,-1))
+            seen=purchases()
+            for _ in range(4):
+                follow('Older orders')
+                seen+=purchases()
+            assert seen==list(range(101,0,-1))
+            cancel=page.get_by_role('button',name='Cancel future renewal payments',exact=True)
+            assert cancel.count()==1
+            follow('Recurring orders')
+            assert not purchases() and cancel.count()==1
+            def renewals():
+                return [int(x) for x in re.findall(r'RENEW-(\d+)',page.locator('body').inner_text())]
+            history=renewals()
+            for _ in range(3):
+                follow('Older renewals')
+                history+=renewals()
+            assert history==list(range(38,0,-1)) and cancel.count()==1
+            assert 'sw_history=recurring' in page.url
+            cancel.scroll_into_view_if_needed()
+            page.screenshot(path=str(dest/'older-renewals.png'),animations='disabled')
+            follow('Newer renewals')
+            assert renewals()==list(range(14,2,-1))
+            follow('Latest renewals')
+            assert renewals()==list(range(38,26,-1))
+            for invalid in ('sw_after=0','sw_before[]=2','sw_before=1&sw_after=2','sw_invoice=6',
+                            'sw_history=invalid','sw_newer=1','sw_before=18446744073709551616'):
+                assert page.request.get(url+'&'+invalid).status==400
             assert cards.filter(has_text='Enrollment paused.').count() == 2
             held = cards.filter(has_text='pending plan change for this site')
             assert held.count() == 1 and 'perpetual-source.example.com' in held.inner_text()
@@ -89,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
-            separate_site_forms=1, site_quote='declined', duplicate_order='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()

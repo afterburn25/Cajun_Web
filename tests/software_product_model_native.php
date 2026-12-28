@@ -454,6 +454,29 @@ try{
         $browserArgs=['site-review-001',$clientId,(int)$browserGrant['id'],$yearProductId,1,1];
         $browserReview=software_plan_switch_owner_process(...[...$browserArgs,$terms,true,true,null])['snapshot'];
         software_plan_switch_owner_process(...[...$browserArgs,$browserReview['policy'],true,false,$browserReview]);
+        // Push a cancellable subscription past the previous 100-order cutoff.
+        $lifecycle('active');
+        for($n=1;$n<=101;$n++){
+            software_order_place($client,$onceId,1,1,'purchase-'.$n.'.example.com',hash('sha256','history '.$n),false,1);
+        }
+        query('INSERT INTO '.table('studio_clients').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
+            ['Other account','other-history@example.invalid',password_hash(bin2hex(random_bytes(20)),PASSWORD_DEFAULT),str_repeat('d',32),$now]);
+        $otherClient=(int)db()->lastInsertId();
+        query('INSERT INTO '.table('studio_jobs').' (client_id,title,summary,stage,milestones,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+            [$otherClient,'Private history','','care','',$now,$now]);
+        $otherJob=(int)db()->lastInsertId();
+        for($n=1;$n<=39;$n++){
+            $foreign=$n===39;
+            query('INSERT INTO '.table('studio_invoices').' (job_id,reference,title,amount_cents,currency,instructions,created_at) VALUES (?,?,?,?,?,?,?)',
+                [$foreign?$otherJob:$paidInvoiceRow['job_id'],$foreign?'OTHER-PRIVATE-RENEWAL':sprintf('RENEW-%03d',$n),
+                    'Annual renewal fixture',$paidInvoiceRow['amount_cents'],'USD','',$now]);
+            $receiptInvoice=(int)db()->lastInsertId();
+            query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
+                [$paidInvoice,(string)(870000+$n),$receiptInvoice,$now]);
+        }
+        $historyState=static fn()=>[all('SELECT * FROM '.table('software_subscriptions').' ORDER BY id'),
+            all('SELECT * FROM '.table('software_subscription_receipts').' ORDER BY id')];
+        $originalHistory=$historyState();
         $beforeHttp=$counts();
         $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
@@ -463,6 +486,9 @@ try{
         $decision=one('SELECT state,revision FROM '.table('software_plan_switches').' WHERE switch_id=? AND client_id=?',['site-review-001',$clientId]);
         spmn_ok($decision['state']==='declined'&&(int)$decision['revision']===2&&$counts()===$beforeHttp,
             'Installed customer declined the site-specific offer without changing billing');
+        spmn_ok($historyState()===$originalHistory&&count($originalHistory[1])===39,
+            'Browsing long order and renewal histories preserves all subscriptions and receipts');
+        $lifecycle($paidSubscription['status'],$paidSubscription['billing_closed_at']);
     }
     $paidAsset=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$fullAsset]);
     spmn_ok((int)$paidReplay['id']===(int)$paidGrant['id']&&(int)$paidEntitlement['invoice_id']===$paidInvoice

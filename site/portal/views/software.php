@@ -7,6 +7,58 @@ require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_asset_access.php';
 
+/** Keep BIGINT cursor values as canonical decimal strings, never as offsets or SQL fragments. */
+function software_portal_history_query():array{
+    $params=['software'=>1];
+    if(array_key_exists('sw_history',$_GET)){
+        if($_GET['sw_history']!=='recurring')fail_page('Invalid software history filter.',400);
+        $params['sw_history']='recurring';
+    }
+    foreach(['sw_before','sw_after','sw_invoice','sw_older','sw_newer'] as $name){
+        if(!array_key_exists($name,$_GET))continue;
+        $value=$_GET[$name];
+        if(!is_string($value)||!preg_match('/^[1-9][0-9]{0,19}\z/D',$value)
+            ||(strlen($value)===20&&strcmp($value,'18446744073709551615')>0)){
+            fail_page('Invalid software history position.',400);
+        }
+        $params[$name]=$value;
+    }
+    if(isset($params['sw_before'],$params['sw_after'])||isset($params['sw_older'],$params['sw_newer'])
+        ||isset($params['sw_invoice'])!==(isset($params['sw_older'])||isset($params['sw_newer']))){
+        fail_page('Invalid software history position.',400);
+    }
+    return $params;
+}
+
+/** Both queries supply an authenticated ownership predicate before seeking. */
+function software_portal_history_page(string $sql,array $bindings,array $params,?string $invoice=null):array{
+    $orders=$invoice===null;
+    [$older,$newer,$column,$size]=$orders?['sw_before','sw_after','o.id',25]:['sw_older','sw_newer','r.id',12];
+    $active=$orders||($params['sw_invoice']??null)===$invoice;
+    $forward=$active&&isset($params[$newer]);
+    $pivot=$active?($params[$newer]??$params[$older]??null):null;
+    if($pivot!==null){
+        $sql.=' AND '.$column.($forward?' > ':' < ').'CAST(? AS UNSIGNED)';
+        $bindings[]=$pivot;
+    }
+    $rows=all($sql.' ORDER BY '.$column.($forward?' ASC':' DESC').' LIMIT '.($size+1),$bindings);
+    $more=count($rows)>$size;
+    if($more)array_pop($rows);
+    if($forward)$rows=array_reverse($rows);
+    $base=array_diff_key($params,array_flip(['sw_invoice','sw_older','sw_newer']));
+    if($orders)unset($base['sw_before'],$base['sw_after']);
+    $anchor=$orders?'#software-orders':'#renewals-'.$invoice;
+    $label=$orders?'orders':'renewals';
+    $links=[];
+    if($pivot!==null)$links['Latest '.$label]=$base;
+    if(!$orders)$base['sw_invoice']=$invoice;
+    if($rows&&($forward?$more:$pivot!==null))$links['Newer '.$label]=$base+[$newer=>$rows[0]['cursor_id']];
+    if($rows&&($forward?$pivot!==null:$more))$links['Older '.$label]=$base+[$older=>$rows[count($rows)-1]['cursor_id']];
+    $html=[];
+    foreach($links as $text=>$query)$html[]='<a href="'.esc(studio_url($query).$anchor).'">'.$text.'</a>';
+    return [$rows,$html?'<p class="software-history-links">'.implode(' · ',$html).'</p>':''];
+}
+
 function software_portal_render(?array $client,string $error=''):never{
     if(!$client)fail_page('Sign in to your own account to manage software.',403);
     $review=support_current()!==null;
@@ -22,6 +74,7 @@ function software_portal_render(?array $client,string $error=''):never{
             authorize_net_security_headers($gateway['mode']);
         }catch(Throwable){$gateway=null;}
     }
+    $history=software_portal_history_query();
     site_head('My Software & Licenses','portal');support_banner();
     echo '<section class="section"><div class="container">';
     echo '<p><a href="'.esc(studio_url()).'">Client workspace</a> / My Software</p><h1>Software & Licenses</h1>';
@@ -129,27 +182,34 @@ function software_portal_render(?array $client,string $error=''):never{
             echo '<p><a href="'.esc(site_url('api/software-download.php?id='.$asset['id'].'&license='.$asset['license_id'])).'">'.esc($asset['title'].' · v'.$asset['version']).' — Download ZIP</a>'.esc($source).'</p>';
         }
         if($downloadCount===0)echo $canSoftwareDownloads?'<p>No eligible software downloads yet.</p>':'<p>Your contact permissions do not include downloads.</p>';
-        echo '<h2>Software orders and invoices</h2>';
-        $orders=all('SELECT o.*,i.status,i.amount_cents,i.reference,i.title AS invoice_title,i.currency AS invoice_currency,c.active AS owner_active FROM '.table('software_orders').' o JOIN '.table('studio_invoices').' i ON i.id=o.invoice_id '.
+        echo '<h2 id="software-orders">Software orders and invoices</h2>';
+        $recurringOnly=isset($history['sw_history']);
+        echo '<p>'.($recurringOnly?'<a href="'.esc(studio_url(['software'=>1])).'#software-orders">All orders</a> · <strong>Recurring orders</strong>':
+            '<strong>All orders</strong> · <a href="'.esc(studio_url(['software'=>1,'sw_history'=>'recurring'])).'#software-orders">Recurring orders</a>').'</p>';
+        [$orders,$orderLinks]=software_portal_history_page('SELECT o.*,o.id AS cursor_id,i.status,i.amount_cents,i.reference,i.title AS invoice_title,i.currency AS invoice_currency,c.active AS owner_active FROM '.table('software_orders').' o JOIN '.table('studio_invoices').' i ON i.id=o.invoice_id '.
             'JOIN '.table('studio_jobs').' j ON j.id=i.job_id AND j.client_id=o.client_id '.
-            'JOIN '.table('studio_clients').' c ON c.id=j.client_id WHERE o.client_id=? ORDER BY o.id DESC LIMIT 100',[$clientId]);
+            'JOIN '.table('studio_clients').' c ON c.id=j.client_id WHERE o.client_id=?'.
+            ($recurringOnly?" AND o.billing_term IN ('month','year')":''),[$clientId],$history);
+        if(!$orders)echo '<p>No orders in this selection.</p>';
         foreach($orders as $order){
             echo '<article class="workspace-card"><h3>'.esc($order['sku']).' · '.esc($order['reference']).'</h3>';
             echo '<p>Domain: '.esc($order['domain']).' · '.esc($order['status']);
             echo ' · $'.esc(number_format((int)$order['amount_cents']/100,2));
             echo ' · <a href="'.esc(studio_url(['invoice'=>$order['invoice_id']])).'">Invoice</a></p>';
             if(in_array($order['billing_term'],['month','year'],true)){
-                $renewals=all('SELECT i.id,i.reference,i.status,i.amount_cents,i.paid_at FROM '.table('software_subscription_receipts').' r JOIN '.table('studio_invoices').' i ON i.id=r.invoice_id '.
+                [$renewals,$renewalLinks]=software_portal_history_page('SELECT r.id AS cursor_id,i.id,i.reference,i.status,i.amount_cents,i.paid_at FROM '.table('software_subscription_receipts').' r JOIN '.table('studio_invoices').' i ON i.id=r.invoice_id '.
                     'JOIN '.table('studio_jobs').' j ON j.id=i.job_id AND j.client_id=? '.
-                    'WHERE r.subscription_invoice_id=? AND r.invoice_id<>r.subscription_invoice_id ORDER BY r.id DESC LIMIT 36',[$clientId,$order['invoice_id']]);
-                if($renewals){
-                    echo '<h4>Renewal invoices</h4><ul>';
+                    'WHERE r.subscription_invoice_id=? AND r.invoice_id<>r.subscription_invoice_id',[$clientId,$order['invoice_id']],$history,(string)$order['invoice_id']);
+                if($renewals||$renewalLinks!==''){
+                    echo '<h4 id="renewals-'.(int)$order['invoice_id'].'">Renewal invoices</h4>';
+                    if(!$renewals)echo '<p>No renewals at this position.</p>';
+                    echo '<ul>';
                     foreach($renewals as $renewal){
                         echo '<li>'.esc($renewal['reference']).' · '.esc($renewal['status']).' · $'.esc(number_format((int)$renewal['amount_cents']/100,2));
                         if($renewal['paid_at']!==null)echo ' · paid '.esc($renewal['paid_at']).' UTC';
                         echo ' · <a href="'.esc(studio_url(['invoice'=>$renewal['id']])).'">Invoice</a></li>';
                     }
-                    echo '</ul>';
+                    echo '</ul>'.$renewalLinks;
                 }
                 $sub=one('SELECT status,gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=? AND client_id=?',[$order['invoice_id'],$clientId]);
                 if($sub){
@@ -241,6 +301,7 @@ function software_portal_render(?array $client,string $error=''):never{
             }
             echo '</article>';
         }
+        echo $orderLinks;
         if($canPurchase){echo '<h2>Purchase software</h2>';
         foreach(catalog_public() as $offer){
             if(!software_order_offer($offer))continue;
