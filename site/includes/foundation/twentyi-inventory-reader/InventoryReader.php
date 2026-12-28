@@ -48,7 +48,7 @@ final class InventoryReader
      * Documented list reads with bounded projections. Descriptor registration
      * alone never authorizes a call or demonstrates live account entitlement.
      */
-    private const EXECUTABLE = [InventoryRead::PACKAGES_LIST, InventoryRead::CLOUD_SERVERS_LIST, InventoryRead::DOMAINS_LIST, InventoryRead::DOMAIN_REGISTRATION_PERIODS, InventoryRead::CLOUD_PROVIDERS_LIST, InventoryRead::PACKAGE_TYPES];
+    private const EXECUTABLE = [InventoryRead::VPS_LIST, InventoryRead::MANAGED_VPS_LIST, InventoryRead::PACKAGES_LIST, InventoryRead::CLOUD_SERVERS_LIST, InventoryRead::DOMAINS_LIST, InventoryRead::DOMAIN_REGISTRATION_PERIODS, InventoryRead::CLOUD_PROVIDERS_LIST, InventoryRead::PACKAGE_TYPES];
 
     /** True only for operations with evidence enough to execute. */
     public static function supports(string $operation): bool
@@ -127,6 +127,7 @@ final class InventoryReader
         }
         unset($authorized);
         return match ($operation) {
+            InventoryRead::VPS_LIST, InventoryRead::MANAGED_VPS_LIST => InventoryProjector::resourceList($response, $observedAt, $operation, $scope),
             InventoryRead::PACKAGES_LIST => InventoryProjector::packagesList($response, $observedAt, $scope),
             InventoryRead::CLOUD_SERVERS_LIST => InventoryProjector::cloudServersList($response, $observedAt, $scope),
             InventoryRead::CLOUD_PROVIDERS_LIST => InventoryProjector::cloudProvidersList($response, $observedAt, $scope),

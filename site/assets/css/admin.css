@@ -97,7 +97,11 @@
 .provider-hub-group-heading{margin:34px 0 14px;padding:22px 22px 20px;border-left:3px solid #c4a062;background:linear-gradient(95deg,#172b3e,#0d192a 85%);border-radius:0 10px 10px 0;scroll-margin-top:90px;min-width:0}
 .provider-hub-group-heading h2{font-size:clamp(20px,2.2vw,27px);margin:7px 0 9px;color:#f0e4cc}
 .provider-hub-group-heading p{font-size:12px;line-height:1.65;max-width:92ch;color:#b8cad9;margin:8px 0 0}
-.admin-body #twentyi-check{scroll-margin-top:90px}
+.admin-body #twentyi-check,.admin-body #vps-inventory{scroll-margin-top:90px}
+.admin-body #vps-inventory h3{margin:24px 0 10px;padding-top:15px;border-top:1px solid #354a60}
+.admin-body #vps-inventory form{margin:12px 0}
+.admin-body #vps-inventory summary{cursor:pointer;padding:9px 0;color:#f0e4cc}
+.admin-body #vps-inventory .notice{font-size:13px;line-height:1.5;padding:12px}
 .admin-body .provider-hub-utility{padding:0;overflow:hidden}
 .admin-body .provider-hub-utility>summary{cursor:pointer;list-style:none;display:block;padding:17px 20px;font-weight:700;color:#dbe8f4;font-size:14px;line-height:1.5}
 .admin-body .provider-hub-utility>summary::before{content:'+';display:inline-block;margin-right:12px;color:#efc580}
