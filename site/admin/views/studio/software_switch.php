@@ -80,12 +80,13 @@ $unmatched=all('SELECT s.switch_id,s.client_id,s.revision,s.state FROM '.table('
 if($unmatched): ?>
 <aside class="notice" aria-labelledby="switch-recovery-title">
 <h3 id="switch-recovery-title">Plan changes awaiting invoice verification</h3>
-<p><?= $invoiceReady?'These changes have no matching held invoice.':'Held invoice storage is unavailable. These changes cannot be verified.' ?>
-Preserve the original records. Check the payment history before taking any action. Do not retry a charge or change access from this list.</p>
+<p><?= $invoiceReady?'These changes have no matching held invoice.':'Held invoice storage is unavailable. These changes cannot be verified.' ?></p>
+<p>Preserve the original records. Check the payment history before taking any action. Do not retry a charge or change access from this list.</p>
 <ul>
 <?php foreach($unmatched as $entry): ?>
-<li>Customer #<?=(int)$entry['client_id']?> &middot; Quote <code><?=esc($entry['switch_id'])?></code>
-&middot; Revision <?=(int)$entry['revision']?> &middot; <?=$entry['state']==='payment-review'?'Review required':'Pending'?></li>
+<li>Customer #<?=(int)$entry['client_id']?> &middot; Revision <?=(int)$entry['revision']?><br>
+Quote <code><?=esc($entry['switch_id'])?></code><br>
+<strong><?=$entry['state']==='payment-review'?'Review required':'Pending'?></strong></li>
 <?php endforeach; ?>
 </ul>
 </aside>

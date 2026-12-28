@@ -77,6 +77,9 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert recovery.is_visible() and recovery.locator('li').count()==1
             assert all(label in recovery.inner_text() for label in ('Customer #2','review-interrupted-01','Revision 4','Review required'))
             assert recovery.locator('form,button,a,input').count()==0
+            assert recovery.locator('p').count()==2
+            assert recovery.locator('p').last.inner_text().startswith('Preserve the original records.')
+            assert recovery.evaluate('(node) => node.scrollWidth <= node.clientWidth')
             recovery.screenshot(path=str(dest/'switch-recovery-390.png'))
             p.evaluate('window.scrollTo(0,0)')
             overview=p.locator('[aria-labelledby=software-overview-title]')

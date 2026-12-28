@@ -7,3 +7,7 @@ Studio lists pending and review journals without matching customer invoices, inc
 PHP lint, the 45 contract, 30 replay and 17 transition assertions and license overview contract passed locally. The synthetic quote reached payment-review through normal transitions. The installed SQL tests exercise a reservation, a held intent and subsequent invoice binding. The packaged browser test checks an uncertain outcome, limited staff isolation, no actions and before/after hashes for both switch tables alongside all prior tables.
 
 Run both database engines and inspect the mobile owner capture. Independent review, combined acceptance, policy approval and merchant staging remain pending. Rebuild the installer inventory on consolidation. Preserve the prior held branches. No merge, deployment, charge or publication.
+
+## Mobile presentation follow-up
+
+[Installed run 52280803531](https://github.com/afterburn25/Cajun_Web/actions/runs/52280803531) passed for 0d4eda8f on MySQL 8.4 and MariaDB 10.11. Verified 443 setup, 52 storage, 641 commerce and 114 product checks per engine, including before/after state and restricted staff denial. The mobile screenshot showed adjacent sentences joined after PHP consumed the line break. Render separate paragraphs and put the quote identifier on its own line. Verify the updated package with paragraph and overflow assertions. All merge, release, merchant and policy holds remain.
