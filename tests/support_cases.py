@@ -173,6 +173,8 @@ def run_browser(env,browser):
     p.set_viewport_size({'width':320,'height':800});p.screenshot(path=str(QA/'Client-Support-Narrow.png'),full_page=True)
     check('Support admin narrow viewport fits',p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
     p.goto(ADMIN+'?view=studio-clients')
+    p.locator('a.row-link[href$="#client-1"]').click()
+    expect(p.locator('#client-1[open]')).to_be_visible()
     form=p.locator('form').filter(has=p.locator('[name=action][value=support_start]')).filter(has=p.locator('[name=client_id][value="1"]'));assert_no_owner_reprompt(check,form,'Open client portal for owner review');form.locator('button').click();expect(p.locator('[aria-label="Support session"]')).to_be_visible()
     sid=parse_qs(urlparse(p.url).query)['support'][0];check('Browser client-record button opens correct support context',len(sid)==32 and 'Alice' in p.locator('[aria-label="Support session"]').inner_text())
     p.get_by_role('link',name='Open project').first.click();expect(p.locator('[aria-label="Support session"]')).to_be_visible()
