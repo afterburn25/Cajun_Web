@@ -55,9 +55,11 @@ function software_plan_switch_owner_process(string $id,int $clientId,int $licens
             ||!software_dependencies_satisfied($clientId,$targetPolicy['dependency_skus'])){
             throw new RuntimeException('Target licensing policy or required dependencies are unavailable.');
         }
-        if($preview&&$portal)$policy['policy_hash']=software_plan_switch_portal_digest($id,$target,$targetPolicy);
+        $delivery=software_plan_switch_delivery($target,$targetPolicy,true);
+        if($delivery!==null&&!$portal)throw new RuntimeException('Share the current edition terms for customer review.');
+        if($preview&&$portal)$policy['policy_hash']=software_plan_switch_portal_digest($id,$target,$targetPolicy,$delivery);
         $shareable=trim((string)$target['terms'])!==''&&is_string($policy['policy_hash']??null)
-            &&hash_equals(software_plan_switch_portal_digest($id,$target,$targetPolicy),$policy['policy_hash']);
+            &&hash_equals(software_plan_switch_portal_digest($id,$target,$targetPolicy,$delivery),$policy['policy_hash']);
         if($portal!==$shareable){
             throw new RuntimeException('Review the current catalog terms and licensing policy before sharing the quote.');
         }
@@ -71,7 +73,7 @@ function software_plan_switch_owner_process(string $id,int $clientId,int $licens
         $snapshot=[
             'owner'=>(int)$owner['id'],'authority'=>hash('sha256',(string)$owner['auth_version']),
             'customer'=>$client['name'],'email'=>$client['email'],'client_version'=>hash('sha256',(string)$client['auth_version']),
-            'source'=>$binding,'offer'=>$target,'licensing'=>$targetPolicy,'policy'=>$policy,'id'=>$id,'client_id'=>$clientId
+            'source'=>$binding,'offer'=>$target,'delivery'=>$delivery,'licensing'=>$targetPolicy,'policy'=>$policy,'id'=>$id,'client_id'=>$clientId
         ];
         if($preview)return ['quote'=>$quote,'snapshot'=>$snapshot];
         if($review!==null&&$snapshot!==$review)throw new AdminCorrectiveException('The customer, license or offer changed. Prepare a fresh review.');
@@ -280,10 +282,12 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         }
         if($binding['source']!==$switch->source)throw new RuntimeException('The source license changed; request a new quote.');
         $target=$switch->target;
-        if($portalInvoice!==null||$portalAccount!==null){
+        // Internal admission also requires the customer-reviewed digest for a shared installer.
+        if($portalInvoice!==null||$portalAccount!==null
+            ||software_product_model_entitlement_rules_for_product($target['product_id'],false,true)!==null){
             $offer=software_plan_switch_portal_offer($switch,true);
             if(!$offer)throw new AdminCorrectiveException('The accepted terms are no longer current. Request a new quote.');
-            $catalogRevision=(int)$offer[0]['revision'];
+            if($portalInvoice!==null||$portalAccount!==null)$catalogRevision=(int)$offer[0]['revision'];
         }
         $product=catalog_quote($target['product_id'],$catalogRevision,1,true);
         $policyRow=one('SELECT * FROM '.table('software_product_policies').' WHERE product_id=? FOR UPDATE',[$target['product_id']]);

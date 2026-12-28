@@ -92,7 +92,7 @@ try{
     if((string)db()->query('SELECT DATABASE()')->fetchColumn()!==$testDatabase){
         throw new RuntimeException('Native test connection is not the exact disposable database.');
     }
-    $targetTables=[];
+    $targetTables=[$testPrefix.'software_plan_switches'];
     foreach(array_merge(array_keys($baseSchema),array_keys($commerceSchema),array_keys($modelSchema)) as $name)$targetTables[]=$testPrefix.$name;
     $placeholders=implode(',',array_fill(0,count($targetTables),'?'));
     $existing=all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN ('.$placeholders.')',
@@ -226,9 +226,68 @@ try{
     $fullPath=$privateRoot.DIRECTORY_SEPARATOR.$fullName;
     $original=file_get_contents($fullPath);
     $changed=$original;$changed[0]='X';
-    $place=fn()=>software_order_place($client,$yearProductId,1,1,'blocked.example.com',hash('sha256','unavailable installer'),true,1);
+    require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_owner.php';
+    software_plan_switch_prepare();
+    query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Annual edition terms',$yearProductId]);
+    $onceSku=one('SELECT sku FROM '.table('catalog_products')." WHERE term='once' AND id IN (".implode(',',array_map('intval',array_values($productIds))).')')['sku'];
+    $source=spmn_transaction(fn()=>software_grant_create($clientId,$onceSku,SoftwareLicensePolicy::STANDARD,
+        'Normalized Customer','perpetual-source.example.com',null,1));
+    $sourceId=(int)$source['id'];
+    $terms=['effective_at'=>gmdate('Y-m-d\TH:i:s\Z',time()+86400),'overlap_until'=>null,
+        'proration'=>'none','proration_charge_cents'=>0,'credit_cents'=>0,'retain_source_access'=>true];
+    $switchId='installer-switch-001';
+    $preview=software_plan_switch_owner_process($switchId,$clientId,$sourceId,$yearProductId,1,1,$terms,true,true,null);
+    $review=$preview['snapshot'];
+    spmn_ok($review['delivery']['installer']['sha256']===$fullEvidence['sha256']
+        &&str_contains(software_plan_switch_delivery_summary($review['delivery']),'1.0.0')
+        &&!str_contains(json_encode($review,JSON_THROW_ON_ERROR),$fullName),
+        'Owner switch review pins the annual installer and edition without disclosing private storage');
+    $share=fn()=>software_plan_switch_owner_process($switchId,$clientId,$sourceId,$yearProductId,1,1,$review['policy'],true,false,$review);
+    $editionId=(int)$created['editions'][0]['id'];
+    $limits=fn(int $n)=>query('UPDATE '.table('software_edition_rules').' SET max_activations=? WHERE edition_id=?',[$n,$editionId]);
+    try{
+        $limits(4);
+        spmn_refuse($share,'Changed activation limit prevents sharing stale terms','Review the current catalog terms');
+    }finally{$limits(3);}
+    foreach(['max_installations'=>1,'update_months'=>6,'domain_mode'=>'optional'] as $field=>$value){
+        $originalValue=$review['delivery']['edition'][$field];
+        try{
+            query('UPDATE '.table('software_edition_rules').' SET '.$field.'=? WHERE edition_id=?',[$value,$editionId]);
+            spmn_ok(!software_order_offer($modelOffer),'Unfulfillable edition hidden from checkout for '.$field);
+            spmn_refuse($share,'Unfulfillable switch terms refused for '.$field,'Review the edition');
+        }finally{query('UPDATE '.table('software_edition_rules').' SET '.$field.'=? WHERE edition_id=?',[$originalValue,$editionId]);}
+    }
+    $switch=$share()['quote'];
+    $accept=fn()=>software_plan_switch_client_decide($switchId,1,$switch->quoteHash(),'accept',true);
     $counts=fn()=>array_map(static fn(string $name)=>(int)one('SELECT COUNT(*) AS n FROM '.table($name))['n'],
         ['studio_invoices','software_orders','software_charges','software_subscriptions']);
+    $beforeSwitch=$counts();
+    try{
+        file_put_contents($fullPath,$changed);
+        spmn_refuse($accept,'Changed installer bytes block plan acceptance','terms or eligibility changed');
+        query('UPDATE '.table('software_assets').' SET sha256=? WHERE id=?',[hash('sha256',$changed),$fullAsset]);
+        spmn_ok(software_plan_switch_portal_offer($switch,false)===null,'Replacement package hides stale plan switch consent');
+        spmn_refuse($accept,'Replacement package cannot inherit customer consent','terms or eligibility changed');
+    }finally{
+        file_put_contents($fullPath,$original);
+        query('UPDATE '.table('software_assets').' SET sha256=? WHERE id=?',[$fullEvidence['sha256'],$fullAsset]);
+    }
+    spmn_ok($accept()===2,'Original package and terms restore the exact customer decision');
+    $payment=fn()=>software_plan_switch_owner_payment_review($switchId,$clientId,2,$switch->quoteHash(),1);
+    $admission=$payment();
+    try{
+        file_put_contents($fullPath,$changed);
+        spmn_refuse(fn()=>software_plan_switch_owner_payment_reserve($switchId,$clientId,2,$switch->quoteHash(),1,$admission['review_hash']),
+            'Installer corruption after accepted review blocks reservation','accepted terms');
+    }finally{file_put_contents($fullPath,$original);}
+    try{
+        $limits(4);
+        spmn_refuse($payment,'Changed edition after acceptance prevents internal payment review','accepted terms');
+    }finally{$limits(3);}
+    $retained=spmn_transaction(fn()=>software_plan_switch_source_binding($clientId,$sourceId));
+    spmn_ok($beforeSwitch===$counts()&&$retained===$review['source']&&$retained['source']['perpetual']&&$payment()===$admission,
+        'Plan decision and failed review preserve perpetual access and all billing counts');
+    $place=fn()=>software_order_place($client,$yearProductId,1,1,'blocked.example.com',hash('sha256','unavailable installer'),true,1);
     $before=$counts();
     try{
         unlink($fullPath);
@@ -413,7 +472,7 @@ try{
     }
     if($cleanupAllowed){
         $cleanupErrors=[];
-        foreach([array_reverse(array_keys($modelSchema)),array_reverse(array_keys($commerceSchema)),array_reverse(array_keys($baseSchema))] as $names){
+        foreach([['software_plan_switches'],array_reverse(array_keys($modelSchema)),array_reverse(array_keys($commerceSchema)),array_reverse(array_keys($baseSchema))] as $names){
             foreach($names as $name){try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable $error){$cleanupErrors[]=$name;}}
         }
         if($cleanupErrors!==[])throw new RuntimeException('Native cleanup failed for: '.implode(', ',$cleanupErrors));

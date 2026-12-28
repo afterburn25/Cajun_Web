@@ -67,7 +67,8 @@ function software_payment_review_details(array $order,array $policy,?array $invo
     $rules=software_product_model_entitlement_rules_for_product((int)$order['product_id'],false,$lock);
     if($rules!==null||isset($quote['software_edition_rules'])||array_key_exists('software_package',$quote)){
         // Older normalized invoices without a package pin require a fresh review.
-        if(!$rules||$rules!==software_order_edition_rules_snapshot($order)
+        if(!$rules||!software_order_edition_eligible($rules,$policy,$quote)
+            ||$rules!==software_order_edition_rules_snapshot($order)
             ||($quote['software_package']??null)!==software_order_package($quote,$lock)){
             throw new RuntimeException('Software edition or installer changed. Review the offer before payment.');
         }

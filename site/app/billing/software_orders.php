@@ -35,6 +35,14 @@ function software_order_package(array $product,bool $lock):array{
         'asset_id'=>(int)$asset['id'],'version'=>$asset['version'],'byte_size'=>$bytes,'sha256'=>$asset['sha256']];
 }
 
+/** Reject a sale before payment if issuance could not honor the purchased policy. */
+function software_order_edition_eligible(array $rules,array $policy,array $product):bool{
+    if(($product['term']??'')!=='once'&&(int)$rules['license_duration_days']>0)return false;
+    return $rules['domain_mode']==='required'
+        &&$rules['max_installations']===$policy['max_installations']
+        &&$rules['update_months']===$policy['update_months'];
+}
+
 function software_order_offer(array $product):bool {
     $legacySku=preg_match('/^(SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)($product['sku']??''))===1;
     if(!(($product['family']??'')==='software'||$legacySku)
@@ -42,13 +50,14 @@ function software_order_offer(array $product):bool {
         ||(int)($product['id']??0)<1)return false;
     try{
         $productId=(int)$product['id'];
+        $policy=software_product_policy($productId);
         $rules=software_product_model_entitlement_rules_for_product($productId,false);
         if($rules!==null){
             if(software_product_model_entitlement_rules_for_product($productId,true)===null)return false;
             software_order_package($product,false);
-            if(($product['term']??'')!=='once'&&(int)$rules['license_duration_days']>0)return false;
+            if(!software_order_edition_eligible($rules,$policy,$product))return false;
         }
-        return software_product_policy($productId)['revision']>0;
+        return $policy['revision']>0;
     }
     catch(Throwable){return false;}
 }
@@ -97,8 +106,8 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
         $policy=software_product_policy_current_snapshot(software_product_policy($productId));
         $editionRules=software_product_model_entitlement_rules_for_product($productId,false,true);
         if($editionRules!==null){
-            if($quote['term']!=='once'&&(int)$editionRules['license_duration_days']>0){
-                throw new RuntimeException('Review the recurring software terms before ordering.');
+            if(!software_order_edition_eligible($editionRules,$policy,$quote)){
+                throw new RuntimeException('Review the software edition and licensing policy before ordering.');
             }
             $quote['software_package']=software_order_package($quote,true);
         }

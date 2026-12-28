@@ -119,10 +119,37 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
     return software_plan_switch_source_binding($clientId,$licenseId)['source'];
 }
 
+/**
+ * Reuse initial-checkout release verification. Historic standalone offers
+ * have no edition graph and retain the original consent format.
+ */
+function software_plan_switch_delivery(array $product,array $policy,bool $lock):?array{
+    require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
+    $rules=software_product_model_entitlement_rules_for_product((int)$product['id'],false,$lock);
+    if($rules===null)return null;
+    if(!software_order_edition_eligible($rules,$policy,$product)){
+        throw new RuntimeException('Review the edition and licensing policy before switching.');
+    }
+    return ['edition'=>$rules,'installer'=>software_order_package($product,$lock)];
+}
+
+function software_plan_switch_delivery_summary(array $delivery):string{
+    $rules=$delivery['edition'];
+    return 'Installer '.$delivery['installer']['version'].'. A registered domain is required. '
+        .'Activation limit '.$rules['max_activations'].'. Staging domains allowed '.$rules['staging_domains']
+        .'. Development domains allowed '.$rules['development_domains'].'.'
+        .($rules['license_duration_days']>0?' License duration '.$rules['license_duration_days'].' days.':'');
+}
+
 /** Domain-separate owner opt-in from historical internal quotes. */
-function software_plan_switch_portal_digest(string $id,array $product,array $policy):string{
+function software_plan_switch_portal_digest(string $id,array $product,array $policy,?array $delivery=null):string{
     if(trim((string)$product['terms'])==='')throw new InvalidArgumentException('The offer needs published terms.');
-    return hash('sha256',json_encode(['portal-plan-switch-v1',$id,(int)$product['id'],
+    $format='portal-plan-switch-v1';
+    if($delivery!==null){
+        $format='portal-plan-switch-v2';
+        $policy=['licensing'=>$policy,'delivery'=>$delivery];
+    }
+    return hash('sha256',json_encode([$format,$id,(int)$product['id'],
         (int)$product['revision'],$product['sku'],$product['title'],$product['term'],
         $product['currency'],(int)$product['amount_cents'],$product['terms'],$policy],JSON_THROW_ON_ERROR));
 }
@@ -138,8 +165,11 @@ function software_plan_switch_portal_offer(PlanSwitch $quote,bool $lock):?array{
     $row=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=?'.$suffix,[$target['product_id']]);
     if(!$row||(int)$row['revision']!==$target['policy_revision'])return null;
     $policy=software_product_policy_current_snapshot(software_product_policy($target['product_id']));
-    if(!hash_equals($quote->policy['policy_hash'],software_plan_switch_portal_digest($quote->id,$offer,$policy)))return null;
-    return [$offer,$policy];
+    try{$delivery=software_plan_switch_delivery($offer,$policy,$lock);}
+    catch(PDOException $error){throw $error;}
+    catch(RuntimeException|InvalidArgumentException){return null;}
+    if(!hash_equals($quote->policy['policy_hash'],software_plan_switch_portal_digest($quote->id,$offer,$policy,$delivery)))return null;
+    return [$offer,$policy,$delivery];
 }
 
 /**
@@ -164,7 +194,8 @@ function software_plan_switch_client_decide(string $id,int $revision,string $has
             throw new RuntimeException('Plan switch quote is unavailable or has changed.');
         }
         $now=gmdate('Y-m-d\TH:i:s\Z');
-        if($portal||PHP_SAPI!=='cli'){
+        if($portal||PHP_SAPI!=='cli'||($decision==='accept'
+            &&software_product_model_entitlement_rules_for_product($switch->target['product_id'],false,true)!==null)){
             $offer=software_plan_switch_portal_offer($switch,true);
             if(!$offer||($decision==='accept'&&!software_dependencies_satisfied($clientId,$offer[1]['dependency_skus']))){
                 throw new RuntimeException('The terms or eligibility changed. Request a new quote.');

@@ -29,6 +29,7 @@ admin_check('confirm','Prepare optional plan change records. I have verified my 
 <?php else: ?>Paid through <?=esc($from['paid_through'])?>. Overlap through <?=esc($policy['overlap_until'])?>.
 Existing access after overlap <?=$policy['retain_source_access']?'retained':'ends'?>.
 <?php endif; ?></p>
+<?php if(isset($s['delivery'])): ?><p><?=esc(software_plan_switch_delivery_summary($s['delivery']))?></p><?php endif; ?>
 <p>Installation limit <?=$s['licensing']['max_installations']?>.
 <?= $to['term']!=='once'?'Updates through the paid period.':($s['licensing']['update_months']?'Update months '.$s['licensing']['update_months'].'.':'No fixed update cutoff.') ?>
 &nbsp;Dependencies <?=esc(implode(', ',$s['licensing']['dependency_skus'])?:'none')?>.</p>

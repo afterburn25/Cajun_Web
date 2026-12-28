@@ -341,6 +341,7 @@ function software_portal_quotes(int $clientId):string{
                     .($from['perpetual']?'Your existing perpetual license stays in place.'
                     :'Paid through '.esc($from['paid_through']).'. Overlap through '.esc($terms['overlap_until']).'. '
                     .($terms['retain_source_access']?'Existing access retained.':'Existing access ends after overlap.'))).'</p>'
+                .(isset($current[2])?'<p>'.esc(software_plan_switch_delivery_summary($current[2])).'</p>':'')
                 .'<p>Installation limit '.(int)$policy['max_installations'].'.'
                 .($to['cadence']!=='once'?' Updates through the paid period.'
                     :($policy['update_months']>0?' Updates for '.$policy['update_months'].' months.':' No fixed update cutoff.'))
