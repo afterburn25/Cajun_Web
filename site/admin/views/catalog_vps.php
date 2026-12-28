@@ -13,7 +13,7 @@ function catalog_vps_observation_label(?array $review):string {
 function catalog_vps_editor(?array $product,bool $retry):void {
     $values=$product?catalog_vps_read([$product],$observations)[(int)$product['id']]??null:catalog_vps_snapshot([]);
     if($values===null){
-        echo '<p class="notice warning">Reload to check this VPS revision. Resource details are unavailable.</p>';
+        echo '<p class="notice warning">This VPS offer could not be verified. Reload the page. If the warning remains, compare the catalog record with its saved revision before editing.</p>';
         return;
     }
     ?><fieldset><legend>Private VPS configuration</legend>
@@ -56,7 +56,7 @@ function catalog_vps_compare(array $products):void {
     foreach($plans as $plan):
         $id=(int)$plan['id'];$spec=$resources[$id]??null; ?>
         <tr><td data-label="Plan"><a href="<?=esc(admin_url('catalog',['id'=>$id,'product_family'=>'vps','product_status'=>'draft']))?>#product-editor"><?=esc($plan['title'])?></a><br><?=esc($plan['sku'])?> · Rev. <?=(int)$plan['revision']?></td>
-        <td data-label="Resources"><?php if($spec===null): ?>Reload to verify revision<?php else:
+        <td data-label="Resources"><?php if($spec===null): ?>Offer unverified. Reload and check the saved revision.<?php else:
             foreach($units as $key=>$unit)echo esc(($spec[$key]??'—').' '.$unit).'<br>';
         endif; ?></td>
         <td data-label="Location and image"><?=esc($spec['region']??'Region unknown')?><br><?=esc($spec['image']??'Image unknown')?><br><?=esc(catalog_vps_management()[$spec['management']??''])?></td>

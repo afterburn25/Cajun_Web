@@ -97,6 +97,19 @@ try{
     foreach(['term'=>'year','sku'=>'VPS-OTHER','provider_ref'=>'other','vps_ram'=>'16'] as $key=>$change){
         cat_deny('Do not carry quota across changed '.$key,fn()=>catalog_save($vpsId,4,array_replace($configured,[$key=>$change])));
     }
+    $unchanged=$plan();
+    foreach(['amount_cents'=>0,'cost_cents'=>1350,'setup_cents'=>100,'term'=>'year','sku'=>'VPS-OTHER',
+             'provider_ref'=>'different-ref','currency'=>'EUR','title'=>'Other offer'] as $key=>$replacement){
+        $change='UPDATE '.table('catalog_products').' SET '.$key.'=? WHERE id=?';
+        try{
+            query($change,[$replacement,$vpsId]);
+            cat_ok('Withhold mismatched VPS resources and review for '.$key,
+                catalog_vps_read([$plan()],$notes)===[]&&$notes===[]&&catalog_vps_read([$unchanged])===[]);
+            cat_deny('Do not overwrite mismatched VPS history for '.$key,fn()=>catalog_save($vpsId,4,$configured));
+        }finally{query($change,[$unchanged[$key],$vpsId]);}
+    }
+    cat_ok('Restoring exact offer restores comparison without a new revision',
+        (int)$plan()['revision']===4&&catalog_vps_read([$plan()],$notes)!==[]&&$notes===[$vpsId=>$observed]);
     cat_deny('An observed VPS cannot be sold',fn()=>catalog_save($vpsId,4,array_replace($configured,['status'=>'published','amount'=>'1.00'])));
     cat_deny('An observed VPS cannot be invoiced',fn()=>catalog_issue(1,$vpsId,4,1,'Test only',str_repeat('7',64)));
     catalog_save($vpsId,4,$configured);
