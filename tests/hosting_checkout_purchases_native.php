@@ -38,8 +38,11 @@ function hcp_read(array $profile,#[SensitiveParameter] string $key,string $addre
 function hcp_keys(array $value,array $expected):bool{$keys=array_keys($value);sort($keys);sort($expected);return $keys===$expected;}
 function hcp_rows(array $page):array{if(!hcp_keys($page,['items','page','has_more','ready'])||!is_array($page['items'])||!array_is_list($page['items'])||!is_int($page['page'])||!is_bool($page['has_more'])||!is_bool($page['ready']))throw new LogicException('Unexpected purchase page shape.');return array_column($page['items'],null,'request_id');}
 function hcp_safe(array $row,bool $owner):bool{
-    $keys=['request_id','created_epoch','offer_title','invoice','project','agreement','order'];if($owner)$keys[]='client';
-    return hcp_keys($row,$keys)&&hcp_keys($row['invoice'],['id','reference','status','amount_cents','currency'])&&hcp_keys($row['project'],['id','title'])&&hcp_keys($row['agreement'],['id','state'])&&($row['order']===null||hcp_keys($row['order'],['id','phase','domain_name']))&&(!$owner||hcp_keys($row['client'],['id','name']));
+    $keys=['request_id','created_epoch','offer_title','invoice','project','agreement','order','payment'];if($owner)$keys[]='client';
+    // This fixture issues invoices only. No gateway, receipt or service activation is permitted.
+    return hcp_keys($row,$keys)
+        &&$row['payment']===['payment_stage'=>'awaiting_payment','charge_state'=>null,'receipt_id'=>null,'service_active'=>false]
+        &&hcp_keys($row['invoice'],['id','reference','status','amount_cents','currency'])&&hcp_keys($row['project'],['id','title'])&&hcp_keys($row['agreement'],['id','state'])&&($row['order']===null||hcp_keys($row['order'],['id','phase','domain_name']))&&(!$owner||hcp_keys($row['client'],['id','name']));
 }
 function hcp_buy(int $id,HostingCatalogPublication $pub,int $client,array $project):array{hcp_client($client);$review=hosting_checkout_preview(hcp_id($id),$pub->data()['id'],$pub->fingerprint(),$client,$project);return hosting_checkout_confirm(hcp_id($id),$review['review_sha256'],$client,true);}
 /** Restore only byte-exact rows saved immediately before a deliberate loss probe. */
@@ -89,6 +92,11 @@ try{
     $before=hcp_effects();hcp_owner();$ownerPage=hosting_purchases_owner_page();$owner=hcp_rows($ownerPage);
     hcp_ok('Owner inbox contains all three actual completed checkouts but excludes unconfirmed review',count($owner)===3&&isset($owner[hcp_id(30)],$owner[hcp_id(31)],$owner[hcp_id(32)])&&!isset($owner[hcp_id(33)])&&$ownerPage['ready']&&!$ownerPage['has_more']);
     $valid=true;foreach([$first,$second,$foreign] as $result){$row=$owner[$result['request_id']];$invoice=one('SELECT * FROM '.table('studio_invoices').' WHERE id=?',[$result['invoice_id']]);$job=one('SELECT * FROM '.table('studio_jobs').' WHERE id=?',[$result['project_id']]);$valid=$valid&&hcp_safe($row,true)&&$row['created_epoch']===$result['accepted_at']&&$row['offer_title']==='Reviewed purchase hosting'&&$row['invoice']===['id'=>$result['invoice_id'],'reference'=>$invoice['reference'],'status'=>'issued','amount_cents'=>2500,'currency'=>'USD']&&$row['project']===['id'=>$result['project_id'],'title'=>$job['title']]&&$row['agreement']===['id'=>$result['agreement_id'],'state'=>'active']&&$row['client']['id']===(int)$job['client_id']&&$row['order']===null;}
+    $probe=$owner[hcp_id(30)];
+    hcp_ok('Unpaid projection rejects extra metadata and any claim of payment or service activation',
+        !hcp_safe(array_replace($probe,['payment'=>$probe['payment']+['transaction_id'=>'unexpected']]),true)
+        &&!hcp_safe(array_replace_recursive($probe,['payment'=>['receipt_id'=>1]]),true)
+        &&!hcp_safe(array_replace_recursive($probe,['payment'=>['service_active'=>true]]),true));
     hcp_ok('Owner rows expose exact retained invoice project agreement and client identities',$valid);
     hcp_client();$own=hcp_rows(hosting_purchases_client_page(1));hcp_ok('Primary client sees only their two completed purchases',count($own)===2&&isset($own[hcp_id(30)],$own[hcp_id(31)])&&!isset($own[hcp_id(32)]));
     hcp_ok('Client rows have a closed safe shape without owner-only client metadata',!array_filter($own,static fn($r)=>!hcp_safe($r,false))&&!str_contains(json_encode($own,JSON_THROW_ON_ERROR),'PRIVATE_')&&!str_contains(json_encode($own,JSON_THROW_ON_ERROR),$secret));

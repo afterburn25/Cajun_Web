@@ -16,7 +16,8 @@ def run_browser(env, browser):
     site = env['BASE'] + '/hosting-catalog'
     admin = site + '/admin/index.php?view=hosting-offers'
     portal = site + '/portal/index.php'
-    public = site + '/index.php?page=hosting'
+    overview = site + '/index.php?page=hosting'
+    public = site + '/index.php?page=shared-hosting'
     seed = env['seed']; owner_password = 'Synthetic hosting catalog owner'
     client_password = 'Synthetic hosting browser client'
     contexts = []; errors = []; forbidden_network = []
@@ -148,9 +149,16 @@ def run_browser(env, browser):
         check('Chromium owner publishes exactly one new immutable offer', published['counts']['hosting_catalog_publications'] == after_edit['counts']['hosting_catalog_publications'] + 1 and int(pub['product_id']) == seed['product_id'])
         replay = post(owner, selected, {**publish, 'confirm': '1', 'current_password': owner_password})
         check('Exact HTTP publication retry does not duplicate history', replay.status_code == 200 and stable(published))
-        check('Anonymous public page renders reviewed commercial terms safely', goto(pp, public) == 200 and 'Reviewed shared hosting' in pp.content() and 'One reviewed website' in pp.content() and '$25.00' in pp.content() and safe_text(pp.content()))
+        check('Anonymous hosting overview is safe and links to the shared plan comparison',
+              goto(pp, overview) == 200 and safe_text(pp.content())
+              and pp.locator('.page-hero a.btn.gold').get_attribute('href') == public)
+        with pp.expect_response(lambda response: response.url == public and response.request.is_navigation_request()) as navigation:
+            pp.locator('.page-hero a.btn.gold').click()
+        pp.wait_for_load_state('load', timeout=30000)
+        check('Anonymous public page renders reviewed commercial terms safely', navigation.value.status == 200 and pp.url == public and 'Reviewed shared hosting' in pp.content() and 'One reviewed website' in pp.content() and '$25.00' in pp.content() and safe_text(pp.content()))
         public_image = pp.locator('.hosting-catalog-image')
         check('Published public card uses the exact uploaded local image URL', public_image.count() == 1 and public_image.get_attribute('src') == site + '/media/index.php?id=' + image_record['media_id'] and json.loads(pub['document_json'])['product']['media_id'] == image_record['media_id'])
+        public_image.scroll_into_view_if_needed()
         pp.wait_for_function('()=>{const i=document.querySelector(".hosting-catalog-image");return i&&i.complete&&i.naturalWidth>0}', timeout=30000)
         check('Anonymous public card actually loads the uploaded image pixels', public_image.evaluate('(i)=>i.complete&&i.naturalWidth>0&&i.naturalHeight>0'))
         capture(pp, 'Hosting-Offers-Public')

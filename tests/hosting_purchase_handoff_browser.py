@@ -23,6 +23,7 @@ PHASES = ('prepare', 'due', 'portal-own', 'portal-other')
 DISABLED = 'curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open'
 SOURCE_PATHS = [
     'tests/hosting_purchase_handoff_browser.py', 'tests/hosting_purchase_handoff_cases.py',
+    'tests/owner_browser_forms.py',
     'tests/hosting_purchase_handoff_fixture.php', 'tests/hosting_purchase_handoff_guards.py', 'tests/hosting_catalog_purchase_native.php',
     'tests/hosting_catalog_purchase.py', 'tests/hosting_catalog_browser.py', 'tests/browser_acceptance.py',
     'site/app/hosting/fulfillment_views.php', 'site/includes/layout/hosting_fulfillment.php',
