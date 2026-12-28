@@ -108,10 +108,15 @@ function catalog_save_in_transaction(int $id,int $expected,array $input,?bool &$
             throw new RuntimeException('Software SKU, family and billing term are immutable after an order, asset, or license exists. Retire this product and create a new SKU instead.');
         }
         if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=? AND id<>?',[$data['sku'],$id]))throw new InvalidArgumentException('Another product already uses this SKU.');
+        $snapshot=$data;
+        if($data['family']==='vps'||($old['family']??null)==='vps'||isset($input['vps_edit'])){
+            require_once CWP_CODE_ROOT.'/app/billing/catalog_vps.php';
+            $snapshot=catalog_vps_revision($input,$old,$data);
+        }
         $revision=$old?(int)$old['revision']+1:1;$now=gmdate('Y-m-d H:i:s');$columns=array_keys($data);$values=array_values($data);
         if($id)query('UPDATE '.table('catalog_products').' SET '.implode(',',array_map(fn($k)=>$k.'=?',$columns)).',revision=?,updated_at=? WHERE id=?',[...$values,$revision,$now,$id]);
         else {query('INSERT INTO '.table('catalog_products').' ('.implode(',',$columns).',revision,created_at,updated_at) VALUES ('.implode(',',array_fill(0,count($columns)+3,'?')).')',[...$values,$revision,$now,$now]);$id=(int)db()->lastInsertId();}
-        query('INSERT INTO '.table('catalog_revisions').' (product_id,revision,snapshot,actor_id,created_at) VALUES (?,?,?,?,?)',[$id,$revision,json_encode($data,JSON_THROW_ON_ERROR),$actor['id'],$now]);
+        query('INSERT INTO '.table('catalog_revisions').' (product_id,revision,snapshot,actor_id,created_at) VALUES (?,?,?,?,?)',[$id,$revision,json_encode($snapshot,JSON_THROW_ON_ERROR),$actor['id'],$now]);
         catalog_audit((int)$actor['id'],'save','Product '.$id.' revision '.$revision.' '.$data['status']);return $id;
 }
 /** Only customer-safe fields may be used in public cards or invoice snapshots. */
