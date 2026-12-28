@@ -72,19 +72,26 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert p.goto(url).status == 200
             overview=p.locator('[aria-labelledby=software-overview-title]')
             assert 'Studio archive' not in overview.inner_text()
-            overview.get_by_role('link',name='Older products').click()
-            assert 'Studio archive' in overview.inner_text()
+            def overview_navigation(control,key,value):
+                from urllib.parse import urlsplit,parse_qs
+                with p.expect_response(lambda r:r.request.is_navigation_request() and r.request.method=='GET') as response:
+                    control.click()
+                assert response.value.status==200,response.value.status
+                p.wait_for_url(response.value.url.split('#')[0]+'#software-overview-title',wait_until='load')
+                assert parse_qs(urlsplit(p.url).query)[key]==[value],p.url
+                assert overview.get_by_role('searchbox').is_visible(),overview.inner_text()[:500]
+            overview_navigation(overview.get_by_role('link',name='Older products'),'overview_page','2')
+            assert 'Studio archive' in overview.inner_text(),overview.inner_text()[:500]
             assert 'SOFTWARE-ARCHIVE' not in overview.inner_html()
             for label in ('One-time','Monthly','Annual'):
                 assert overview.inner_text().count(label)==2
             for label in ('$25.25 total','$35.25 total','Recurring setup must be zero'):
                 assert label in overview.inner_text()
-            overview.get_by_role('link',name='Newer products').click()
+            overview_navigation(overview.get_by_role('link',name='Newer products'),'overview_page','1')
             assert 'Studio archive' not in overview.inner_text()
             for name in ('Professional','Studio archive','%','_'):
                 overview.get_by_role('searchbox').fill(name)
-                overview.get_by_role('button',name='Find software').click()
-                p.wait_for_load_state()
+                overview_navigation(overview.get_by_role('button',name='Find software'),'overview_search',name)
                 if name in ('%','_'):
                     assert 'No matching software' in overview.inner_text()
                 else:
