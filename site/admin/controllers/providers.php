@@ -83,6 +83,29 @@ function provider_inventory_admin_action(string $action):void {
     if($action==='provider_inventory_cloud_assignment_prepare'){
         provider_cloud_assignment_prepare($password);flash('Cloud assignment history is ready. Refresh cloud inventory before approving assignments.');redirect(admin_url('provider-settings',($_GET['focus']??null)==='cloud-assignment'?['focus'=>'cloud-assignment']:[]));
     }
+    if(str_starts_with($action,'provider_inventory_vps_')){
+        provider_settings_manager();
+        $target=admin_url('provider-settings',['section'=>'cloud']).'#vps-inventory';
+        if($action==='provider_inventory_vps_prepare'){
+            provider_vps_prepare($password);
+            flash('VPS inventory storage is ready.');
+            redirect($target);
+        }
+        $operation=match($action){
+            'provider_inventory_vps_list'=>\CajunWebPro\Foundation\TwentyIInventory\InventoryRead::VPS_LIST,
+            'provider_inventory_vps_managed'=>\CajunWebPro\Foundation\TwentyIInventory\InventoryRead::MANAGED_VPS_LIST,
+            default=>throw new InvalidArgumentException('Unknown VPS inventory action.'),
+        };
+        $revision=posted('revision',10);
+        if(!preg_match('/\A[1-9][0-9]{0,9}\z/',$revision)||(int)$revision>2147483647)throw new InvalidArgumentException('Reload the VPS inventory form.');
+        $state=provider_inventory_refresh(posted('profile_id',32),(int)$revision,$password,null,null,$operation);
+        flash(match($state){
+            'complete'=>'Saved the returned VPS identifiers.',
+            'partial'=>'Some entries were skipped. Review the partial VPS list.',
+            default=>'VPS inventory could not be refreshed. Check the latest attempt.',
+        },$state==='complete'?'success':'error');
+        redirect($target);
+    }
     if($action==='provider_inventory_prepare'){
         provider_inventory_migrate($password);flash('20i inventory storage is ready.');redirect(provider_workspace_url());
     }

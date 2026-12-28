@@ -36,7 +36,7 @@ require_once CWP_CODE_ROOT.'/app/providers/checks.php';
 require_once CWP_CODE_ROOT.'/database/migrations/provider_inventory_migrate.php';
 foreach(['ProviderCredential','TransportRequest','TransportResponse','TransportException','HttpTransport'] as $class)require_once CWP_CODE_ROOT.'/includes/foundation/provider/'.$class.'.php';
 require_once CWP_CODE_ROOT.'/includes/foundation/twentyi/FixedHttpTransport.php';
-foreach(['InventoryRead','InventoryPackage','InventoryPackageType','InventoryCloudServer','InventoryDomain','RegistrationPeriod','InventorySnapshot','InventoryProjector'] as $class)require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-inventory/'.$class.'.php';
+foreach(['InventoryRead','InventoryResource','InventoryPackage','InventoryPackageType','InventoryCloudServer','InventoryDomain','RegistrationPeriod','InventorySnapshot','InventoryProjector'] as $class)require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-inventory/'.$class.'.php';
 require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-inventory-reader/RegistrationPeriods.php';
 require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-inventory-reader/InventoryReader.php';
 foreach(['DomainContractBinding','DomainContractObservation','DomainContract'] as $class)require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-domain-contracts/'.$class.'.php';
@@ -48,6 +48,7 @@ foreach(['DirectoryListingBinding','DirectoryListingObservation','DirectoryListi
 foreach(['PackageWordpressInstalledBinding','PackageWordpressInstalledObservation','PackageWordpressInstalled'] as $class)require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-package-wordpress-installed/'.$class.'.php';
 foreach(['StackCpAccessBinding','StackCpAccessJson','StackCpAccessObservation','StackCpAccessRead'] as $class)require_once CWP_CODE_ROOT.'/includes/foundation/twentyi-stackcp-access/'.$class.'.php';
 
+require_once CWP_CODE_ROOT.'/app/providers/vps_inventory.php';
 final class ProviderInventoryAccessChanged extends RuntimeException {}
 
 function provider_inventory_ready(): bool {
@@ -179,6 +180,8 @@ final class ProviderInventoryRecorder {
         }elseif(($started['operation']??'')===InventoryRead::CLOUD_PROVIDERS_LIST){
             require_once CWP_CODE_ROOT.'/app/providers/cloud_providers.php';
             provider_cloud_providers_record($started,$snapshot,$fingerprint);
+        }elseif(provider_vps_operation($started['operation']??'')){
+            provider_vps_record($started,$snapshot);
         }elseif($snapshot!==null&&provider_inventory_observed($state)) {
             if(!$snapshot instanceof InventorySnapshot)throw new LogicException('List reads require a list snapshot.');
             foreach($snapshot->packages as $package) {
@@ -242,6 +245,7 @@ function provider_inventory_refresh_attempt(string $id,int $revision,#[\Sensitiv
         if($scopeAuthority)$scopeAuthority();if($packageContext)provider_php_authority($packageContext);
         if($operation===InventoryRead::DOMAIN_REGISTRATION_PERIODS)provider_registration_period_authority($id,$revision,$password);
         [$actor]=provider_inventory_authority($id,$revision,$password);$now=time();
+        if(provider_vps_operation($operation)&&!provider_vps_ready())throw new RuntimeException('Prepare VPS inventory storage first.');
         if($operation===InventoryRead::CLOUD_SERVERS_LIST){require_once CWP_CODE_ROOT.'/app/providers/cloud_assignment.php';provider_cloud_assignment_before_read();}
         if(one('SELECT id FROM '.table('provider_refreshes').' WHERE profile_id=? AND started_epoch>? LIMIT 1',[$id,$now-30]))throw new AdminCorrectiveException('Wait 30 seconds between refreshes of this profile.');
         if((int)query('SELECT COUNT(*) FROM '.table('provider_refreshes').' WHERE actor_id=? AND started_epoch>?',[$actor['id'],$now-3600])->fetchColumn()>=20)throw new RuntimeException('Inventory refresh limit reached. Try again later.');
