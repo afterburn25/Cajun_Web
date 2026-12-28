@@ -10,7 +10,7 @@ In Studio, open licensing and find **Software plan changes**. Use an owner sessi
 4. The primary customer opens **Plan change quotes** in My Software, checks the terms and records a decision. A stale offer may allow only decline. The owner can use **Withdraw quote** for an eligible unpaid quote.
 5. For an eligible accepted quote with no proration, select **Review held invoice for** the quote reference. Verify the details and confirm **Place invoice on hold** once. Check **Invoices awaiting reconciliation** before repeating any action after an interrupted request.
 
-**A hold does not collect money or activate the target.** The customer can check **Plan change status**. Preserve current billing and access until independently verified settlement and an authorized cutover exist.
+**A hold does not collect money or activate the target.** The primary customer can check **Plan change status**. If a pending or uncertain change has no held invoice yet, one warning asks the customer to contact billing before paying again. It omits internal references and amounts. Separately verified invoice cards remain available. Preserve current billing and access until independently verified settlement and an authorized cutover exist.
 
 ## Recovery and reporting
 
@@ -51,4 +51,4 @@ These rules describe the transition contract. The owner screen records sandbox o
 
 Retire products without destroying their history. Hard deletion and automated product end-of-support remain separate requirements.
 
-This guide carries forward the [original transition contract](https://github.com/afterburn25/Cajun_Web/blob/d9cc22e95e1362b3aca151d76674b1e99a0f9fca/docs/SOFTWARE_PLAN_SWITCHING.md) and describes the held implementation at 1ad1e6eb. It does not assert a published release.
+This guide carries forward the [original transition contract](https://github.com/afterburn25/Cajun_Web/blob/d9cc22e95e1362b3aca151d76674b1e99a0f9fca/docs/SOFTWARE_PLAN_SWITCHING.md) and describes the held implementation including the customer warning added after 1ad1e6eb. It does not assert a published release.

@@ -32,7 +32,9 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
     original = temp/'private/original.zip'
     with zipfile.ZipFile(original,'w') as package:
         package.writestr('hello.txt','Historical release')
-    subprocess.run(['php','seed.php',str(port)], cwd=temp, check=True)
+    import secrets
+    other_password=secrets.token_hex(16)
+    subprocess.run(['php','seed.php',str(port)], cwd=temp, check=True,input=other_password.encode('ascii'))
     (temp / 'site').rename(web / 'existing')
 
     def state():
@@ -196,6 +198,28 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             with page.expect_response(lambda r:r.request.method=='POST'):
                 form.locator('button').click()
             page.wait_for_load_state()
+            assert page.goto(portal).status==200 and page.locator('[data-software-licenses]').count()==1
+            assert page.locator('[data-plan-change-interrupted]').count()==0
+            other=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
+            other.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin) else route.abort())
+            second=other.new_page()
+            second.set_default_timeout(10000)
+            assert second.goto(portal).status==200
+            sign_in=second.locator('form:has(input[value=login])')
+            sign_in.locator('[name=email]').fill('foreign@example.invalid')
+            sign_in.locator('[name=password]').fill(other_password)
+            with second.expect_response(lambda r:r.request.method=='POST'):
+                sign_in.locator('button').click()
+            second.wait_for_load_state()
+            assert second.goto(portal).status==200
+            warning=second.locator('[data-plan-change-interrupted]')
+            assert warning.count()==1 and warning.is_visible()
+            assert 'Do not pay again.' in warning.inner_text() and 'Contact billing' in warning.inner_text()
+            assert 'review-interrupted-01' not in second.content() and 'gateway:synthetic' not in second.content()
+            assert warning.locator('a,form,button,input').count()==0
+            assert warning.evaluate('(node) => node.scrollWidth <= node.clientWidth')
+            warning.screenshot(path=str(dest/'client-switch-recovery-390.png'))
+            other.close()
             def follow(label):
                 page.get_by_role('link',name=label,exact=True).click()
                 page.wait_for_load_state()

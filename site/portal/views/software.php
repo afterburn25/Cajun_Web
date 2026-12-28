@@ -380,15 +380,22 @@ function software_portal_render(?array $client,string $error=''):never{
 function software_portal_held_changes(\CajunWebPro\Foundation\Software\PlanSwitchStore $store,int $clientId):string{
     software_current_client($clientId);
     $rows=all('SELECT switch_id FROM '.table('software_plan_switches')
-        .' WHERE client_id=? AND revision>=6 AND state IN (?,?,?,?,?) ORDER BY switch_id LIMIT 201',
+        .' WHERE client_id=? AND (state IN (?,?) OR (revision>=6 AND state IN (?,?,?))) ORDER BY switch_id LIMIT 201',
         [$clientId,PlanSwitch::PAYMENT_REVIEW,PlanSwitch::PAYMENT_PENDING,PlanSwitch::ACCEPTED,PlanSwitch::PAYMENT_REFUSED,PlanSwitch::PAID]);
     if(count($rows)>200)throw new RuntimeException('Plan switch history requires separate owner review.');
-    $cards='';
+    $cards='';$interrupted=false;
     foreach($rows as $row){
         $change=$store->load($row['switch_id'],$clientId);
         if(!$change)throw new RuntimeException('Plan change history changed during review.');
         $invoice=$change->paymentHeldInvoice();
-        if(!$invoice)continue;
+        if(!$invoice){
+            // A verified pending or uncertain history can predate invoice storage.
+            // Keep internal quote identifiers and payment details out of this notice.
+            if(in_array($change->state(),[PlanSwitch::PAYMENT_PENDING,PlanSwitch::PAYMENT_REVIEW],true)){
+                $interrupted=true;
+            }
+            continue;
+        }
         [$title,$help]=match($change->state()){
             PlanSwitch::PAYMENT_REVIEW=>['Payment under review','Billing is checking the payment outcome. Do not pay again.'],
             PlanSwitch::PAYMENT_PENDING=>['Plan change on hold','Payment has not been confirmed. Do not pay again.'],
@@ -402,6 +409,10 @@ function software_portal_held_changes(\CajunWebPro\Foundation\Software\PlanSwitc
             .' &middot; '.esc($invoice['target_sku']).' &middot; '.esc($invoice['currency']).' '
             .intdiv($amount,100).'.'.str_pad((string)($amount%100),2,'0',STR_PAD_LEFT).'</p>'
             .'<p>'.$help.'</p><p>Quote reference '.esc($change->id).'</p></article>';
+    }
+    if($interrupted){
+        $cards='<article class="workspace-card" data-plan-change-interrupted><h3>Plan change needs verification</h3>'
+            .'<p>We could not confirm the payment status. Do not pay again. Contact billing to check your plan change.</p></article>'.$cards;
     }
     return $cards===''?'':'<section id="plan-change-status"><h2>Plan change status</h2><div class="workspace-grid">'.$cards.'</div></section>';
 }
