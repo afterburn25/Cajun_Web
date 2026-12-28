@@ -9,7 +9,7 @@ require_once CWP_CODE_ROOT.'/includes/layout/hosting_catalog.php';
 function hosting_catalog_admin_action(string $action): void {
     header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer');
     if (($_SERVER['REQUEST_METHOD']??'')!=='POST') throw new InvalidArgumentException('Use the hosting offer form.');
-    check_csrf();hosting_catalog_admin_owner();
+    check_csrf();$owner=hosting_catalog_admin_owner();
     $intent=hosting_catalog_admin_intent($action,$_POST);
     if ($action==='hosting_catalog_category_preview') {
         $GLOBALS['hosting_catalog_category_preview']=hosting_storefront_binding_preview($intent['product_id'],$intent['category_slug'])+['classification_id'=>$intent['classification_id']];
@@ -20,6 +20,11 @@ function hosting_catalog_admin_action(string $action): void {
         return;
     }
     $password=service_plans_form_text($_POST,'current_password',200);
+    // Current forms use the owner session. Fail closed if a legacy form supplies a stale credential.
+    if ($password!=='' && (!consume_rate(ip_key('hosting-catalog-owner'),10,900)
+        || !password_verify($password,$owner['password_hash']))) {
+        throw new InvalidArgumentException('Reload the hosting offer form and review your changes.');
+    }
     if ($action==='hosting_catalog_finish_plan') {
         $created=hosting_catalog_setup_create($intent['plan_id'],$intent['activation_event_id'],$intent['mapping_id'],$intent['product_id'],$intent['review_sha256'],$intent['details'],$intent['configuration'],$intent['days'],$password);
         flash('Matching plan and hosting setup saved. Preview the offer before publishing.');

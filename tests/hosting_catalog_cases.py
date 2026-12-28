@@ -5,6 +5,7 @@ operation, Chromium instance and evidence directory. No provider/payment action.
 """
 import base64
 import json
+from owner_browser_forms import assert_no_owner_reprompt
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
@@ -116,7 +117,7 @@ def run_browser(env, browser):
             'name': 'synthetic-hosting-browser.png', 'mimeType': 'image/png',
             'buffer': base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQC6gAAAF2AOe0MgrYAAAAAElFTkSuQmCC'),
         })
-        image_form.locator('[name="owner_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, image_form, 'Product image')
         click(op, 'catalog_import_image', 'Save image')
         uploaded = fixture('state')
         image_record = next(i for i in uploaded['images'] if int(i['product_id']) == seed['product_id'])
@@ -140,7 +141,7 @@ def run_browser(env, browser):
             if label == 'current password':
                 check('Publication retry retains review fields but clears password and confirmation', retained(rejected, 'hosting_catalog_publish', publish, ['publication_id', 'product_id', 'plan_id', 'review_sha256']))
         capture(op, 'Hosting-Offers-Owner-Preview')
-        form(op, 'hosting_catalog_publish').locator('[name="current_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, form(op, 'hosting_catalog_publish'), 'Offer publication')
         form(op, 'hosting_catalog_publish').locator('[name="confirm"]').check()
         click(op, 'hosting_catalog_publish', 'Publish hosting offer')
         published = fixture('state'); pub = next(p for p in published['publications'] if p['id'] == publish['publication_id'])
@@ -157,11 +158,12 @@ def run_browser(env, browser):
         check('Support probe uses a separate real owner login', login(sup, 'hosting-staff1@example.invalid', owner_password))
         support_url = site + '/admin/index.php?view=support'
         goto(sup, support_url)
-        form(sup, 'support_migrate').locator('[name="owner_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, form(sup, 'support_migrate'), 'Support setup')
         form(sup, 'support_migrate').locator('[name="confirm"]').check()
         click(sup, 'support_migrate', 'Enable support sessions')
         policy = form(sup, 'support_policy').filter(has=sup.locator('[name="client_id"][value="1"]'))
-        policy.locator('[name="allowed"]').check(); policy.locator('[name="owner_password"]').fill(owner_password)
+        policy.locator('[name="allowed"]').check()
+        assert_no_owner_reprompt(check, policy, 'Support policy')
         policy.get_by_role('button', name='Save client support policy', exact=True).click(); sup.wait_for_load_state('load', timeout=30000)
         opening = form(sup, 'support_start').filter(has=sup.locator('[name="client_id"][value="1"]'))
         opening.get_by_role('button', name='Open client portal', exact=True).click(); sup.wait_for_load_state('load', timeout=30000)
@@ -201,7 +203,7 @@ def run_browser(env, browser):
                 check('Conversion retry retains decision request and project while clearing secrets', retained(rejected, 'hosting_catalog_convert', data, ['decision_id', 'request_id', 'request_sha256', 'job_id']))
         capture(op, 'Hosting-Offers-Owner-Request')
         form(op, 'hosting_catalog_convert').locator('[name="job_id"]').select_option('1')
-        form(op, 'hosting_catalog_convert').locator('[name="current_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, form(op, 'hosting_catalog_convert'), 'Request conversion')
         form(op, 'hosting_catalog_convert').locator('[name="confirm"]').check()
         click(op, 'hosting_catalog_convert', 'Offer agreement')
         converted = fixture('state'); decision = next(d for d in converted['decisions'] if d['request_id'] == req['id'])
@@ -228,7 +230,7 @@ def run_browser(env, browser):
         click(ap, 'hosting_catalog_request', 'Request this plan')
         goto(op, admin + '&tab=requests&request_id=' + decline_request['request_id'])
         form(op, 'hosting_catalog_decline').locator('[name="reason"]').fill('Please review the project requirements first.')
-        form(op, 'hosting_catalog_decline').locator('[name="current_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, form(op, 'hosting_catalog_decline'), 'Request decline')
         form(op, 'hosting_catalog_decline').locator('[name="confirm"]').check()
         click(op, 'hosting_catalog_decline', 'Decline request')
         declined = fixture('state')
@@ -248,7 +250,7 @@ def run_browser(env, browser):
         check('Handled owner request detail exposes history without another decision form', form(op, 'hosting_catalog_convert').count() == 0 and form(op, 'hosting_catalog_decline').count() == 0 and 'already been handled' in op.content())
         goto(op, selected); withdraw_offer = values(op, 'hosting_catalog_withdraw')
         form(op, 'hosting_catalog_withdraw').locator('[name="reason"]').fill('Browser owner closes new requests.')
-        form(op, 'hosting_catalog_withdraw').locator('[name="current_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, form(op, 'hosting_catalog_withdraw'), 'Offer withdrawal')
         form(op, 'hosting_catalog_withdraw').locator('[name="confirm"]').check()
         click(op, 'hosting_catalog_withdraw', 'Withdraw offer')
         closed = fixture('state')

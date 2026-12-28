@@ -1,4 +1,5 @@
 """Real installed-page re-link after the separate completed joined native purchase."""
+from owner_browser_forms import assert_no_owner_reprompt
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
@@ -84,7 +85,7 @@ def run_browser(env, browser):
         check('Read-only handoff navigation preserves business and link state', fixture('state') == initial)
         unlink = form(op, 'provider_inventory_unlink', package)
         check('The existing unlink form binds the retained link ID', unlink.count() == 1 and unlink.locator('[name="link_id"]').input_value() == initial['link']['id'])
-        unlink.locator('[name="current_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, unlink, 'Purchase unlink')
         unlink.get_by_role('button', name='Unlink service', exact=True).click(); op.wait_for_load_state('load', timeout=30000)
         unlinked = fixture('state')
         check('Real owner HTTP unlink records only the intended assignment removal', 'Service link removed.' in op.content() and unlinked['link'] is None and unlinked['assignment']['state'] == 'unlinked' and unlinked['commercial_sha256'] == initial['commercial_sha256'] and unlinked['link_events'] == initial['link_events'] + 1)
@@ -104,7 +105,7 @@ def run_browser(env, browser):
         # The retained existing helper parses the actual form; no fabricated production endpoint.
         data = env['form_data'](env['form_for'](SimpleNamespace(text=package.inner_html(), url=op.url), 'provider_inventory_link'))
         check('Existing full-browser form helpers bind the selected package', data['profile_id'] == seed['profile'] and data['package_id'] == str(seed['package_id']))
-        link_form.locator('[name="current_password"]').fill(owner_password)
+        assert_no_owner_reprompt(check, link_form, 'Purchase relink')
         link_form.get_by_role('button', name='Link to client', exact=True).click(); op.wait_for_load_state('load', timeout=30000)
         linked = fixture('state')
         check('Real owner HTTP re-link creates exactly one new expected-client assignment', 'Service linked to the client.' in op.content() and linked['link']['id'] != initial['link']['id'] and linked['link']['client_id'] == 1 and linked['link']['package_id'] == seed['package_id'] and linked['link_events'] == initial['link_events'] + 2 and linked['commercial_sha256'] == initial['commercial_sha256'])

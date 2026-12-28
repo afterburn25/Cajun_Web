@@ -141,7 +141,7 @@ try{
     $history=['synthetic-prior'=>['files'=>array_map(static fn($v)=>hash('sha256',$v),$old)]];
     $lock=structure_lock($GLOBALS['hcr_recovery']);$applied=structure_apply($root.'/payload',$manifest,$history,$GLOBALS['hcr_recovery']);
     hcr_ok('Recovery '.$phase.' worker stages real backups under an isolated installed root',$applied['state']==='complete'&&$applied['root']===CWP_ROOT&&CWP_ROOT!==CWP_CODE_ROOT&&count($applied['operations'])>=132);
-    $entry=hcr_state();$authority='Your current owner account and password are required for file recovery.';
+    $entry=hcr_state();$authority='Your current owner account must authorize file recovery. Sign in again.';
     $namespace='Hosting offer storage is incomplete or unrecognized. Keep the current files and restore or review its original history before file recovery.';
     $damaged='Hosting offer history needs recovery. Restore its original tables, settings and audit records.';
     $historyMessage='Published hosting offers need the current website files to preserve their history and images. Automatic file recovery is blocked. Restore a matching backup of website files, database and private storage with your hosting provider if recovery is needed.';

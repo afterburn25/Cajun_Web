@@ -17,8 +17,10 @@ function hosting_catalog_recover_files(string $directory,int $ownerId,string $ow
         $current=admin_user();
         if (!$current || $current['role']!=='owner' || (int)$current['id']!==$ownerId
             || !hash_equals($ownerAuthVersion,(string)$current['auth_version'])
-            || !admin_session_matches($current)) {
-            throw new RuntimeException('A currently authorized owner session is required for file recovery.');
+            || !admin_session_matches($current)
+            // Signed-in owners need no additional prompt. A supplied credential must still match after the lock.
+            || ($password!==''&&!password_verify($password,$current['password_hash']))) {
+            throw new RuntimeException('Your current owner account must authorize file recovery. Sign in again.');
         }
         $ready=hosting_catalog_ready();
         // Refuse unmarked partial storage and unknown future tables, including empty ones.
