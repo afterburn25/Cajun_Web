@@ -31,6 +31,7 @@ SOURCE_PATHS = [
     'site/app/hosting/fulfillment.php', 'site/app/hosting/fulfillment_confirmation.php',
     'site/app/providers/inventory.php', 'site/admin/controllers/providers.php',
     'site/admin/views/providers.php', 'site/includes/layout/provider_services.php',
+    'site/admin/views/provider_workspace/services.php', 'site/app/providers/workspace.php',
     'site/admin/controllers/plans.php', 'site/admin/views/plans.php',
     'site/portal/controllers/router.php', 'site/portal/views/workspace.php', '.github/workflows/hosting-catalog-offers.yml',
 ]

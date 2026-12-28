@@ -81,7 +81,7 @@ function hosting_fulfillment_view(string $orderId,int $client):array {
                 $observation=provider_inventory_observation($binding['profile_id']);
                 $observed=$observation!==null && one('SELECT id FROM '.table('provider_observation_packages').' WHERE refresh_id=? AND package_id=?',[$observation['id'],$packageId])!==null;
                 $assignment['observed_at']=$observation['started_at']??null;
-                if($profileCurrent && $observed)$assignment['url']=admin_url('provider-settings').'#provider-package-'.$packageId;
+                if($profileCurrent && $observed)$assignment['url']=admin_url('provider-settings',['section'=>'services']).'#provider-package-'.$packageId;
                 $assignment['state']=match(true){
                     $linked!==null && (int)$linked['client_id']!==$client=>'different_client',
                     !$profileCurrent=>'connection_changed',
