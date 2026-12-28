@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
         assert server.poll() is None
         with sync_playwright() as pw:
             b=pw.chromium.launch(headless=True)
-            ctx=b.new_context(viewport=dict(width=390,height=920))
+            ctx=b.new_context(viewport=dict(width=390,height=920),service_workers='block')
+            ctx.route('**/*',lambda route:route.continue_() if route.request.url.startswith('http://127.0.0.1:8091/') else route.abort())
             p=ctx.new_page()
             p.set_default_timeout(12000)
             admin='http://127.0.0.1:8091/existing/admin/index.php?view='
@@ -68,7 +69,8 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
              field('term').select_option('month')
             new('VPS-TEST-A','Studio small')
             form.locator('summary').click()
-            for k,v in dict(vps_cores='2',vps_ram='4',vps_disk='80',vps_region='Demo West',vps_image='Linux <test>',features='Existing notes',cost='12.30',amount='25.00').items():field(k).fill(v)
+            field('vps_management').select_option('managed')
+            for k,v in dict(vps_transfer='2000',vps_cores='2',vps_ram='4',vps_disk='80',vps_region='Demo West',vps_image='Linux <test>',features='Existing notes',cost='12.30',amount='25.00').items():field(k).fill(v)
             s=submit(form)
             if s!=303:print('first',s,p.locator('[role=alert]').all_inner_texts()[:1])
             assert s==303
@@ -80,6 +82,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             field('vps_ram').fill('8')
             assert submit(form)==303
             assert field('vps_ram').input_value()=='8'
+            assert field('vps_management').input_value()=='managed' and field('vps_transfer').input_value()=='2000'
             before=data()
             assert int(before[0]['revision'])==2
             old.locator('#product-editor button').last.click()
@@ -102,13 +105,32 @@ with tempfile.TemporaryDirectory(prefix='cwp-vps-') as tmp:
             txt=panel.inner_text()
             for msg in ('Studio small','Studio custom','8 GB RAM','Linux <test>','Unknown','$12.30','$25.00'):
              assert msg in txt,(msg,txt[:280])
+            new('VPS-TEST-C','Studio expanded')
+            field('vps_management').select_option('managed')
+            for k,v in dict(vps_transfer='3000',vps_cores='4',vps_ram='8',vps_disk='80',vps_region='Demo West',vps_image='Linux <test>',amount='40.00').items():field(k).fill(v)
+            assert submit(form)==303
+            expanded=data()
+            assert len(expanded)==3 and all(r['status']=='draft' for r in expanded)
+            source=panel.locator('tbody tr').filter(has_text='Studio small')
+            option=source.locator('[data-label="Larger drafts"]')
+            for msg in ('VPS-TEST-C','+2 vCPU','+1000 GB transfer/month','+$15.00 per month'):
+             assert msg in option.inner_text(),(msg,option.inner_text())
+            assert panel.locator('[data-label="Larger drafts"] a').count()==1
+            assert 'Fully managed' in source.inner_text()
             for width in (390,1360):
              p.set_viewport_size(dict(width=width,height=1080))
              panel.scroll_into_view_if_needed()
              panel.screenshot(path=str(dest/(tag+'-compare-'+str(width)+'.png')))
+            option.locator('a').click()
+            assert field('sku').input_value()=='VPS-TEST-C' and field('vps_transfer').input_value()=='3000'
+            field('vps_management').select_option('self')
+            assert submit(form)==303 and panel.locator('[data-label="Larger drafts"] a').count()==0
+            assert sql("echo query('SELECT COUNT(*) FROM '.table('studio_invoices'))->fetchColumn();")=='0'
+            assert int(next(r for r in data() if r['sku']=='VPS-TEST-C')['revision'])==2
+            print('PASS comparison and management change, no invoice')
             print('PASS two draft records, three revisions, two denied invalid submissions, stale form denied, no invoice')
             b.close()
-            evidence=dict(upload=hashlib.sha256(archive.read_bytes()).hexdigest(),fixture=rows,
+            evidence=dict(upload=hashlib.sha256(archive.read_bytes()).hexdigest(),fixture=rows,comparison=expanded,after_change=data(),
                           denied=['stale','cores','published'],invoices=0,
                           scope='Disposable catalog estimates only. No provider requests.')
             (dest/(tag+'-browser.json')).write_text(json.dumps(evidence,indent=2))

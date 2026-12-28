@@ -11,11 +11,12 @@ function catalog_vps_editor(?array $product,bool $retry):void {
     }
     ?><fieldset><legend>Private VPS configuration</legend>
     <p>Leave unknown resources empty. These planning values do not reserve a server or verify availability.</p>
-    <?php studio_hidden('vps_edit',1);
+    <?php studio_hidden('vps_edit',2);
     foreach(catalog_vps_fields() as $key=>$label){
         $name='vps_'.$key;
         $value=$retry&&is_string($_POST[$name]??null)?$_POST[$name]:($values[$key]??'');
-        $limit=['cores'=>64,'ram'=>512,'disk'=>8192][$key]??null;
+        if($key==='management'){admin_select($name,$label,catalog_vps_management(),$value);continue;}
+        $limit=catalog_vps_limits()[$key]??null;
         admin_input($name,$label,$value,$limit?'number':'text',$limit?'min="1" max="'.$limit.'" step="1"':'maxlength="120"');
     }
     ?></fieldset><?php
@@ -27,20 +28,39 @@ function catalog_vps_compare(array $products):void {
     ?><section id="vps-comparison" aria-labelledby="vps-comparison-title">
     <h3 id="vps-comparison-title">Compare private VPS drafts</h3>
     <p>Only drafts on this page appear here. Prices and costs are internal estimates in USD for the listed period. No provider availability, checkout or provisioning is enabled.</p>
+    <p>Capacity comparisons require the same billing period, region, image and management level. All resources must be known and none can decrease. Price differences exclude setup fees. Confirm migration support separately.</p>
     <a class="btn outline" href="<?=esc(admin_url('catalog',['product_family'=>'vps','product_status'=>'draft','vps_draft'=>'1']))?>#product-editor">New VPS draft</a>
     <?php if(!$plans){echo '<p>No VPS drafts match the current filters.</p></section>';return;} ?>
     <div class="table-wrap" role="region" aria-label="VPS draft comparison" tabindex="0"><table>
-    <thead><tr><th scope="col">Plan</th><th scope="col">Resources</th><th scope="col">Location and image</th><th scope="col">Period and estimates</th></tr></thead>
-    <tbody><?php foreach($plans as $plan):
+    <thead><tr><th scope="col">Plan</th><th scope="col">Resources</th><th scope="col">Location and image</th><th scope="col">Period and estimates</th><th scope="col">Larger drafts</th></tr></thead>
+    <tbody><?php $units=['cores'=>'vCPU','ram'=>'GB RAM','disk'=>'GB storage','transfer'=>'GB transfer/month'];
+    foreach($plans as $plan):
         $id=(int)$plan['id'];$spec=$resources[$id]??null; ?>
         <tr><td data-label="Plan"><a href="<?=esc(admin_url('catalog',['id'=>$id,'product_family'=>'vps','product_status'=>'draft']))?>#product-editor"><?=esc($plan['title'])?></a><br><?=esc($plan['sku'])?> · Rev. <?=(int)$plan['revision']?></td>
         <td data-label="Resources"><?php if($spec===null): ?>Reload to verify revision<?php else:
-            foreach(['cores'=>'vCPU','ram'=>'GB RAM','disk'=>'GB storage'] as $key=>$unit)echo esc(($spec[$key]??'—').' '.$unit).'<br>';
+            foreach($units as $key=>$unit)echo esc(($spec[$key]??'—').' '.$unit).'<br>';
         endif; ?></td>
-        <td data-label="Location and image"><?=esc($spec['region']??'Region unknown')?><br><?=esc($spec['image']??'Image unknown')?></td>
+        <td data-label="Location and image"><?=esc($spec['region']??'Region unknown')?><br><?=esc($spec['image']??'Image unknown')?><br><?=esc(catalog_vps_management()[$spec['management']??''])?></td>
         <td data-label="Period and estimates"><?=esc(catalog_terms()[$plan['term']]??'Period unknown')?>
         <?php foreach(['amount_cents'=>'Price','cost_cents'=>'Cost','setup_cents'=>'Setup'] as $field=>$label): ?>
             <br><?=esc($label)?> <?=($plan[$field]===null||$plan['currency']!=='USD')?'Unknown':'$'.esc(gmoney((int)$plan[$field]))?>
-        <?php endforeach; ?></td></tr>
+        <?php endforeach; ?></td>
+        <td data-label="Larger drafts"><?php
+        if(!$spec||in_array(null,$spec,true))echo 'Complete resource details to compare';
+        elseif($plan['term']==='once')echo 'Recurring plans only';
+        else{
+            $options=catalog_vps_upgrades($plan,$plans,$resources);
+            if(!$options)echo 'No larger match on this page';
+            foreach($options as $option){
+                $price=$option['difference'];
+                $changes=[];
+                foreach($option['gains'] as $key=>$amount)$changes[]='+'.$amount.' '.$units[$key];
+                $link=admin_url('catalog',['id'=>$option['id'],'product_family'=>'vps','product_status'=>'draft']);
+                ?><p><a href="<?=esc($link)?>#product-editor"><?=esc($option['sku'])?> · Rev. <?=$option['revision']?></a><br>
+                <?=esc(implode(', ',$changes))?><br><?=esc($price===null?'Price difference unknown':
+                    ($price===0?'Same price':($price>0?'+':'-').'$'.gmoney(abs($price)).' per '.$plan['term']))?></p><?php
+            }
+        }
+        ?></td></tr>
     <?php endforeach; ?></tbody></table></div></section><?php
 }
