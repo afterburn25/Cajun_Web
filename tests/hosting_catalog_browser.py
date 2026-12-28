@@ -39,6 +39,7 @@ SOURCE_PATHS = [
     'site/admin/controllers/router.php', 'site/admin/controllers/actions.php',
     'site/portal/controllers/router.php', 'site/portal/controllers/actions.php',
     'site/admin/views/catalog_import.php', 'site/pages/services/hosting.php',
+    'site/pages/controller.php', 'site/pages/services/hosting-overview.php', 'tests/owner_browser_forms.py',
 ]
 
 
