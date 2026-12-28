@@ -85,7 +85,7 @@ function setup_expected_files(): array { return [
     'admin/views/hosting_purchases.php'=>'47c00f6f09a6fb90a9a9120be0470903f0f3892df4c6368e07cffb5e37f35b5a',
     'admin/views/lead.php'=>'0e7045f16f487f21df5b8b746665102bbc873459fa54d1a89e5fb9f2f1d93cd1',
     'admin/views/leads.php'=>'67e5b95436b82b1ca9ba4dfefce4123adf7a03fb126f0a9096706ceabe93ab50',
-    'admin/views/mail_accounts.php'=>'dbffde66ce0d18dbdac77cb12c9e935c0bfa816247cc4e80943bebed0621c3cb',
+    'admin/views/mail_accounts.php'=>'8aa709b6c69825c97c1ca9ddf9376cef7b301750db495b4099547ea571235b21',
     'admin/views/mail_connections.php'=>'976644e2dbaf314623d477068b51e14be9900404b35406d8e39ffd44d3c13399',
     'admin/views/mail_drafts.php'=>'b7b9ed63cc93df72adc7c1b20fc6d899e1808f1024e8d0d0fbbf3ca05ff2e5a9',
     'admin/views/mail_inbox.php'=>'dbe4ce7f226ae61cfea09333a4d1e35de049d4f0466396db5b3d0ef19d966910',

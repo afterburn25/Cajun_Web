@@ -72,7 +72,10 @@ function mav_render(string $scenario):array {
 
 $manager=mav_render('manager');$html=$manager['html'];
 mav_ok('Manager list renders cleanly',$manager['status']===0&&$manager['error']==='');
-mav_ok('Mail capability copy covers every saved draft representation',str_contains($html,'Send saved drafts after submission storage is prepared')&&!str_contains($html,'Send saved plaintext drafts'));
+mav_ok('Mail capability copy covers every saved draft representation',str_contains($html,'Send saved plaintext drafts after submission storage is prepared. A draft can also include a formatted HTML alternative alongside the plain text.')
+    &&str_contains($html,'Open individual messages after message reading is prepared.')
+    &&str_contains($html,'Bounded message attachments download only through an explicit authorized request.')
+    &&!str_contains($html,'Reading and sending messages remain unavailable'));
 mav_ok('Manager help separates saving, connection checks and assignment',str_contains($html,'Help: Email account safety')&&str_contains($html,'does not test a connection')&&str_contains($html,'separate staff assignment')&&str_contains($html,'Stored passwords are encrypted and never displayed or refilled.'));
 mav_ok('Manager list truthfully reports the bounded loaded page',str_contains($html,'Page 1 · 20 accounts loaded')&&!str_contains($html,'Account 21'));
 mav_ok('Manager list uses an accessible responsive table',str_contains($html,'class="admin-card table-wrap" role="region"')&&str_contains($html,'aria-labelledby="saved-mail-title"')&&str_contains($html,'tabindex="0"'));
@@ -82,6 +85,7 @@ mav_ok('Manager list never renders stored credentials',!str_contains($html,'PRIV
 mav_ok('Manager pagination retains the next bounded page',str_contains($html,'aria-label="Email account pages"')&&str_contains($html,'view=mail-accounts&amp;p=2')&&str_contains($html,'>Next<'));
 
 $assigned=mav_render('assigned');$html=$assigned['html'];
+mav_ok('Assigned mailbox guidance includes plaintext and optional formatted drafts',str_contains($html,'Send saved plaintext drafts after submission storage is prepared. A draft can also include a formatted HTML alternative alongside the plain text.'));
 mav_ok('Assigned list renders cleanly',$assigned['status']===0&&$assigned['error']==='');
 mav_ok('Assigned help explains access, expiry and credential privacy',str_contains($html,'Help: Assigned email access')&&str_contains($html,'background server action')&&str_contains($html,'assignment can expire')&&str_contains($html,'passwords are never shown'));
 mav_ok('Assigned list reports only the displayed bounded rows',str_contains($html,'Page 1 · 20 available accounts loaded')&&!str_contains($html,'Assigned 21'));
