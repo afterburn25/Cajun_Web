@@ -124,7 +124,7 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
     $originalCount=$GLOBALS['n'];$GLOBALS['swa_calls']=[];$GLOBALS['swa_provider']=[];$GLOBALS['swa_gateway_id']=910000000;
     $GLOBALS['swa_owner_receipts']=[];$GLOBALS['swa_outcomes']=[];$products=[];$now=gmdate('Y-m-d H:i:s');
     try{
-        foreach(['once','month'] as $term){
+        foreach(['once','month','year'] as $term){
             query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 ['SOFTWARE-AUTH-'.strtoupper($term),'Authority regression '.$term,'software','published',$term,'USD',1200,0,null,'','Synthetic authority fixture','','Synthetic terms',0,1,$now,$now]);
             $products[$term]=(int)db()->lastInsertId();
@@ -132,6 +132,58 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
                 $products[$term],0,'authority-regression-'.$term,'',0,2,$password);
             if((int)$policy['revision']!==1){
                 throw new AssertionError('Authority positive control requires an owner-reviewed policy.');
+            }
+        }
+        $annual=swa_case('enroll',['month'=>$products['year']]);
+        $outcome=swa_invoke($annual);
+        $bound=one('SELECT interval_months,gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$annual['invoice']]);
+        $schedule=$GLOBALS['swa_provider'][$bound['gateway_subscription_id']??'']['paymentSchedule']['interval']??[];
+        $check($outcome['allowed']&&$outcome['result']==='pending_first_payment'
+            &&(int)$bound['interval_months']===12&&(int)($schedule['length']??0)===12&&($schedule['unit']??null)==='months',
+            'Annual consent preserves twelve months in SQL and outbound enrollment');
+        foreach(['charge','enroll'] as $action){
+            $legacy=swa_case($action,$products);
+            $saved=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$legacy['invoice']]);
+            $quote=json_decode($saved['snapshot'],true,24,JSON_THROW_ON_ERROR);
+            $legacyHash=hash('sha256',json_encode([(int)$saved['client_id'],(int)$saved['product_id'],1,1,
+                $saved['domain'],$action==='enroll'],JSON_THROW_ON_ERROR));
+            query('UPDATE '.table('software_orders').' SET request_hash=? WHERE invoice_id=?',[$legacyHash,$legacy['invoice']]);
+            $GLOBALS['swa_calls']=[];$before=cwp_test_authority_snapshot();
+            $outcome=swa_invoke($legacy);
+            $check(!$outcome['allowed']&&!$GLOBALS['swa_calls']&&cwp_test_authority_snapshot()===$before&&!db()->inTransaction(),
+                'Policy-bearing '.$action.' cannot fall back to an older request format');
+            unset($quote['software_policy'],$quote['software_edition_rules']);
+            query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[json_encode($quote,JSON_THROW_ON_ERROR),$legacy['invoice']]);
+            $outcome=swa_invoke($legacy);
+            $check($outcome['allowed']&&$outcome['result']===($action==='charge'?'declined':'pending_first_payment')
+                &&count($GLOBALS['swa_calls'])===1&&!db()->inTransaction(),
+                'Exact pre-policy '.$action.' survives the invoice check');
+        }
+        // Corrupt only disposable obligations, after checkout and before either payment reservation.
+        foreach(['charge','enroll'] as $action){
+            foreach(['amount','customer','quantity','term','domain','unit','currency','request','product','price'] as $drift){
+                $case=swa_case($action,$products);$invoiceId=$case['invoice'];
+                $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$invoiceId]);
+                if($drift==='product')query('UPDATE '.table('software_orders').' SET product_id=? WHERE invoice_id=?',[$products['year'],$invoiceId]);
+                if($drift==='amount')query('UPDATE '.table('studio_invoices').' SET amount_cents=amount_cents+1 WHERE id=?',[$invoiceId]);
+                if($drift==='customer')query('UPDATE '.table('studio_jobs').' SET client_id=1 WHERE id=(SELECT job_id FROM '.table('studio_invoices').' WHERE id=?)',[$invoiceId]);
+                if($drift==='quantity')query('UPDATE '.table('software_orders').' SET quantity=quantity+1 WHERE invoice_id=?',[$invoiceId]);
+                if($drift==='domain')query('UPDATE '.table('software_orders').' SET domain=? WHERE invoice_id=?',['changed.example',$invoiceId]);
+                if($drift==='request')query('UPDATE '.table('software_orders').' SET request_hash=? WHERE invoice_id=?',[str_repeat('f',64),$invoiceId]);
+                if(in_array($drift,['term','unit','currency','price'],true)){
+                    $quote=json_decode($order['snapshot'],true,24,JSON_THROW_ON_ERROR);
+                    if($drift==='term')$quote['term']='year';
+                    if($drift==='price')$quote['amount_cents']=1201;
+                    if($drift==='unit')$quote['amount_cents']='1200.0';
+                    if($drift==='currency')$quote['currency']='EUR';
+                    query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[json_encode($quote,JSON_THROW_ON_ERROR),$invoiceId]);
+                }
+                $GLOBALS['swa_calls']=[];$before=cwp_test_authority_snapshot();
+                $outcome=swa_invoke($case);
+                $check(!$outcome['allowed']&&$outcome['exception']===RuntimeException::class
+                    &&$outcome['message']==='Software order and invoice details no longer match. Review the original purchase before payment.'
+                    &&!$GLOBALS['swa_calls']&&!db()->inTransaction()&&cwp_test_authority_snapshot()===$before,
+                    'Payment admission refuses '.$action.' '.$drift.' drift without transport or database writes');
             }
         }
         foreach(['order','charge','enroll','cancel'] as $action){

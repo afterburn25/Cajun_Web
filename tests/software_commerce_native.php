@@ -1138,6 +1138,18 @@ try{
     swok(software_charge_prepare($invoice,1,$attemptOne)===(int)ledger_invoice($invoice)['amount_cents'],
         'First one-time card attempt is fenced to the invoice amount');
     software_charge_mark($invoice,'declined');
+    $declined=one('SELECT * FROM '.table('software_charges').' WHERE invoice_id=?',[$invoice]);
+    foreach(['amount_cents','client_id'] as $column){
+        query('UPDATE '.table('software_charges').' SET '.$column.'=? WHERE invoice_id=?',[(int)$declined[$column]+1,$invoice]);
+        $prior=cwp_test_authority_snapshot();
+        try{software_charge_prepare($invoice,1,$attemptTwo);throw new LogicException('Mismatched retry was accepted.');}
+        catch(RuntimeException $e){
+            swok($e->getMessage()==='The prior charge does not match this purchase. Reconcile it before retrying.'
+                &&!db()->inTransaction()&&cwp_test_authority_snapshot()===$prior,
+                'Declined retry preserves the prior attempt on changed '.$column);
+        }
+        query('UPDATE '.table('software_charges').' SET '.$column.'=? WHERE invoice_id=?',[$declined[$column],$invoice]);
+    }
     swok(software_charge_prepare($invoice,1,$attemptTwo)===(int)ledger_invoice($invoice)['amount_cents'],
         'Conclusive decline permits a fresh card attempt');
     software_charge_mark($invoice,'sandbox_test','500000001');

@@ -217,7 +217,7 @@ function software_subscription_enroll(array $client,int $invoice,string $descrip
         if(!software_dependencies_satisfied((int)$client['id'],$policy['dependency_skus'])){
             throw new RuntimeException('Required software dependencies are no longer licensed. Review the subscription before enrollment.');
         }
-        $i=ledger_invoice($invoice);$balance=ledger_balance($i);
+        $i=software_payment_obligation($order,$policy);$balance=ledger_balance($i);
         if($i['status']!=='issued'||$balance['paid_cents']!==0||$balance['due_cents']!==(int)$i['amount_cents'])
             throw new RuntimeException('Subscription invoice has changed; review it again.');
         $quote=json_decode($order['snapshot'],true,20,JSON_THROW_ON_ERROR);
