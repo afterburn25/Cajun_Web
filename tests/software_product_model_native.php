@@ -257,11 +257,28 @@ try{
             spmn_refuse($share,'Unfulfillable switch terms refused for '.$field,'Review the edition');
         }finally{query('UPDATE '.table('software_edition_rules').' SET '.$field.'=? WHERE edition_id=?',[$originalValue,$editionId]);}
     }
+    $originalSite='perpetual-source.example.com';
+    $setSite=fn(string $site)=>query('UPDATE '.table('license_domains').' SET domain=? WHERE license_id=?',[$site,$sourceId]);
+    spmn_ok($review['delivery']['sites']===[$originalSite]&&str_contains(software_plan_switch_delivery_summary($review['delivery']),$originalSite),
+        'Owner and customer see the exact site covered by consent');
+    try{
+        $setSite('replacement.example.com');
+        spmn_refuse($share,'Changed registration blocks sharing the old review','Review the current catalog terms');
+    }finally{$setSite($originalSite);}
     $switch=$share()['quote'];
     $accept=fn()=>software_plan_switch_client_decide($switchId,1,$switch->quoteHash(),'accept',true);
     $counts=fn()=>array_map(static fn(string $name)=>(int)one('SELECT COUNT(*) AS n FROM '.table($name))['n'],
         ['studio_invoices','software_orders','software_charges','software_subscriptions']);
     $beforeSwitch=$counts();
+    try{
+        $setSite('replacement.example.com');
+        spmn_ok(software_plan_switch_portal_offer($switch,false)===null,'Domain replacement hides stale consent');
+        spmn_refuse($accept,'Changed site cannot inherit plan consent','terms or eligibility changed');
+    }finally{$setSite($originalSite);}
+    try{
+        query('UPDATE '.table('license_domains').' SET is_active=0 WHERE license_id=?',[$sourceId]);
+        spmn_refuse($accept,'No active site cannot authorize a domain-required switch','terms or eligibility changed');
+    }finally{query('UPDATE '.table('license_domains').' SET is_active=1 WHERE license_id=?',[$sourceId]);}
     try{
         file_put_contents($fullPath,$changed);
         spmn_refuse($accept,'Changed installer bytes block plan acceptance','terms or eligibility changed');
@@ -275,6 +292,11 @@ try{
     spmn_ok($accept()===2,'Original package and terms restore the exact customer decision');
     $payment=fn()=>software_plan_switch_owner_payment_review($switchId,$clientId,2,$switch->quoteHash(),1);
     $admission=$payment();
+    try{
+        $setSite('replacement.example.com');
+        spmn_refuse(fn()=>software_plan_switch_owner_payment_reserve($switchId,$clientId,2,$switch->quoteHash(),1,$admission['review_hash']),
+            'Changed site invalidates a reviewed payment reservation','accepted terms');
+    }finally{$setSite($originalSite);}
     try{
         file_put_contents($fullPath,$changed);
         spmn_refuse(fn()=>software_plan_switch_owner_payment_reserve($switchId,$clientId,2,$switch->quoteHash(),1,$admission['review_hash']),
@@ -350,6 +372,11 @@ try{
     $paidRules=json_decode((string)$paidEntitlement['edition_rules'],true,24,JSON_THROW_ON_ERROR);
     $paidSubscription=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$paidInvoice]);
     $beforeOverlap=$counts();
+    try{
+        $setSite('paid.example.com');
+        spmn_refuse(fn()=>software_plan_switch_owner_process('competing-quote-001',$clientId,$sourceId,$yearProductId,1,1,$terms,true,true,null),
+            'A perpetual source cannot open another subscription on a billed site','existing subscription');
+    }finally{$setSite($originalSite);}
     $lifecycle=static function(string $state,?string $closed=null)use($paidInvoice):void{
         query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=? WHERE invoice_id=?',
             [$state,$closed,$paidInvoice]);
@@ -401,12 +428,20 @@ try{
             'signature_key'=>str_repeat('a',128),'public_client_key'=>'synthetic-public']);
         query('INSERT INTO '.table('payment_gateways').' (environment,credentials,revision,validation,updated_at) VALUES (?,?,?,?,?)',
             ['sandbox',$sealed,1,'authenticated',gmdate('Y-m-d H:i:s')]);
+        $browserGrant=spmn_transaction(fn()=>software_grant_create($clientId,$onceSku,SoftwareLicensePolicy::STANDARD,
+            'Normalized Customer','review.example.com',null,1));
+        $browserArgs=['site-review-001',$clientId,(int)$browserGrant['id'],$yearProductId,1,1];
+        $browserReview=software_plan_switch_owner_process(...[...$browserArgs,$terms,true,true,null])['snapshot'];
+        software_plan_switch_owner_process(...[...$browserArgs,$browserReview['policy'],true,false,$browserReview]);
         $beforeHttp=$counts();
         $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
         spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,
             'Installed portal blocks overlapping billing, preserves the separate site and creates no invoice');
+        $decision=one('SELECT state,revision FROM '.table('software_plan_switches').' WHERE switch_id=? AND client_id=?',['site-review-001',$clientId]);
+        spmn_ok($decision['state']==='declined'&&(int)$decision['revision']===2&&$counts()===$beforeHttp,
+            'Installed customer declined the site-specific offer without changing billing');
     }
     $paidAsset=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$fullAsset]);
     spmn_ok((int)$paidReplay['id']===(int)$paidGrant['id']&&(int)$paidEntitlement['invoice_id']===$paidInvoice

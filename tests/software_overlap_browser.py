@@ -53,6 +53,17 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
                 login.locator('button').click()
             page.wait_for_load_state()
             assert page.goto(url).status == 200
+            quote = page.locator('article.card:has(input[name=switch_id][value="site-review-001"])')
+            assert quote.count() == 1 and 'Registered sites for this change: review.example.com.' in quote.inner_text()
+            assert quote.locator('[name=choice][value=accept]').count() == 1
+            quote.locator('[name=choice][value=decline]').check()
+            quote.locator('[name=confirm]').check()
+            quote.screenshot(path=str(dest / 'site-quote.png'))
+            with page.expect_response(lambda r: r.request.method == 'POST'):
+                quote.locator('button').click()
+            page.wait_for_load_state()
+            page.get_by_text('Quote declined. No payment was taken.', exact=False).first.wait_for()
+            assert quote.count() == 0
             cards = page.locator('article.workspace-card')
             blocked = cards.filter(has_text='Enrollment paused.')
             assert blocked.count() == 1 and 'paid.example.com' in blocked.inner_text()
@@ -72,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0,
-            separate_site_forms=1, duplicate_order='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', duplicate_order='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()

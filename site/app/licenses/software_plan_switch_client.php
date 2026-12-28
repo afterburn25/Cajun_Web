@@ -123,19 +123,40 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
  * Reuse initial-checkout release verification. Historic standalone offers
  * have no edition graph and retain the original consent format.
  */
-function software_plan_switch_delivery(array $product,array $policy,bool $lock):?array{
+function software_plan_switch_delivery(array $product,array $policy,bool $lock,int $clientId,array $source):?array{
     require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
     $rules=software_product_model_entitlement_rules_for_product((int)$product['id'],false,$lock);
     if($rules===null)return null;
     if(!software_order_edition_eligible($rules,$policy,$product)){
         throw new RuntimeException('Review the edition and licensing policy before switching.');
     }
-    return ['edition'=>$rules,'installer'=>software_order_package($product,$lock)];
+    $installer=software_order_package($product,$lock);
+    $suffix=$lock?' FOR UPDATE':'';
+    $license=one('SELECT l.product_id,e.invoice_id FROM '.table('website_licenses').' l '
+        .'JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
+        .'WHERE l.id=? AND l.customer_id=? AND l.is_master=0'.$suffix,[$source['license_id'],$clientId]);
+    if(!$license||$license['product_id']!==$source['sku'])throw new RuntimeException('Review the source license before switching.');
+    // Only a recurring predecessor's own schedule is eligible for the separate cutover process.
+    $exclude=$source['perpetual']?0:(int)$license['invoice_id'];
+    $rows=all('SELECT domain FROM '.table('license_domains').' WHERE license_id=? AND is_active=1 ORDER BY domain'.$suffix,
+        [$source['license_id']]);
+    if(!$rows||count($rows)>$rules['max_installations']){
+        throw new RuntimeException('Review the registered sites and target installation limit before switching.');
+    }
+    $sites=[];
+    foreach($rows as $row){
+        $site=SoftwareLicensePolicy::domain($row['domain']);
+        if(in_array($site,$sites,true))throw new RuntimeException('Review duplicate site registrations before switching.');
+        if($product['term']!=='once')software_order_check_subscription($clientId,$installer['group_id'],$site,$exclude,$lock);
+        $sites[]=$site;
+    }
+    sort($sites,SORT_STRING);
+    return ['edition'=>$rules,'installer'=>$installer,'sites'=>$sites];
 }
 
 function software_plan_switch_delivery_summary(array $delivery):string{
     $rules=$delivery['edition'];
-    return 'Installer '.$delivery['installer']['version'].'. A registered domain is required. '
+    return 'Installer '.$delivery['installer']['version'] .'. Registered sites for this change: '.implode(', ',$delivery['sites']).'. '
         .'Activation limit '.$rules['max_activations'].'. Staging domains allowed '.$rules['staging_domains']
         .'. Development domains allowed '.$rules['development_domains'].'.'
         .($rules['license_duration_days']>0?' License duration '.$rules['license_duration_days'].' days.':'');
@@ -146,7 +167,7 @@ function software_plan_switch_portal_digest(string $id,array $product,array $pol
     if(trim((string)$product['terms'])==='')throw new InvalidArgumentException('The offer needs published terms.');
     $format='portal-plan-switch-v1';
     if($delivery!==null){
-        $format='portal-plan-switch-v2';
+        $format='portal-plan-switch-v3';
         $policy=['licensing'=>$policy,'delivery'=>$delivery];
     }
     return hash('sha256',json_encode([$format,$id,(int)$product['id'],
@@ -165,7 +186,7 @@ function software_plan_switch_portal_offer(PlanSwitch $quote,bool $lock):?array{
     $row=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=?'.$suffix,[$target['product_id']]);
     if(!$row||(int)$row['revision']!==$target['policy_revision'])return null;
     $policy=software_product_policy_current_snapshot(software_product_policy($target['product_id']));
-    try{$delivery=software_plan_switch_delivery($offer,$policy,$lock);}
+    try{$delivery=software_plan_switch_delivery($offer,$policy,$lock,$quote->clientId,$quote->source);}
     catch(PDOException $error){throw $error;}
     catch(RuntimeException|InvalidArgumentException){return null;}
     if(!hash_equals($quote->policy['policy_hash'],software_plan_switch_portal_digest($quote->id,$offer,$policy,$delivery)))return null;

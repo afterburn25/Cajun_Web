@@ -55,7 +55,7 @@ function software_plan_switch_owner_process(string $id,int $clientId,int $licens
             ||!software_dependencies_satisfied($clientId,$targetPolicy['dependency_skus'])){
             throw new RuntimeException('Target licensing policy or required dependencies are unavailable.');
         }
-        $delivery=software_plan_switch_delivery($target,$targetPolicy,true);
+        $delivery=software_plan_switch_delivery($target,$targetPolicy,true,$clientId,$source);
         if($delivery!==null&&!$portal)throw new RuntimeException('Share the current edition terms for customer review.');
         if($preview&&$portal)$policy['policy_hash']=software_plan_switch_portal_digest($id,$target,$targetPolicy,$delivery);
         $shareable=trim((string)$target['terms'])!==''&&is_string($policy['policy_hash']??null)
