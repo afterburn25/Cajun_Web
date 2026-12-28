@@ -173,10 +173,26 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
         }
         unset($_GET['support']);$GLOBALS['cwp_support']=null;
         foreach(['order','charge','enroll','cancel'] as $action)swa_lock_case(swa_case($action,$products),$check);
+        // The initial profile lookup is not authorization to send a later mutation.
+        foreach([true,false] as $active){
+            $case=swa_case('cancel',$products);$GLOBALS['swa_calls']=[];
+            $GLOBALS['swa_after_reservation']=static fn()=>swa_owner_revoke($case['client'],$active);
+            $outcome=swa_invoke($case);
+            $stored=one('SELECT status,billing_closed_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$case['invoice']]);
+            $row=one('SELECT active,auth_version FROM '.table('studio_clients').' WHERE id=?',[$case['client']['id']]);
+            $label=$active?'Version rotation':'Account disablement';
+            $check($outcome['allowed']&&$outcome['result']==='review'&&$stored===['status'=>'review','billing_closed_at'=>null]
+                &&$GLOBALS['swa_calls']===[['method'=>'ARBGetSubscriptionRequest','transaction'=>false]],
+                $label.' during profile lookup blocks cancellation dispatch and keeps billing open for review');
+            $check((int)$row['active']===(int)$active&&!hash_equals($case['client']['auth_version'],$row['auth_version'])&&!db()->inTransaction(),
+                $label.' survives cancellation review without leaked locks');
+        }
         foreach(['charge','enroll','cancel'] as $action){
+            $GLOBALS['swa_dispatch_method']=$action==='cancel'?'ARBCancelSubscriptionRequest':null;
             $case=swa_case($action,$products);$GLOBALS['swa_calls']=[];
             $GLOBALS['swa_after_reservation']=static fn()=>swa_owner_revoke($case['client'],false);
             $outcome=swa_invoke($case);
+            unset($GLOBALS['swa_dispatch_method']);
             $expected=match($action){'charge'=>'declined','enroll'=>'pending_first_payment','cancel'=>'cancelled'};
             $row=one('SELECT active,auth_version FROM '.table('studio_clients').' WHERE id=?',[$case['client']['id']]);
             $table=$action==='charge'?'software_charges':'software_subscriptions';
@@ -195,6 +211,6 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
             'checks'=>$checks,'source'=>$GLOBALS['swa_source'],'owner_workers'=>$GLOBALS['swa_owner_receipts'],'outcomes'=>$GLOBALS['swa_outcomes'],
             'scope'=>'Native SQL and actual separate-process studio_client_save; actual function bodies with only gateway transport/configuration synthetic. Four held-row-lock cases use an explicit SQL version transition. No HTTP, real merchant or external provider evidence.'];
         file_put_contents(__DIR__.'/../qa/software-commerce-native-authority.json',json_encode($report,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL);
-    }finally{$_SESSION=$savedSession;$_GET=$savedGet;$GLOBALS['cwp_support']=$savedSupport;$GLOBALS['swa_after_reservation']=null;}
+    }finally{unset($GLOBALS['swa_dispatch_method']);$_SESSION=$savedSession;$_GET=$savedGet;$GLOBALS['cwp_support']=$savedSupport;$GLOBALS['swa_after_reservation']=null;}
     foreach($checks as $row)$assert($row['passed'],$row['name']);
 }

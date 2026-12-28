@@ -1600,21 +1600,32 @@ try{
         [$invoice,1,'123456789',1,(int)$payment['amount_cents'],'active',$now,$now,$testMerchant]);
     $subscriptionId=(int)one('SELECT id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['id'];
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['cancelling',$subscriptionId]);
-    swdenied(fn()=>software_subscription_cancel_finalize($subscriptionId,2,$invoice),
+    $reserved=one('SELECT s.*,o.created_at AS order_created_at,o.billing_term FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id WHERE s.id=?',[$subscriptionId]);
+    swdenied(fn()=>software_subscription_cancel_finalize($subscriptionId,2,$invoice,$reserved),
         'Cancellation finalizer refuses a foreign customer even after gateway cancellation');
     swok(one('SELECT status FROM '.table('software_subscriptions').' WHERE id=?',[$subscriptionId])===['status'=>'cancelling'],
         'Rejected cancellation ownership leaves the local subscription pending finalization');
-    swok(software_subscription_cancel_finalize($subscriptionId,1,$invoice)==='cancelled',
+    query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE id=?',['123456788',$subscriptionId]);
+    swdenied(fn()=>software_subscription_cancel_finalize($subscriptionId,1,$invoice,$reserved),
+        'A gateway confirmation cannot close a replacement enrollment on the same invoice');
+    swok(software_subscription_cancel_mark_review($reserved)==='review'
+        &&one('SELECT status,billing_closed_at FROM '.table('software_subscriptions').' WHERE id=?',[$subscriptionId])===['status'=>'cancelling','billing_closed_at'=>null],
+        'An old error cannot mark the replacement enrollment for review or close billing');
+    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['cancelled',$subscriptionId]);
+    swok(software_subscription_cancel_mark_review($reserved)==='review'&&!db()->inTransaction(),
+        'Replacement cancellation cannot prove the original cancellation');
+    query('UPDATE '.table('software_subscriptions').' SET status=?,gateway_subscription_id=? WHERE id=?',['cancelling','123456789',$subscriptionId]);
+    swok(software_subscription_cancel_finalize($subscriptionId,1,$invoice,$reserved)==='cancelled',
         'Cancellation finalizer confirms stored cancelled state');
-    swok(software_subscription_cancel_mark_review($subscriptionId)==='cancelled'
+    swok(software_subscription_cancel_mark_review($reserved)==='cancelled'
         &&one('SELECT status FROM '.table('software_subscriptions').' WHERE id=?',[$subscriptionId])===['status'=>'cancelled'],
         'Late cancellation error handling cannot overwrite a concurrent cancelled state');
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['cancelling',$subscriptionId]);
-    swok(software_subscription_cancel_mark_review($subscriptionId)==='review'
+    swok(software_subscription_cancel_mark_review($reserved)==='review'
         &&one('SELECT status FROM '.table('software_subscriptions').' WHERE id=?',[$subscriptionId])===['status'=>'review'],
         'Cancellation error moves only the still-cancelling state into review');
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['review',$subscriptionId]);
-    swok(software_subscription_cancel_finalize($subscriptionId,1,$invoice)==='review',
+    swok(software_subscription_cancel_finalize($subscriptionId,1,$invoice,$reserved)==='review',
         'Cancellation finalizer preserves concurrent review state');
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=?',['active',$subscriptionId]);
     swok(software_subscription_lifecycle_review('net.authorize.customer.subscription.failed','123456789',$testMerchant)==='subscription_payment_failed',

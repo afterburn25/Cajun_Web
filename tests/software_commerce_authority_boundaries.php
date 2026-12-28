@@ -8,7 +8,7 @@ function software_anet_settings():array{return $GLOBALS['swa_account_override']?
 function software_anet_execute(string $method,array $request):array{
     $GLOBALS['swa_calls'][]=['method'=>$method,'transaction'=>\db()->inTransaction()];
     if(\db()->inTransaction())throw new \LogicException('Gateway boundary must follow the reservation commit.');
-    if($GLOBALS['swa_after_reservation']??null){
+    if(($GLOBALS['swa_after_reservation']??null)&&($GLOBALS['swa_dispatch_method']??$method)===$method){
         $callback=$GLOBALS['swa_after_reservation'];$GLOBALS['swa_after_reservation']=null;$callback();
     }
     if($method==='getTransactionDetailsRequest'&&isset($GLOBALS['swa_receipts'][$request['transId']])){

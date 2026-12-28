@@ -4,23 +4,45 @@ declare(strict_types=1);
 if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
 
-function software_subscription_cancel_mark_review(int $subscriptionId):string{
-    if($subscriptionId<1)throw new InvalidArgumentException('Invalid subscription cancellation identity.');
-    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=? AND status=?',
-        ['review',$subscriptionId,'cancelling']);
-    $current=one('SELECT status FROM '.table('software_subscriptions').' WHERE id=?',[$subscriptionId]);
-    return ($current['status']??'')==='cancelled'?'cancelled':'review';
+function software_subscription_cancel_locked(int $subscriptionId,int $clientId,int $invoice,array $expected):array{
+    if(!db()->inTransaction())throw new LogicException('Cancellation identity requires a transaction.');
+    if($subscriptionId<1||$clientId<1||$invoice<1)throw new InvalidArgumentException('Invalid subscription cancellation identity.');
+    $sub=one('SELECT s.*,o.created_at AS order_created_at,o.billing_term FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id WHERE s.id=? AND s.invoice_id=? AND s.client_id=? AND o.client_id=? FOR UPDATE',
+        [$subscriptionId,$invoice,$clientId,$clientId]);
+    if(!$sub)throw new RuntimeException('Subscription cancellation ownership is inconsistent.');
+    foreach(['id','client_id','invoice_id','gateway_subscription_id','gateway_account_sha256','amount_cents',
+        'interval_months','created_at','consented_at','order_created_at','billing_term'] as $field){
+        if(!array_key_exists($field,$expected)||!array_key_exists($field,$sub)||$sub[$field]!==$expected[$field]){
+            throw new RuntimeException('Subscription cancellation enrollment changed.');
+        }
+    }
+    return $sub;
 }
 
-function software_subscription_cancel_finalize(int $subscriptionId,int $clientId,int $invoice):string{
-    if($subscriptionId<1||$clientId<1||$invoice<1)throw new InvalidArgumentException('Invalid subscription cancellation identity.');
+function software_subscription_cancel_mark_review(array $expected):string{
+    if(db()->inTransaction())throw new LogicException('Subscription cancellation review owns its transaction.');
+    db()->beginTransaction();
+    try{
+        $current=software_subscription_cancel_locked((int)$expected['id'],(int)$expected['client_id'],(int)$expected['invoice_id'],$expected);
+        if($current['status']==='cancelling'){
+            query('UPDATE '.table('software_subscriptions').' SET status=? WHERE id=? AND status=?',
+                ['review',$current['id'],'cancelling']);
+        }
+        db()->commit();
+        return $current['status']==='cancelled'?'cancelled':'review';
+    }catch(Throwable $e){
+        if(db()->inTransaction())db()->rollBack();
+        report_error($e);
+        return 'review';
+    }
+}
+
+function software_subscription_cancel_finalize(int $subscriptionId,int $clientId,int $invoice,array $expected):string{
     if(support_current())throw new RuntimeException('Subscription cancellation unavailable during support access.');
     if(db()->inTransaction())throw new LogicException('Subscription cancellation finalization owns its transaction.');
     db()->beginTransaction();
     try{
-        $sub=one('SELECT s.id,s.status FROM '.table('software_subscriptions').' s JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id WHERE s.id=? AND s.invoice_id=? AND s.client_id=? AND o.client_id=? FOR UPDATE',
-            [$subscriptionId,$invoice,$clientId,$clientId]);
-        if(!$sub)throw new RuntimeException('Subscription cancellation ownership is inconsistent.');
+        $sub=software_subscription_cancel_locked($subscriptionId,$clientId,$invoice,$expected);
         if($sub['status']==='cancelling'){
             query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=COALESCE(billing_closed_at,UTC_TIMESTAMP(6)) WHERE id=?',
                 ['cancelled',$subscriptionId]);
@@ -100,27 +122,30 @@ function software_subscription_cancel(array $client,int $invoice):string{
             return [$profile['status'],$gatewayStart];
         };
         [$state,$start]=$read();
-        // A webhook may have changed the reservation during the network read.
-        $current=one('SELECT * FROM '.table('software_subscriptions').' WHERE id=?',[$sub['id']]);
-        foreach(['status','client_id','invoice_id','gateway_subscription_id','gateway_account_sha256','amount_cents','interval_months','created_at'] as $field){
-            $expected=$field==='status'?'cancelling':$sub[$field];
-            if(($current[$field]??null)!==$expected){
-                return software_subscription_cancel_mark_review((int)$sub['id']);
-            }
-        }
         if($state==='canceled'){
-            return software_subscription_cancel_finalize((int)$sub['id'],(int)$client['id'],$invoice);
+            return software_subscription_cancel_finalize((int)$sub['id'],(int)$client['id'],$invoice,$sub);
         }
         if(!in_array($state,['active','suspended'],true)){
-            return software_subscription_cancel_mark_review((int)$sub['id']);
+            return software_subscription_cancel_mark_review($sub);
+        }
+        // The gateway read may outlive a session, order edit or webhook.
+        db()->beginTransaction();
+        try{
+            software_current_client((int)$client['id']);
+            $current=software_subscription_cancel_locked((int)$sub['id'],(int)$client['id'],$invoice,$sub);
+            if($current['status']!=='cancelling')throw new RuntimeException('Cancellation reservation changed.');
+            db()->commit();
+        }catch(Throwable $e){
+            if(db()->inTransaction())db()->rollBack();
+            throw $e;
         }
         $response=software_anet_execute('ARBCancelSubscriptionRequest',['subscriptionId'=>$id],$gateway);
         if(($response['messages']['resultCode']??'')==='Ok'&&$read()===['canceled',$start]){
-            return software_subscription_cancel_finalize((int)$sub['id'],(int)$client['id'],$invoice);
+            return software_subscription_cancel_finalize((int)$sub['id'],(int)$client['id'],$invoice,$sub);
         }
-        return software_subscription_cancel_mark_review((int)$sub['id']);
+        return software_subscription_cancel_mark_review($sub);
     }catch(Throwable $e){
-        $state=software_subscription_cancel_mark_review((int)$sub['id']);
+        $state=software_subscription_cancel_mark_review($sub);
         report_error($e);
         return $state;
     }

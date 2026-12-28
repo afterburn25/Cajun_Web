@@ -16,7 +16,7 @@ function load_body(string $file,string $function,string $end):void{
     eval('namespace CancelProof; use \RuntimeException;use \InvalidArgumentException;use \LogicException;use \Throwable;use \DateTimeImmutable;use \DateTimeZone;'.substr($source,$start,$stop-$start));
 }
 load_body($dir.'authorize_net_client.php','software_anet_execute','/** Shared transport');
-load_body($dir.'software_subscription_cancel.php','software_subscription_cancel','');
+load_body($dir.'software_subscription_cancel.php','software_subscription_cancel_locked','');
 final class Tx {
     public bool $held=false;
     function inTransaction():bool{return $this->held;}
@@ -27,19 +27,22 @@ final class Tx {
 function db():Tx{return $GLOBALS['tx'];}
 function support_current():bool{return false;}
 function software_commerce_ready():bool{return true;}
-function software_current_client(int $id):void{if($id!==2)throw new RuntimeException('Wrong client');}
+function software_current_client(int $id):void{if($id!==2||!db()->inTransaction()||$GLOBALS['revoked'])throw new RuntimeException('Wrong client');}
 function software_anet_settings():array{return $GLOBALS['cfg'];}
 function table(string $name):string{return $name;}
-function one(string $sql,array $params):array{return $GLOBALS['row'];}
+function one(string $sql,array $params):array{
+    if(!db()->inTransaction()||!str_contains($sql,'FOR UPDATE')||!in_array($params,[[42,2,2],[7,42,2,2]],true)){
+        throw new RuntimeException('Unexpected enrollment read');
+    }
+    return $GLOBALS['row'];
+}
 function query(string $sql,array $params):void{
-    if(!db()->inTransaction()||$params!==['cancelling',7])throw new RuntimeException('Unexpected reservation');
-    $GLOBALS['row']['status']='cancelling';
+    if(!db()->inTransaction()||!in_array($params,[['cancelling',7],['cancelled',7],['review',7,'cancelling']],true)){
+        throw new RuntimeException('Unexpected mutation');
+    }
+    $GLOBALS['row']['status']=$params[0];
 }
-function software_subscription_cancel_mark_review(int $id):string{return 'review';}
-function software_subscription_cancel_finalize(int $id,int $client,int $invoice):string{
-    if([$id,$client,$invoice]!==[7,2,42])throw new RuntimeException('Wrong finalization');
-    return 'cancelled';
-}
+function license_audit(int $id,string $event,string $message):void{$GLOBALS['events'][]=$event;}
 function report_error(\Throwable $e):void{$GLOBALS['diagnostic']=$e->getMessage();}
 function authorize_net_execute_configured(string $label,string $method,array $request,array $cfg):array{
     global $calls,$scenario,$profile,$row;
@@ -58,17 +61,28 @@ function authorize_net_execute_configured(string $label,string $method,array $re
     if($scenario==='switch_mode')$GLOBALS['cfg']['mode']='sandbox';
     if($scenario==='lost_read')throw new RuntimeException('Read interrupted');
     if($scenario==='lost_confirmation'&&count($calls)===3)throw new RuntimeException('Confirmation interrupted');
+    if($scenario==='revoked')$GLOBALS['revoked']=true;
+    if($scenario==='order_drift')$row['billing_term']='year';
+    if($scenario==='replacement')$row['gateway_subscription_id']='789';
+    if($scenario==='consent_drift')$row['consented_at']='2026-12-02 00:00:00';
+    if(count($calls)===3){
+        if($scenario==='late_replacement')$row['gateway_subscription_id']='789';
+        if($scenario==='late_merchant')$row['gateway_account_sha256']=str_repeat('a',64);
+        if($scenario==='late_order')$row['order_created_at']='2026-12-02 00:00:00';
+        if($scenario==='late_revocation')$GLOBALS['revoked']=true;
+    }
     if($scenario==='race')$row['status']='review';
     return ['messages'=>['resultCode'=>'Ok'],'subscription'=>$profile];
 }
 $get='ARBGetSubscriptionRequest';$cancel='ARBCancelSubscriptionRequest';
-$cases=['other_account','legacy','invalid_account','lost_read','lost_confirmation','rotate_key','switch_mode','suspended','wrong_invoice','wrong_amount','wrong_interval','wrong_start','wrong_id','wrong_mode','bad_term','expired','rotate','race',
+$drift=['order_drift','replacement','consent_drift','late_replacement','late_merchant','late_order'];
+$cases=[...$drift,'revoked','late_revocation','other_account','legacy','invalid_account','lost_read','lost_confirmation','rotate_key','switch_mode','suspended','wrong_invoice','wrong_amount','wrong_interval','wrong_start','wrong_id','wrong_mode','bad_term','expired','rotate','race',
     'already_canceled','lost','still_active','changed_after','monthly','annual','sandbox'];
 foreach($cases as $scenario){
-    $calls=[];$tx=new Tx();$diagnostic='';
+    $revoked=false;$events=[];$calls=[];$tx=new Tx();$diagnostic='';
     $cfg=['mode'=>$scenario==='sandbox'?'sandbox':'production','login'=>'test','key'=>'fixture'];
     $months=$scenario==='annual'?12:1;
-    $row=['id'=>7,'invoice_id'=>42,'client_id'=>2,'gateway_subscription_id'=>'456','amount_cents'=>1200,
+    $row=['consented_at'=>'2026-12-01 00:00:00','order_created_at'=>'2026-12-01 00:00:00','id'=>7,'invoice_id'=>42,'client_id'=>2,'gateway_subscription_id'=>'456','amount_cents'=>1200,
         'billing_term'=>$months===12?'year':'month','interval_months'=>$months,'created_at'=>'2026-12-01 00:00:00',
         'status'=>in_array($scenario,['sandbox','wrong_mode'],true)?'sandbox_test':'active'];
     $row['gateway_account_sha256']=software_subscription_account($cfg);
@@ -96,11 +110,15 @@ foreach($cases as $scenario){
         case 'expired':$profile['status']='expired';break;
         case 'already_canceled':$profile['status']='canceled';$state='cancelled';break;
         case 'lost':$expected=[$get,$cancel];break;
-        case 'lost_confirmation':case 'still_active':case 'changed_after':$expected=[$get,$cancel,$get];break;
+        case 'late_replacement':case 'late_merchant':case 'late_order':case 'lost_confirmation':case 'still_active':case 'changed_after':$expected=[$get,$cancel,$get];break;
         case 'suspended':$profile['status']='suspended';$expected=[$get,$cancel,$get];$state='cancelled';break;
-        case 'monthly':case 'annual':case 'sandbox':$expected=[$get,$cancel,$get];$state='cancelled';break;
+        case 'late_revocation':case 'monthly':case 'annual':case 'sandbox':$expected=[$get,$cancel,$get];$state='cancelled';break;
     }
     $actual=software_subscription_cancel(['id'=>2],42);
+    $stored=in_array($scenario,$drift,true)?'cancelling':$state;
+    if($row['status']!==$stored||$events!==($state==='cancelled'?['subscription.cancel']:[])){
+        throw new RuntimeException($scenario.' unexpected stored state or cancellation audit '.$diagnostic);
+    }
     if($actual!==$state||$calls!==$expected||$tx->held)throw new RuntimeException($scenario.' '.$actual.' '.implode(',',$calls).' '.$diagnostic);
 }
 echo 'PASS '.count($cases)." cancellation contracts, closed transport\n";
