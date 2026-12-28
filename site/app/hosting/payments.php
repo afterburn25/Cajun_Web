@@ -336,11 +336,31 @@ function hosting_payment_webhook_reversal_review(array $details,string $eventTra
     }));
     return 'hosting_reversal_review';
 }
-function hosting_payment_service_active_locked(string $agreement):bool {
+function hosting_payment_service_active_locked(array $source):bool {
     $marker=one('SELECT value FROM '.table('settings').' WHERE name=?',['hosting_order_links_schema_version'])['value']??'';
-    if($marker!=='1')return false;$order=one('SELECT id,client_id FROM '.table('service_orders').' WHERE agreement_id=?',[$agreement]);if(!$order)return false;
-    $link=one('SELECT account_id FROM '.table('hosting_order_links').' WHERE id=?',[$order['id']]);if(!$link)return false;
-    require_once CWP_CODE_ROOT.'/app/hosting/operations.php';$row=hosting_records_row($link['account_id'],(int)$order['client_id']);$operations=hosting_storage_state('operations');
+    if($marker!=='1')return false;
+    require_once CWP_CODE_ROOT.'/app/hosting/order_links.php';
+    $order=one('SELECT * FROM '.table('service_orders').' WHERE agreement_id=? FOR UPDATE',[$source['agreement_id']]);
+    if(!$order){
+        if(one('SELECT id FROM '.table('audit').' WHERE action=? AND detail LIKE ? LIMIT 1',['service_orders.offered','% agreement '.$source['agreement_id'].' invoice %']))
+            throw new RuntimeException('Hosting order history is missing. Restore the original database.');
+        return false;
+    }
+    $document=service_orders_validate($order);
+    $data=$document->data();
+    if($data['agreement']['id']!==$source['agreement_id']||$data['client_id']!==$source['client_id']||$data['invoice']['id']!==$source['invoice_id'])
+        throw new RuntimeException('Hosting order does not match the paid checkout.');
+    $link=one('SELECT * FROM '.table('hosting_order_links').' WHERE id=? FOR UPDATE',[$data['id']]);
+    if(!$link){
+        if(one('SELECT id FROM '.table('audit').' WHERE action=? AND detail LIKE ? LIMIT 1',['hosting_records.order_linked','Order '.$data['id'].' account %']))
+            throw new RuntimeException('Hosting association history is missing. Restore the original database.');
+        return false;
+    }
+    // Only the original verified association can supply this checkout's service status.
+    hosting_order_links_validate($link,$document);
+    require_once CWP_CODE_ROOT.'/app/hosting/operations.php';
+    $row=hosting_records_row($link['account_id'],$data['client_id'],true);
+    $operations=hosting_storage_state('operations');
     if($operations['version']===''&&$operations['existing']===[]&&!one('SELECT id FROM '.table('audit').' WHERE action=? LIMIT 1',[$operations['setup_action']])){hosting_records_journal($row);return false;}
     hosting_storage_require('operations');$journal=hosting_operations_validate($row);
     return $journal->account()->status()==='active'&&$journal->account()->providerRef()!==null;
@@ -355,7 +375,7 @@ function hosting_payment_projection_locked(array $source,?bool $paymentsReady=nu
         $stage=$retryable?'awaiting_payment':'payment_review';
         if($source['invoice_status']==='paid'&&$source['paid_cents']===$source['amount_cents']&&$source['due_cents']===0
             &&$receipt&&hosting_payment_history_for_source($charge,$source,$receipt)){
-            $active=hosting_payment_service_active_locked($source['agreement_id']);
+            $active=hosting_payment_service_active_locked($source);
             $stage=$active?'active':'paid_setup_pending';
         }
         return ['request_id'=>$request,'invoice_id'=>$source['invoice_id'],'invoice_status'=>$source['invoice_status'],'amount_cents'=>$source['amount_cents'],'currency'=>$source['currency'],
