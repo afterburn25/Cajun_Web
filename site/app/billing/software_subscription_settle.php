@@ -39,18 +39,33 @@ function software_subscription_settle(array $details,string $transactionId,strin
         if(!$sub) {db()->commit();return 'unknown_subscription';}
         software_subscription_require_account($sub,$account);
         software_subscription_require_account($sub,software_subscription_account($gateway));
-        $previous=one('SELECT invoice_id FROM '.table('software_subscription_receipts').' WHERE gateway_transaction_id=?',[$transactionId]);
-        if($previous){db()->commit();return 'replay';}
-        $history=one('SELECT id FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=? ORDER BY id LIMIT 1',
-            [(int)$sub['invoice_id']]);
+        $invoice=(int)$sub['invoice_id'];
+        $previous=one('SELECT subscription_invoice_id FROM '.table('software_subscription_receipts').' WHERE gateway_transaction_id=? FOR UPDATE',[$transactionId]);
+        if($previous){
+            if((int)$previous['subscription_invoice_id']!==$invoice
+                ||$verified['invoice_number']!==substr('CWP-'.$invoice,0,20)
+                ||$verified['amount_cents']!==(int)$sub['amount_cents']){
+                throw new RuntimeException('Subscription receipt does not match this payment.');
+            }
+            db()->commit();return 'replay';
+        }
+        $history=one('SELECT invoice_id,gateway_transaction_id FROM '.table('software_subscription_receipts').
+            ' WHERE subscription_invoice_id=? ORDER BY id LIMIT 1 FOR UPDATE',[$invoice]);
         $phase=software_subscription_settlement_phase((string)$sub['status'],(bool)$history);
         if($phase===null){db()->commit();return 'subscription_not_settleable';}
-        $original=ledger_invoice((int)$sub['invoice_id']);
-        if((int)$sub['client_id']!==(int)$original['client_id']||$original['currency']!=='USD'
+        $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
+        $original=one('SELECT i.*,j.client_id,c.active,c.name AS client_name FROM '.table('studio_invoices').' i '.
+            'JOIN '.table('studio_jobs').' j ON j.id=i.job_id JOIN '.table('studio_clients').' c ON c.id=j.client_id '.
+            'WHERE i.id=? FOR UPDATE',[$invoice]);
+        $term=[1=>'month',12=>'year'][(int)$sub['interval_months']]??null;
+        if(!$order||!$term||$order['billing_term']!==$term||!$original
+            ||(int)$sub['client_id']!==(int)$original['client_id']
+            ||(int)$original['amount_cents']!==(int)$sub['amount_cents']
             ||$verified['amount_cents']!==(int)$sub['amount_cents']
-            ||$verified['invoice_number']!==substr('CWP-'.$original['id'],0,20)){
-            throw new RuntimeException('Subscription owner, invoice or payment amount disagrees with gateway.');
+            ||$verified['invoice_number']!==substr('CWP-'.$invoice,0,20)){
+            throw new RuntimeException('Subscription owner, term, invoice or payment amount disagrees with gateway.');
         }
+        software_payment_saved_quote($order,software_order_policy_snapshot($order),$original);
         $first=(bool)$phase['first'];
         if($first){
             $i=$original;$balance=ledger_balance($i);
@@ -60,8 +75,24 @@ function software_subscription_settle(array $details,string $transactionId,strin
             }
             $invoiceId=(int)$i['id'];
         }else{
-            $grants=all('SELECT e.license_id,e.license_type,e.expires_at,e.updates_until,l.is_active,l.is_master FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=? FOR UPDATE',[$original['id']]);
-            if(!$grants)throw new RuntimeException('Renewal entitlement history is absent.');
+            // Verify the first settlement without treating later review activity as a new purchase.
+            if(!$history||(int)$history['invoice_id']!==$invoice
+                ||!one('SELECT id FROM '.table('invoice_payments').' WHERE invoice_id=? AND external_hash=? AND kind=? AND method=?'.
+                    ' AND client_id=? AND job_id=? AND amount_cents=? AND currency=? FOR UPDATE',
+                    [$invoice,hash('sha256','authorize-net|'.$history['gateway_transaction_id']),'gateway','authorize_net',
+                     $sub['client_id'],$original['job_id'],$sub['amount_cents'],'USD'])){
+                throw new RuntimeException('Renewal cannot verify the original gateway receipt.');
+            }
+            $grants=all('SELECT e.license_id,e.unit_number,e.license_type,e.expires_at,e.updates_until,l.customer_id,l.product_id,l.is_active,l.is_master'.
+                ' FROM '.table('software_entitlements').' e JOIN '.table('website_licenses').' l ON l.id=e.license_id'.
+                ' WHERE e.invoice_id=? ORDER BY e.unit_number FOR UPDATE',[$invoice]);
+            if(count($grants)!==(int)$order['quantity'])throw new RuntimeException('Renewal entitlement history is incomplete.');
+            foreach($grants as $index=>$grant){
+                if((int)$grant['unit_number']!==$index+1||(int)$grant['customer_id']!==(int)$sub['client_id']
+                    ||$grant['product_id']!==$order['sku']){
+                    throw new RuntimeException('Renewal license does not match the original order.');
+                }
+            }
             $now=gmdate('Y-m-d H:i:s');$reference='SWR-'.strtoupper(bin2hex(random_bytes(6)));
             query('INSERT INTO '.table('studio_invoices').' (job_id,reference,title,amount_cents,currency,instructions,created_at) VALUES (?,?,?,?,?,?,?)',
                 [$original['job_id'],$reference,'Software renewal · '.$original['title'],(int)$sub['amount_cents'],'USD',

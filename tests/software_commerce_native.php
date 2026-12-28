@@ -1494,6 +1494,22 @@ try{
             'order'=>['invoiceNumber'=>'CWP-'.$hold['invoice_id']],
         ]],$id,$merchant??$testMerchant);
     };
+    $renewalState=static function():string{
+        $rows=[];
+        foreach(['software_subscriptions','software_subscription_receipts','studio_invoices','invoice_payments',
+            'software_entitlements','website_licenses','software_notices','software_orders'] as $name){
+            $rows[$name]=all('SELECT * FROM '.table($name).' ORDER BY 1,2');
+        }
+        return hash('sha256',serialize($rows));
+    };
+    query('UPDATE '.table('software_subscriptions').' SET interval_months=12 WHERE invoice_id=?',[$reconcileMonthly]);
+    try{
+        $prior=$renewalState();
+        swdenied(fn()=>$settle('650009002',$boundary,$hold),'First payment rejects a changed subscription term');
+        swok(!db()->inTransaction()&&$prior===$renewalState(),'First payment mismatch leaves the order and ledger untouched');
+    }finally{
+        query('UPDATE '.table('software_subscriptions').' SET interval_months=1 WHERE invoice_id=?',[$reconcileMonthly]);
+    }
     swdenied(fn()=>$settle('650009002',$boundary,$hold,$testSandbox),'Another merchant cannot record a subscription renewal');
     swok($settle('650009002',$boundary->modify('-1 second'),$hold)==='payment_recorded_hold'
         &&software_subscription_access_suspended(one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]))
@@ -1571,6 +1587,35 @@ try{
         'Matching first receipt and ARB profile restore only merchant binding and audit the link');
     swdenied($verifyOriginal,'Original merchant verification cannot reassign a bound account');
     unset($GLOBALS['swa_receipts']['650009002'],$GLOBALS['swa_provider'][$holdAccount]);
+    $prior=$renewalState();
+    $wrongAmount=array_replace($hold,['amount_cents'=>(int)$hold['amount_cents']+1]);
+    swdenied(fn()=>$settle('650009002',$boundary,$wrongAmount),'An altered payment amount cannot be accepted as a replay');
+    swok(!db()->inTransaction()&&$prior===$renewalState(),'Rejected replay preserves all settlement records');
+    $grantId=one('SELECT license_id FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly])['license_id'];
+    foreach([
+        ['website_licenses','customer_id','id',$grantId,2],
+        ['website_licenses','product_id','id',$grantId,'wrong-sku'],
+        ['software_entitlements','unit_number','license_id',$grantId,2],
+        ['software_subscriptions','interval_months','invoice_id',$reconcileMonthly,12],
+        ['software_orders','quantity','invoice_id',$reconcileMonthly,2],
+        ['software_orders','request_hash','invoice_id',$reconcileMonthly,str_repeat('0',64)],
+        ['software_subscription_receipts','gateway_transaction_id','subscription_invoice_id',$reconcileMonthly,'650009088'],
+    ] as [$target,$field,$keyField,$keyValue,$changed]){
+        $where=' WHERE '.$keyField.'=?';
+        $saved=one('SELECT '.$field.' FROM '.table($target).$where,[$keyValue])[$field];
+        $update='UPDATE '.table($target).' SET '.$field.'=?'.$where;
+        try{
+            query($update,[$changed,$keyValue]);
+            $prior=$renewalState();$rejected=false;
+            try{$settle('650009003',$boundary,$hold);}
+            catch(RuntimeException $error){
+                if($error instanceof PDOException)throw $error;
+                $rejected=true;
+            }
+            swok($rejected&&!db()->inTransaction()&&$prior===$renewalState(),
+                'Renewal rejects drift without ledger or license changes: '.$target.'.'.$field);
+        }finally{query($update,[$saved,$keyValue]);}
+    }
     $before=one('SELECT expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly]);
     swok($settle('650009003',$boundary,$hold)==='payment_recorded_hold'
         &&$settle('650009003',$boundary,$hold)==='replay',
