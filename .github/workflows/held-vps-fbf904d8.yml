@@ -1,0 +1,116 @@
+name: Installed VPS revision and inventory acceptance
+on:
+  push:
+    branches: [validation/vps-revision-fbf904d8-20261228]
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mariadb, mysql]
+    services:
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7' || 'mysql:8.4@sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f' }}
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-root-only
+          MYSQL_DATABASE: cwp_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: fbf904d80f9ed8e01d8435140441232ce069f241
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "fbf904d80f9ed8e01d8435140441232ce069f241"
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring php-gd php-xml python3-venv
+      - name: Verify immutable source and build customer ZIPs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = '8c4dbc557287314c6686cae9c36db3327d9938f0'
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          mkdir -p qa
+          git rev-parse HEAD > qa/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/tree.txt
+          sha256sum dist/*-COMPLETE-UPLOAD.zip dist/*-UPDATE.zip > qa/packages.sha256
+          sha256sum site/admin/controllers/catalog.php site/admin/views/catalog_vps.php site/app/billing/catalog.php site/app/billing/catalog_vps.php site/install/inventory.generated.php tests/catalog_native.php tests/catalog_vps_browser.py tests/catalog_vps_fixture.php foundation/twentyi-inventory-reader/InventoryReader.php foundation/twentyi/FixedHttpTransport.php site/admin/controllers/providers.php site/admin/views/provider_vps_inventory.php site/admin/views/provider_workspace/cloud.php site/app/providers/inventory.php site/app/providers/vps_inventory.php site/app/settings/database_schemas.php site/includes/foundation/twentyi-inventory-reader/InventoryReader.php site/includes/foundation/twentyi/FixedHttpTransport.php site/assets/css/admin.css tests/provider_vps_browser.py tests/provider_vps_native.php > qa/source.sha256
+      - name: Verify isolated database engine
+        run: |
+          set -euo pipefail
+          php -r '$pdo=new PDO("mysql:host=127.0.0.1;port=".getenv("CWP_TEST_PORT").";dbname=".getenv("CWP_TEST_DATABASE"),getenv("CWP_TEST_USER"),getenv("CWP_TEST_PASSWORD")); echo $pdo->query("SELECT VERSION()")->fetchColumn(),PHP_EOL;' > qa/engine.txt
+          if [ "${{ matrix.database }}" = "mysql" ]; then grep -E '^8[.]4[.]' qa/engine.txt; else grep -E '^10[.]11[.].*MariaDB' qa/engine.txt; fi
+      - name: Enable isolated MySQL trigger fault tests
+        if: matrix.database == 'mysql'
+        run: docker exec -e MYSQL_PWD=synthetic-root-only ${{ job.services.mariadb.id }} mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=1'
+      - name: Write isolated test-only config
+        run: |
+          mkdir -p test-runtime/software-private qa
+          php -r '$storage=realpath("test-runtime/software-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>"cwp_test","user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"swci_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Validate VPS identity storage, authority and fixed GET requests
+        run: |
+          set -euo pipefail
+          php tests/twentyi-inventory/run.php > qa/inventory.json
+          for test in tests/twentyi-inventory-reader/*.php; do php "$test" > /dev/null; done
+          php tests/provider_vps_native.php
+      - name: Run native catalog and existing publication guards
+        run: |
+          set -euo pipefail
+          php tests/catalog_native.php
+          python3 -c "import json; r=json.load(open('qa/catalog-native-results.json')); assert r['passed'] and len(r['checks'])==133"
+          php tests/provider_workspace_policy.php > qa/provider-policy.json
+          php tests/hosting_storefront_routes.php > qa/storefront-routes.json
+          php tests/software_admin_routing_contract.php > qa/admin-routing.log
+      - name: Exercise private drafts over HTTP from the upload ZIP
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/vps-test
+          /tmp/vps-test/bin/pip install --disable-pip-version-check playwright
+          /tmp/vps-test/bin/python -m playwright install --with-deps chromium
+          /tmp/vps-test/bin/python -B tests/provider_vps_browser.py
+          /tmp/vps-test/bin/python -B tests/catalog_vps_browser.py
+          git diff --exit-code
+          git diff --cached --exit-code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vps-inventory-fbf904d8-${{ matrix.database }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            qa/commit.txt
+            qa/tree.txt
+            qa/engine.txt
+            qa/vps-native.json
+            qa/vps-browser.json
+            qa/vps-identities-*.png
+            qa/inventory.json
+            qa/packages.sha256
+            qa/source.sha256
+            qa/catalog-native-results.json
+            qa/provider-policy.json
+            qa/storefront-routes.json
+            qa/admin-routing.log
+            qa/vps-drafts-browser.json
+            qa/vps-drafts-compare-*.png
