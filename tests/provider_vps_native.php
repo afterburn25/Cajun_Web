@@ -92,17 +92,44 @@ try{
         finally{db()->rollBack();}
     }
     $expected='https://api.20i.com/managed_vps';
+    $body='[{"id":901},{"id":724},{"id":null}]';
+    cp_next();
+    cp_ok('First managed observation is partial',$refresh($managed)==='partial'&&$calls===2);
+    $comparison=['stale'];
+    [, $prior,$priorIds]=provider_vps_view($profile,$managed,$comparison);
+    cp_ok('One per operation is insufficient for comparison',$comparison===null&&$priorIds===[901,724]);
     $body='[{"id":317},{"id":901}]';
     cp_next();
-    cp_ok('Managed list',$refresh($managed)==='complete'&&$calls===2);
+    cp_ok('Managed list',$refresh($managed)==='complete'&&$calls===3);
+    [, $current,$currentIds]=provider_vps_view($profile,$managed,$comparison);
+    cp_ok('Same account managed observations retain uncertainty and both directions',
+        $comparison===['previous_at'=>$prior['started_at'],'previous_skipped'=>1,'partial'=>true,
+            'both'=>1,'later_only'=>[317],'earlier_only'=>[724]]);
+    foreach(['profile_revision'=>2,'key_fingerprint'=>str_repeat('0',64),'profile_id'=>'another','operation'=>$regular] as $key=>$changed){
+        cp_ok('Do not compare a different '.$key,provider_vps_compare($current,$currentIds,array_replace($prior,[$key=>$changed]),$priorIds)===null);
+    }
+    $reordered=provider_vps_compare($current,$currentIds,$prior,array_reverse($currentIds));
+    cp_ok('List order is immaterial',$reordered['both']===2&&!$reordered['earlier_only']&&!$reordered['later_only']);
+    $empty=provider_vps_compare($current,[],$prior,$priorIds);
+    cp_ok('Empty later list preserves earlier observations',$empty['earlier_only']===$priorIds&&$empty['both']===0);
+    db()->beginTransaction();
+    try{
+        query('UPDATE '.table('provider_observation_vps').' SET identifiers=? WHERE id=?',['[99,100]',$prior['id']]);
+        cp_deny('Reject damaged comparison even with intact latest list',fn()=>provider_vps_view($profile,$managed));
+    }finally{db()->rollBack();}
+    cp_actor(2);
+    cp_deny('Staff cannot compare VPS observations',fn()=>provider_vps_view($profile,$managed));
+    cp_actor();
+    cp_ok('Rendering and comparison make no requests',$calls===3);
     cp_ok('Managed history isolated',provider_vps_view($profile,$managed)[2]===[317,901]&&provider_vps_view($profile,$regular)[2]===[317,678]);
     $serialized=json_encode([all('SELECT * FROM '.table('provider_observation_vps')),all('SELECT * FROM '.table('provider_refresh_results')),all('SELECT * FROM '.table('audit'))]);
     cp_ok('No provider body or key retained',!str_contains($serialized,$secret)&&!str_contains($serialized,'never-save'));
     cp_ok('No cloud or hosting assignments',!cp_count('provider_observation_cloud')&&!cp_count('provider_observation_packages')&&!cp_count('provider_package_links'));
     $status=403;$body='never-save';
     cp_next();
-    cp_ok('Authentication failure',$refresh($managed)==='unavailable'&&$calls===3);
-    [$latest,$saved,$ids]=provider_vps_view($profile,$managed);
+    cp_ok('Authentication failure',$refresh($managed)==='unavailable'&&$calls===4);
+    [$latest,$saved,$ids,$matches]=provider_vps_view($profile,$managed,$historical);
+    cp_ok('Failed refresh preserves comparison as history only',!$matches&&$historical===$comparison);
     cp_ok('Retain earlier managed list',$ids===[317,901]&&$latest['reason']==='authentication'&&$latest['id']!==$saved['id']);
     provider_settings_save($profile,1,'Rotated account',true,'SYNTHETIC_REPLACEMENT_KEY',$password);
     cp_ok('Rotation marks both histories stale',!provider_vps_view($profile,$managed)[3]&&!provider_vps_view($profile,$regular)[3]);

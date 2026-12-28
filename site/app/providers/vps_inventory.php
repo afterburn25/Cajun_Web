@@ -103,19 +103,45 @@ function provider_vps_record(array $started,?InventorySnapshot $snapshot):void {
         [$row['id'],$data,$snapshot->observedAt,provider_vps_proof($row,$data,$snapshot->observedAt)]);
 }
 
-function provider_vps_view(string $profileId,string $operation):array {
-    return staff_locked(function()use($profileId,$operation):array{
+/** Compare observations only, never infer creation, deletion or customer ownership. */
+function provider_vps_compare(array $current,array $ids,array $previous,array $prior):?array {
+    if($current['profile_id']!==$previous['profile_id']||$current['operation']!==$previous['operation']
+        ||(int)$current['profile_revision']!==(int)$previous['profile_revision']
+        ||!hash_equals($current['key_fingerprint'],$previous['key_fingerprint']))return null;
+    $now=array_fill_keys($ids,true);
+    $then=array_fill_keys($prior,true);
+    return ['previous_at'=>$previous['started_at'],'previous_skipped'=>(int)$previous['skipped'],
+        'partial'=>$previous['state']==='partial'||$current['state']==='partial',
+        'both'=>count(array_intersect_key($now,$then)),
+        'later_only'=>array_keys(array_diff_key($now,$then)),
+        'earlier_only'=>array_keys(array_diff_key($then,$now))];
+}
+
+function provider_vps_view(string $profileId,string $operation,?array &$comparison=null):array {
+    $comparison=null;
+    return staff_locked(function()use($profileId,$operation,&$comparison):array{
         provider_settings_manager();
         if(!provider_vps_operation($operation)||!provider_vps_ready())throw new RuntimeException('VPS history unavailable.');
         $sql=provider_vps_source_sql().'WHERE f.profile_id=? AND f.operation=? ';
         $latest=one($sql.'ORDER BY f.seq DESC LIMIT 1',[$profileId,$operation]);
-        $saved=one($sql."AND r.state IN ('complete','partial') ORDER BY f.seq DESC LIMIT 1",[$profileId,$operation]);
-        if(!$saved)return [$latest,null,[],false];
-        $doc=one('SELECT * FROM '.table('provider_observation_vps').' WHERE id=?',[$saved['id']]);
-        if(!$doc||!hash_equals(provider_vps_proof($saved,$doc['identifiers'],(int)$doc['observed_epoch']),$doc['proof'])){
-            throw new RuntimeException('VPS history verification failed.');
-        }
-        $ids=json_decode($doc['identifiers'],true,4,JSON_THROW_ON_ERROR);
+        $history=all($sql."AND r.state IN ('complete','partial') ORDER BY f.seq DESC LIMIT 2",[$profileId,$operation]);
+        if(!$history)return [$latest,null,[],false];
+        $verified=static function(array $row):array {
+            $doc=one('SELECT * FROM '.table('provider_observation_vps').' WHERE id=?',[$row['id']]);
+            if(!$doc||!hash_equals(provider_vps_proof($row,$doc['identifiers'],(int)$doc['observed_epoch']),$doc['proof'])){
+                throw new RuntimeException('VPS history verification failed.');
+            }
+            $values=json_decode($doc['identifiers'],true,4,JSON_THROW_ON_ERROR);
+            if(!is_array($values)||!array_is_list($values)||count($values)!==(int)$row['package_count']
+                ||count($values)>InventoryProjector::MAX_RESOURCES||count(array_unique($values))!==count($values)){
+                throw new RuntimeException('Invalid VPS observation.');
+            }
+            foreach($values as $id)if(!is_int($id)||$id<1)throw new RuntimeException('Invalid VPS observation.');
+            return $values;
+        };
+        $saved=$history[0];
+        $ids=$verified($saved);
+        $change=isset($history[1])?provider_vps_compare($saved,$ids,$history[1],$verified($history[1])):null;
         $profile=provider_settings_load($profileId);
         $matches=false;
         if($latest['id']===$saved['id']&&(int)$saved['started_epoch']>=time()-900&&(int)$saved['started_epoch']<=time()
@@ -126,6 +152,7 @@ function provider_vps_view(string $profileId,string $operation):array {
             }catch(InvalidArgumentException|RuntimeException $e){if($e instanceof PDOException)throw $e;}
             finally{unset($secret);}
         }
+        $comparison=$change;
         return [$latest,$saved,$ids,$matches];
     });
 }
