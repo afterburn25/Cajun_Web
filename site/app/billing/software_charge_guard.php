@@ -17,6 +17,11 @@ function software_payment_obligation(array $order,array $policy):array{
     $invoice=one('SELECT i.*,j.client_id,c.active,c.name AS client_name FROM '.table('studio_invoices').' i '.
         'JOIN '.table('studio_jobs').' j ON j.id=i.job_id JOIN '.table('studio_clients').' c ON c.id=j.client_id '.
         'WHERE i.id=? FOR UPDATE',[$order['invoice_id']]);
+    return software_payment_review_details($order,$policy,$invoice);
+}
+
+/** Read-only portal preflight. Reservation independently repeats this with locked rows. */
+function software_payment_review_details(array $order,array $policy,?array $invoice):array{
     $quote=json_decode($order['snapshot'],true,24,JSON_THROW_ON_ERROR);
     $error='Software order and invoice details no longer match. Review the original purchase before payment.';
     $integer=static function(mixed $value)use($error):int{
@@ -24,7 +29,9 @@ function software_payment_obligation(array $order,array $policy):array{
         if(is_string($value)&&preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/',$value)&&(string)(int)$value===$value)return (int)$value;
         throw new RuntimeException($error);
     };
-    if(!$invoice||!is_array($quote)||(int)$invoice['client_id']!==(int)$order['client_id']
+    if(!$invoice||!is_array($quote)||(int)$invoice['id']!==(int)$order['invoice_id']
+        ||!in_array($order['billing_term'],['once','month','year'],true)
+        ||(int)$invoice['client_id']!==(int)$order['client_id']
         ||(int)$invoice['active']!==1||$invoice['currency']!=='USD'||($quote['currency']??null)!=='USD'
         ||($quote['sku']??null)!==$order['sku']||($quote['term']??null)!==$order['billing_term']
         ||$integer($quote['id']??null)!==(int)$order['product_id']

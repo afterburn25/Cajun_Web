@@ -130,14 +130,18 @@ function software_portal_render(?array $client,string $error=''):never{
         }
         if($downloadCount===0)echo $canSoftwareDownloads?'<p>No eligible software downloads yet.</p>':'<p>Your contact permissions do not include downloads.</p>';
         echo '<h2>Software orders and invoices</h2>';
-        $orders=all('SELECT o.*,i.status,i.amount_cents,i.reference FROM '.table('software_orders').' o JOIN '.table('studio_invoices').' i ON i.id=o.invoice_id WHERE o.client_id=? ORDER BY o.id DESC LIMIT 100',[$clientId]);
+        $orders=all('SELECT o.*,i.status,i.amount_cents,i.reference,i.title AS invoice_title,i.currency AS invoice_currency,c.active AS owner_active FROM '.table('software_orders').' o JOIN '.table('studio_invoices').' i ON i.id=o.invoice_id '.
+            'JOIN '.table('studio_jobs').' j ON j.id=i.job_id AND j.client_id=o.client_id '.
+            'JOIN '.table('studio_clients').' c ON c.id=j.client_id WHERE o.client_id=? ORDER BY o.id DESC LIMIT 100',[$clientId]);
         foreach($orders as $order){
             echo '<article class="workspace-card"><h3>'.esc($order['sku']).' · '.esc($order['reference']).'</h3>';
             echo '<p>Domain: '.esc($order['domain']).' · '.esc($order['status']);
             echo ' · $'.esc(number_format((int)$order['amount_cents']/100,2));
             echo ' · <a href="'.esc(studio_url(['invoice'=>$order['invoice_id']])).'">Invoice</a></p>';
             if(in_array($order['billing_term'],['month','year'],true)){
-                $renewals=all('SELECT i.id,i.reference,i.status,i.amount_cents,i.paid_at FROM '.table('software_subscription_receipts').' r JOIN '.table('studio_invoices').' i ON i.id=r.invoice_id WHERE r.subscription_invoice_id=? AND r.invoice_id<>r.subscription_invoice_id ORDER BY r.id DESC LIMIT 36',[$order['invoice_id']]);
+                $renewals=all('SELECT i.id,i.reference,i.status,i.amount_cents,i.paid_at FROM '.table('software_subscription_receipts').' r JOIN '.table('studio_invoices').' i ON i.id=r.invoice_id '.
+                    'JOIN '.table('studio_jobs').' j ON j.id=i.job_id AND j.client_id=? '.
+                    'WHERE r.subscription_invoice_id=? AND r.invoice_id<>r.subscription_invoice_id ORDER BY r.id DESC LIMIT 36',[$clientId,$order['invoice_id']]);
                 if($renewals){
                     echo '<h4>Renewal invoices</h4><ul>';
                     foreach($renewals as $renewal){
@@ -147,7 +151,7 @@ function software_portal_render(?array $client,string $error=''):never{
                     }
                     echo '</ul>';
                 }
-                $sub=one('SELECT status,gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$order['invoice_id']]);
+                $sub=one('SELECT status,gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=? AND client_id=?',[$order['invoice_id'],$clientId]);
                 if($sub){
                     $invoicePaid=(string)$order['status']==='paid';
                     $subscriptionLabel=match((string)$sub['status']){
@@ -188,10 +192,22 @@ function software_portal_render(?array $client,string $error=''):never{
             if($canPurchase && $order['status']==='issued' && $gateway && $gateway['client_key']!==''){
                 $recurring=in_array($order['billing_term'],['month','year'],true);
                 $prior=$recurring?
-                    one('SELECT status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$order['invoice_id']]):
-                    one('SELECT status FROM '.table('software_charges').' WHERE invoice_id=?',[$order['invoice_id']]);
+                    one('SELECT status,client_id,amount_cents FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$order['invoice_id']]):
+                    one('SELECT status,client_id,amount_cents FROM '.table('software_charges').' WHERE invoice_id=?',[$order['invoice_id']]);
                 $retryable=!$recurring&&$prior&&in_array($prior['status'],['declined','sandbox_test'],true);
-                if($prior&&!$retryable){
+                require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
+                $consistent=!$prior||((int)$prior['client_id']===$clientId&&(int)$prior['amount_cents']===(int)$order['amount_cents']);
+                if($consistent&&(!$prior||$retryable)){
+                    try{
+                        software_payment_review_details($order,software_order_policy_snapshot($order),[
+                            'id'=>$order['invoice_id'],'client_id'=>$clientId,'active'=>$order['owner_active'],
+                            'currency'=>$order['invoice_currency'],'amount_cents'=>$order['amount_cents'],'title'=>$order['invoice_title'],
+                        ]);
+                    }catch(JsonException|RuntimeException){$consistent=false;}
+                }
+                if(!$consistent){
+                    echo '<p class="notice warning">Checkout paused. Ask billing to verify this invoice against your original software order before paying.</p>';
+                }elseif($prior&&!$retryable){
                     echo '<p class="notice info">Payment status: '.esc($prior['status']).'. Contact billing before attempting another charge.</p>';
                 }else{
                     if($retryable)echo '<p class="notice info">Previous '.esc($prior['status']).' attempt is closed. You may submit a fresh card token for this invoice.</p>';
