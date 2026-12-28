@@ -109,7 +109,9 @@ try {
     hcn_ok('Owner assignment appends a retained Shared classification',$bound['id']===$bindingId&&$bound['state']==='bound'&&$bound['source']==='owner'&&$bound['category_slug']==='shared-hosting');
     hcn_ok('Exact category assignment replay preserves all history',hosting_storefront_bind($bindingId,$reviewProduct,'shared-hosting',$binding['review_sha256'],$password)['id']===$bindingId&&hcn_state()===$beforeBindingReplay);
     hcn_deny('A different classification identity cannot alias an existing assignment',fn()=>hosting_storefront_bind(hcn_id(911),$reviewProduct,'shared-hosting',$binding['review_sha256'],$password));
-    hcn_ok('Prepared empty hosting page validates history once without writes',hcn_public_probe()===['offers'=>[],'has_more'=>false,'unavailable'=>false]&&$GLOBALS['hcn_probe']['history_validations']===1&&$GLOBALS['hcn_probe']['write_statements']===0&&hcn_state()===$before);
+    // The explicit category binding above is an intended write. Every subsequent read must preserve it.
+    hcn_ok('Category binding changes the original snapshot and rejected alias leaves the bound state intact',$before!==$beforeBindingReplay&&hcn_state()===$beforeBindingReplay);
+    hcn_ok('Prepared empty hosting page validates history once without writes',hcn_public_probe()===['offers'=>[],'has_more'=>false,'unavailable'=>false]&&$GLOBALS['hcn_probe']['history_validations']===1&&$GLOBALS['hcn_probe']['write_statements']===0&&hcn_state()===$beforeBindingReplay);
     if(getenv('CWP_TEST_HOSTING_RECOVERY')==='1')hcr_phase('empty');
     if(getenv('CWP_TEST_HOSTING_RECOVERY_HTTP')==='1')hch_phase('empty');
     hcn_deny('Hosting publication rejects mismatched product and plan price',fn()=>hosting_catalog_preview(hcn_id(20),$product,hcn_id(1)));
