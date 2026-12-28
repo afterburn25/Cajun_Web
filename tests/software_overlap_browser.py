@@ -65,7 +65,12 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             page.get_by_text('Quote declined. No payment was taken.', exact=False).first.wait_for()
             assert quote.count() == 0
             cards = page.locator('article.workspace-card')
-            blocked = cards.filter(has_text='Enrollment paused.')
+            assert cards.filter(has_text='Enrollment paused.').count() == 2
+            held = cards.filter(has_text='pending plan change for this site')
+            assert held.count() == 1 and 'perpetual-source.example.com' in held.inner_text()
+            assert held.locator('form[data-authorize-net]').count() == 0
+            held.screenshot(path=str(dest / 'switch-held.png'))
+            blocked = cards.filter(has_text='Enrollment paused.').filter(has_text='existing subscription')
             assert blocked.count() == 1 and 'paid.example.com' in blocked.inner_text()
             assert blocked.locator('form[data-authorize-net]').count() == 0
             control = cards.filter(has_text='separate.example.com')
@@ -80,9 +85,10 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             page.wait_for_load_state()
             page.get_by_text('Review the existing subscription for this software', exact=False).first.wait_for()
             assert blocked.count() == 1 and control.locator('form[data-authorize-net]').count() == 1
+            assert held.count() == 1 and held.locator('form[data-authorize-net]').count() == 0
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
-            upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0,
+            upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
             separate_site_forms=1, site_quote='declined', duplicate_order='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:

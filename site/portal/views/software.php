@@ -196,7 +196,7 @@ function software_portal_render(?array $client,string $error=''):never{
                     one('SELECT status,client_id,amount_cents FROM '.table('software_charges').' WHERE invoice_id=?',[$order['invoice_id']]);
                 $retryable=!$recurring&&$prior&&in_array($prior['status'],['declined','sandbox_test'],true);
                 require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
-                $overlap=false;
+                $overlap=false;$heldSwitch=false;
                 $consistent=!$prior||((int)$prior['client_id']===$clientId&&(int)$prior['amount_cents']===(int)$order['amount_cents']);
                 if($consistent&&(!$prior||$retryable)){
                     try{
@@ -204,11 +204,15 @@ function software_portal_render(?array $client,string $error=''):never{
                             'id'=>$order['invoice_id'],'client_id'=>$clientId,'active'=>$order['owner_active'],
                             'currency'=>$order['invoice_currency'],'amount_cents'=>$order['amount_cents'],'title'=>$order['invoice_title'],
                         ]);
+                    }catch(SoftwareSwitchOverlap){
+                        $overlap=true;$heldSwitch=true;
                     }catch(SoftwareSubscriptionOverlap){
                         $overlap=true;
                     }catch(JsonException|RuntimeException){$consistent=false;}
                 }
-                if($overlap){
+                if($heldSwitch){
+                    echo '<p class="notice warning">Enrollment paused. Ask billing to review the pending plan change for this site before paying.</p>';
+                }elseif($overlap){
                     echo '<p class="notice warning">Enrollment paused. Ask billing to review the existing subscription for this software and domain before paying.</p>';
                 }elseif(!$consistent){
                     echo '<p class="notice warning">Checkout paused. Ask billing to verify this invoice against your original software order before paying.</p>';

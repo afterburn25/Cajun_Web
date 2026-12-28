@@ -39,6 +39,14 @@ function ps_quote(string $id='switch-0001'):PlanSwitch{
 }
 
 $quote=ps_quote();$hash=$quote->quoteHash();
+$siteQuote=static fn(array $keys)=>PlanSwitch::quote('switch-0001',19,ps_source(),ps_target(),
+    ps_policy()+['recurring_sites'=>$keys],'owner:7','2027-01-01T00:00:00Z');
+$low=str_repeat('1',64);$high=str_repeat('a',64);
+ps_ok('Recurring scope participates in consent',$siteQuote([$low])->quoteHash()!==$hash
+    &&$siteQuote([$low])->quoteHash()!==$siteQuote([$high])->quoteHash());
+foreach([[],[$high,$low],[$low,$low],['site.example.com'],[2=>$low],array_fill(0,26,$low)] as $n=>$keys){
+    ps_ok('Invalid recurring site set refused '.$n,ps_refuses(fn()=>$siteQuote($keys)));
+}
 $historicalQuote=static fn(array $source)=>PlanSwitch::quote('switch-0001',19,$source,ps_target(),ps_policy(),'owner:7','2027-01-01T00:00:00Z');
 $sealedSource=ps_source()+['history_sha256'=>hash('sha256','retained source A')];
 $sealedQuote=$historicalQuote($sealedSource);

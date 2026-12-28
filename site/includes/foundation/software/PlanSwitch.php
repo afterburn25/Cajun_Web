@@ -87,10 +87,27 @@ final class PlanSwitch
         }
         self::exactKeys($source, $sourceKeys, 'source');
         self::exactKeys($target, ['product_id', 'sku', 'cadence', 'policy_revision', 'amount_cents', 'currency'], 'target');
-        self::exactKeys($policy, [
+        $policyKeys = [
             'effective_at', 'overlap_until', 'proration', 'proration_charge_cents',
             'credit_cents', 'policy_hash', 'retain_source_access',
-        ], 'policy');
+        ];
+        // Older switch records retain their exact canonical representation.
+        if (array_key_exists('recurring_sites', $policy)) {
+            $sites = $policy['recurring_sites'];
+            if ($target['cadence'] === 'once' || !is_array($sites) || !array_is_list($sites)
+                || !$sites || count($sites) > 25) {
+                throw new InvalidArgumentException('Invalid recurring site scope.');
+            }
+            $previous = '';
+            foreach ($sites as $site) {
+                if (!is_string($site) || !preg_match(self::HASH, $site) || strcmp($previous, $site) >= 0) {
+                    throw new InvalidArgumentException('Invalid recurring site evidence.');
+                }
+                $previous = $site;
+            }
+            $policyKeys[] = 'recurring_sites';
+        }
+        self::exactKeys($policy, $policyKeys, 'policy');
 
         foreach (['license_id', 'product_id'] as $field) {
             if (!is_int($source[$field]) || $source[$field] < 1) {
@@ -153,10 +170,7 @@ final class PlanSwitch
         // Hash the contract's schema order, not caller-specific PHP array order.
         $source = self::ordered($source, $sourceKeys);
         $target = self::ordered($target, ['product_id', 'sku', 'cadence', 'policy_revision', 'amount_cents', 'currency']);
-        $policy = self::ordered($policy, [
-            'effective_at', 'overlap_until', 'proration', 'proration_charge_cents',
-            'credit_cents', 'policy_hash', 'retain_source_access',
-        ]);
+        $policy = self::ordered($policy, $policyKeys);
 
         $switch = new self($id, $clientId, $source, $target, $policy, $createdAt);
         $switch->lastAt = $created;

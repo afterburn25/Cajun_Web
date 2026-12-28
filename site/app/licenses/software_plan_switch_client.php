@@ -123,7 +123,7 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
  * Reuse initial-checkout release verification. Historic standalone offers
  * have no edition graph and retain the original consent format.
  */
-function software_plan_switch_delivery(array $product,array $policy,bool $lock,int $clientId,array $source):?array{
+function software_plan_switch_delivery(array $product,array $policy,bool $lock,int $clientId,array $source,?string $self=null):?array{
     require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
     $rules=software_product_model_entitlement_rules_for_product((int)$product['id'],false,$lock);
     if($rules===null)return null;
@@ -147,11 +147,19 @@ function software_plan_switch_delivery(array $product,array $policy,bool $lock,i
     foreach($rows as $row){
         $site=SoftwareLicensePolicy::domain($row['domain']);
         if(in_array($site,$sites,true))throw new RuntimeException('Review duplicate site registrations before switching.');
-        if($product['term']!=='once')software_order_check_subscription($clientId,$installer['group_id'],$site,$exclude,$lock);
+        if($product['term']!=='once')software_order_check_subscription($clientId,$installer['group_id'],$site,$exclude,$lock,$self);
         $sites[]=$site;
     }
     sort($sites,SORT_STRING);
     return ['edition'=>$rules,'installer'=>$installer,'sites'=>$sites];
+}
+
+function software_plan_switch_recurring_sites(?array $delivery,string $term):?array{
+    if($delivery===null||$term==='once')return null;
+    $keys=[];
+    foreach($delivery['sites'] as $site)$keys[]=software_order_site_key($delivery['installer']['group_id'],$site);
+    sort($keys,SORT_STRING);
+    return $keys;
 }
 
 function software_plan_switch_delivery_summary(array $delivery):string{
@@ -186,9 +194,10 @@ function software_plan_switch_portal_offer(PlanSwitch $quote,bool $lock):?array{
     $row=one('SELECT revision FROM '.table('software_product_policies').' WHERE product_id=?'.$suffix,[$target['product_id']]);
     if(!$row||(int)$row['revision']!==$target['policy_revision'])return null;
     $policy=software_product_policy_current_snapshot(software_product_policy($target['product_id']));
-    try{$delivery=software_plan_switch_delivery($offer,$policy,$lock,$quote->clientId,$quote->source);}
+    try{$delivery=software_plan_switch_delivery($offer,$policy,$lock,$quote->clientId,$quote->source,$quote->id);}
     catch(PDOException $error){throw $error;}
     catch(RuntimeException|InvalidArgumentException){return null;}
+    if(($quote->policy['recurring_sites']??null)!==software_plan_switch_recurring_sites($delivery,$offer['term']))return null;
     if(!hash_equals($quote->policy['policy_hash'],software_plan_switch_portal_digest($quote->id,$offer,$policy,$delivery)))return null;
     return [$offer,$policy,$delivery];
 }

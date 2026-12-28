@@ -415,6 +415,27 @@ try{
         query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,gateway_account_sha256=? WHERE invoice_id=?',
             [$paidSubscription['gateway_subscription_id'],$paidSubscription['gateway_account_sha256'],$paidInvoice]);
     }
+    $priorInvoice=$month($originalSite,'before switch reservation');
+    $priorOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$priorInvoice]);
+    $beforeHold=$counts();
+    $reserve=software_plan_switch_owner_payment_reserve($switchId,$clientId,2,$switch->quoteHash(),1,$admission['review_hash']);
+    $claim=fn()=>software_plan_switch_owner_payment_claim($switchId,$clientId,3,$switch->quoteHash(),1,
+        $admission['review_hash'],$reserve['reservation']['attempt_id']);
+    spmn_ok($reserve['revision']===3&&$beforeHold===$counts(),'Switch reservation does not start billing');
+    spmn_refuse(fn()=>$verify($priorOrder),'Older invoice cannot enroll against a reserved switch','pending plan change');
+    spmn_refuse(fn()=>$month('WWW.PERPETUAL-SOURCE.EXAMPLE.COM','alias while reserved'),'Alias cannot start competing billing','pending plan change');
+    $otherSource=spmn_transaction(fn()=>software_grant_create($clientId,$onceSku,SoftwareLicensePolicy::STANDARD,
+        'Normalized Customer',$originalSite,null,1));
+    spmn_refuse(fn()=>software_plan_switch_owner_process('other-source-001',$clientId,(int)$otherSource['id'],$yearProductId,1,1,$terms,true,true,null),
+        'Another license cannot reserve a competing switch on the same site','pending plan change');
+    try{
+        $setSite('moved.example.com');
+        spmn_refuse(fn()=>$verify($priorOrder),'A site move cannot erase the original reservation','pending plan change');
+        spmn_refuse($claim,'Site move blocks claim of the original reservation','accepted terms');
+    }finally{$setSite($originalSite);}
+    $claimed=$claim();
+    spmn_ok($claimed['revision']===4&&$beforeHold===$counts(),'Exact reservation can be claimed after restoration without a charge');
+    spmn_refuse(fn()=>$verify($priorOrder),'Claimed reservation still blocks competing enrollment','pending plan change');
     $otherInvoice=$month('separate.example.com','independent monthly site');
     $otherOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$otherInvoice]);
     spmn_ok((int)$verify($otherOrder)['id']===$otherInvoice,'Another site remains eligible for a monthly plan');

@@ -44,15 +44,43 @@ function software_order_edition_eligible(array $rules,array $policy,array $produ
 }
 
 final class SoftwareSubscriptionOverlap extends RuntimeException {}
+final class SoftwareSwitchOverlap extends RuntimeException {}
+
+function software_order_site_key(int $groupId,string $domain):string{
+    return hash('sha256','recurring-site-v1|'.$groupId.'|'.SoftwareLicensePolicy::domain($domain));
+}
+
+/** Check the interval between a payment reservation and a recorded subscription. */
+function software_order_check_switches(int $clientId,int $groupId,string $domain,bool $lock,?string $self):void{
+    if((string)setting('software_plan_switch_version')===''&&(string)setting('software_plan_switch_pending')==='')return;
+    require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
+    if(!software_plan_switch_ready())throw new RuntimeException('Review plan switch storage before enrolling.');
+    $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+    $key=software_order_site_key($groupId,$domain);
+    foreach($store->recurringHolds($clientId,$lock) as $hold){
+        if($hold->id===$self)continue;
+        if(isset($hold->policy['recurring_sites'])){
+            if(!in_array($key,$hold->policy['recurring_sites'],true))continue;
+        }else{
+            // Older holds cannot prove which sites were reviewed. Keep their product group on hold.
+            $mapping=one('SELECT e.group_id FROM '.table('software_product_offers').' f JOIN '.
+                table('software_product_editions').' e ON e.id=f.edition_id WHERE f.product_id=?'.($lock?' FOR UPDATE':''),
+                [$hold->target['product_id']]);
+            if(!$mapping||(int)$mapping['group_id']!==$groupId)continue;
+        }
+        throw new SoftwareSwitchOverlap('Review the pending plan change with billing before enrolling for this site.');
+    }
+}
 
 /**
  * A second invoice must not start another billing schedule for the same site.
  * Both order creation and enrollment already hold the primary customer's row
  * through commit. Re-read subscription state with locks at those boundaries.
  */
-function software_order_check_subscription(int $clientId,int $groupId,string $domain,int $invoiceId,bool $lock):void{
+function software_order_check_subscription(int $clientId,int $groupId,string $domain,int $invoiceId,bool $lock,?string $self=null):void{
     if($lock&&!db()->inTransaction())throw new LogicException('Subscription admission requires a transaction.');
     $site=SoftwareLicensePolicy::domain($domain);
+    software_order_check_switches($clientId,$groupId,$domain,$lock,$self);
     $alias='www.'.$site;
     $rows=all('SELECT o.snapshot,e.group_id,s.status,s.client_id,s.billing_closed_at,s.created_at,'.
         's.gateway_subscription_id,s.gateway_account_sha256,UTC_TIMESTAMP(6) AS checked_at FROM '.table('software_orders').' o '.

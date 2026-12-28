@@ -91,6 +91,31 @@ final class PlanSwitchStore
         return $this->restoreRow($row, $id, $clientId);
     }
 
+    /** Reconstruct unresolved reservations from their retained quote and payment history. */
+    public function recurringHolds(int $clientId, bool $lock): array
+    {
+        if ($clientId < 1 || ($lock && !$this->db->inTransaction())) {
+            throw new LogicException('Invalid plan reservation read.');
+        }
+        $stmt = $this->db->prepare('SELECT * FROM '.$this->table
+            .' WHERE client_id=? AND (state IN (?,?,?) OR (state=? AND revision>2))'
+            .' ORDER BY switch_id LIMIT 201'.($lock ? ' FOR UPDATE' : ''));
+        $stmt->execute([$clientId, PlanSwitch::PAYMENT_PENDING, PlanSwitch::PAYMENT_REVIEW,
+            PlanSwitch::PAID, PlanSwitch::ACCEPTED]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (count($rows) > 200) {
+            throw new RuntimeException('Plan switch history requires separate owner review.');
+        }
+        $holds = [];
+        foreach ($rows as $row) {
+            $switch = $this->restoreRow($row, $row['switch_id'], $clientId);
+            if ($switch->target['cadence'] !== 'once') {
+                $holds[] = $switch;
+            }
+        }
+        return $holds;
+    }
+
     /**
      * Used during an owner-locked catalog identity edit. Include all terminal
      * states and both ends of each quote. Verify bounded pages against the

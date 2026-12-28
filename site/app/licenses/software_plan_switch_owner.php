@@ -57,10 +57,12 @@ function software_plan_switch_owner_process(string $id,int $clientId,int $licens
         }
         $delivery=software_plan_switch_delivery($target,$targetPolicy,true,$clientId,$source);
         if($delivery!==null&&!$portal)throw new RuntimeException('Share the current edition terms for customer review.');
+        $sites=software_plan_switch_recurring_sites($delivery,$target['term']);
+        if($preview&&$sites!==null)$policy['recurring_sites']=$sites;
         if($preview&&$portal)$policy['policy_hash']=software_plan_switch_portal_digest($id,$target,$targetPolicy,$delivery);
         $shareable=trim((string)$target['terms'])!==''&&is_string($policy['policy_hash']??null)
             &&hash_equals(software_plan_switch_portal_digest($id,$target,$targetPolicy,$delivery),$policy['policy_hash']);
-        if($portal!==$shareable){
+        if($portal!==$shareable||($policy['recurring_sites']??null)!==$sites){
             throw new RuntimeException('Review the current catalog terms and licensing policy before sharing the quote.');
         }
         $quote=PlanSwitch::quote($id,$clientId,
