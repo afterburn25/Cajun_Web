@@ -70,6 +70,26 @@ admin_check('confirm','Prepare held invoice storage. I have verified my backup.'
 <button class="btn outline">Prepare held invoice storage</button></form>
 </details>
 <?php else: ?><p>Held invoice storage is ready. Payment remains separate.</p><?php endif; ?>
+<?php
+// Recovery starts from the journal. An interrupted attempt may have no invoice row.
+$unmatched=all('SELECT s.switch_id,s.client_id,s.revision,s.state FROM '.table('software_plan_switches')." s
+    WHERE s.state IN ('payment-pending','payment-review')"
+    .($invoiceReady?' AND NOT EXISTS (SELECT 1 FROM '.table('software_plan_switch_invoices').' i
+        WHERE i.switch_id=s.switch_id AND i.client_id=s.client_id)':'')
+    .' ORDER BY s.client_id,s.switch_id');
+if($unmatched): ?>
+<aside class="notice" aria-labelledby="switch-recovery-title">
+<h3 id="switch-recovery-title">Plan changes awaiting invoice verification</h3>
+<p><?= $invoiceReady?'These changes have no matching held invoice.':'Held invoice storage is unavailable. These changes cannot be verified.' ?>
+Preserve the original records. Check the payment history before taking any action. Do not retry a charge or change access from this list.</p>
+<ul>
+<?php foreach($unmatched as $entry): ?>
+<li>Customer #<?=(int)$entry['client_id']?> &middot; Quote <code><?=esc($entry['switch_id'])?></code>
+&middot; Revision <?=(int)$entry['revision']?> &middot; <?=$entry['state']==='payment-review'?'Review required':'Pending'?></li>
+<?php endforeach; ?>
+</ul>
+</aside>
+<?php endif; ?>
 <?php if($invoiceReady):
     $pending=software_switch_invoice_review($owner);
     if($pending):$data=$pending['data']; ?>

@@ -39,11 +39,14 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
         code = """define('CWP_BOOT',true);require 'includes/bootstrap.php';$GLOBALS['cwp_config']=require 'config.php';
         foreach(['software_subscriptions','software_subscription_receipts','studio_invoices','software_orders','website_licenses','software_product_groups','software_product_editions','software_product_offers','catalog_products'] as $name){
             echo hash('sha256',serialize(all('SELECT * FROM '.table($name).' ORDER BY id')));
+        }
+        foreach(['software_plan_switches','software_plan_switch_invoices'] as $name){
+            echo hash('sha256',serialize(all('SELECT * FROM '.table($name).' ORDER BY switch_id')));
         }"""
         return subprocess.check_output(['php','-r',code],cwd=web / 'existing')
 
     before = state()
-    assert len(before) == 576
+    assert len(before) == 704
     server = subprocess.Popen(['php','-S',f'127.0.0.1:{port}','-t',str(web)],cwd=temp,stderr=subprocess.DEVNULL)
     try:
         time.sleep(1)
@@ -70,6 +73,12 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             writes = []
             p.on('request',lambda request: writes.append(request.method) if request.method!='GET' else None)
             assert p.goto(url).status == 200
+            recovery=p.locator('[aria-labelledby=switch-recovery-title]')
+            assert recovery.is_visible() and recovery.locator('li').count()==1
+            assert all(label in recovery.inner_text() for label in ('Customer #2','review-interrupted-01','Revision 4','Review required'))
+            assert recovery.locator('form,button,a,input').count()==0
+            recovery.screenshot(path=str(dest/'switch-recovery-390.png'))
+            p.evaluate('window.scrollTo(0,0)')
             overview=p.locator('[aria-labelledby=software-overview-title]')
             assert 'Studio archive' not in overview.inner_text()
             def overview_navigation(control,key,value):
@@ -164,6 +173,8 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert not writes
             limited=login('assistant')
             assert limited.goto(url).status in (200,403)
+            assert 'review-interrupted-01' not in limited.content()
+            assert limited.locator('#switch-recovery-title').count()==0
             assert limited.locator('[data-merchant-review],#subscription-payments,#subscription-transactions,[value=software_subscription_verify_original]').count()==0
             assert '99105035' not in limited.content()
             assert limited.goto(url+'&overview_search=Professional').status in (200,403)

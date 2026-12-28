@@ -88,6 +88,29 @@ foreach(['Starter','Professional'] as $edition){
             [$eid,(int)db()->lastInsertId(),$term,1,$sort,$now,$now]);
     }
 }
+// Retain an interrupted payment with no invoice in the isolated owner inbox.
+require_once CWP_CODE_ROOT.'/includes/foundation/software/PlanSwitchStore.php';
+$store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),$prefix);
+db()->exec($store->schema());
+db()->exec($store->invoiceSchema());
+save_setting('software_plan_switch_version','1');
+save_setting('software_plan_switch_invoice_version','1');
+$change=\CajunWebPro\Foundation\Software\PlanSwitch::quote('review-interrupted-01',2,
+    ['license_id'=>102,'product_id'=>101,'sku'=>'SOFTWARE-STUDIO-MONTH','cadence'=>'month',
+     'paid_through'=>'2027-02-01T00:00:00Z','perpetual'=>false],
+    ['product_id'=>102,'sku'=>'SOFTWARE-STUDIO-YEAR','cadence'=>'year','policy_revision'=>4,'amount_cents'=>12900,'currency'=>'USD'],
+    ['effective_at'=>'2027-01-15T00:00:00Z','overlap_until'=>'2027-02-01T00:00:00Z','proration'=>'none',
+     'proration_charge_cents'=>0,'credit_cents'=>0,'policy_hash'=>hash('sha256','synthetic review'),'retain_source_access'=>true],
+    'owner:1','2027-01-01T00:00:00Z');
+db()->beginTransaction();
+$store->create($change);
+$change->accept(2,$change->quoteHash(),'2027-01-02T00:00:00Z');
+$store->append(1,$change);
+$change->beginPayment('gateway:synthetic','2027-01-03T00:00:00Z');
+$store->append(2,$change);
+$change->recordPayment('unknown',hash('sha256','synthetic uncertainty'),'gateway:synthetic','2027-01-04T00:00:00Z');
+$store->append(3,$change);
+db()->commit();
 $out=fopen(__DIR__.'/site/config.php','xb');
 fwrite($out,'<?php return '.var_export($cfg,true).';');
 fclose($out);

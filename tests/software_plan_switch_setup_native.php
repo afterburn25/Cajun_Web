@@ -664,6 +664,17 @@ try{
     $_GET=[];
     $beforeStatus=cwp_test_authority_snapshot();
     $observed=$status();
+    $renderReports=static function():string{
+        ob_start();
+        try{require CWP_CODE_ROOT.'/admin/views/studio/software_switch.php';return ob_get_contents();}
+        finally{ob_end_clean();}
+    };
+    $reservationPanel=$renderReports();
+    pss_ok('Pending reservation remains visible before optional invoice storage',
+        str_contains($reservationPanel,'Held invoice storage is unavailable.')
+        &&str_contains($reservationPanel,'Quote <code>'.esc($first->id).'</code>')
+        &&str_contains($reservationPanel,'Revision 3')
+        &&!str_contains($reservationPanel,$identity['attempt_id']));
     pss_ok('Recovery reads exact unclaimed reservation without payment evidence',
         $observed['revision']===3&&$observed['state']===PlanSwitch::PAYMENT_PENDING&&$observed['reservation']===$identity
         &&$observed['claim']===null&&$observed['payment_evidence']===null&&cwp_test_authority_snapshot()===$beforeStatus);
@@ -779,6 +790,14 @@ try{
         'Established plan switch storage is inconsistent; preserve and review it.');
     db()->exec('ALTER TABLE '.table('software_plan_switch_invoices').' DROP COLUMN unexpected');
     pss_ok('Restored invoice schema is ready',software_plan_switch_invoice_ready());
+    $beforeView=cwp_test_authority_snapshot();
+    $intentPanel=$renderReports();
+    pss_ok('Uninvoiced billing intent stays visible without payment actions or database writes',
+        str_contains($intentPanel,'These changes have no matching held invoice.')
+        &&str_contains($intentPanel,'Quote <code>'.esc($first->id).'</code>')
+        &&str_contains($intentPanel,'Revision 5')
+        &&!str_contains(explode('</aside>',explode('id="switch-recovery-title"',$intentPanel,2)[1]??'',2)[0],'<form')
+        &&cwp_test_authority_snapshot()===$beforeView);
     pss_session(2);
     pss_refuse('Catalog administrator cannot bind invoice',fn()=>$bind(),'Your account does not have access to this action.');
     pss_session(1);
@@ -831,6 +850,12 @@ try{
         $changedTables===[$prefix.'audit',$prefix.'software_plan_switch_invoices',$prefix.'software_plan_switches']
         &&$afterInvoice['files']===$beforeInvoice['files']
         &&(int)query('SELECT COUNT(*) FROM '.table('audit').' WHERE action=?',['license.software.plan_switch.bind_invoice'])->fetchColumn()===$invoiceAuditBefore+1);
+    $beforeView=cwp_test_authority_snapshot();
+    $invoicePanel=$renderReports();
+    pss_ok('An exact held invoice replaces the unmatched warning without changing history',
+        !str_contains($invoicePanel,'Quote <code>'.esc($first->id).'</code>')
+        &&str_contains($invoicePanel,'Quote '.esc($first->id).'. No payment or license change is authorized')
+        &&cwp_test_authority_snapshot()===$beforeView);
     pss_refuse('Repeated invoice binding cannot create a second invoice',fn()=>$bind(),'The held billing intent is unavailable or has changed.');
     $beforeStatus=cwp_test_authority_snapshot();
     $observed=$status();
@@ -940,11 +965,6 @@ try{
         ['sandbox',$sealed,1,'authenticated',gmdate('Y-m-d H:i:s')]);
     $previousHttps=$_SERVER['HTTPS']??null;
     $_SERVER['HTTPS']='on';
-    $renderReports=static function():string{
-        ob_start();
-        try{require CWP_CODE_ROOT.'/admin/views/studio/software_switch.php';return ob_get_contents();}
-        finally{ob_end_clean();}
-    };
     $formHtml=$renderReports();
     $projection=software_plan_switch_sandbox_public_context(1);
     pss_ok('Portal sandbox form offers an explicit merchant pin without rendering credentials',
