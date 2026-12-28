@@ -545,7 +545,7 @@ def validate_repair(root, source):
         require(prior == proof.actual_ordinary(root, path), 'Unexpected digest changes: ' + path)
 
 
-def validate_envelope(root, suite=None):
+def validate_envelope(root, suite=None, *, held_root=None):
     """Authenticate the exact application tree, proof-only successor and live checkout."""
     proof.ensure_history(root)
     proof.pin_head(root)
@@ -593,7 +593,14 @@ def validate_envelope(root, suite=None):
         registry[lane].insert(1, EMAIL_REPORT)
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
-    source = checkout_source(root, head, repair=True, suite=suite)
+    if held_root is None:
+        source = checkout_source(root, head, repair=True, suite=suite)
+    else:
+        # Only the detached historical worktree of the held billing job.
+        verify_held_checkout(held_root, suite)
+        require(head == HELD_ANCHOR and sha(root, 'HEAD^{tree}') == HELD_ANCHOR_TREE
+                and root.resolve() != held_root.resolve(), 'Unexpected billing anchor')
+        source = head
     validate_repair(root, source)
     validate_layout(root, LAYOUT_HEAD)
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
@@ -789,6 +796,76 @@ def retained_checkout(root):
             git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
 
 
+# Validation branch only. No Application, account, release, PR or main admission.
+HELD_ANCHOR = '6c38ba5b9cac7f4ace9bf23374cf3d6301743d2d'
+HELD_ANCHOR_TREE = 'a54805ec2ccc404f3e3f2534422804f0a56253ed'
+HELD_SOURCE = 'bfa7094055dbc26cc910cbad1c90cdef9c133cbe'
+HELD_PARENT = '547c51b21ca1ff4c6c4d891a787c9dae102e5144'
+HELD_REF = 'refs/heads/validation/hosting-proof-bfa70940-20261227'
+HELD_FLOW = '.github/workflows/held-hosting-bfa70940.yml'
+HELD_SEAL = 'tests/held_hosting_proof.json'
+
+
+def verify_held_checkout(root, suite):
+    proof.pin_head(root)
+    head = sha(root, 'HEAD')
+    require(suite == BILLING and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+            and os.environ.get('GITHUB_EVENT_NAME') == 'push'
+            and os.environ.get('GITHUB_REF') == HELD_REF
+            and os.environ.get('GITHUB_WORKFLOW_REF') == f'{REPOSITORY}/{HELD_FLOW}@{HELD_REF}'
+            and os.environ.get('GITHUB_JOB') == 'checkout-current'
+            and os.environ.get('GITHUB_SHA') == head == os.environ.get('GITHUB_WORKFLOW_SHA')
+            and os.environ.get('GITHUB_RUN_ATTEMPT') == '1' and not os.environ.get('CWP_SOURCE_SHA'),
+            'Unexpected held checkout identity')
+    require(parents(root, HELD_PARENT) == [HELD_SOURCE]
+            and sha(root, HELD_SOURCE + '^{tree}') == '6da84a3f604deba0dedb2f95318e920a23046ba7'
+            and sha(root, HELD_PARENT + '^{tree}') == '77de80865e2fd8997e0f5ac9a04e8a0552c35138'
+            and changes(root, HELD_SOURCE, HELD_PARENT) == {'A\t' + HELD_FLOW},
+            'Unexpected held source')
+    git(root, 'merge-base', '--is-ancestor', HELD_ANCHOR, HELD_SOURCE)
+    validate_proof_step(root, head, HELD_PARENT, HELD_SEAL, {'M\t' + HELD_FLOW})
+    original = git(root, 'cat-file', 'blob', HELD_ANCHOR + ':' + CONSOLIDATION)
+    child = proof.actual_ordinary(root, HELD_FLOW)
+    matrix = b'  checkout-current:\n'
+    require(original.count(matrix) == child.count(matrix) == 1
+            and original.split(matrix)[1] == child.split(matrix)[1]
+            and original == proof.actual_ordinary(root, CONSOLIDATION)
+            and git(root, 'cat-file', 'blob', HELD_ANCHOR + ':' + BILLING) == proof.actual_ordinary(root, BILLING),
+            'Checkout matrix or billing contract changed')
+    entries = proof.entries(root, head)
+    require(proof.raw_current_index_entries(root) == entries
+            and proof.actual_paths(root, set(entries)) == set(entries) - proof.NARRATIVES
+            and proof.worktree_blob_oids(root, entries) == {p: v[1] for p, v in entries.items()}
+            and (os.name == 'nt' or all(proof.mode(root, p) == v[0] for p,v in entries.items())),
+            'Held source differs from exact index, files or modes')
+    for row in changes(root, HELD_ANCHOR, head):
+        path = row.split('\t')[1]
+        require(row[0] in 'AM' and entries[path][0] == '100644'
+                and proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', head + ':' + path),
+                'Unexpected held delta: ' + path)
+    proof.pin_head(root)
+    return head
+
+
+def account_envelope(root, suite):
+    if suite != BILLING or os.environ.get('GITHUB_REF') != HELD_REF:
+        return validate_envelope(root, suite)
+    before = verify_held_checkout(root, suite)
+    with tempfile.TemporaryDirectory(prefix='cwp-held-billing-') as directory:
+        anchor = Path(directory).resolve() / 'anchor'
+        git(root, '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false',
+            'worktree', 'add', '--detach', str(anchor), HELD_ANCHOR)
+        try:
+            require(validate_envelope(anchor, suite, held_root=root) == HELD_ANCHOR,
+                    'Historical billing envelope failed')
+        finally:
+            require(anchor.parent == Path(directory).resolve() and anchor.name == 'anchor',
+                    'Unexpected held billing worktree')
+            git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
+    require(verify_held_checkout(root, suite) == before, 'Held tree changed during historical proof')
+    return before
+
+
 def run_account(script):
     root = Path(script).resolve().parents[1]
     suite = Path(script).resolve().relative_to(root).as_posix()
@@ -796,7 +873,7 @@ def run_account(script):
     args = sys.argv[1:]
     require(not args or (suite == BILLING and len(args) == 2 and args[0] == '--report'),
             'Unexpected historical proof arguments')
-    before = validate_envelope(root, suite)
+    before = account_envelope(root, suite)
     with retained_checkout(root) as anchor:
         command = [sys.executable, '-B', suite]
         if args:
@@ -812,7 +889,7 @@ def run_account(script):
                     'Invalid retained billing proof')
         require(sha(anchor, 'HEAD') == BASE and not git(anchor, 'status', '--porcelain'),
                 'Historical source checkout changed')
-    require(validate_envelope(root, suite) == before, 'Recovery checkout changed during retained proof')
+    require(account_envelope(root, suite) == before, 'Recovery checkout changed during retained proof')
     if args:
         destination = Path(args[1])
         destination.parent.mkdir(parents=True, exist_ok=True)
