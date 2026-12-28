@@ -97,7 +97,7 @@ db()->exec($store->schema());
 db()->exec($store->invoiceSchema());
 save_setting('software_plan_switch_version','1');
 save_setting('software_plan_switch_invoice_version','1');
-$change=\CajunWebPro\Foundation\Software\PlanSwitch::quote('review-interrupted-01',2,
+$sample=static fn(string $id)=>\CajunWebPro\Foundation\Software\PlanSwitch::quote($id,2,
     ['license_id'=>102,'product_id'=>101,'sku'=>'SOFTWARE-STUDIO-MONTH','cadence'=>'month',
      'paid_through'=>'2027-02-01T00:00:00Z','perpetual'=>false],
     ['product_id'=>102,'sku'=>'SOFTWARE-STUDIO-YEAR','cadence'=>'year','policy_revision'=>4,'amount_cents'=>12900,'currency'=>'USD'],
@@ -105,6 +105,21 @@ $change=\CajunWebPro\Foundation\Software\PlanSwitch::quote('review-interrupted-0
      'proration_charge_cents'=>0,'credit_cents'=>0,'policy_hash'=>hash('sha256','synthetic review'),'retain_source_access'=>true],
     'owner:1','2027-01-01T00:00:00Z');
 db()->beginTransaction();
+// Retained portal decisions, plus one internal decision with a mismatched audit hash.
+foreach(range(1,7) as $i){
+    $decision=$sample('decision-review-0'.$i);
+    $store->create($decision);
+    $choice=$i===2?'decline':'accept';
+    $decision->$choice(2,$decision->quoteHash(),'2027-01-02T00:00:00Z');
+    $store->append(1,$decision);
+    query('INSERT INTO '.table('audit').' (user_id,action,detail,created_at) VALUES (?,?,?,?)',
+        [2,'license.software.plan_switch.portal_'.$choice,$decision->id.' '.($i===7?str_repeat('b',64):$decision->quoteHash()),'2027-01-02 00:00:00']);
+    if($i===3){
+        $decision->cancel('owner:1','2027-01-03T00:00:00Z');
+        $store->append(2,$decision);
+    }
+}
+$change=$sample('review-interrupted-01');
 $store->create($change);
 $change->accept(2,$change->quoteHash(),'2027-01-02T00:00:00Z');
 $store->append(1,$change);

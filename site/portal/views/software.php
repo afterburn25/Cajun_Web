@@ -10,6 +10,11 @@ require_once CWP_CODE_ROOT.'/app/licenses/software_asset_access.php';
 /** Keep BIGINT cursor values as canonical decimal strings, never as offsets or SQL fragments. */
 function software_portal_history_query():array{
     $params=['software'=>1];
+    if(array_key_exists('sw_decisions',$_GET)){
+        $position=$_GET['sw_decisions'];
+        if(!is_string($position)||!preg_match('/^[1-9][0-9]{0,5}\z/D',$position))fail_page('Invalid decision page.',400);
+        $params['sw_decisions']=$position;
+    }
     if(array_key_exists('sw_history',$_GET)){
         if($_GET['sw_history']!=='recurring')fail_page('Invalid software history filter.',400);
         $params['sw_history']='recurring';
@@ -101,6 +106,12 @@ function software_portal_render(?array $client,string $error=''):never{
             }catch(Throwable $exception){
                 report_error($exception);
                 echo '<p class="notice error">Plan change status and quotes are temporarily unavailable. Check with billing before making another payment.</p>';
+            }
+            try{
+                echo software_portal_decisions($clientId,$history);
+            }catch(Throwable $exception){
+                report_error($exception);
+                echo '<p class="notice error">Plan change decisions are temporarily unavailable.</p>';
             }
         }
         echo '<h2 id="software-licenses">My licenses</h2><div class="workspace-grid" data-software-licenses>';
@@ -415,6 +426,61 @@ function software_portal_held_changes(\CajunWebPro\Foundation\Software\PlanSwitc
             .'<p>We could not confirm the payment status. Do not pay again. Contact billing to check your plan change.</p></article>'.$cards;
     }
     return $cards===''?'':'<section id="plan-change-status"><h2>Plan change status</h2><div class="workspace-grid">'.$cards.'</div></section>';
+}
+
+/** Read the customer's own decisions independently of the currently available offers.
+ * The original decision is not a payment. Once billing starts, only the separate
+ * verified payment history may describe it. Never show unanswered withdrawals.
+ */
+function software_portal_decisions(int $clientId,array $params):string{
+    if(!software_plan_switch_ready())return '';
+    return staff_transaction(function()use($clientId,$params):string{
+        software_current_client($clientId);
+        $page=(int)($params['sw_decisions']??1);
+        if($page<1||$page>999999)throw new InvalidArgumentException('Invalid decision page.');
+        $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+        // Only a successfully recorded portal decision may expose the reference.
+        // Retired offers can still be identified without publishing private quotes.
+        $rows=all('SELECT s.switch_id FROM '.table('software_plan_switches').' s'
+            .' WHERE s.client_id=? AND ((s.revision=2 AND s.state IN (?,?)) OR (s.revision=3 AND s.state=?))'
+            .' AND EXISTS (SELECT 1 FROM '.table('audit').' a WHERE a.user_id=s.client_id'
+            .' AND a.action=CASE WHEN s.state=? THEN ? ELSE ? END'
+            ." AND CAST(a.detail AS BINARY)=CAST(CONCAT(s.switch_id,' ',s.quote_hash) AS BINARY))"
+            .' ORDER BY s.switch_id LIMIT 6 OFFSET '.(($page-1)*5),
+            [$clientId,PlanSwitch::ACCEPTED,PlanSwitch::DECLINED,PlanSwitch::CANCELLED,PlanSwitch::DECLINED,
+                'license.software.plan_switch.portal_decline','license.software.plan_switch.portal_accept']);
+        if(!$rows&&$page===1)return '';
+        $cards='';
+        foreach(array_slice($rows,0,5) as $row){
+            $quote=$store->load($row['switch_id'],$clientId);
+            if(!$quote)throw new RuntimeException('Quote history changed during review.');
+            $events=$quote->history();
+            $state=$quote->state();
+            $withdrawn=$state===PlanSwitch::CANCELLED;
+            $declined=$state===PlanSwitch::DECLINED;
+            if((!$withdrawn&&!$declined&&$state!==PlanSwitch::ACCEPTED)
+                ||count($events)!==($withdrawn?3:2)||$events[1]['actor']!=='client:'.$clientId
+                ||$events[1]['action']!==($declined?'decline':'accept')
+                ||$events[1]['evidence']!==$quote->quoteHash()){
+                throw new RuntimeException('Quote decision could not be verified.');
+            }
+            $title=$withdrawn?'Withdrawn after acceptance':($declined?'Quote declined':'Quote accepted');
+            $cards.='<article class="workspace-card" style="overflow-wrap:anywhere"><h3>'.$title.'</h3>'
+                .'<p>License #'.(int)$quote->source['license_id'].' &middot; '.esc($quote->target['sku']).'</p>'
+                .'<p>Quote reference '.esc($quote->id).'</p><p>'.($declined?'Declined':'Accepted').' at '.esc($events[1]['at']).'</p>'
+                .($withdrawn?'<p>Withdrawn at '.esc($events[2]['at']).'</p>':'').'</article>';
+        }
+        unset($params['sw_decisions']);
+        $links=[];
+        foreach([$page-1=>'Previous decisions',$page+1=>'Next decisions'] as $number=>$label){
+            if($number<1||$number>999999||($number>$page&&count($rows)<=5))continue;
+            $links[]='<a href="'.esc(studio_url($params+['sw_decisions'=>$number]).'#software-decisions').'">'.$label.'</a>';
+        }
+        return '<section id="software-decisions"><h2>Plan change decisions</h2>'
+            .'<p>Listed by quote reference. A decision alone does not authorize a payment or change your access. Quotes in billing are tracked separately.</p>'
+            .($cards!==''?'<div class="workspace-grid">'.$cards.'</div>':'<p>No decisions on this page.</p>')
+            .($links?'<p class="software-history-links">'.implode(' &middot; ',$links).'</p>':'').'</section>';
+    });
 }
 
 /** Only verified, current quotes for the primary customer appear here. */
