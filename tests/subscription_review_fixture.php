@@ -12,9 +12,12 @@ if($cfg['db']['name']!==getenv('CWP_TEST_DATABASE')||$cfg['db']['host']!=='127.0
     ||$cfg['db']['user']!=='cwp_test'||$cfg['db']['pass']!==getenv('CWP_TEST_PASSWORD')
     ||(int)$cfg['db']['port']!==(int)getenv('CWP_TEST_PORT')||$cfg['site_url']!=='http://127.0.0.1:8091/existing'
     ||file_exists(__DIR__.'/site/config.php'))exit(2);
+$port=$argv[1]??'';
+if(!preg_match('/^[1-9][0-9]{3,4}$/D',$port)||(int)$port<1024||(int)$port>65535||$port==='8091')exit(2);
+$cfg['site_url']='http://127.0.0.1:'.$port.'/existing';
 $prefix='srq_'.bin2hex(random_bytes(6)).'_';
 $cfg['db']['prefix']=$prefix;$GLOBALS['cwp_config']=$cfg;
-$_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:8091','SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];
+$_SERVER+=['REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'127.0.0.1:'.$port,'SCRIPT_NAME'=>'/index.php','REQUEST_METHOD'=>'GET'];
 start_session();
 if(db()->query('SELECT DATABASE()')->fetchColumn()!==getenv('CWP_TEST_DATABASE')
     ||all('SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE() AND LEFT(TABLE_NAME,?)=?',[strlen($prefix),$prefix]))exit(2);

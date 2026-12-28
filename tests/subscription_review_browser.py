@@ -9,7 +9,13 @@ root = Path(__file__).resolve().parents[1]
 dest = root / 'qa'
 dest.mkdir(exist_ok=True)
 archive, = (root / 'dist').glob('*-COMPLETE-UPLOAD.zip')
-base = 'http://127.0.0.1:8091/existing/admin/index.php?view='
+# The customer portal suite also runs in this job. Never reuse its server or port.
+with socket.socket() as listener:
+    listener.bind(('127.0.0.1',0))
+    port = listener.getsockname()[1]
+    assert 1024 <= port <= 65535 and port != 8091
+origin = f'http://127.0.0.1:{port}/'
+base = origin+'existing/admin/index.php?view='
 url = base + 'studio-licenses'
 with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
     temp = Path(tmp)
@@ -22,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
         z.extractall(temp / 'site')
     shutil.copyfile(root / 'test-runtime/config-fixture.php', temp / 'fixture.php')
     shutil.copyfile(root / 'tests/subscription_review_fixture.php', temp / 'seed.php')
-    subprocess.run(['php','seed.php'], cwd=temp, check=True)
+    subprocess.run(['php','seed.php',str(port)], cwd=temp, check=True)
     (temp / 'site').rename(web / 'existing')
 
     def state():
@@ -34,9 +40,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
 
     before = state()
     assert len(before) == 320
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1',8091))
-    server = subprocess.Popen(['php','-S','127.0.0.1:8091','-t',str(web)],cwd=temp,stderr=subprocess.DEVNULL)
+    server = subprocess.Popen(['php','-S',f'127.0.0.1:{port}','-t',str(web)],cwd=temp,stderr=subprocess.DEVNULL)
     try:
         time.sleep(1)
         assert server.poll() is None
@@ -45,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             def login(role):
                 ctx = browser.new_context(viewport={'width':390,'height':844},service_workers='block')
                 ctx.route('**/*',lambda route: route.continue_()
-                          if route.request.url.startswith('http://127.0.0.1:8091/') else route.abort())
+                          if route.request.url.startswith(origin) else route.abort())
                 page = ctx.new_page()
                 page.set_default_timeout(10000)
                 assert page.goto(base+'login').status == 200
