@@ -1,0 +1,5 @@
+# VPS database registry acceptance | #2
+
+[Application 52270867864](https://github.com/afterburn25/Cajun_Web/actions/runs/52270867864) cleared build and composition but failed the first native schema count on b62abb86. Verified artifacts 18046820791 and 18046790862 agree. Reproduced on 5b23f858. The two optional software setup markers and one VPS migration take #467 from 90 to 93 descriptors and 84 to 85 migrations. The same eight independently managed features are excluded from unified updates.
+
+This held follow-up to 69387dd7 corrects the exact totals and mixed-state display expectations. The new assertion requires optional provider group membership, version 1, the inventory prerequisite, exact PHP implementation and password gate. Nothing under site changed. Local registry (432), action (14) and view (15) checks passed under normal PHP and php -n. Verify the exact combined source on hosted Application acceptance. Preserve prior artifacts and failed runs. No waiver, merge, publication or provider operation.
