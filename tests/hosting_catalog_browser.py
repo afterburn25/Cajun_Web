@@ -36,7 +36,7 @@ SOURCE_PATHS = [
     'site/app/hosting/catalog_offer_views.php', 'site/admin/controllers/hosting_catalog.php',
     'site/admin/views/hosting_catalog.php', 'site/portal/controllers/hosting_catalog.php',
     'site/portal/views/hosting_catalog.php', 'site/includes/layout/hosting_catalog.php',
-    'site/admin/controllers/router.php', 'site/admin/controllers/actions.php',
+    'site/admin/controllers/router.php', 'site/admin/controllers/actions.php', 'site/admin/controllers/support.php',
     'site/portal/controllers/router.php', 'site/portal/controllers/actions.php',
     'site/admin/views/catalog_import.php', 'site/pages/services/hosting.php',
     'site/pages/controller.php', 'site/pages/services/hosting-overview.php', 'tests/owner_browser_forms.py',

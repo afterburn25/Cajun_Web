@@ -172,9 +172,10 @@ def run_browser(env, browser):
         policy = form(sup, 'support_policy').filter(has=sup.locator('[name="client_id"][value="1"]'))
         policy.locator('[name="allowed"]').check()
         assert_no_owner_reprompt(check, policy, 'Support policy')
-        policy.get_by_role('button', name='Save client support policy', exact=True).click(); sup.wait_for_load_state('load', timeout=30000)
+        policy.get_by_role('button', name='Save staff access policy', exact=True).click(); sup.wait_for_load_state('load', timeout=30000)
         opening = form(sup, 'support_start').filter(has=sup.locator('[name="client_id"][value="1"]'))
-        opening.get_by_role('button', name='Open client portal', exact=True).click(); sup.wait_for_load_state('load', timeout=30000)
+        assert_no_owner_reprompt(check, opening, 'Owner support review')
+        opening.get_by_role('button', name='Open client portal (owner review)', exact=True).click(); sup.wait_for_load_state('load', timeout=30000)
         support_id = parse_qs(urlparse(sup.url).query)['support'][0]
         support_end = values(sup, 'support_end')
         check('Actual authorized support session cannot render hosting request controls', len(support_id) == 32 and get(support, portal + '?support=' + support_id + '&hosting=offers').status_code == 403)
