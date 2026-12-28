@@ -103,6 +103,57 @@ function hosting_payment_source_locked(string $request,int $client,bool $primary
 function hosting_payment_event(string $request,string $attempt,string $event,array $detail):void {
     query('INSERT INTO '.table('hosting_payment_events').' (request_id,attempt_key,event,detail_sha256,created_at) VALUES (?,?,?,?,?)',[$request,$attempt,$event,hash('sha256',gateway_receipt_json($detail)),gmdate('Y-m-d H:i:s')]);
 }
+/**
+ * Validate the current attempt and event witnesses against the retained charge.
+ * Never infer a safe retry or a paid service from the charge state alone.
+ */
+function hosting_payment_history_matches(array $charge,string $request,string $invoiceHash,int $invoice,
+    int $client,int $amount,string $currency,?array $receipt):bool {
+    if(!db()->inTransaction())throw new LogicException('Hosting payment verification requires a transaction.');
+    $key=$charge['current_attempt_key'];
+    if($charge['request_id']!==$request||$charge['invoice_sha256']!==$invoiceHash
+        ||(int)$charge['invoice_id']!==$invoice||(int)$charge['client_id']!==$client
+        ||(int)$charge['amount_cents']!==$amount||$charge['currency']!==$currency)return false;
+    $attempt=one('SELECT * FROM '.table('hosting_payment_attempts').' WHERE attempt_key=? FOR UPDATE',[$key]);
+    if(!$attempt)return false;
+    // A stale pointer to a prior decline must not hide another unresolved capture.
+    if(one('SELECT attempt_key FROM '.table('hosting_payment_attempts').
+        ' WHERE invoice_id=? AND attempt_key<>? AND state NOT IN (?,?) LIMIT 1 FOR UPDATE',
+        [$invoice,$key,'declined','sandbox_test']))return false;
+    foreach(['request_id','invoice_id','client_id','amount_cents','environment','account_sha256','gateway_revision','state','transaction_id'] as $field){
+        if($charge[$field]!==$attempt[$field])return false;
+    }
+    $state=$charge['state'];
+    if($receipt===null){
+        if($charge['receipt_id']!==null||!in_array($state,['declined','sandbox_test'],true)
+            ||($state==='declined'&&$charge['transaction_id']!==null)
+            ||($state==='sandbox_test'&&$charge['environment']!=='sandbox'))return false;
+        $detail=['transaction_id'=>$charge['transaction_id']];
+    }else{
+        if($state!=='paid'||$receipt['status']!=='verified'||$receipt['source']!=='hosting_checkout'
+            ||$receipt['source_id']!==$request||$receipt['attempt_key']!==$key
+            ||(int)$charge['receipt_id']!==$receipt['id']||$receipt['invoice_id']!==$invoice
+            ||$receipt['client_id']!==$client||$receipt['amount_cents']!==$amount||$receipt['currency']!==$currency
+            ||$receipt['environment']!==$charge['environment']||$receipt['account_sha256']!==$charge['account_sha256']
+            ||$receipt['gateway_revision']!==(int)$charge['gateway_revision']||$receipt['transaction_id']!==$charge['transaction_id'])return false;
+        $detail=['receipt_id'=>$receipt['id'],'ledger_entry_id'=>$receipt['ledger_entry_id'],
+            'transaction_id'=>$receipt['transaction_id'],'readback_sha256'=>$receipt['readback_sha256']];
+    }
+    $start=['invoice_id'=>$invoice,'invoice_sha256'=>$invoiceHash,'environment'=>$charge['environment'],
+        'account_sha256'=>$charge['account_sha256'],'gateway_revision'=>(int)$charge['gateway_revision']];
+    $events=all('SELECT event,detail_sha256 FROM '.table('hosting_payment_events').
+        ' WHERE request_id=? AND attempt_key=? AND event IN (?,?,?,?,?) ORDER BY id LIMIT 3 FOR UPDATE',
+        [$request,$key,'processing','paid','declined','sandbox_test','reversal_review']);
+    return count($events)===2&&$events[0]['event']==='processing'&&$events[1]['event']===$state
+        &&hash_equals(hash('sha256',gateway_receipt_json($start)),$events[0]['detail_sha256'])
+        &&hash_equals(hash('sha256',gateway_receipt_json($detail)),$events[1]['detail_sha256']);
+}
+
+function hosting_payment_history_for_source(array $charge,array $source,?array $receipt):bool {
+    return hosting_payment_history_matches($charge,$source['request_id'],$source['invoice_sha256'],
+        $source['invoice_id'],$source['client_id'],$source['amount_cents'],$source['currency'],$receipt);
+}
+
 /** Hosting checkout can charge only the full, untouched invoice balance. */
 function hosting_payment_full_balance(array $source):bool {
     return $source['invoice_status']==='issued'&&$source['due_cents']===$source['amount_cents']&&$source['paid_cents']===0;
@@ -117,16 +168,20 @@ function hosting_payment_prepare(string $request,int $client,string $attemptKey)
         $old=one('SELECT * FROM '.table('hosting_payment_attempts').' WHERE attempt_key=? FOR UPDATE',[$attemptKey]);
         if($old){
             if($old['request_id']!==$request||(int)$old['client_id']!==$client||(int)$old['invoice_id']!==$source['invoice_id'])throw new RuntimeException('This payment request was already used with different details.');
-            return ['source'=>$source,'gateway'=>$gateway,'replay_state'=>$old['state']];
+            if($old['state']!=='paid')return ['source'=>$source,'gateway'=>$gateway,'replay_state'=>$old['state']];
+            if(!$charge||$charge['current_attempt_key']!==$attemptKey||$source['invoice_status']!=='paid'){
+                throw new RuntimeException('Review the original hosting payment before continuing.');
+            }
         }
         if($source['invoice_status']==='paid'&&$source['due_cents']===0){
-            if(!$charge||$charge['state']!=='paid'||$charge['receipt_id']===null)throw new RuntimeException('The paid invoice needs owner review before another charge.');
+            if(!$charge||$charge['state']!=='paid'||$charge['receipt_id']===null
+                ||hosting_payment_projection_locked($source,true)['payment_stage']==='payment_review')throw new RuntimeException('The paid invoice needs owner review before another charge.');
             return ['source'=>$source,'gateway'=>$gateway,'replay_state'=>'paid'];
         }
         if(!hosting_payment_full_balance($source))throw new RuntimeException('Hosting invoice balance changed. Reload before paying.');
         $now=gmdate('Y-m-d H:i:s');
         if($charge){
-            if(!in_array($charge['state'],['declined','sandbox_test'],true))throw new RuntimeException('A hosting payment is pending review or already complete. Do not submit another charge.');
+            if(!hosting_payment_history_for_source($charge,$source,null))throw new RuntimeException('A hosting payment is pending review or already complete. Do not submit another charge.');
             query('UPDATE '.table('hosting_payment_charges').' SET state=?,current_attempt_key=?,environment=?,account_sha256=?,gateway_revision=?,transaction_id=NULL,receipt_id=NULL,updated_at=? WHERE request_id=?',
                 ['processing',$attemptKey,$gateway['mode'],$gateway['account_sha256'],$gateway['revision'],$now,$request]);
         }else{
@@ -262,13 +317,14 @@ function hosting_payment_service_active_locked(string $agreement):bool {
 }
 function hosting_payment_projection_locked(array $source,?bool $paymentsReady=null):array {
         $request=$source['request_id'];$paymentsReady??=hosting_payments_ready();
-        $charge=$paymentsReady?one('SELECT * FROM '.table('hosting_payment_charges').' WHERE request_id=?',[$request]):null;
+        $charge=$paymentsReady?one('SELECT * FROM '.table('hosting_payment_charges').' WHERE request_id=? FOR UPDATE',[$request]):null;
         $receipt=null;if($charge&&$charge['receipt_id']!==null){$payment=one('SELECT p.* FROM '.table('invoice_payments').' p JOIN '.table('gateway_receipts').' g ON g.ledger_entry_id=p.id WHERE g.id=?',[$charge['receipt_id']]);if(!$payment)throw new RuntimeException('Hosting payment receipt history is missing.');$receipt=gateway_receipt_for_entry($payment,$source['invoice']);}
         $active=false;
         $retryable=hosting_payment_full_balance($source)&&$receipt===null
-            &&($charge===null||in_array($charge['state'],['declined','sandbox_test'],true));
+            &&($charge===null||hosting_payment_history_for_source($charge,$source,null));
         $stage=$retryable?'awaiting_payment':'payment_review';
-        if($source['invoice_status']==='paid'&&$receipt&&$receipt['status']==='verified'&&$charge['state']==='paid'){
+        if($source['invoice_status']==='paid'&&$source['paid_cents']===$source['amount_cents']&&$source['due_cents']===0
+            &&$receipt&&hosting_payment_history_for_source($charge,$source,$receipt)){
             $active=hosting_payment_service_active_locked($source['agreement_id']);
             $stage=$active?'active':'paid_setup_pending';
         }

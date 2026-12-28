@@ -146,7 +146,15 @@ function service_orders_assess(ServiceOrderDocument $doc,int $at):array {
             &&$receipt['amount_cents']===$payment['total_cents']&&$receipt['currency']===$payment['currency']));
         if(count($matches)!==1||count($payment['gateway_receipts'])!==1||$payment['verified_cents']!==$payment['total_cents']){
             $blockers[]='checkout-gateway-receipt-required';
-        }else $checkoutReceipt=$matches[0];
+        }else{
+            require_once CWP_CODE_ROOT.'/app/hosting/payments.php';
+            $charge=hosting_payments_ready()?one('SELECT * FROM '.table('hosting_payment_charges').
+                ' WHERE request_id=? FOR UPDATE',[$checkout['request_id']]):null;
+            if(!$charge||!hosting_payment_history_matches($charge,$checkout['request_id'],$payment['invoice_sha256'],
+                $invoice['id'],$d['client_id'],$payment['total_cents'],$payment['currency'],$matches[0])){
+                $blockers[]='checkout-payment-history-review';
+            }else $checkoutReceipt=$matches[0];
+        }
     }
     if(!$payment['payment_evidence_ready']){
         foreach($payment['blockers'] as $reason)if($manual===null||in_array($reason,['client-inactive','invoice-void','payment-review-required'],true))$blockers[]=$reason;
