@@ -51,8 +51,10 @@ foreach([5035=>5035,5032=>5031] as $subscription=>$invoice){
     query('INSERT INTO '.table('software_subscription_receipts').' (subscription_invoice_id,gateway_transaction_id,invoice_id,created_at) VALUES (?,?,?,?)',
         [$subscription,(string)(77000000+$invoice),$invoice,$now]);
 }
+$otherPassword=stream_get_contents(STDIN,33);
+if(!is_string($otherPassword)||!preg_match('/^[0-9a-f]{32}$/D',$otherPassword))exit(2);
 query('INSERT INTO '.table('studio_clients').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',
-    ['Other','foreign@example.invalid',password_hash(bin2hex(random_bytes(16)),PASSWORD_DEFAULT),str_repeat('d',32),$now]);
+    ['Other','foreign@example.invalid',password_hash($otherPassword,PASSWORD_DEFAULT),str_repeat('d',32),$now]);
 for($n=1;$n<=103;$n++){
     query('INSERT INTO '.table('website_licenses').' (license_key,customer_id,product_id,is_master,created_at,updated_at) VALUES (?,?,?,?,?,?)',
         ['fixture-'.$n,$n===102?2:1,($n===1||$n>=101)?'HISTORY':'OTHER',$n===103?1:0,$now,$now]);

@@ -678,6 +678,20 @@ try{
     pss_ok('Recovery reads exact unclaimed reservation without payment evidence',
         $observed['revision']===3&&$observed['state']===PlanSwitch::PAYMENT_PENDING&&$observed['reservation']===$identity
         &&$observed['claim']===null&&$observed['payment_evidence']===null&&cwp_test_authority_snapshot()===$beforeStatus);
+    $customerStatus=static fn(int $clientId=1):string=>staff_transaction(
+        static fn():string=>software_portal_held_changes($store,$clientId));
+    $login(1);
+    $beforeWarning=cwp_test_authority_snapshot();
+    $earlyCards=$customerStatus();
+    pss_ok('Interrupted attempts share one private warning before invoice storage',
+        substr_count($earlyCards,'data-plan-change-interrupted')===1&&str_contains($earlyCards,'Do not pay again.')
+        &&!str_contains($earlyCards,$first->id)&&!str_contains($earlyCards,$competitor->id)
+        &&!str_contains($earlyCards,$identity['attempt_id'])&&!str_contains($earlyCards,$first->quoteHash())
+        &&!str_contains($earlyCards,'<form')&&!str_contains($earlyCards,'<button')&&!str_contains($earlyCards,'<a ')
+        &&cwp_test_authority_snapshot()===$beforeWarning);
+    $login(2);
+    pss_ok('Unrelated primary customer sees no interrupted payment status',$customerStatus(2)==='');
+    pss_session(1);
     query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
     pss_refuse('Catalog drift after reservation blocks claim',fn()=>$claim(),'The target offer changed; request a new quote.');
     pss_ok('Historical recovery is available during catalog drift',$status()===$observed);
@@ -926,11 +940,12 @@ try{
         &&$recovered['held_invoice']===$held['held_invoice']&&$recovered['payment_evidence']===null
         &&$recovered['sandbox_binding']===null);
     pss_refuse('Replay cannot duplicate the held attempt',$retain,'The accepted plan switch is unavailable or has changed.');
-    $customerStatus=static fn(int $clientId=1):string=>staff_transaction(
-        static fn():string=>software_portal_held_changes($store,$clientId));
     $login(1);
     $beforeStatus=cwp_test_authority_snapshot();
     $cards=$customerStatus();
+    pss_ok('A separate uncertain attempt cannot erase verified held invoices or reveal internal identifiers',
+        substr_count($cards,'data-plan-change-interrupted')===1&&!str_contains($cards,$competitor->id)
+        &&str_contains($cards,'Quote reference '.$portal->id));
     pss_ok('Primary customer sees the retained invoice price without payment controls',
         str_contains($cards,'Quote reference '.$portal->id)&&str_contains($cards,'USD 20.00')
         &&str_contains($cards,'Plan change on hold')&&str_contains($cards,'Do not pay again.')
