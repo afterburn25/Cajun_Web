@@ -168,6 +168,14 @@ jobs:
         run: |
           .ci-venv/bin/python -B tests/hosting_purchase_handoff_guards.py
           .ci-venv/bin/python -B tests/hosting_purchase_handoff_browser.py
+      - name: Verify native invoice ledger independently
+        if: success() || failure()
+        run: |
+          mkdir -p qa test-runtime
+          mkdir -m 700 test-runtime/ledger-private
+          test ! -e test-runtime/config-fixture.php
+          php -r '$storage=realpath("test-runtime/ledger-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>getenv("CWP_TEST_DATABASE"),"user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"unused_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+          "$PHP_BINARY" tests/ledger_native.php
       - name: Preserve unchanged source
         if: always()
         run: git diff --exit-code -- site foundation tools tests .github/workflows
@@ -185,6 +193,7 @@ jobs:
             qa/hosting-catalog-recovery-http/
             qa/hosting-purchase/
             qa/hosting-purchase-http/
+            qa/ledger-native-results.json
             dist/*-COMPLETE-UPLOAD.zip
             dist/*-COMPLETE-UPLOAD.manifest.json
             dist/*-UPDATE.zip
