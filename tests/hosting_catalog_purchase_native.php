@@ -178,7 +178,15 @@ try{
         $issued=$issue();$invoice=ledger_invoice($issued['invoice_id']);hp_ok('Actual period-zero wrapper creates the exact joined client project obligation',!$issued['replayed']&&(int)$invoice['job_id']===1&&(int)$invoice['client_id']===1&&(int)$invoice['amount_cents']===2500&&$invoice['currency']==='USD'&&recurring_billing_invoice_origin((int)$invoice['id'])!==null);$before=hp_state();
         hp_ok('Exact period-zero invoice replay retains one obligation',$issue()===['invoice_id'=>(int)$invoice['id'],'replayed'=>true]&&hp_state()===$before);
         $step='manual-verified-receipt';$receiptArgs=[(int)$invoice['id'],2500,'bank','Synthetic verified joined hosting receipt',gmdate('Y-m-d'),hash('sha256','joined-hosting-receipt'),ledger_review_hash($invoice)];
-        hp_client(2);hp_deny('Client cannot record a verified payment receipt',fn()=>ledger_receive(...$receiptArgs));hp_owner();$before=hp_state();
+        hp_client(2);$before=hp_state();$denied=false;
+        try {ledger_receive(...$receiptArgs);}
+        catch (RuntimeException $e) {
+            if ($e instanceof PDOException || $e->getMessage()!=='An active staff session is required to record invoice payments.') throw $e;
+            $denied=true;
+        }
+        hp_ok('Client cannot record a verified payment receipt',$denied);
+        hp_ok('Client receipt refusal rolls back and preserves all invoice and ledger rows',!db()->inTransaction()&&hp_state()===$before);
+        hp_owner();$before=hp_state();
         hp_ok('Receipt audit failure rolls back the ledger and invoice status',hp_failure('payments.ledger.manual',fn()=>ledger_receive(...$receiptArgs))&&hp_state()===$before);
         $receipt=ledger_receive(...$receiptArgs);$before=hp_state();hp_ok('Verified synthetic manual receipt replay is inert',ledger_receive(...$receiptArgs)===$receipt&&hp_state()===$before);
         $invoice=ledger_invoice((int)$invoice['id']);hp_ok('Recorded manual evidence pays the exact invoice without a gateway attempt',$invoice['status']==='paid'&&ledger_balance($invoice)['due_cents']===0&&(int)query('SELECT COUNT(*) FROM '.table('payment_attempts'))->fetchColumn()===0);
