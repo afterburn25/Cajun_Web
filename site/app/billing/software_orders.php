@@ -104,6 +104,7 @@ function software_order_check_subscription(int $clientId,int $groupId,string $do
 }
 
 function software_order_offer(array $product):bool {
+    if(!catalog_software_setup_allowed($product))return false;
     $legacySku=preg_match('/^(SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)($product['sku']??''))===1;
     if(!(($product['family']??'')==='software'||$legacySku)
         ||!in_array($product['term']??'', ['once','month','year'],true)

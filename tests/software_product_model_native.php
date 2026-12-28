@@ -320,6 +320,32 @@ try{
     }finally{file_put_contents($fullPath,$original);}
     spmn_ok($before===$counts(),'Refused orders leave invoice and payment tables untouched');
     $monthId=(int)one('SELECT id FROM '.table('catalog_products')." WHERE term='month' AND id IN (".implode(',',array_map('intval',array_values($productIds))).')')['id'];
+    $feeError='Recurring software offers must have no one-time setup fee.';
+    $beforeFee=$counts();
+    foreach(['month'=>$monthId,'year'=>$yearProductId] as $period=>$feeId){
+        $saved=one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$feeId]);
+        $fields=array_replace($saved,['amount'=>'10.00','summary'=>'Test software','terms'=>'Test terms','setup'=>'1.25','cost'=>'']);
+        spmn_refuse(fn()=>catalog_save($feeId,1,$fields),$period.' publication rejects setup fees',$feeError);
+        spmn_ok(catalog_product_input(array_replace($fields,['status'=>'draft']))['setup_cents']===125
+            &&catalog_product_input(array_replace($fields,['status'=>'retired']))['setup_cents']===125
+            &&catalog_product_input(array_replace($fields,['setup'=>'0.00']))['setup_cents']===0,
+            $period.' private review retains the fee and zero is publishable');
+        spmn_refuse(fn()=>catalog_product_input(array_replace($fields,['family'=>'addon','sku'=>'APP-LEGACY'])),
+            $period.' legacy software identity cannot bypass fee review',$feeError);
+        spmn_ok(catalog_product_input(array_replace($fields,['family'=>'maintenance','sku'=>'CARE-TEST']))['setup_cents']===125,
+            $period.' unrelated care plans retain their setup fees');
+        query('UPDATE '.table('catalog_products').' SET setup_cents=125 WHERE id=?',[$feeId]);
+        try{
+            $legacy=one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$feeId]);
+            spmn_ok(!software_order_offer($legacy)&&!in_array($saved['sku'],array_column(catalog_public(),'sku'),true),
+                $period.' incompatible historical offer is absent from new sales');
+            spmn_refuse(fn()=>catalog_quote($feeId,1,1),$period.' fee blocks new quote',$feeError);
+            spmn_refuse(fn()=>software_order_place($client,$feeId,1,1,'fee.example.com',hash('sha256','fee-'.$period),true,1),
+                $period.' stale form cannot create an invoice',$feeError);
+        }finally{query('UPDATE '.table('catalog_products').' SET setup_cents=? WHERE id=?',[$saved['setup_cents'],$feeId]);}
+        spmn_ok(one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$feeId])===$saved
+            &&software_order_offer($saved)&&$counts()===$beforeFee,$period.' corrected offer is eligible with history intact');
+    }
     $month=fn(string $domain,string $nonce)=>software_order_place($client,$monthId,1,1,$domain,hash('sha256',$nonce),true,1);
     $earlierInvoice=$month('www.paid.example.com','earlier monthly offer');
     $earlierOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$earlierInvoice]);
@@ -336,6 +362,17 @@ try{
         finally{db()->rollBack();}
     };
     $onceId=(int)one('SELECT id FROM '.table('catalog_products')." WHERE term='once' AND id IN (".implode(',',array_map('intval',array_values($productIds))).')')['id'];
+    query('UPDATE '.table('catalog_products').' SET setup_cents=125 WHERE id=?',[$onceId]);
+    try{
+        $feeQuote=catalog_quote($onceId,1,3);
+        spmn_ok(software_order_offer($feeQuote)&&$feeQuote['total_cents']===(int)$feeQuote['amount_cents']*3+125,
+            'One-time software adds the setup fee once per order');
+        query('UPDATE '.table('catalog_products').' SET setup_cents=125 WHERE id=?',[$monthId]);
+        try{
+            spmn_ok($month('www.paid.example.com','earlier monthly offer')===$earlierInvoice,
+                'An incompatible current fee does not erase a previously issued order');
+        }finally{query('UPDATE '.table('catalog_products').' SET setup_cents=0 WHERE id=?',[$monthId]);}
+    }finally{query('UPDATE '.table('catalog_products').' SET setup_cents=0 WHERE id=?',[$onceId]);}
     $onceInvoice=software_order_place($client,$onceId,1,1,'perpetual.example.com',hash('sha256','perpetual'),false,1);
     $before=$counts();
     try{

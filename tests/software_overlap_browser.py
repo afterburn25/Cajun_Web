@@ -160,6 +160,66 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert page.goto(url+'&sw_history=recurring').status==200
             assert held.count()==1 and held.locator('form[data-authorize-net]').count()==0
             assert control.locator('form[data-authorize-net]').count()==1 and notice.count()==0
+            owner=browser.new_context(viewport={'width':1360,'height':950},service_workers='block')
+            owner.route('**/*',lambda route:route.continue_()
+                        if route.request.url.startswith('http://127.0.0.1:8091/') else route.abort())
+            admin=owner.new_page()
+            admin.set_default_timeout(10000)
+            base='http://127.0.0.1:8091/existing/admin/index.php?view='
+            assert admin.goto(base+'login').status==200
+            admin.locator('[name=email]').fill('product-model@example.invalid')
+            admin.locator('[name=password]').fill('Synthetic product model owner')
+            admin.locator('form button').first.click()
+            admin.wait_for_url(base+'dashboard')
+            edit_url=base+'catalog&id='+str(int(sys.argv[1]))
+            assert admin.goto(edit_url).status==200
+            editor=admin.locator('#product-editor form')
+            revision=editor.locator('[name=revision]').input_value()
+            assert editor.locator('[name=term]').input_value()=='month'
+            assert editor.locator('[name=status]').input_value()=='published'
+            assert 'Use a zero setup fee' in editor.inner_text()
+            editor.locator('[name=terms]').fill('Monthly fixture. Cancel at any time.')
+            editor.locator('[name=setup]').fill('1.25')
+            with admin.expect_response(lambda r:r.request.method=='POST'):
+                editor.get_by_role('button',name='Save product',exact=True).click()
+            admin.wait_for_load_state()
+            error=admin.get_by_text('Recurring software offers must have no one-time setup fee.',exact=False).first
+            error.wait_for()
+            error.screenshot(path=str(dest/'recurring-publication.png'))
+            assert admin.goto(edit_url).status==200
+            assert editor.locator('[name=revision]').input_value()==revision
+            assert float(editor.locator('[name=setup]').input_value())==0
+            owner.close()
+            # Change only this disposable schema. A saved order must survive an invalid fee on a later offer.
+            def set_fee(old,new):
+                php = '''define('CWP_BOOT',true);require 'includes/bootstrap.php';
+                $cfg=require 'config.php';$GLOBALS['cwp_config']=$cfg;
+                if($cfg['db']['name']!=='cwp_product_model_test'||$cfg['db']['host']!=='127.0.0.1'
+                    ||$cfg['db']['prefix']!==$argv[1]||$cfg['db']['user']!=='cwp_test')exit(2);
+                db()->beginTransaction();
+                foreach(['month','once'] as $term){
+                    $id=$term==='month'?(int)$argv[4]:(int)$argv[5];
+                    $stmt=query('UPDATE '.table('catalog_products').' SET setup_cents=? WHERE id=? AND term=? AND setup_cents=?',
+                        [(int)$argv[3],$id,$term,(int)$argv[2]]);
+                    if($stmt->rowCount()!==1)exit(3);
+                }
+                db()->commit();'''
+                subprocess.run(['php','-r',php,prefix,str(old),str(new),sys.argv[1],once_id],cwd=site,check=True)
+            once=page.locator('form:has(input[value="software_order_buy"]):not(:has([name=subscribe]))').first
+            once_id=once.locator('[name=product_id]').input_value()
+            assert once_id.isdigit() and form.count()==1
+            set_fee(0,125)
+            try:
+                assert page.goto(url).status==200
+                assert form.count()==0
+                card=page.locator(f'article:has(form input[name=product_id][value="{once_id}"])')
+                assert card.count()==1 and 'One-time setup fee per order: $1.25' in card.inner_text()
+                assert 'per license' in card.inner_text()
+                card.screenshot(path=str(dest/'software-setup-fee.png'))
+            finally:
+                set_fee(125,0)
+            assert page.goto(url).status==200 and form.count()==1
+            assert 'One-time setup fee per order: $1.25' not in card.inner_text()
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,

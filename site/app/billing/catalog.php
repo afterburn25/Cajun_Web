@@ -26,12 +26,20 @@ function catalog_require(bool $invoices=false): array {
     if(support_current())throw new RuntimeException('Billing changes are unavailable during a support session.');
     $actor=staff_require('catalog.manage');if($invoices)staff_require('clients.manage');return $actor;
 }
+/** Existing paid orders retain their snapshots. This rule governs new sales only. */
+function catalog_software_setup_allowed(array $product):bool{
+    return !catalog_is_software_product($product)||($product['term']??null)==='once'
+        ||in_array($product['setup_cents']??null,[0,'0'],true);
+}
 function catalog_product_input(array $input): array {
     $data=[];foreach(['sku'=>60,'title'=>120,'family'=>20,'status'=>20,'term'=>10,'currency'=>3,'provider_ref'=>160,'summary'=>1000,'features'=>4000,'terms'=>4000] as $key=>$limit)$data[$key]=gtext($input,$key,$limit);
     $data['sku']=strtoupper($data['sku']);
     if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$data['sku'])||$data['title']===''||!isset(catalog_families()[$data['family']])||!isset(catalog_terms()[$data['term']])||!in_array($data['status'],['draft','published','retired'],true)||$data['currency']!=='USD')throw new InvalidArgumentException('Enter a unique SKU, title, valid family, status, service period and USD currency.');
     $data['amount_cents']=gcents(gtext($input,'amount',20));$data['setup_cents']=gcents(gtext($input,'setup',20))??0;$data['cost_cents']=gcents(gtext($input,'cost',20));$data['sort_order']=gint($input,'sort_order',0,9999);
     if($data['status']==='published'&&(!in_array($data['family'],['web-design','maintenance','addon','software'],true)||($data['amount_cents']??0)<=0||$data['amount_cents']+$data['setup_cents']>99999999||$data['summary']===''||$data['terms']===''))throw new InvalidArgumentException('Publish only a configured design, care, software or additional service with a positive price, summary and agreed terms. Unit price plus setup cannot exceed 999999.99 USD. Provider products remain draft.');
+    if($data['status']==='published'&&!catalog_software_setup_allowed($data)){
+        throw new InvalidArgumentException('Recurring software offers must have no one-time setup fee. Set the setup fee to zero or keep the offer private.');
+    }
     return $data;
 }
 function catalog_save(int $id,int $expected,array $input): int {
@@ -181,6 +189,7 @@ function catalog_public_fields(): string {return 'id,sku,title,family,term,curre
 function catalog_public(): array {
     if(!catalog_ready())return [];
     $products=all('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE status='published' AND family IN ('web-design','maintenance','addon','software') ORDER BY sort_order,id LIMIT 200");
+    $products=array_values(array_filter($products,'catalog_software_setup_allowed'));
     if(!$products)return $products;
     if(!catalog_table_exists('software_product_policies')){
         return array_values(array_filter($products,static fn(array $product):bool=>
@@ -198,6 +207,7 @@ function catalog_quote(int $productId,int $revision,int $quantity,bool $lock=fal
     if($quantity<1||$quantity>100)throw new InvalidArgumentException('Choose between 1 and 100 units.');
     $p=one('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE id=? AND status='published' AND family IN ('web-design','maintenance','addon','software')".($lock?' FOR UPDATE':''),[$productId]);
     if(!$p||(int)$p['revision']!==$revision||$p['currency']!=='USD'||!isset(catalog_terms()[$p['term']]))throw new AdminCorrectiveException('This product or price changed. Reload and review the current offer.');
+    if(!catalog_software_setup_allowed($p))throw new InvalidArgumentException('Recurring software offers must have no one-time setup fee.');
     $total=(int)$p['amount_cents']*$quantity+(int)$p['setup_cents'];if((int)$p['amount_cents']<=0||$total>99999999||$total<=0)throw new InvalidArgumentException('The invoice total must be between 0.01 and 999999.99 USD.');
     return $p+['quantity'=>$quantity,'total_cents'=>$total];
 }

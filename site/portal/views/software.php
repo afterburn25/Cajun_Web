@@ -355,7 +355,9 @@ function software_portal_render(?array $client,string $error=''):never{
             if(!software_order_offer($offer))continue;
             $policy=software_product_policy((int)$offer['id']);
             echo '<article class="workspace-card"><h3>'.esc($offer['title']).'</h3><p>'.esc($offer['summary']).'</p>';
-            echo '<p>$'.esc(number_format((int)$offer['amount_cents']/100,2)).' · '.esc(catalog_terms()[$offer['term']]).'</p>';
+            echo '<p>$'.esc(number_format((int)$offer['amount_cents']/100,2)).' per license · '.esc(catalog_terms()[$offer['term']]).'</p>';
+            if((int)$offer['setup_cents']>0)echo '<p>One-time setup fee per order: $'.esc(number_format((int)$offer['setup_cents']/100,2)).'</p>';
+            if(trim((string)$offer['terms'])!=='')echo '<p><strong>Offer terms</strong><br>'.nl2br(esc($offer['terms'])).'</p>';
             echo '<p class="hint">Licensing: '.((int)$policy['update_months']===0?'updates while the license remains valid':(int)$policy['update_months'].' months of updates from issue');
             echo ' · up to '.(int)$policy['max_installations'].' concurrent installation'.((int)$policy['max_installations']===1?'':'s').' per license.</p>';
             if($policy['module_key']!=='')echo '<p class="hint">Module: <code>'.esc($policy['module_key']).'</code></p>';
