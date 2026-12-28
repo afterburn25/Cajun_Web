@@ -1,0 +1,506 @@
+name: Combined licensing and hosting package validation
+on:
+  push:
+    branches: ['validation/commerce-7c5c19f3-20261228']
+permissions:
+  contents: read
+jobs:
+  partial-receipt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.4']
+        database: [mariadb-10.11, mysql-8.4]
+    services:
+      checkout_database:
+        image: ${{ matrix.database == 'mysql-8.4' && 'mysql:8.4' || 'mariadb:10.11' }}
+        env:
+          MARIADB_ROOT_PASSWORD: isolated-ci-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+          MYSQL_ROOT_PASSWORD: isolated-ci-root-only
+          MYSQL_DATABASE: cwp_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: local-ci-only
+        ports: ['3306']
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_CANDIDATE: '7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19'
+      CWP_TREE: '2c07a9eea1d8273658de52e3609516e571ee78a3'
+      CWP_TEST_HOSTING_PAYMENT: '1'
+      CWP_PHP_VERSION: ${{ matrix.php }}
+      CWP_DATABASE: ${{ matrix.database }}
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+      CWP_TEST_HOSTING_PAYMENT_FOREIGN_DATABASE: cwp_hpay_foreign
+      PHP_BINARY: /usr/bin/php${{ matrix.php }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require one workflow-only child and test its immutable parent
+        run: |
+          set -euo pipefail
+          test "$(git log -1 --format=%P)" = "$CWP_CANDIDATE"
+          test "$(git diff --name-only "$CWP_CANDIDATE" "$GITHUB_SHA")" = '.github/workflows/validation-partial-receipt.yml'
+          git checkout --detach "$CWP_CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CWP_TREE"
+          test -z "$(git status --porcelain)"
+          mkdir -p qa
+      - name: Prepare the maintained selected PHP database and browser environment
+        env:
+          CWP_ASSIGNED_PORT: ${{ job.services.checkout_database.ports[3306] }}
+        run: |
+          set -euo pipefail
+          printf 'CWP_TEST_PORT=%s\n' "$CWP_ASSIGNED_PORT" >> "$GITHUB_ENV"
+          export CWP_TEST_PORT="$CWP_ASSIGNED_PORT"
+          sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-ubuntu
+          cwp_apt_get() {
+            local cwp_apt_attempt
+            for cwp_apt_attempt in 1 2 3; do
+              if sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/etc/apt/cwp-sources.list.d -o Dir::State::lists=/var/lib/apt/cwp-lists "$@"; then
+                return 0
+              fi
+              if [ "$cwp_apt_attempt" -eq 3 ]; then
+                return 1
+              fi
+              echo "::warning::apt-get attempt ${cwp_apt_attempt}/3 failed; retrying on a fresh connection" >&2
+              sleep 5
+            done
+          }
+          # Use one package source for the versioned CLI, extensions and Apache module.
+          # Ubuntu 24.04 retains its distro PHP 8.3 path; other selected versions
+          # require the PHP maintainer's signed Ubuntu Noble package repository.
+          if [ "$CWP_PHP_VERSION" != "8.3" ]; then
+            cwp_apt_get -o Acquire::Retries=1 -o APT::Update::Error-Mode=any update -qq
+            cwp_apt_get -o Acquire::Retries=1 install -y gnupg
+            # setup-php f3e473d116dcccaddc5834248c87452386958240 publishes the
+            # reviewed mirror/key pair. Install the pinned key and source locally;
+            # do not depend on Launchpad's API to synthesize the source stanza.
+            sudo python3 -I .github/scripts/prepare_ubuntu_apt.py prepare-php-ppa
+          fi
+          sudo test ! -e /etc/apt/apt.conf.d/zz-cwp-source-isolation
+          sudo mv --no-clobber /etc/apt/cwp-source-isolation.conf.pending /etc/apt/apt.conf.d/zz-cwp-source-isolation
+          sudo test ! -e /etc/apt/cwp-source-isolation.conf.pending
+          test "$(sudo stat -c '%u:%g:%a:%h:%F' /etc/apt/apt.conf.d/zz-cwp-source-isolation)" = '0:0:644:1:regular file'
+          printf 'Dir::Etc::sourcelist "/dev/null";\nDir::Etc::sourceparts "/etc/apt/cwp-sources.list.d";\nDir::State::lists "/var/lib/apt/cwp-lists";\n' | sudo cmp -s - /etc/apt/apt.conf.d/zz-cwp-source-isolation
+          python3 -I .github/scripts/prepare_ubuntu_apt.py verify-effective
+          cwp_apt_get -o Acquire::Retries=1 -o APT::Update::Error-Mode=any -o APT::Get::List-Cleanup=true update -qq
+          python3 -I .github/scripts/prepare_ubuntu_apt.py verify-releases
+          cwp_apt_get -o Acquire::Retries=1 install -y "php${CWP_PHP_VERSION}-cli" "php${CWP_PHP_VERSION}-mysql" "php${CWP_PHP_VERSION}-gd" "php${CWP_PHP_VERSION}-zip" "php${CWP_PHP_VERSION}-curl" "php${CWP_PHP_VERSION}-xml" "php${CWP_PHP_VERSION}-mbstring"
+          export PHP_BINARY="/usr/bin/php${CWP_PHP_VERSION}"
+          test -x "$PHP_BINARY"
+          printf 'PHP_BINARY=%s\n' "$PHP_BINARY" >> "$GITHUB_ENV"
+          "$PHP_BINARY" -v
+          "$PHP_BINARY" -m
+          if [ "$CWP_DATABASE" = "mysql-8.4" ]; then
+            docker exec -e MYSQL_PWD=isolated-ci-root-only ${{ job.services.checkout_database.id }} mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=1'
+          fi
+          docker exec -e MYSQL_PWD=isolated-ci-root-only ${{ job.services.checkout_database.id }} mysql -uroot -e "CREATE DATABASE cwp_hpay_foreign; GRANT SELECT,CREATE,DROP,REFERENCES ON cwp_hpay_foreign.* TO 'cwp_test'@'%';"
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --disable-pip-version-check requests beautifulsoup4 cryptography==50.0.1 playwright
+          .ci-venv/bin/python -m playwright install --with-deps chromium
+          python3 tests/acceptance_environment.py --lane native
+      - name: Build and verify the actual combined package
+        run: |
+          set -euo pipefail
+          python3 -B tools/build.py --refresh
+          git diff --exit-code
+          git diff --cached --exit-code
+          python3 -B tools/build.py --commit "$CWP_CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$CWP_CANDIDATE"
+      - name: Seed fresh isolated native payment state and open the packaged portal
+        run: |
+          set -euo pipefail
+          CWP_TEST_HOSTING_PAYMENT=1 "$PHP_BINARY" -d display_errors=0 -d zend.exception_ignore_args=1 -d allow_url_fopen=0 -d disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open tests/hosting_payment_native.php > qa/payment-native.stdout.log 2> qa/payment-native.stderr.log
+          test ! -s qa/payment-native.stderr.log
+          .ci-venv/bin/python -B - <<'BROWSER'
+          from pathlib import Path
+          import subprocess, os, hashlib, zipfile, time, json, re, socket, sys
+
+          qa = Path("qa")
+          source = Path("tests/hosting_payment_native.php").read_text()
+          payment_source = source.split('\ntry {\n', 1)[1]
+          payment_tokens = re.findall(r"\bhp_(?:(?:ok|deny)\('([^']*)'|cross_schema_fk_refused\('([^']*)')", payment_source)
+          labels = [literal or f'Cross-database {child} relationship is refused before schema adoption'
+                    for literal, child in payment_tokens]
+          native = (qa / 'hosting-payment-native-results.json').read_bytes()
+          assert native == (qa / 'payment-native.stdout.log').read_bytes()
+          payment = json.loads(native)
+          environment = json.loads((qa / 'native-environment-results.json').read_bytes())
+          assert environment['passed'] and all(row['passed'] for row in environment['checks'])
+          assert environment['selected'] == {'php': os.environ['CWP_PHP_VERSION'], 'database': os.environ['CWP_DATABASE']}
+          assert payment['runtime'] == {'php': environment['cli']['version'], 'database': environment['database_version']}
+          assert payment['passed'] and len(set(labels)) == len(labels) == 66
+          assert payment['checks'] == [dict(name=label, passed=True) for label in labels]
+          assert payment['live_gateway_calls'] == payment['live_provider_calls'] == 0
+          archive, = Path('dist').glob('*-COMPLETE-UPLOAD.zip')
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          assert digest == '2d4d533b9a210f3cbdba74bdb88b6c50357aa7d5ee0a903cce0f3e5212e0d7f6'
+          web = Path('test-runtime/partial-web')
+          root = web / 'hosting-payment'
+          assert not web.exists()
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None and len(set(z.namelist())) == len(z.namelist())
+              z.extractall(root)
+              files = [n for n in z.namelist() if not n.endswith('/')]
+              assert len(files) == 3143
+              for n in files:
+                  assert (root/n).read_bytes() == (Path('site')/n).read_bytes() == z.read(n)
+
+          php = os.environ['PHP_BINARY']
+          flags = ['-d', 'display_errors=0', '-d', 'zend.exception_ignore_args=1', '-d', 'allow_url_fopen=0',
+                   '-d', 'disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open']
+          config = next(line.strip() for line in source.splitlines() if line.strip().startswith("$GLOBALS['cwp_config']="))
+          with (root/'config.php').open('x') as out:
+              out.write("<?php ")
+              out.write(subprocess.check_output([php,*flags,'-r',"$port=(int)getenv('CWP_TEST_PORT');$private='test-runtime/hosting-payment-private';" + config +
+                         "echo 'return '.var_export($GLOBALS['cwp_config'],true).';';"]).decode())
+          def state():
+           code="""define('CWP_BOOT',true);require 'includes/bootstrap.php';$GLOBALS['cwp_config']=require 'config.php';if(config()['db']['name']!=='cwp_test'||config()['db']['prefix']!=='hpay_')exit(2);foreach(['hosting_checkout_results','studio_invoices','invoice_payments','hosting_payment_attempts','hosting_payment_charges','hosting_payment_events'] as $t)echo hash('sha256',serialize(all('SELECT * FROM '.table($t))));"""
+           s=subprocess.check_output([php,*flags,'-r',code],cwd=root)
+           assert len(s)==384
+           return hashlib.sha256(s).hexdigest()
+
+          before = state()
+          with (Path('test-runtime')/'partial-server.log').open('x') as log:
+              server = subprocess.Popen([php,*flags,'-S','127.0.0.1:8092','-t',str(web)],stdout=log,stderr=log)
+              try:
+                  for _ in range(50):
+                      assert server.poll() is None
+                      try:
+                          with socket.create_connection(('127.0.0.1',8092),timeout=1):
+                              break
+                      except OSError:
+                          time.sleep(.2)
+                  else:
+                      raise RuntimeError('No local PHP server')
+                  subprocess.run([sys.executable,'-B','tests/hosting_partial_receipt_browser.py'],check=True)
+              finally:
+                  server.terminate()
+                  server.wait(timeout=15)
+          assert before == state()
+          captures = json.loads((qa/'partial-receipt/result.json').read_bytes())
+          assert captures['passed'] and set(captures['captures']) == {f'{s}-{w}' for w in (1440,390) for s in ('review','statement')}
+          for n,h in captures['captures'].items():
+              assert hashlib.sha256((qa/'partial-receipt'/f'{n}.png').read_bytes()).hexdigest() == h
+          (qa/'partial-receipt/identity.json').write_text(json.dumps(dict(
+              commit=os.environ['CWP_CANDIDATE'],tree=os.environ['CWP_TREE'],driver=os.environ['GITHUB_SHA'],
+              run=os.environ['GITHUB_RUN_ID'],upload=digest,sql_before=before,sql_after=state(),runtime=payment['runtime'],
+              test=hashlib.sha256(Path('tests/hosting_partial_receipt_browser.py').read_bytes()).hexdigest()),indent=2))
+          BROWSER
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: Preserve the original outcomes without fixture storage or merchant configuration
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: partial-receipt-${{ matrix.php }}-${{ matrix.database }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            qa/native-environment-results.json
+            qa/hosting-payment-native-results.json
+            qa/payment-native.stdout.log
+            qa/payment-native.stderr.log
+            qa/partial-receipt/
+            dist/*-COMPLETE-UPLOAD.zip
+            dist/*-COMPLETE-UPLOAD.manifest.json
+
+  checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: synthetic-root-only
+          MARIADB_DATABASE: cwp_product_model_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_product_model_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19"
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring php-gd php-xml python3-venv
+      - name: Verify immutable source and build customer ZIPs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = '2c07a9eea1d8273658de52e3609516e571ee78a3'
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          mkdir -p qa
+          git rev-parse HEAD > qa/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/tree.txt
+          sha256sum dist/*-COMPLETE-UPLOAD.zip dist/*-UPDATE.zip > qa/packages.sha256
+          cmp foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php
+          cmp foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php
+          php tests/software_plan_switch_contract.php | tee qa/contract.log
+          php tests/software_plan_switch_replay.php | tee qa/replay.log
+          php tests/software_plan_switch_transition_regression.php | tee qa/transition.log
+          sha256sum site/includes/foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_contract.php site/app/licenses/software_plan_switch_client.php site/app/licenses/software_plan_switch_owner.php site/app/billing/software_charge_guard.php site/app/billing/software_subscription_enroll.php site/app/billing/software_orders.php site/app/licenses/software_product_model.php site/portal/views/software.php site/install/inventory.generated.php tests/software_product_model_native.php tests/software_overlap_browser.py > qa/source.sha256
+      - name: Write isolated test-only config
+        run: |
+          mkdir -p test-runtime/product-model-private qa
+          php -r '$storage=realpath("test-runtime/product-model-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>getenv("CWP_TEST_DATABASE"),"user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"unused_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Verify installed monthly and annual billing isolation
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/overlap-test
+          source /tmp/overlap-test/bin/activate
+          python3 -m pip install --disable-pip-version-check playwright
+          python3 -m playwright install --with-deps chromium
+          CWP_TEST_OVERLAP_BROWSER=1 php tests/software_product_model_native.php 2>&1 | tee qa/native.log
+          grep -Fx 'Software product model native: 103 checks passed' qa/native.log
+          test -s qa/overlap-browser.json
+          test -s qa/overlap-paused.png
+          test -s qa/site-quote.png
+          test -s qa/switch-held.png
+          git diff --exit-code
+          git diff --cached --exit-code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: software-payment-7c5c19f3
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            qa/commit.txt
+            qa/tree.txt
+            qa/packages.sha256
+            qa/source.sha256
+            qa/native.log
+            qa/overlap-browser.json
+            qa/overlap-paused.png
+            qa/site-quote.png
+            qa/switch-held.png
+            qa/contract.log
+            qa/replay.log
+            qa/transition.log
+
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: synthetic-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19"
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring php-gd php-xml python3-venv
+      - name: Verify immutable source and build customer ZIPs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = '2c07a9eea1d8273658de52e3609516e571ee78a3'
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          mkdir -p qa
+          git rev-parse HEAD > qa/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/tree.txt
+          sha256sum dist/*-COMPLETE-UPLOAD.zip dist/*-UPDATE.zip > qa/packages.sha256
+          sha256sum site/admin/controllers/catalog.php site/admin/views/catalog_vps.php site/app/billing/catalog.php site/app/billing/catalog_vps.php site/install/inventory.generated.php tests/catalog_native.php tests/catalog_vps_browser.py tests/catalog_vps_fixture.php > qa/source.sha256
+      - name: Write isolated test-only config
+        run: |
+          mkdir -p test-runtime/software-private qa
+          php -r '$storage=realpath("test-runtime/software-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>"cwp_test","user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"swci_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Run native catalog and existing publication guards
+        run: |
+          set -euo pipefail
+          php tests/catalog_native.php
+          php tests/provider_workspace_policy.php > qa/provider-policy.json
+          php tests/hosting_storefront_routes.php > qa/storefront-routes.json
+          php tests/software_admin_routing_contract.php > qa/admin-routing.log
+      - name: Exercise private drafts over HTTP from the upload ZIP
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/vps-test
+          /tmp/vps-test/bin/pip install --disable-pip-version-check playwright
+          /tmp/vps-test/bin/python -m playwright install --with-deps chromium
+          /tmp/vps-test/bin/python -B tests/catalog_vps_browser.py
+          git diff --exit-code
+          git diff --cached --exit-code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vps-private-7c5c19f3
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            qa/commit.txt
+            qa/tree.txt
+            qa/packages.sha256
+            qa/source.sha256
+            qa/catalog-native-results.json
+            qa/provider-policy.json
+            qa/storefront-routes.json
+            qa/admin-routing.log
+            qa/vps-drafts-browser.json
+            qa/vps-drafts-compare-*.png
+
+  native-fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: synthetic-root-only
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: 7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "7c5c19f3d0bb0aa3c325dc3ba9567ffc3e1a5f19"
+          test "$(git rev-parse 'HEAD^{tree}')" = '2c07a9eea1d8273658de52e3609516e571ee78a3'
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring
+      - name: Verify policy-explicit software plan switching contract
+        run: |
+          mkdir -p qa
+          cmp foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php
+          sha256sum foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php tests/software_plan_switch_contract.php > qa/software-plan-switch-contract-source.sha256
+          php tests/software_plan_switch_contract.php 2>&1 | tee qa/software-plan-switch-contract.log
+      - name: Verify additional plan switching transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          php tests/software_plan_switch_transition_regression.php 2>&1 | tee qa/software-plan-switch-transition.log
+          php -n tests/software_plan_switch_transition_regression.php 2>&1 | tee qa/software-plan-switch-transition-minimal.log
+          sha256sum tests/software_plan_switch_transition_regression.php > qa/software-plan-switch-transition-source.sha256
+      - name: Verify portable plan switch history replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp foundation/software/PlanSwitchReplay.php site/includes/foundation/software/PlanSwitchReplay.php
+          php -l foundation/software/PlanSwitchReplay.php
+          php tests/software_plan_switch_replay.php 2>&1 | tee qa/software-plan-switch-replay.log
+          php -n tests/software_plan_switch_replay.php 2>&1 | tee qa/software-plan-switch-replay-minimal.log
+          sha256sum foundation/software/PlanSwitchReplay.php site/includes/foundation/software/PlanSwitchReplay.php tests/software_plan_switch_replay.php > qa/software-plan-switch-replay-source.sha256
+      - name: Verify disposable plan switch storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php
+          php -l foundation/software/PlanSwitchStore.php
+          php -l site/database/schema/software_plan_switch_validate.php
+          php -l site/database/migrations/software_plan_switch_migrate.php
+          php tests/software_plan_switch_storage_native.php 2>&1 | tee qa/software-plan-switch-storage.log
+          sha256sum foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_storage_native.php site/database/schema/software_plan_switch_validate.php site/database/migrations/software_plan_switch_migrate.php > qa/software-plan-switch-storage-source.sha256
+      - name: Write isolated test-only config
+        run: |
+          mkdir -p test-runtime/software-private qa
+          php -r '$storage=realpath("test-runtime/software-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>"cwp_test","user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"swci_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Verify installed plan switch setup authority and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l tests/software_plan_switch_setup_native.php
+          php -l site/app/licenses/software_plan_switch_client.php
+          php -l site/app/licenses/software_plan_switch_owner.php
+          php tests/software_plan_switch_setup_native.php 2>&1 | tee qa/software-plan-switch-setup.log
+          sha256sum tests/software_plan_switch_setup_native.php site/database/migrations/software_plan_switch_migrate.php site/app/licenses/software_plan_switch_client.php site/app/licenses/software_plan_switch_owner.php > qa/software-plan-switch-setup-source.sha256
+      - name: Run full software commerce native suite
+        shell: bash
+        run: |
+          git rev-parse HEAD > qa/software-commerce-native-commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/software-commerce-native-tree.txt
+          sha256sum site/app/licenses/software_grants.php site/app/licenses/software_license_wizard.php site/admin/controllers/studio.php site/admin/views/studio/licenses.php site/database/schema/software_commerce_schema.php site/database/migrations/software_commerce_migrate.php tests/current_owner_authority.php tests/software_commerce_native.php tests/software_license_master_intent_native.php tests/software_license_master_intent_contract.php tests/software_license_wizard_contract.php tests/software_domain_lifecycle_concurrency.php .github/workflows/software-commerce-native-fast.yml > qa/software-commerce-native-source.sha256
+          sha256sum site/app/billing/software_subscriptions.php site/app/billing/software_subscription_original.php site/app/billing/software_subscription_settle.php site/app/billing/authorize_net_client.php site/app/billing/authorize_net_contract.php site/app/billing/software_subscription_cancel.php tests/software_subscription_cancel_contract.php tests/software_commerce_authority.php tests/software_commerce_authority_boundaries.php >> qa/software-commerce-native-source.sha256
+          php tests/software_subscription_cancel_contract.php 2>&1 | tee qa/software-commerce-native-cancel.log
+          php -n tests/software_subscription_cancel_contract.php 2>&1 | tee qa/software-commerce-native-cancel-no-ini.log
+          php tests/software_license_wizard_contract.php 2>&1 | tee qa/software-commerce-native-wizard-contract.log
+          php -n tests/software_license_wizard_contract.php 2>&1 | tee qa/software-commerce-native-wizard-contract-no-ini.log
+          php tests/software_license_master_intent_contract.php 2>&1 | tee qa/software-commerce-native-master-intent-contract.log
+          php -n tests/software_license_master_intent_contract.php 2>&1 | tee qa/software-commerce-native-master-intent-contract-no-ini.log
+          php tests/software_commerce_native.php 2>&1 | tee qa/software-commerce-native.log
+          php tests/software_license_master_intent_native.php 2>&1 | tee qa/software-commerce-native-master-intent.log
+      - name: Preserve native regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: software-commerce-native-${{ github.run_id }}
+          path: |
+            qa/software-commerce-native*
+            qa/software-plan-switch-*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify shipping source remained unchanged
+        if: always()
+        run: git diff --exit-code
