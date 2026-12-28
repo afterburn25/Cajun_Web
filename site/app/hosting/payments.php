@@ -107,8 +107,8 @@ function hosting_payment_event(string $request,string $attempt,string $event,arr
  * Validate the current attempt and event witnesses against the retained charge.
  * Never infer a safe retry or a paid service from the charge state alone.
  */
-function hosting_payment_history_matches(array $charge,string $request,string $invoiceHash,int $invoice,
-    int $client,int $amount,string $currency,?array $receipt):bool {
+function hosting_payment_attempt_matches(array $charge,string $request,string $invoiceHash,int $invoice,
+    int $client,int $amount,string $currency):bool {
     if(!db()->inTransaction())throw new LogicException('Hosting payment verification requires a transaction.');
     $key=$charge['current_attempt_key'];
     if($charge['request_id']!==$request||$charge['invoice_sha256']!==$invoiceHash
@@ -123,6 +123,35 @@ function hosting_payment_history_matches(array $charge,string $request,string $i
     foreach(['request_id','invoice_id','client_id','amount_cents','environment','account_sha256','gateway_revision','state','transaction_id'] as $field){
         if($charge[$field]!==$attempt[$field])return false;
     }
+    return true;
+}
+
+function hosting_payment_history_events(array $charge,string $request,string $key,int $invoice,string $invoiceHash):array {
+    $start=['invoice_id'=>$invoice,'invoice_sha256'=>$invoiceHash,'environment'=>$charge['environment'],
+        'account_sha256'=>$charge['account_sha256'],'gateway_revision'=>(int)$charge['gateway_revision']];
+    $events=all('SELECT event,detail_sha256 FROM '.table('hosting_payment_events').
+        ' WHERE request_id=? AND attempt_key=? AND event IN (?,?,?,?,?) ORDER BY id LIMIT 3 FOR UPDATE',
+        [$request,$key,'processing','paid','declined','sandbox_test','reversal_review']);
+    return [$start,$events];
+}
+
+/** Lock and check an unsettled intent both before readback and before any ledger write. */
+function hosting_payment_pending_matches(array $charge,array $source,string $transactionId):bool {
+    if(!in_array($charge['state'],['processing','uncertain','review'],true)||$charge['receipt_id']!==null
+        ||($charge['transaction_id']!==null&&!hash_equals($charge['transaction_id'],$transactionId))
+        ||$source['invoice_status']!=='issued'||$source['due_cents']!==$source['amount_cents'])return false;
+    $request=$source['request_id'];$invoice=$source['invoice_id'];$invoiceHash=$source['invoice_sha256'];
+    $key=$charge['current_attempt_key'];
+    if(!hosting_payment_attempt_matches($charge,$request,$invoiceHash,$invoice,$source['client_id'],$source['amount_cents'],$source['currency']))return false;
+    [$start,$events]=hosting_payment_history_events($charge,$request,$key,$invoice,$invoiceHash);
+    return count($events)===1&&$events[0]['event']==='processing'
+        &&hash_equals(hash('sha256',gateway_receipt_json($start)),$events[0]['detail_sha256']);
+}
+
+function hosting_payment_history_matches(array $charge,string $request,string $invoiceHash,int $invoice,
+    int $client,int $amount,string $currency,?array $receipt):bool {
+    if(!hosting_payment_attempt_matches($charge,$request,$invoiceHash,$invoice,$client,$amount,$currency))return false;
+    $key=$charge['current_attempt_key'];
     $state=$charge['state'];
     if($receipt===null){
         if($charge['receipt_id']!==null||!in_array($state,['declined','sandbox_test'],true)
@@ -139,11 +168,7 @@ function hosting_payment_history_matches(array $charge,string $request,string $i
         $detail=['receipt_id'=>$receipt['id'],'ledger_entry_id'=>$receipt['ledger_entry_id'],
             'transaction_id'=>$receipt['transaction_id'],'readback_sha256'=>$receipt['readback_sha256']];
     }
-    $start=['invoice_id'=>$invoice,'invoice_sha256'=>$invoiceHash,'environment'=>$charge['environment'],
-        'account_sha256'=>$charge['account_sha256'],'gateway_revision'=>(int)$charge['gateway_revision']];
-    $events=all('SELECT event,detail_sha256 FROM '.table('hosting_payment_events').
-        ' WHERE request_id=? AND attempt_key=? AND event IN (?,?,?,?,?) ORDER BY id LIMIT 3 FOR UPDATE',
-        [$request,$key,'processing','paid','declined','sandbox_test','reversal_review']);
+    [$start,$events]=hosting_payment_history_events($charge,$request,$key,$invoice,$invoiceHash);
     return count($events)===2&&$events[0]['event']==='processing'&&$events[1]['event']===$state
         &&hash_equals(hash('sha256',gateway_receipt_json($start)),$events[0]['detail_sha256'])
         &&hash_equals(hash('sha256',gateway_receipt_json($detail)),$events[1]['detail_sha256']);
@@ -217,6 +242,7 @@ function hosting_payment_record_paid(string $request,int $client,string $attempt
             ||(int)$charge['amount_cents']!==$source['amount_cents']||$source['invoice_status']!=='issued'||$source['due_cents']!==$source['amount_cents'])throw new RuntimeException('Hosting payment intent no longer matches this invoice.');
         if(!hosting_anet_context_matches(hosting_payment_row_context($charge),$current)||!hosting_anet_context_matches(hosting_payment_row_context($attempt),$current))throw new RuntimeException('Hosting payment intent belongs to a different gateway account, environment or revision.');
         if(($charge['transaction_id']!==null&&!hash_equals($charge['transaction_id'],$transactionId))||($attempt['transaction_id']!==null&&!hash_equals($attempt['transaction_id'],$transactionId)))throw new RuntimeException('Hosting attempt retains a different gateway transaction.');
+        if(!hosting_payment_pending_matches($charge,$source,$transactionId))throw new RuntimeException('Hosting payment history changed before settlement.');
         $origin=one('SELECT attempt_key FROM '.table('hosting_payment_attempts').' WHERE environment=? AND account_sha256=? AND transaction_id=? FOR UPDATE',[$current['mode'],$current['account_sha256'],$transactionId]);
         if($origin&&!hash_equals($origin['attempt_key'],$attemptKey))throw new RuntimeException('Gateway transaction belongs to another hosting attempt.');
         $requestHash=hash('sha256',gateway_receipt_json(['source'=>'hosting_checkout','request_id'=>$request,'client_id'=>$client,'invoice_id'=>$source['invoice_id'],'invoice_sha256'=>$source['invoice_sha256'],'attempt_key'=>$attemptKey]));
@@ -251,12 +277,14 @@ function hosting_payment_reconcile(string $request,string $transactionId,#[\Sens
     if($execute!==null&&PHP_SAPI!=='cli')throw new LogicException('Synthetic hosting reconciliation transport is CLI-only.');
     service_plans_id($request);if(!preg_match('/^[0-9]{5,30}$/D',$transactionId))throw new InvalidArgumentException('Enter a verified Authorize.Net transaction ID.');
     if(support_current())throw new RuntimeException('Hosting payment reconciliation is unavailable during support access.');
-    $actor=payments_owner($password);$snapshot=staff_locked(fn()=>staff_transaction(function()use($request):array {
+    $actor=payments_owner($password);$snapshot=staff_locked(fn()=>staff_transaction(function()use($request,$transactionId):array {
         hosting_payments_require();$charge=one('SELECT * FROM '.table('hosting_payment_charges').' WHERE request_id=? FOR UPDATE',[$request]);
         if(!$charge)throw new RuntimeException('Hosting payment history is missing.');
         if($charge['state']==='paid')return ['paid'=>true,'charge'=>$charge];
         if(!in_array($charge['state'],['processing','uncertain','review'],true))throw new RuntimeException('This hosting payment state cannot be reconciled as paid.');
-        $source=hosting_payment_source_locked($request,(int)$charge['client_id'],false);return ['paid'=>false,'charge'=>$charge,'source'=>$source];
+        $source=hosting_payment_source_locked($request,(int)$charge['client_id'],false);
+        if(!hosting_payment_pending_matches($charge,$source,$transactionId))throw new RuntimeException('Hosting payment history does not match the invoice.');
+        return ['paid'=>false,'charge'=>$charge,'source'=>$source];
     }));
     if($snapshot['paid']){if((string)$snapshot['charge']['transaction_id']!==$transactionId)throw new RuntimeException('Paid hosting charge references a different transaction.');return 'already_paid';}
     if($snapshot['charge']['transaction_id']!==null&&!hash_equals((string)$snapshot['charge']['transaction_id'],$transactionId))throw new RuntimeException('Retained hosting charge references a different transaction.');
@@ -286,6 +314,8 @@ function hosting_payment_webhook_capture_review(array $details,string $transacti
         if(!$current||!$attempt||!in_array($current['state'],['processing','uncertain','review'],true)||!hash_equals($current['current_attempt_key'],$charge['current_attempt_key']))return 'hosting_payment_replay';
         if(!hosting_anet_context_matches(hosting_payment_row_context($current),$webhook)||!hosting_anet_context_matches(hosting_payment_row_context($attempt),$webhook))throw new RuntimeException('Signed webhook gateway differs from the retained hosting payment intent.');
         if(($current['transaction_id']!==null&&!hash_equals($current['transaction_id'],$transactionId))||($attempt['transaction_id']!==null&&!hash_equals($attempt['transaction_id'],$transactionId)))throw new RuntimeException('Hosting payment retains a different gateway transaction.');
+        $source=hosting_payment_source_locked($current['request_id'],(int)$current['client_id'],false);
+        if(!hosting_payment_pending_matches($current,$source,$transactionId))return 'hosting_payment_mismatch';
         $now=gmdate('Y-m-d H:i:s');query('UPDATE '.table('hosting_payment_charges').' SET state=?,transaction_id=?,updated_at=? WHERE request_id=?',['review',$transactionId,$now,$current['request_id']]);
         query('UPDATE '.table('hosting_payment_attempts').' SET state=?,transaction_id=?,updated_at=? WHERE attempt_key=?',['review',$transactionId,$now,$current['current_attempt_key']]);
         hosting_payment_event($current['request_id'],$current['current_attempt_key'],'review',['transaction_id'=>$transactionId,'source'=>'signed-webhook']);return 'hosting_payment_review';

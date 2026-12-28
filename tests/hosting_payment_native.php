@@ -236,6 +236,26 @@ try {
     hp_ok('Refused uncertain retry is inert',hp_state()===$uncertainBefore);
     hp_owner();$manualBefore=hp_state();hp_deny('Unresolved hosting capture blocks a concurrent manual invoice receipt',fn()=>ledger_receive($uncertain['invoice_id'],2500,'bank','Synthetic conflicting bank transfer',gmdate('Y-m-d'),hp_key(22),ledger_review_hash(ledger_invoice($uncertain['invoice_id']))));
     hp_ok('Blocked manual receipt leaves the complete payment graph unchanged',hp_state()===$manualBefore);
+    $readbacks=0;
+    $verify=hp_gateway('approved','8800020',$uncertain['invoice_id'],hp_id(32));
+    $drift=static function(int $amount):void {
+        query('UPDATE '.table('hosting_payment_attempts').' SET amount_cents=? WHERE attempt_key=?',[$amount,hp_key(20)]);
+    };
+    $duringReadback=static function(string $method,array $request,array $context)use(&$readbacks,$verify,$drift):array {
+        $response=$verify($method,$request,$context);$readbacks++;$drift(2501);return $response;
+    };
+    $drift(2501);
+    try{
+        $wrongAttempt=hp_state();
+        hp_deny('Reconciliation refuses a different attempt amount before readback',fn()=>hosting_payment_reconcile(hp_id(32),'8800020',$password,$duringReadback));
+        hp_ok('Mismatched attempt makes no gateway call and changes no records',$readbacks===0&&hp_state()===$wrongAttempt);
+        $review=hosting_payment_webhook_capture_review(hp_gateway_details('8800020',$uncertain['invoice_id'],hp_id(32)),'8800020',hosting_anet_settings());
+        hp_ok('Signed capture cannot mark a mismatched attempt for review',$review==='hosting_payment_mismatch'&&hp_state()===$wrongAttempt);
+        $drift(2500);
+        hp_deny('Settlement rechecks attempt identity after exact readback',fn()=>hosting_payment_reconcile(hp_id(32),'8800020',$password,$duringReadback));
+        hp_ok('A mutation during readback leaves only the fixture change and no receipt',$readbacks===1&&hp_state()===$wrongAttempt);
+    }finally{$drift(2500);}
+    hp_ok('Restoring the uncertain attempt preserves every payment record',hp_state()===$manualBefore);
     hp_owner();$reconciled=hosting_payment_reconcile(hp_id(32),'8800020',$password,hp_gateway('approved','8800020',$uncertain['invoice_id'],hp_id(32)));hp_client();
     hp_ok('Owner exact readback reconciliation settles the retained uncertain attempt',$reconciled==='paid'&&hosting_payment_projection(hp_id(32),1)['payment_stage']==='paid_setup_pending');
 

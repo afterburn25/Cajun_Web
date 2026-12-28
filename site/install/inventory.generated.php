@@ -234,7 +234,7 @@ function setup_expected_files(): array { return [
     'app/hosting/order_links.php'=>'9799f79b6fd9f8cc9679041d44070f761b6166c74b3e16ed77460b1513f80717',
     'app/hosting/order_views.php'=>'415f65a468c247bdce525dd11bb86b841b8d356e9c38a787d0afcc1f338323eb',
     'app/hosting/orders.php'=>'7623d1b276f29d737d310475883ea4a42db77bcbf0583e5f4b5730e390345152',
-    'app/hosting/payments.php'=>'ec85585ff04c861cf546cfb239dda4fe0825af0c9317aae7ddfe37cac787af48',
+    'app/hosting/payments.php'=>'9152910c96c00dd8b926d4f56c8b794cfbe2fc1ea9d9e192d650d4c9f26fbba4',
     'app/hosting/reconciliation.php'=>'7bc3cc923fcb7789c23dbec06d48103ac9dbe79d34b3eedd42d6efae64ea0c68',
     'app/hosting/records.php'=>'c226bb6a94df7f8cbe7525111e3179fcc99f4b8a7703592537886e5eead4ca50',
     'app/hosting/storage.php'=>'ec3b6cfc8ef37e534a8ba2b59608345a5a62236af6f86e37698e982836216c86',
