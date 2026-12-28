@@ -93,7 +93,7 @@ function setup_expected_files(): array { return [
     'admin/views/mail_submissions.php'=>'85ca010ef453028e61abcb71a31cb894f02108a1fb71e1e87459f29f75acb67e',
     'admin/views/mail_templates.php'=>'5a6a19142cacf4e53f3ee63eac2bbaae5e43ed72f99e6b582bdfaf48220be123',
     'admin/views/operations.php'=>'5f6fcbca3ae8687637228b435d2f75b2bdd632bc8311267d14e21151f8d1b2eb',
-    'admin/views/payment-notifications.php'=>'25367b8816e2a9f2ded3dee468a1379923c0dbe881c7f0dc2b6318970e6c5aa6',
+    'admin/views/payment-notifications.php'=>'34299ccafbf1ae1c9298c82762552f1887e07d233168ecb893d76b041e86656a',
     'admin/views/payment-trials.php'=>'7dee3131faa35ec4b64330ace5b93c9b9430617d73f0c8f89a7f62e66dc880aa',
     'admin/views/plans.php'=>'877feb993427f344bd7dbffebefb23474c94e01a8f906d9119e745ded903947d',
     'admin/views/project.php'=>'59cf35966b85ae5bc9d1b86aa35b83c285c4493e801f373b0500823c4a791f4d',
