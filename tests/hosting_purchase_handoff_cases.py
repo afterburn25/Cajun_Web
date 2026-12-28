@@ -71,6 +71,14 @@ def run_browser(env, browser):
         check('Purchase handoff other client signs in through the installed app', login(bp, 'purchase-client2@example.invalid', client_password, True))
         initial = fixture('state')
         check('Joined native purchase starts linked to its exact client', initial['assignment']['state'] == 'linked' and initial['link']['client_id'] == 1 and initial['link']['package_id'] == seed['package_id'])
+        inventory_url = env['inventory_url']
+        check('Missing or outdated observations target the inventory workspace, without a package selection',
+              inventory_url == providers + '#twentyi-hosting')
+        check('Inventory review destination is present in the installed owner workspace',
+              goto(op, inventory_url) == 200 and op.url == inventory_url
+              and op.locator('#twentyi-hosting').count() == 1 and op.locator('#twentyi-hosting').is_visible()
+              and op.locator('[data-provider-inventory]').count() == 1)
+        check('Visiting inventory for review preserves assignment and business rows', fixture('state') == initial)
         check('Owner opens the exact completed agreement page', goto(op, agreement) == 200)
         card = op.locator('[data-hosting-client-handoff]')
         check('Saved-linked card names the expected client package and saved inventory', card.count() == 1 and 'Purchase client 1' in card.inner_text() and 'Package #' + str(seed['package_id']) in card.inner_text() and 'linked to the expected client' in card.inner_text() and 'Last saved inventory:' in card.inner_text())

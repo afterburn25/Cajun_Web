@@ -5,6 +5,16 @@ if(!defined('CWP_BOOT')){http_response_code(404);exit;}
 require_once CWP_CODE_ROOT.'/app/hosting/fulfillment_confirmation.php';
 require_once CWP_CODE_ROOT.'/app/plans/forms.php';
 
+/** Link only to a package present in the current profile's saved inventory. */
+function hosting_fulfillment_access_url(string $packageId,bool $current,bool $observed,?int $revision,?array $observation):string {
+    $workspace=admin_url('provider-settings',['section'=>'services']);
+    if (!$current || !$observed || $revision===null || $revision<1
+        || (int)($observation['profile_revision']??0)!==$revision) {
+        return $workspace.'#twentyi-hosting';
+    }
+    return $workspace.'#provider-package-'.$packageId;
+}
+
 /** Read-only readiness; lost established history is never a fresh setup invitation. */
 function hosting_fulfillment_setup_ready():bool {
     $ready=true;
@@ -75,13 +85,13 @@ function hosting_fulfillment_view(string $orderId,int $client):array {
             && $account->providerRef()===$view['dispatch']['package_id']){
             $packageId=$view['dispatch']['package_id'];
             $clientRow=one('SELECT id,name,active FROM '.table('studio_clients').' WHERE id=?',[$client]);
-            $assignment=['client_id'=>$client,'client_name'=>$clientRow['name']??('Client #'.$client),'package_id'=>$packageId,'state'=>'inventory_unavailable','observed_at'=>null,'url'=>admin_url('provider-settings').'#provider-inventory'];
+            $observation=null;$observed=false;
+            $assignment=['client_id'=>$client,'client_name'=>$clientRow['name']??('Client #'.$client),'package_id'=>$packageId,'state'=>'inventory_unavailable','observed_at'=>null];
             if($view['confirmation_ready']){
                 $linked=one('SELECT client_id,profile_revision,key_fingerprint FROM '.table('provider_package_links').' WHERE profile_id=? AND package_id=?',[$binding['profile_id'],$packageId]);
                 $observation=provider_inventory_observation($binding['profile_id']);
                 $observed=$observation!==null && one('SELECT id FROM '.table('provider_observation_packages').' WHERE refresh_id=? AND package_id=?',[$observation['id'],$packageId])!==null;
                 $assignment['observed_at']=$observation['started_at']??null;
-                if($profileCurrent && $observed)$assignment['url']=admin_url('provider-settings',['section'=>'services']).'#provider-package-'.$packageId;
                 $assignment['state']=match(true){
                     $linked!==null && (int)$linked['client_id']!==$client=>'different_client',
                     !$profileCurrent=>'connection_changed',
@@ -92,6 +102,8 @@ function hosting_fulfillment_view(string $orderId,int $client):array {
                     default=>'linked',
                 };
             }
+            $assignment['url']=hosting_fulfillment_access_url($packageId,$profileCurrent,$observed,
+                $profileCurrent?(int)$profile['revision']:null,$observation);
             if(!$clientRow || (int)$clientRow['active']!==1)$assignment['state']='client_unavailable';
             $view['assignment']=$assignment;
         }

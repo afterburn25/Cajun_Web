@@ -182,7 +182,7 @@ def main(full_suite=False):
         check('Purchase browser serves the actual installed owner login', response.status_code == 200 and 'name="action" value="login"' in response.text)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
-            try: result = run_browser({**helpers, 'BASE': BASE, 'QA': qa, 'check': check, 'fixture': fixture, 'seed': seed}, browser)
+            try: result = run_browser({**helpers, 'BASE': BASE, 'QA': qa, 'check': check, 'fixture': fixture, 'seed': seed, 'inventory_url': due['inventory_review_url']}, browser)
             finally: browser.close()
         complete = True
     except Exception as error:
