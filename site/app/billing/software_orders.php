@@ -52,9 +52,8 @@ function software_order_site_key(int $groupId,string $domain):string{
 
 /** Check the interval between a payment reservation and a recorded subscription. */
 function software_order_check_switches(int $clientId,int $groupId,string $domain,bool $lock,?string $self):void{
-    if((string)setting('software_plan_switch_version')===''&&(string)setting('software_plan_switch_pending')==='')return;
     require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
-    if(!software_plan_switch_ready())throw new RuntimeException('Review plan switch storage before enrolling.');
+    if(!software_plan_switch_checkout_ready())return;
     $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
     $key=software_order_site_key($groupId,$domain);
     foreach($store->recurringHolds($clientId,$lock) as $hold){

@@ -99,10 +99,10 @@ function software_portal_render(?array $client,string $error=''):never{
         echo '<p>Software purchases have not been enabled. Your existing hosting, domains and project records remain available.</p>';
     }else{
         $clientId=(int)$client['id'];
-        if($canPurchase&&!array_key_exists('support',$_GET)&&setting('software_plan_switch_version')==='1'){
+        if($canPurchase&&!array_key_exists('support',$_GET)){
             require_once CWP_CODE_ROOT.'/app/licenses/software_plan_switch_client.php';
             try{
-                echo software_portal_quotes($clientId);
+                if(software_plan_switch_checkout_ready())echo software_portal_quotes($clientId);
             }catch(Throwable $exception){
                 report_error($exception);
                 echo '<p class="notice error">Plan change status and quotes are temporarily unavailable. Check with billing before making another payment.</p>';

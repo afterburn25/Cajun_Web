@@ -8,6 +8,47 @@ require_once CWP_CODE_ROOT.'/includes/foundation/software/PlanSwitchStore.php';
 
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
 
+/** A missing version is not proof that a site never enabled plan changes. */
+function software_plan_switch_recorded(bool $invoices=false):bool{
+    if($invoices){
+        return (bool)one('SELECT id FROM '.table('audit').' WHERE action IN (?,?,?) LIMIT 1',
+            ['license.software.plan_switch.invoice.setup','license.software.plan_switch.bind_invoice',
+                'license.software.plan_switch.bind_sandbox']);
+    }
+    return (bool)one('SELECT id FROM '.table('audit')." WHERE action LIKE ? ESCAPE '!' AND action<>? LIMIT 1",
+        ['license.software.plan!_switch.%','license.software.plan_switch.setup.begin']);
+}
+
+/** False only for a genuinely unused optional journal. Never enroll against a partial restore. */
+function software_plan_switch_checkout_ready():bool{
+    $error='Review plan switch storage before enrolling.';
+    // Read current markers independently of any settings cached before checkout.
+    $keys=['software_plan_switch_version','software_plan_switch_pending',
+        'software_plan_switch_invoice_version','software_plan_switch_invoice_pending'];
+    $settings=array_column(all('SELECT name,value FROM '.table('settings').' WHERE name IN (?,?,?,?)',$keys),'value','name');
+    foreach($keys as $key)if(setting($key)!==($settings[$key]??''))throw new RuntimeException($error);
+    $journal=$settings['software_plan_switch_version']??'';
+    $invoices=$settings['software_plan_switch_invoice_version']??'';
+    if(($settings['software_plan_switch_pending']??'')!==''||($settings['software_plan_switch_invoice_pending']??'')!==''){
+        throw new RuntimeException($error);
+    }
+    $prefix=config()['db']['prefix'];
+    if($journal===''){
+        if($invoices!==''||software_plan_switch_schema_status(db(),$prefix)!=='absent'
+            ||software_plan_switch_schema_status(db(),$prefix,true)!=='absent'||software_plan_switch_recorded()){
+            throw new RuntimeException($error);
+        }
+        return false;
+    }
+    if(!software_plan_switch_ready())throw new RuntimeException($error);
+    if($invoices===''){
+        if(software_plan_switch_schema_status(db(),$prefix,true)!=='absent'||software_plan_switch_recorded(true)){
+            throw new RuntimeException($error);
+        }
+    }elseif(!software_plan_switch_invoice_ready())throw new RuntimeException($error);
+    return true;
+}
+
 function software_plan_switch_ready(): bool {
     return setting('software_plan_switch_version')==='1'
         && (string)setting('software_plan_switch_pending')===''
@@ -34,6 +75,10 @@ function software_plan_switch_prepare(): void {
         $rows=$status==='valid'?(int)query('SELECT COUNT(*) FROM '.table('software_plan_switches'))->fetchColumn():null;
         $decision=software_plan_switch_setup_decision($version,$pending,$status,$rows);
         if($decision==='ready')return;
+        if(software_plan_switch_recorded()||setting('software_plan_switch_invoice_version')!==''
+            ||setting('software_plan_switch_invoice_pending')!==''||software_plan_switch_schema_status(db(),$prefix,true)!=='absent'){
+            throw new RuntimeException('Restore the original plan switch records before preparing storage.');
+        }
         if($pending!=='1'){
             staff_transaction(function()use($actor):void{
                 save_setting('software_plan_switch_pending','1');
@@ -77,6 +122,7 @@ function software_plan_switch_invoice_prepare(): void {
         $rows=$status==='valid'?(int)query('SELECT COUNT(*) FROM '.table('software_plan_switch_invoices'))->fetchColumn():null;
         $decision=software_plan_switch_setup_decision($version,$pending,$status,$rows);
         if($decision==='ready')return;
+        if(software_plan_switch_recorded(true))throw new RuntimeException('Restore the original held invoice records before preparing storage.');
         if($pending!=='1'){
             staff_transaction(function()use($actor):void{
                 save_setting('software_plan_switch_invoice_pending','1');
