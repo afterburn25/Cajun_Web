@@ -240,6 +240,20 @@ try{
         &&str_contains($html,'USD 20.00')&&str_contains($html,'Example &lt;script&gt; &amp; terms')
         &&substr_count($html,'name="confirm"')===2&&substr_count($html,'name="csrf"')===2);
     $submit=static fn(PlanSwitch $quote,string $decision)=>software_plan_switch_client_decide($quote->id,1,$quote->quoteHash(),$decision,true);
+    query('UPDATE '.table('website_licenses').' SET is_active=0 WHERE id=?',[$license]);
+    $beforeStale=cwp_test_authority_snapshot();
+    $staleQuotes=software_portal_quotes(1);
+    pss_ok('Inactive source removes acceptance from every shared quote without mutating history',
+        !str_contains($staleQuotes,'value="accept"')&&substr_count($staleQuotes,'value="decline"')===2
+        &&substr_count($staleQuotes,'ask billing for a new quote')===2&&!str_contains($staleQuotes,$private->id)
+        &&!str_contains($staleQuotes,'Your existing perpetual license stays in place.')
+        &&!str_contains($staleQuotes,'Decide before')&&substr_count($staleQuotes,'>Decline quote</button>')===2
+        &&$beforeStale===cwp_test_authority_snapshot());
+    pss_refuse('A previously rendered accept form cannot override a suspended source',
+        fn()=>$submit($public,'accept'),'The source license changed; request a new quote.');
+    query('UPDATE '.table('website_licenses').' SET is_active=1 WHERE id=?',[$license]);
+    pss_ok('A fresh request restores valid choices after source recovery',
+        substr_count(software_portal_quotes(1),'value="accept"')===2);
     pss_refuse('Internal quote cannot be submitted from portal',fn()=>$submit($private,'accept'),
         'The terms or eligibility changed. Request a new quote.');
     query('UPDATE '.table('catalog_products').' SET terms=? WHERE id=?',['Changed terms',$products[1]]);
@@ -413,6 +427,10 @@ try{
     query('UPDATE '.table('software_subscriptions').' SET billing_access_hold=0,billing_access_hold_at=NULL,billing_closed_at=UTC_TIMESTAMP(6) WHERE invoice_id=?',[$invoice]);
     pss_refuse('An inconsistent active but closed subscription cannot be quoted',fn()=>$recurring('recurring-0001'),$error);
     query('UPDATE '.table('software_subscriptions').' SET billing_closed_at=NULL WHERE invoice_id=?',[$invoice]);
+    $sharedPolicy=$recurringPolicy;
+    $sharedPolicy['policy_hash']=software_plan_switch_portal_digest('annual-visible-001',catalog_quote($annual,1,1),
+        software_product_policy_current_snapshot(software_product_policy($annual)));
+    $visibleAnnual=software_plan_switch_owner_quote('annual-visible-001',1,$recurringLicense,$annual,1,1,$sharedPolicy,true);
     $monthly=$recurring('recurring-0001');
     $quotedHistory=$monthly->source['history_sha256'];
     pss_ok('Recurring quote retains only the history digest',preg_match('/^[a-f0-9]{64}$/D',$quotedHistory)===1
@@ -427,6 +445,14 @@ try{
     pss_refuse('Same login in another environment cannot inherit consent',$acceptMonthly,$staleSource);
     $setMerchant($merchant);
     query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000102',$invoice]);
+    $staleAnnual=software_portal_quotes(1);
+    pss_ok('Changed enrollment leaves the shared annual quote decline-only without disclosing merchant data',
+        str_contains($staleAnnual,$visibleAnnual->quoteHash())&&str_contains($staleAnnual,'ask billing for a new quote')
+        &&!str_contains($staleAnnual,'value="accept"')&&str_contains($staleAnnual,'value="decline"')
+        &&!str_contains($staleAnnual,'910000102')&&!str_contains($staleAnnual,$merchant));
+    pss_ok('A customer can decline after enrollment drift without changing the predecessor',
+        $submit($visibleAnnual,'decline')===2&&$store->load($visibleAnnual->id,1)->state()===PlanSwitch::DECLINED
+        &&one('SELECT gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$invoice])['gateway_subscription_id']==='910000102');
     pss_refuse('Different subscription cannot inherit an outstanding quote',$acceptMonthly,$staleSource);
     query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=? WHERE invoice_id=?',['910000101',$invoice]);
     pss_ok('Monthly-to-annual quote binds verified paid-through and price',

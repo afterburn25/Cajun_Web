@@ -289,6 +289,8 @@ function software_portal_quotes(int $clientId):string{
         $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
         $status=software_portal_held_changes($store,$clientId);
         $html='';
+        // Reuse a locked source only within this render. POST always resolves it again.
+        $sources=[];
         $cadence=['once'=>'one-time','month'=>'monthly','year'=>'annual'];
         $money=static fn(int $value):string=>'USD '.intdiv($value,100).'.'.str_pad((string)($value%100),2,'0',STR_PAD_LEFT);
         $rows=all('SELECT switch_id FROM '.table('software_plan_switches')
@@ -300,15 +302,29 @@ function software_portal_quotes(int $clientId):string{
             if(!$current)continue;
             [$offer,$policy]=$current;
             $from=$q->source;$to=$q->target;$terms=$q->policy;
+            $licenseId=$from['license_id'];
+            if(!array_key_exists($licenseId,$sources)){
+                try{
+                    $sources[$licenseId]=software_plan_switch_source($clientId,$licenseId);
+                }catch(PDOException $e){
+                    throw $e;
+                }catch(RuntimeException|InvalidArgumentException){
+                    // A change to the predecessor blocks acceptance, not an explicit decline.
+                    $sources[$licenseId]=null;
+                }
+            }
+            $eligible=$sources[$licenseId]===$from
+                &&software_dependencies_satisfied($clientId,$policy['dependency_skus']);
             $html.='<article class="card"><h3>'.esc($offer['title']).'</h3><p>Reference '.esc($q->id)
                 .' for license #'.$from['license_id'].' &middot; '.esc($from['sku']).' ('.$cadence[$from['cadence']].')'
                 .' &rarr; '.esc($to['sku']).' ('.$cadence[$to['cadence']].')</p>'
                 .'<p>Plan price '.esc($money($to['amount_cents'])).' &middot; Proration charge '.$money($terms['proration_charge_cents'])
                 .' &middot; Credit '.$money($terms['credit_cents']).'</p>'
-                .'<p>Decide before the proposed start time of '.esc($terms['effective_at']).'. '
-                .($from['perpetual']?'Your existing perpetual license stays in place.'
+                .(!$eligible?'<p class="notice warning">This quote no longer matches your license or eligibility. You can decline it or ask billing for a new quote.'
+                    :'<p>Decide before the proposed start time of '.esc($terms['effective_at']).'. '
+                    .($from['perpetual']?'Your existing perpetual license stays in place.'
                     :'Paid through '.esc($from['paid_through']).'. Overlap through '.esc($terms['overlap_until']).'. '
-                    .($terms['retain_source_access']?'Existing access retained.':'Existing access ends after overlap.')).'</p>'
+                    .($terms['retain_source_access']?'Existing access retained.':'Existing access ends after overlap.'))).'</p>'
                 .'<p>Installation limit '.(int)$policy['max_installations'].'.'
                 .($to['cadence']!=='once'?' Updates through the paid period.'
                     :($policy['update_months']>0?' Updates for '.$policy['update_months'].' months.':' No fixed update cutoff.'))
@@ -321,10 +337,10 @@ function software_portal_quotes(int $clientId):string{
                 .'<input type="hidden" name="revision" value="1">'
                 .'<input type="hidden" name="quote_hash" value="'.esc($q->quoteHash()).'">'
                 .'<fieldset><legend>Decision for '.esc($q->id).'</legend>'
-                .'<label><input type="radio" name="choice" value="accept" required> Accept quote</label>'
+                .($eligible?'<label><input type="radio" name="choice" value="accept" required> Accept quote</label>':'')
                 .'<label><input type="radio" name="choice" value="decline" required> Decline quote</label>'
                 .'<label><input type="checkbox" name="confirm" value="1" required> I reviewed the quote and terms above.</label>'
-                .'<button class="btn" type="submit">Record decision</button></fieldset></form></article>';
+                .'<button class="btn" type="submit">'.($eligible?'Record decision':'Decline quote').'</button></fieldset></form></article>';
         }
         return $status.($html===''?'':'<section><h2>Plan change quotes</h2>'.$html.'</section>');
     });
