@@ -557,6 +557,9 @@ COMMERCE_TREE = 'd94a2e187a55976d1057c3262a9f21402ade2fe3'
 COMMERCE_SEAL = 'tests/commerce_application_seal.json'
 COMMERCE_TEST = 'tests/commerce_application_test.py'
 COMMERCE_HEAD = '66a4f2b9bcb4b38149d55d25661107c94f2af935'
+REGISTRY_HEAD = 'eeed772bdc972ce2de9495a7b47b4872228dff63'
+REGISTRY_PR_MERGE = '4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9'
+EVENT_SEAL = 'tests/commerce_event_seal.json'
 REGISTRY_SEAL = 'tests/commerce_registry_seal.json'
 REGISTRY_PROOFS = {
     '.github/workflows/mail-copied-draft-native.yml': 'd9d69fc72d0841af04a39b10b477586632130a588371e245e0797f0a7e9a850e',
@@ -596,9 +599,31 @@ def commerce_identity(head, history, suite, env, event):
                 and pr['number'] == number and ref == f'refs/pull/{number}/merge'
                 and env.get('GITHUB_BASE_REF') == pr['base']['ref'] == 'main'
                 and env.get('GITHUB_HEAD_REF') == pr['head']['ref'] == SUCCESSOR
-                and pr['base']['sha'] == MERGED and pr['merge_commit_sha'] == ci
+                and pr['base']['sha'] == MERGED
                 and all(pr[side]['repo']['full_name'] == REPOSITORY for side in ('head', 'base')),
                 'Unexpected commerce PR payload')
+        # The synchronize webhook snapshot can precede creation of the new
+        # merge. Only the exact transition from the reviewed predecessor
+        # can carry its old merge ID or null. Never check out that value.
+        snapshot = pr['merge_commit_sha']
+        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, source},
+                'Invalid or superseded commerce merge')
+        if snapshot != ci or event.get('action') == 'synchronize':
+            require(env.get('GITHUB_REPOSITORY_ID') == '1416048207'
+                    and event['repository']['full_name'] == REPOSITORY
+                    and event['repository']['id'] == pr['base']['repo']['id']
+                    == pr['head']['repo']['id'] == 1416048207,
+                    'Unexpected commerce synchronize repository')
+            require(pr.get('state') == 'open' and pr.get('merged') is False,
+                    'Expected an open unmerged commerce PR')
+            require(number == 468 and event.get('action') == 'synchronize'
+                    and event.get('before') == REGISTRY_HEAD
+                    and event.get('after') == source and source != REGISTRY_HEAD
+                    and (snapshot is None or snapshot in (REGISTRY_PR_MERGE, ci))
+                    and env.get('GITHUB_REF_NAME') == '468/merge'
+                    and env.get('GITHUB_REF_TYPE') == 'branch'
+                    and env.get('GITHUB_ACTIONS') == 'true',
+                    'Unexpected commerce synchronize transition')
         if path == ACCOUNT:
             require(len(history) == 1 and source == head and ci != head, 'Account requires the exact PR head')
         else:
@@ -673,6 +698,16 @@ def commerce_checkout(root, suite):
             'Combined commerce source tree changed')
     source = commerce_identity(head, parents(root, head), suite, os.environ,
                                strict_json(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes()))
+    if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and head == source:
+        # Account checks out the sealed source. Validate the runner's merge
+        # object as well whenever full history includes the synthetic ref.
+        ci = os.environ['GITHUB_SHA']
+        kind = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch-check'],
+                                       input=(ci + '\n').encode(), cwd=root).decode().strip()
+        if kind != ci + ' missing':
+            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [MERGED, source]
+                    and sha(root, ci + '^{tree}') == sha(root, source + '^{tree}'),
+                    'Unexpected Account merge parents or tree')
     require(sha(root, source + '^{tree}') == sha(root, head + '^{tree}')
             and parents(root, MERGED) == [LANDED, COMMERCE_BASE]
             and sha(root, MERGED + '^{tree}') == COMMERCE_BASE_TREE
@@ -692,7 +727,8 @@ def commerce_checkout(root, suite):
         revision = history[0]
     require(revision == COMMERCE_BASE, 'Combined commerce baseline changed')
     validate_proof_step(root, COMMERCE_HEAD, COMMERCE_SOURCE, COMMERCE_SEAL, {'A\t' + COMMERCE_TEST})
-    validate_proof_step(root, source, COMMERCE_HEAD, REGISTRY_SEAL, {'M\t' + path for path in REGISTRY_PROOFS})
+    validate_proof_step(root, REGISTRY_HEAD, COMMERCE_HEAD, REGISTRY_SEAL, {'M\t' + path for path in REGISTRY_PROOFS})
+    validate_proof_step(root, source, REGISTRY_HEAD, EVENT_SEAL, {'M\t' + COMMERCE_TEST})
     for path, digest in REGISTRY_PROOFS.items():
         require(hashlib.sha256(proof.actual_ordinary(root, path)).hexdigest() == digest,
                 'Registry acceptance proof changed: ' + path)

@@ -34,6 +34,47 @@ class CombinedApplication(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(AssertionError):
                 r.verify_provider_inputs(anchor.__getitem__, changed.__getitem__)
 
+    def test_synchronize_transition(self):
+        candidate, ci = '3' * 40, '4' * 40
+        ref = 'refs/pull/468/merge'
+        paths = [(r.APPLICATION, 'composition', r.COMPOSITION), (r.APPLICATION, 'build', r.HELPERS),
+                 (r.CONSOLIDATION, 'portable', r.HELPERS), (r.CONSOLIDATION, 'checkout-current', r.BILLING)]
+        paths.extend((r.ACCOUNT, 'source', s) for s in r.ACCOUNT_SCRIPTS | r.INTEGRATION_SCRIPTS | {r.HELPERS})
+        for path, job, suite in paths:
+            head, history = (candidate, ['5' * 40]) if path == r.ACCOUNT else (ci, [r.MERGED, candidate])
+            env = dict(GITHUB_REF=ref, GITHUB_REF_NAME='468/merge', GITHUB_REF_TYPE='branch',
+                       GITHUB_ACTIONS='true', GITHUB_REPOSITORY_ID='1416048207', GITHUB_JOB=job, GITHUB_EVENT_NAME='pull_request',
+                       GITHUB_REPOSITORY=r.REPOSITORY, GITHUB_WORKFLOW_REF=f'{r.REPOSITORY}/{path}@{ref}',
+                       GITHUB_BASE_REF='main', GITHUB_HEAD_REF=r.SUCCESSOR, GITHUB_SHA=ci,
+                       GITHUB_WORKFLOW_SHA=ci, CWP_SOURCE_SHA='' if path == r.CONSOLIDATION else candidate)
+            for snapshot in (None, r.REGISTRY_PR_MERGE, ci):
+                repo = dict(full_name=r.REPOSITORY, id=1416048207)
+                pr = dict(number=468, merge_commit_sha=snapshot, state='open', merged=False,
+                          base=dict(ref='main', sha=r.MERGED, repo=repo),
+                          head=dict(ref=r.SUCCESSOR, sha=candidate, repo=repo))
+                event = dict(repository=repo, action='synchronize', before=r.REGISTRY_HEAD, after=candidate,
+                             number=468, pull_request=pr)
+                self.assertEqual(r.commerce_identity(head, history, suite, env, event), candidate)
+                for key in env:
+                    with self.assertRaises(AssertionError):
+                        r.commerce_identity(head, history, suite, {**env, key: 'other'}, event)
+                for invalid in (dict(pr, state='closed'), dict(pr, merged=True),
+                                dict(pr, head=dict(pr['head'], repo=dict(repo, id=1)))):
+                    with self.assertRaises(AssertionError):
+                        r.commerce_identity(head, history, suite, env, dict(event, pull_request=invalid))
+                for key in ('before', 'after', 'number') + (('action',) if snapshot != ci else ()):
+                    with self.assertRaises(AssertionError):
+                        r.commerce_identity(head, history, suite, env, {**event, key: 'other'})
+                for bad in (candidate, r.MERGED, '6' * 40, ''):
+                    with self.assertRaises(AssertionError):
+                        r.commerce_identity(head, history, suite, env,
+                                            dict(event, pull_request=dict(pr, merge_commit_sha=bad)))
+                with self.assertRaises(AssertionError):
+                    r.commerce_identity(head, [candidate, r.MERGED], suite, env, event)
+                with self.assertRaises(AssertionError):
+                    r.commerce_identity(head, history, suite, dict(env, GITHUB_SHA=r.REGISTRY_PR_MERGE,
+                                        GITHUB_WORKFLOW_SHA=r.REGISTRY_PR_MERGE), event)
+
     def test_exact_identity(self):
         candidate, merge = '1' * 40, '2' * 40
         paths = [(r.APPLICATION, 'composition', r.COMPOSITION), (r.APPLICATION, 'build', r.HELPERS),
