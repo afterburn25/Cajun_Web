@@ -49,7 +49,7 @@ jobs:
       - name: Verify immutable source and build customer ZIPs
         run: |
           set -euo pipefail
-          test "$(git rev-parse 'HEAD^{tree}')" = '5946aa9c382694c27f84d3bed89cbae952c0cb74'
+          test "$(git rev-parse 'HEAD^{tree}')" = '171040b523384b9286686296c2661cff8a54f771'
           python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
           mkdir -p qa
           git rev-parse HEAD > qa/commit.txt
