@@ -1,6 +1,6 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2026-12-29T09:54:11 UTC. [Main 005780d5](https://github.com/afterburn25/Cajun_Web/commit/005780d5171986a0408d68a897e149349a9ad2f2) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2026-12-29T10:07:52 UTC. [Main 005780d5](https://github.com/afterburn25/Cajun_Web/commit/005780d5171986a0408d68a897e149349a9ad2f2) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
 
 ## Closed checkpoint
 
@@ -11,7 +11,7 @@ Evidence checked 2026-12-29T09:54:11 UTC. [Main 005780d5](https://github.com/aft
 | Scope | Implemented | Tested | Integrated | Verified on main | Released | Externally accepted |
 |---|---|---|---|---|---|---|
 | #467 wizard access and source binding | Yes | PR passed | 005780d5 | Tree confirmed, hosted checks tracked below | No | No |
-| Beta.2 packages | Build and private draft workflow | Local test-key rehearsal and PR upgrades | Base in main | RC payload verified, full hosted checks pending | No | No |
+| Beta.2 packages | Build and private draft workflow | Local test-key rehearsal and PR upgrades | Base in main | RC and upgrade matrix verified, full acceptance pending | No | No |
 | #399 and #403 licensing | Partial, including six generic offers and manual grants | Installed and loopback checks | Partial, held successor 7dde553e | Open | No full set | No |
 | Automatic plan changes and settlement | Quote, consent, held invoice and observation only | Isolated checkout and recovery | Held | No | No | No |
 | #2 and #95–97 hosting and assignments | Partial | Controlled transports and browser | Partial | Open | No full set | No |
@@ -41,9 +41,18 @@ Local unsigned packages passed ZIP integrity and all member hashes. The upload m
 - CajunWebPro-1.28.0-beta.2-FULL-PROJECT.zip `22ce4aef5ff81237cdd5daee4a5da5189c71cc60a5bea880362f06d5e12d9280`
 - CajunWebPro-1.28.0-beta.2-UPDATE.zip `e195a29affafa1f2576ad3d0dc840e1c55d2113231e5711809b75ebd268bd9ab`
 
+## Verified results and failures
+
+- [Catalog evidence](catalog-lifecycle-66a4f2b9.json) on the sealed upload. With disposable MariaDB, the owner saved a new monthly SKU, published, retired and explicitly republished it via Chromium. All four saves returned 303. One policy and four revisions remained. The listing and offer predicates were false, true, false and true, respectively. Other catalog rows and the ten retained subscription, invoice, licensing and plan tables matched their initial snapshots. This was an unmapped catalog item. Its eligibility does not prove a universal installer or authorize billing. A catalog save always creates revision and audit history, which [#403](https://github.com/afterburn25/Cajun_Web/issues/403) requires retaining. No product was hard deleted.
+
+- [Main upgrade matrix](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071968) passed all 15 jobs. All 15 downloaded artifacts reproduced the same UPDATE bytes and 74 guard checks. The three supported baselines yielded 36 scopes across PHP 8.2 and 8.4, MySQL and MariaDB, plus Apache rewrite and direct entry. The results carry 1,203 checks. See [artifact and scope evidence](upgrade-005780d5.json).
+- [Earlier commerce evidence](https://github.com/afterburn25/Cajun_Web/actions/runs/52492658716) matched 672 checks on both engines. [Successor commerce and hosting](https://github.com/afterburn25/Cajun_Web/actions/runs/52494118177) passed with artifacts 18134031627 and 18134562409. Each included 675 commerce checks, 473 plan preparation checks, 52 storage checks, 69 hosting assertions and 117 renderer checks. The product history check exercised 101 licenses and 251 releases. The upload hash is identical to the sealed upload. No live services were contacted.
+- [Sealed hosting checks](https://github.com/afterburn25/Cajun_Web/actions/runs/52494931269) passed on MySQL 8.4.13 and MariaDB 10.11.19. Artifacts 18133439280 and 18134118368 each contained 943 checks across nine reports plus installed browser observations. Three offers remained drafts with no invoices. Provider operations are still unaccepted.
+- [Sealed candidate upgrades](https://github.com/afterburn25/Cajun_Web/actions/runs/52495590935) have an infrastructure blocker. [Apache from 1.26.1](https://github.com/afterburn25/Cajun_Web/actions/runs/52495590935/job/162404324844) stopped before installation. Artifact 18134026624 recorded cloud-init return code 2 with 16 warnings outside the approved profiles. Keep the guard and the failed evidence. A clean isolated runner must pass the full matrix on the proposed merge before qualification.
+
 ## Integration queue
 
-The [reconciliation inventory](reconciliation.csv) compares 142 open PR heads and 825 branch heads at the merge checkpoint with main and the cumulative held source 7dde553e. The comparison uses commit ancestry and Git three-way tree results. A distinct result needs content review. A conflict requires reconciliation. A same-tree result adds no file changes. Neither implies merge approval. Do not merge workflow-only validation branches.
+The [switch series comparison](switch-series.csv) covers 89 PR path changes over 19 files from #444 through #462. No original named PHP function is missing on 66a4f2b9. Semantic review remains required for the modified lines. The [reconciliation inventory](reconciliation.csv) compares 142 open PR heads and 825 branch heads at the merge checkpoint with main and the cumulative held source 7dde553e. The comparison uses commit ancestry and Git three-way tree results. A distinct result needs content review. A conflict requires reconciliation. A same-tree result adds no file changes. Neither implies merge approval. Do not merge workflow-only validation branches.
 
 26 PR heads are already ancestors of main. 115 produce conflicts. The one distinct clean PR, draft #400, targets the older 1.27.0 diagnostic. Its pinned 1.26.1 source and SHA-256 are covered by release_127_upgrade_acceptance.py, release_127_apache_upgrade_acceptance.py and release_127_upgrade_guards.py. The 1.28.0-beta.2 prerelease version is outside that legacy diagnostic’s numeric-only version contract.
 
@@ -62,7 +71,7 @@ Recovery e7def1c7 changes only two fixture arguments to staff_owner. The current
 
 ## Main acceptance
 
-6 in_progress, 1 queued, 38 success.
+4 in_progress, 41 success.
 
 | Workflow | Run | Result |
 |---|---|---|
@@ -76,7 +85,7 @@ Recovery e7def1c7 changes only two fixture arguments to staff_owner. The current
 | Mail copied-draft current-source native acceptance | [52490072201](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072201) | success |
 | Mail draft storage checks | [52490071913](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071913) | success |
 | Mail flags current-source native acceptance | [52490072110](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072110) | success |
-| Mail folder current-source native acceptance | [52490071994](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071994) | in_progress |
+| Mail folder current-source native acceptance | [52490071994](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071994) | success |
 | Native Directory listing change controls | [52490071904](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071904) | success |
 | Native Force SSL change controls | [52490072101](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072101) | success |
 | Native assigned-package Force SSL checks | [52490071896](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071896) | success |
@@ -96,12 +105,12 @@ Recovery e7def1c7 changes only two fixture arguments to staff_owner. The current
 | Native mailbox creation checks | [52490072198](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072198) | success |
 | Native paid domain renewal dispatch checks | [52490071869](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071869) | success |
 | Native registered domain checks | [52490072035](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072035) | success |
-| Native registration period checks | [52490072190](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072190) | in_progress |
+| Native registration period checks | [52490072190](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072190) | success |
 | Native service observation history checks | [52490072616](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072616) | success |
 | Portfolio catalog checks | [52490072745](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072745) | success |
 | Project progress foundation checks | [52490071855](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071855) | success |
 | Provider contract checks | [52490071954](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071954) | success |
-| Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance | [52490071968](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071968) | queued |
+| Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance | [52490071968](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071968) | success |
 | RC exact-source test package (no live operations) | [52490072046](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072046) | success |
 | Repository checks | [52490072621](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072621) | success |
 | Review request checks | [52490071885](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071885) | success |

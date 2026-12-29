@@ -1,0 +1,422 @@
+[
+  {
+    "id": 18134765559,
+    "digest": "sha256:1a338ef22c06d7d877d1e083aa6a0bd3836feed7d815c405c222e166e83d1add",
+    "baseline": "1.26.1",
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "name": "release-1.26.1-to-128-beta2-8.2-mysql-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18134556342,
+    "digest": "sha256:640dda624db7530c38fbd072728623552c266edab7a610505f525fc86cb0bc02",
+    "baseline": "1.27.0",
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "name": "release-1.27.0-to-128-beta2-8.2-mysql-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18134140722,
+    "digest": "sha256:1e5975ef7caca47f9ffd839edc17a167f17539221ec1619a4e5579b575ff2f78",
+    "baseline": "1.28.0-beta.1",
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 78,
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.2-mysql-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18133722145,
+    "digest": "sha256:75921315b4c409a7fae6acfdb0a8a02ad8756ccd5f6368635e35ea32c29e2d94",
+    "baseline": "1.28.0-beta.1",
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 78,
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.4-mysql-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18133048086,
+    "digest": "sha256:fe1ad9a376beaff845a4df6e5e36504aa5ca71145b63a6510c8024b882b74dd2",
+    "baseline": "1.27.0",
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "name": "release-1.27.0-to-128-beta2-8.2-mariadb-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18132984776,
+    "digest": "sha256:fcdc441b6c370d34669ce1c622535a2c6edb3b1eebf3cc6f0d2e07e5f8ed5209",
+    "baseline": "1.27.0",
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "name": "release-1.27.0-to-128-beta2-8.4-mysql-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18132907067,
+    "digest": "sha256:a58df0336ac0f6362df7d08e8eab29f2c0540140c4ead8126de23bd02939eca5",
+    "baseline": "1.28.0-beta.1",
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 78,
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.2-mariadb-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18132614616,
+    "digest": "sha256:8dc36b51cf386f89f05bb8111e8d9e9283e850980312fe820a06064f08852063",
+    "baseline": "1.26.1",
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "name": "release-1.26.1-to-128-beta2-8.4-mariadb-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18132356526,
+    "digest": "sha256:2f4b72d41ebf3c0bffa91b045e4069b5f165e3c932fb536b6715890b9c563df0",
+    "baseline": "1.27.0",
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 105,
+    "scopes": [
+      {
+        "scope": "root-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "03590db8d66b73653279d93e5e6ee460b5411709929de8a0e70846f88084d43f"
+      },
+      {
+        "scope": "subfolder-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "5a138ec940a4c927dad090e7fccdc3c0147c66a5e63967b932cd9be21885c430"
+      },
+      {
+        "scope": "root-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "3d9364c99c75cc4d27a304bae05635ee4a8c3aa958e2a95181e3d25a4d6c67a2"
+      },
+      {
+        "scope": "subfolder-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "5314b88315f4ba76dd7d8d994e851f84c532c9c559043d04dce2a1ecad3c3a2d"
+      }
+    ],
+    "name": "release-1.27.0-to-128-beta2-apache-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18132216460,
+    "digest": "sha256:0dd2474016b11acd6f204eb29dd028025681e719c9406837133f3a6c3ef57343",
+    "baseline": "1.28.0-beta.1",
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 105,
+    "scopes": [
+      {
+        "scope": "root-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "84c97e42a072b0356dd12c48fbbacf56d6efda7fad3e4faceaac34377f7c415f"
+      },
+      {
+        "scope": "subfolder-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "3879ecdaf416e9632be0d0d0e69d1add280d1b7405df4924584d0e927b589c76"
+      },
+      {
+        "scope": "root-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "b46e092725437d692f7d9c5dc5334657ff984dbee89e93531a1bbcaa5c3fac68"
+      },
+      {
+        "scope": "subfolder-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "838b023e21203d3adaa5983db120d0262e749b67fba664ea8ffaf829f4bd1210"
+      }
+    ],
+    "name": "release-1.28.0-beta.1-to-128-beta2-apache-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18132071059,
+    "digest": "sha256:fc63c8bed53500e0217a72f985aa05bed7472476a4ef63cbbd5612421e397358",
+    "baseline": "1.26.1",
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "name": "release-1.26.1-to-128-beta2-8.2-mariadb-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18131824620,
+    "digest": "sha256:13dd60e4eb6ba397d8ea52c99dbf1721ded341615c26a22de019089457fe5635",
+    "baseline": "1.26.1",
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "name": "release-1.26.1-to-128-beta2-8.4-mysql-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18131702899,
+    "digest": "sha256:143eac2c986f81f98860bffc825278aed6e452cf0f87cd0d19c27ff8c96c0a40",
+    "baseline": "1.26.1",
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 105,
+    "scopes": [
+      {
+        "scope": "root-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "7ad3f071b560f4473f669134f1c909fa9e2cbe994f2f20200599ddcc2f30e8ad"
+      },
+      {
+        "scope": "subfolder-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "facd2f254f942339251c17e3d39dd4816d25479b2de4f0082dacb9c5158713d4"
+      },
+      {
+        "scope": "root-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "45254e99f52dc450c874d97efea9e7da9606288bb243445c1bf2cd18f52404d1"
+      },
+      {
+        "scope": "subfolder-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "288ed00822d7fb054ee8ee9d6ba1cd0621515b7bdf998d13a8967f7056aad2eb"
+      }
+    ],
+    "name": "release-1.26.1-to-128-beta2-apache-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18131676880,
+    "digest": "sha256:cfa874da9089d06ae8f4f8d5c1f9b8f9296bee7bb60be3f5cb550d94499a7dfa",
+    "baseline": "1.27.0",
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 72,
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "name": "release-1.27.0-to-128-beta2-8.4-mariadb-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  },
+  {
+    "id": 18131423881,
+    "digest": "sha256:0b3f66167a2936f67b932c9234a07f4724929e78ff1fc730efd6f408f56d0710",
+    "baseline": "1.28.0-beta.1",
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+    "tree": "a54805ec2ccc404f3e3f2534422804f0a56253ed",
+    "checks": 78,
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.4-mariadb-005780d5171986a0408d68a897e149349a9ad2f2-52490071968-attempt-1"
+  }
+]
