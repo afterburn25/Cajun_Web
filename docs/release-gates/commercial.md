@@ -1,6 +1,6 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2026-12-29T15:21:20 UTC. [Main 005780d5](https://github.com/afterburn25/Cajun_Web/commit/005780d5171986a0408d68a897e149349a9ad2f2) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2026-12-29T16:23:26 UTC. [Main 005780d5](https://github.com/afterburn25/Cajun_Web/commit/005780d5171986a0408d68a897e149349a9ad2f2) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
 
 ## Closed checkpoint
 
@@ -87,6 +87,7 @@ Local source proof and ZIP integrity passed on b1acf1d0. FULL-PROJECT (8,353 fil
 The full local proof passed on 112a6335. Integrity verified for FULL-PROJECT (8,354 files, SHA256 9d0f04be48a6267d552ec19f10d11817f87ad60b239e7a65bfc118ce51cf64c1), COMPLETE-UPLOAD (3,146 files, SHA256 22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0) and UPDATE (3,133 files, SHA256 129a753e567f903d573bc131a0f0de62cf59582f8001776f94e98a22622899f8). The first two match the branch archives. UPDATE differs only in its source commit.
 [Current PR #468](https://github.com/afterburn25/Cajun_Web/pull/468) is at [0791b0d1](https://github.com/afterburn25/Cajun_Web/commit/0791b0d15fec79f1f679db0038fa7c0915080794). Test merge b3a404302726396b7e1cdf111a5996d596c39ed0 has parents 005780d5 and 0791b0d1 with tree 02482a56b80c3e01aa1227a3109301e9933b6cad. [Previous Account](https://github.com/afterburn25/Cajun_Web/actions/runs/52532438537) artifact 18152747505 confirmed administrator policy success then a missing tokenizer extension under minimal PHP on Ubuntu. Both reviewers verified that the correction retains every original assertion and leaves the workflow intact. Local Account preflight, 204 workflow controls, 19 proof tests and both sets of 35 health checks passed. The [previous hosted installation](verified-pr-112a6335.json) verified all 3,146 upload files, 561 HTTP checks and 28 screenshot hashes. [Current Account](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198515) is required for Linux verification.
 Local source envelope and package integrity passed on b3a40430. FULL-PROJECT (8,355 files) SHA256 88ae793f366aa244bf40e49f0abfbfe975b3dd14b59ddcc371264e0f64621cc4. COMPLETE-UPLOAD (3,146 files) SHA256 22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0. UPDATE (3,133 files) SHA256 62346c582b868ce9757b9223dced4e282c5c0139c32cf586185d3fc373391a5c. The first two match branch bytes. UPDATE differs only in source_commit.
+[Upgrade acceptance](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198458) passed [15 jobs and 1,203 checks](upgrade-0791b0d1.json) on 0791b0d1. Each downloaded UPDATE matched SHA256 eaea2fbdc0d82af14a2abfd655f5c94a77c312e92790c90c6c2ba77f1195ccf3. [Mail and cloud reports](verified-cloud-b3a40430.json) verify 19 sets of 432 registry assertions and four sets of 15 focused checks. [Hosted installation and commerce](verified-pr-b3a40430.json) includes 561 HTTP checks, 28 screenshot digests and a [test upload](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198772) matching all 3,146 local files plus the test notice. [Application](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198427) inputs and 21-file build partition verified on b3a40430.
 [Main Account](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072006) passed. [Downloaded evidence](verified-account-005780d5.json) includes 47 account and 95 notification checks on each combination and 54 browser checks in each PHP 8.4 job. [Main diagnostic collection](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072590) had 90 units passing, 46 skipped and no failed assertions over 6,860 checks. These diagnostics confer no release approval.
 [Main Application](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072001) bootstrap, 25,601 inputs and build partition verified. All 1,053 source composition checks passed in the downloaded report. The 143-file Apache and five-file recovery partitions passed integrity checks. [Final verification](verified-application-005780d5.json) passed on 005780d5. All nine artifacts were digest checked. The final archive matched 885 partition entries and 236 reports, with 4,716 HTTP checks and 11 clean diagnostics files. The #467 resulting-main checkpoint is closed. The initial checkout cancellation remains recorded beside the separate passing matrix.
 [Main checkout push](https://github.com/afterburn25/Cajun_Web/actions/runs/52490071949) passed three matrix jobs. PHP 8.4 on MariaDB hit the 65-minute job timeout after checkout took 48m39s. Its payment and browser steps were skipped. [Explicit main checkout](https://github.com/afterburn25/Cajun_Web/actions/runs/52503524893) is separate evidence on the same SHA using the required first attempt. The original cancellation remains recorded. [Downloaded dispatch evidence](verified-checkout-005780d5.json) confirms all four PHP 8.2 and 8.4 by MySQL 8.4 and MariaDB 10.11 combinations passed with byte-identical local uploads. Each completed 85 native checkout checks, 44 payment checks, 565 installed browser entries and 40 capture files. No live gateway or provider calls. Automated checkout checkpoint closed on 005780d5.
@@ -102,24 +103,24 @@ Local source envelope and package integrity passed on b3a40430. FULL-PROJECT (8,
 | Application acceptance | [52543198427](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198427) | in_progress |
 | Backup/restore contract checks | [52543197566](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197566) | success |
 | Client authority checks | [52543198910](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198910) | success |
-| Combined application and backup consolidation | [52543197846](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197846) | queued |
+| Combined application and backup consolidation | [52543197846](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197846) | in_progress |
 | Customer account and notification current-source acceptance | [52543198515](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198515) | in_progress |
 | Hosting operation storage checks | [52543198734](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198734) | success |
 | Hosting record storage checks | [52543197775](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197775) | success |
-| Mail copied-draft current-source native acceptance | [52543197670](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197670) | queued |
+| Mail copied-draft current-source native acceptance | [52543197670](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197670) | success |
 | Mail draft storage checks | [52543198572](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198572) | success |
-| Mail flags current-source native acceptance | [52543198359](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198359) | queued |
-| Mail folder current-source native acceptance | [52543198380](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198380) | queued |
+| Mail flags current-source native acceptance | [52543198359](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198359) | success |
+| Mail folder current-source native acceptance | [52543198380](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198380) | success |
 | Mail notice storage checks | [52543198600](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198600) | success |
 | Mail submission storage checks | [52543198655](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198655) | success |
-| Native Directory listing change controls | [52543198732](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198732) | in_progress |
-| Native Force SSL change controls | [52543198411](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198411) | in_progress |
-| Native StackCP access observations | [52543198596](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198596) | in_progress |
+| Native Directory listing change controls | [52543198732](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198732) | success |
+| Native Force SSL change controls | [52543198411](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198411) | success |
+| Native StackCP access observations | [52543198596](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198596) | success |
 | Native StackCP setup prerequisites | [52543198103](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198103) | success |
 | Native assigned-package Force SSL checks | [52543197748](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197748) | success |
 | Native assigned-package PHP version checks | [52543198563](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198563) | success |
 | Native assigned-package WordPress installation checks | [52543198751](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198751) | success |
-| Native assigned-package directory listing checks | [52543198434](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198434) | in_progress |
+| Native assigned-package directory listing checks | [52543198434](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198434) | success |
 | Native assigned-package document roots checks | [52543197860](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197860) | success |
 | Native cloud assignment authority | [52543197848](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197848) | success |
 | Native cloud provider discovery | [52543197550](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197550) | success |
@@ -134,16 +135,16 @@ Local source envelope and package integrity passed on b3a40430. FULL-PROJECT (8,
 | Native paid domain renewal dispatch checks | [52543197894](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197894) | success |
 | Native private registration drafts | [52543198402](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198402) | success |
 | Native recurring agreement and period invoice checks | [52543197732](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197732) | success |
-| Native registered domain checks | [52543198740](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198740) | queued |
+| Native registered domain checks | [52543198740](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198740) | success |
 | Native registration period checks | [52543198461](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198461) | success |
 | Native service observation history checks | [52543197504](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197504) | success |
 | Native software domain cooldown checks | [52543197812](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197812) | success |
 | Private staging release | [52543197606](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197606) | success |
-| Project progress foundation checks | [52543198414](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198414) | queued |
-| Provider inventory checks | [52543198462](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198462) | in_progress |
+| Project progress foundation checks | [52543198414](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198414) | success |
+| Provider inventory checks | [52543198462](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198462) | success |
 | Provider operation ledger checks | [52543197432](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197432) | success |
 | Provider settings storage checks | [52543197844](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197844) | success |
-| Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance | [52543198458](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198458) | queued |
+| Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance | [52543198458](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198458) | success |
 | RC exact-source test package (no live operations) | [52543198772](https://github.com/afterburn25/Cajun_Web/actions/runs/52543198772) | success |
 | Repository checks | [52543197637](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197637) | success |
 | Revision-history model checks | [52543197501](https://github.com/afterburn25/Cajun_Web/actions/runs/52543197501) | success |

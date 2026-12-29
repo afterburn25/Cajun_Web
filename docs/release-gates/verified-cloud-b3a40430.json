@@ -1,0 +1,232 @@
+{
+  "source": "0791b0d15fec79f1f679db0038fa7c0915080794",
+  "scope": "Hosted workflows and archive integrity only. No live provider acceptance.",
+  "runs": [
+    {
+      "workflow": "Mail copied-draft current-source native acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52543197670",
+      "jobs": [
+        162566042230,
+        162566397692,
+        162566397714,
+        162566397775,
+        162566397848,
+        162595714805
+      ],
+      "artifacts": [
+        {
+          "id": 18157565487,
+          "digest": "sha256:09e9a9833ae14c95507d570b0bfbc466b0096f9a53c50c33c913116b44b63374",
+          "name": "mail-copied-draft-8.4-mysql-0791b0d15fec79f1f679db0038fa7c0915080794-52543197670-attempt-1",
+          "files": 44,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18157352828,
+          "digest": "sha256:e786262e3c01be97578167fdbfafd5f2f4a482085c33e095daccef389e3f2620",
+          "name": "mail-copied-draft-8.2-mysql-0791b0d15fec79f1f679db0038fa7c0915080794-52543197670-attempt-1",
+          "files": 44,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18157198402,
+          "digest": "sha256:010cac0d61216662b922c1ec1b3af3c09a64dffda004afb3faa76b8a77d820d0",
+          "name": "mail-copied-draft-8.2-mariadb-0791b0d15fec79f1f679db0038fa7c0915080794-52543197670-attempt-1",
+          "files": 44,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18156182564,
+          "digest": "sha256:d18fa9ad2110eddf2c9eaa9c6b583a95f8496ae029d376e3a5a20bbbacc66400",
+          "name": "mail-copied-draft-8.4-mariadb-0791b0d15fec79f1f679db0038fa7c0915080794-52543197670-attempt-1",
+          "files": 44,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18153658487,
+          "digest": "sha256:84367f826021099d5a744cfdc6891120b0eb1027bf2d238dae642d51b313922d",
+          "name": "mail-copied-draft-source-0791b0d15fec79f1f679db0038fa7c0915080794-52543197670-attempt-1",
+          "files": 7
+        }
+      ]
+    },
+    {
+      "workflow": "Mail flags current-source native acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52543198359",
+      "jobs": [
+        162566048202,
+        162582674137,
+        162582674154,
+        162582674201,
+        162582674229,
+        162597677471
+      ],
+      "artifacts": [
+        {
+          "id": 18158405842,
+          "digest": "sha256:03d3a42f5e9f94c128533e87d0124f7f621e5010b06c928efdb5e49fe5cda65d",
+          "name": "mail-flags-8.2-mysql-0791b0d15fec79f1f679db0038fa7c0915080794-52543198359-attempt-1",
+          "files": 14
+        },
+        {
+          "id": 18158251441,
+          "digest": "sha256:70c3d1b20896ccf3e28594b8771b059a657b26e51e7815a322f6cf1056ca2634",
+          "name": "mail-flags-8.4-mysql-0791b0d15fec79f1f679db0038fa7c0915080794-52543198359-attempt-1",
+          "files": 14
+        },
+        {
+          "id": 18157225538,
+          "digest": "sha256:2537a0bd930a136043b2ccd680334c2a9e4f4c9899d1e126689bf9e2c76e27a2",
+          "name": "mail-flags-8.4-mariadb-0791b0d15fec79f1f679db0038fa7c0915080794-52543198359-attempt-1",
+          "files": 12
+        },
+        {
+          "id": 18157014423,
+          "digest": "sha256:2be3ba9c72b48fac031cd090e74ffdffa1f08b6b004d5b09a8f7e7838165555a",
+          "name": "mail-flags-8.2-mariadb-0791b0d15fec79f1f679db0038fa7c0915080794-52543198359-attempt-1",
+          "files": 12
+        },
+        {
+          "id": 18155084477,
+          "digest": "sha256:a73acfea23e4bab91739e5a6fc82be4e460c08b7d791e902bc6eeec75c47502f",
+          "name": "mail-flags-source-0791b0d15fec79f1f679db0038fa7c0915080794-52543198359-attempt-1",
+          "files": 12,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        }
+      ]
+    },
+    {
+      "workflow": "Mail folder current-source native acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52543198380",
+      "jobs": [
+        162566046606,
+        162568566244,
+        162568566315,
+        162568566417,
+        162568566628,
+        162596894688
+      ],
+      "artifacts": [
+        {
+          "id": 18157966672,
+          "digest": "sha256:43f7b0883790e646b845dfcd866b221949ed4b186df9090f75f53ebb34132da9",
+          "name": "mail-folder-8.4-mariadb-0791b0d15fec79f1f679db0038fa7c0915080794-52543198380-attempt-1",
+          "files": 53,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18157790933,
+          "digest": "sha256:26933b469090681d2ddb6daa040f5653dbac4e0114b6d69e072ae0efcd5db5de",
+          "name": "mail-folder-8.2-mysql-0791b0d15fec79f1f679db0038fa7c0915080794-52543198380-attempt-1",
+          "files": 55,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18156942973,
+          "digest": "sha256:3cf724e8928a39eedc513dc7c0bac58ed90d5b037ff68f93778db5cf339eb292",
+          "name": "mail-folder-8.4-mysql-0791b0d15fec79f1f679db0038fa7c0915080794-52543198380-attempt-1",
+          "files": 55,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18156173336,
+          "digest": "sha256:eb9ea3faaf328c5911a8ef2aa46944d877edb6e42793601e0bca15f4bf6cdd40",
+          "name": "mail-folder-8.2-mariadb-0791b0d15fec79f1f679db0038fa7c0915080794-52543198380-attempt-1",
+          "files": 53,
+          "reports": {
+            "portable-noini-schema-registry.json": 432,
+            "portable-normal-schema-registry.json": 432
+          }
+        },
+        {
+          "id": 18154342393,
+          "digest": "sha256:7a4e6c2243c20d3c005a45427920040fca240499d3e40ac0f29cc9b19424e90c",
+          "name": "mail-folder-source-0791b0d15fec79f1f679db0038fa7c0915080794-52543198380-attempt-1",
+          "files": 9,
+          "reports": {
+            "database-schema-registry.json": 432
+          }
+        }
+      ]
+    },
+    {
+      "workflow": "Native cloud assignment authority",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52543197848",
+      "jobs": [
+        162566042628,
+        162566043038,
+        162566043123,
+        162566043222,
+        162566043267
+      ],
+      "artifacts": [
+        {
+          "id": 18156960226,
+          "digest": "sha256:ef7b5a53752b468eedf7d633bbfa0a185615fcc609de947f7355cb53f36e52c0",
+          "name": "cloud-assignment-8.2-mariadb-10.11-b3a404302726396b7e1cdf111a5996d596c39ed0",
+          "files": 13,
+          "reports": {
+            "cloud-assignment-focused-view.json": 15
+          }
+        },
+        {
+          "id": 18156950346,
+          "digest": "sha256:8e67f5ad2a027d7e32c0d441ec6c30b8818a2d6deb2e690412570bb665ccfe40",
+          "name": "cloud-assignment-8.2-mysql-8.4-b3a404302726396b7e1cdf111a5996d596c39ed0",
+          "files": 13,
+          "reports": {
+            "cloud-assignment-focused-view.json": 15
+          }
+        },
+        {
+          "id": 18156715466,
+          "digest": "sha256:406deee67d8f47347891251f973225587637f64cf69fbb7d6fe64864a575623b",
+          "name": "cloud-assignment-distro-php83-b3a404302726396b7e1cdf111a5996d596c39ed0",
+          "files": 8
+        },
+        {
+          "id": 18153773267,
+          "digest": "sha256:8a6703b80dd6e1c9348d988204208972af3dfd9214ce16ffa56d4e2b297ed139",
+          "name": "cloud-assignment-8.4-mariadb-10.11-b3a404302726396b7e1cdf111a5996d596c39ed0",
+          "files": 13,
+          "reports": {
+            "cloud-assignment-focused-view.json": 15
+          }
+        },
+        {
+          "id": 18153569055,
+          "digest": "sha256:51d557b2a1d2781b0bb76915de2fdaf417a9fa1046b96d27702834b99bb421c8",
+          "name": "cloud-assignment-8.4-mysql-8.4-b3a404302726396b7e1cdf111a5996d596c39ed0",
+          "files": 13,
+          "reports": {
+            "cloud-assignment-focused-view.json": 15
+          }
+        }
+      ]
+    }
+  ]
+}
