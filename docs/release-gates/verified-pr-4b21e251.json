@@ -1,0 +1,132 @@
+{
+  "source": "eeed772bdc972ce2de9495a7b47b4872228dff63",
+  "scope": "Hosted workflows and archive integrity only. No live provider acceptance.",
+  "runs": [
+    {
+      "workflow": "Software commerce fast native database checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499360378",
+      "jobs": [
+        162417002136
+      ],
+      "artifacts": [
+        {
+          "id": 18135607937,
+          "digest": "sha256:d08a9af9a8775bddea16063024c337cf4f2f49cead1da9066e546da954d6f3e0",
+          "name": "software-commerce-native-52499360378",
+          "files": 24,
+          "passed": 224
+        }
+      ]
+    },
+    {
+      "workflow": "Software webhook contract",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499360208",
+      "jobs": [
+        162417002230
+      ],
+      "artifacts": []
+    },
+    {
+      "workflow": "RC exact-source test package (no live operations)",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499360117",
+      "jobs": [
+        162417009654
+      ],
+      "artifacts": [
+        {
+          "id": 18135912651,
+          "digest": "sha256:4185a4872a2d200c1926b3b0bdd388c2a8cdfbd675d96346d44276967d6fd68c",
+          "name": "CajunWebPro-1.28.0-beta.2-RC-TEST-COMPLETE-UPLOAD-4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9",
+          "files": 3147
+        }
+      ]
+    },
+    {
+      "workflow": "Software onboarding native checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499360086",
+      "jobs": [
+        162417008517
+      ],
+      "artifacts": [
+        {
+          "id": 18135814527,
+          "digest": "sha256:42f7c1f4f4d58e2b7b07eb97d3d1086adf6123e603fcc7ecd57b717032e7c762",
+          "name": "software-onboarding-native-52499360086-1",
+          "files": 6
+        }
+      ]
+    },
+    {
+      "workflow": "Software focused installed acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499359821",
+      "jobs": [
+        162417000529
+      ],
+      "artifacts": [
+        {
+          "id": 18134549175,
+          "digest": "sha256:4525477e376171265887cf023109d3b86ee80465e71c1722a9807bb63df74439",
+          "name": "software-focused-acceptance-52499359821-1",
+          "files": 42
+        }
+      ]
+    },
+    {
+      "workflow": "20i inventory reader checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499359725",
+      "jobs": [
+        162417005459,
+        162417006184
+      ],
+      "artifacts": [
+        {
+          "id": 18136660317,
+          "digest": "sha256:c0a606777008f7bffb68156358045f1ddff582978127036c65e3987b6270b2fb",
+          "name": "twentyi-reader-8.4-4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9",
+          "files": 10,
+          "passed": 782
+        },
+        {
+          "id": 18135574152,
+          "digest": "sha256:4e5eab863488599400b32a40a76762f76db888b942007c60f4d911114f108ad6",
+          "name": "twentyi-reader-8.2-4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9",
+          "files": 10,
+          "passed": 782
+        }
+      ]
+    },
+    {
+      "workflow": "Hosting record storage checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52499359755",
+      "jobs": [
+        162417007405,
+        162417008081
+      ],
+      "artifacts": [
+        {
+          "id": 18136545375,
+          "digest": "sha256:60decdbfa8e565d896d8139c1f44ffb71f7570552e835809d3228c304c2fb911",
+          "name": "hosting-records-8.2-4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9",
+          "files": 1,
+          "passed": 112
+        },
+        {
+          "id": 18134714275,
+          "digest": "sha256:4cd87bb711eec5df5b7fd603e67f5dd71575f9d6196d7dbe818a18b48aee6e1f",
+          "name": "hosting-records-8.4-4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9",
+          "files": 1,
+          "passed": 112
+        }
+      ]
+    }
+  ],
+  "merge": "4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9",
+  "tree": "13c63114023fc347e783473d54cd597b3c72f9d6",
+  "verified_rc_files": 3146,
+  "focused_software": {
+    "artifact": 18134549175,
+    "http_checks": 561,
+    "verified_capture_hashes": 28,
+    "install_events": 6
+  }
+}
