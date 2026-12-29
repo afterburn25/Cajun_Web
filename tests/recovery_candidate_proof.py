@@ -556,6 +556,16 @@ COMMERCE_SOURCE = '579aefa73f81ec754f8071bcddab37008d826e3f'
 COMMERCE_TREE = 'd94a2e187a55976d1057c3262a9f21402ade2fe3'
 COMMERCE_SEAL = 'tests/commerce_application_seal.json'
 COMMERCE_TEST = 'tests/commerce_application_test.py'
+COMMERCE_HEAD = '66a4f2b9bcb4b38149d55d25661107c94f2af935'
+REGISTRY_SEAL = 'tests/commerce_registry_seal.json'
+REGISTRY_PROOFS = {
+    '.github/workflows/mail-copied-draft-native.yml': 'd9d69fc72d0841af04a39b10b477586632130a588371e245e0797f0a7e9a850e',
+    '.github/workflows/mail-flags-native.yml': 'e3b254b75025ccdbb45c02ae2c0aab4396cd673860f00ffcc69b5e25f6a42bf5',
+    '.github/workflows/mail-folder-native.yml': 'f61bca5eac0a14729adf63c24822aa7ca9eb114d34e83482af424407ddeb177a',
+    'tests/mail_copied_draft_native_workflow_contract.py': 'ffe98719dc18f3ca9ddf51c7c53b76e40561fd1abf0401f6b9e6eaecf59988d7',
+    'tests/mail_flags_native_workflow_contract.py': 'b44c35e42809dcda95cb6298dfafdb45c740fd36b794c7c8b77952406deee35e',
+    'tests/mail_folder_native_workflow_contract.py': '3011c39155434f676d635a156495920d27fa4a479d5316ca3e435778cf089af2',
+}
 
 
 def commerce_identity(head, history, suite, env, event):
@@ -681,7 +691,11 @@ def commerce_checkout(root, suite):
         require(len(history) == 1, 'Unexpected combined commerce topology')
         revision = history[0]
     require(revision == COMMERCE_BASE, 'Combined commerce baseline changed')
-    validate_proof_step(root, source, COMMERCE_SOURCE, COMMERCE_SEAL, {'A\t' + COMMERCE_TEST})
+    validate_proof_step(root, COMMERCE_HEAD, COMMERCE_SOURCE, COMMERCE_SEAL, {'A\t' + COMMERCE_TEST})
+    validate_proof_step(root, source, COMMERCE_HEAD, REGISTRY_SEAL, {'M\t' + path for path in REGISTRY_PROOFS})
+    for path, digest in REGISTRY_PROOFS.items():
+        require(hashlib.sha256(proof.actual_ordinary(root, path)).hexdigest() == digest,
+                'Registry acceptance proof changed: ' + path)
     entries = proof.entries(root, head)
     require(proof.raw_current_index_entries(root) == entries
             and proof.actual_paths(root, set(entries)) == set(entries) - proof.NARRATIVES

@@ -98,7 +98,7 @@ def validate(text):
         ('tests/mail_copied_draft_storage.php', 'storage', '21'),
         ('tests/mail_copied_draft_admin_policy.php', 'admin-policy', '23'),
         ('tests/mail_copied_draft_create_adapter.php', 'adapter', '19'),
-        ('tests/database_schema_registry_policy.php', 'schema-registry', '416'),
+        ('tests/database_schema_registry_policy.php', 'schema-registry', '432'),
         ('tests/mail-receiving/attachment_test.php', 'attachment', '14'),
         ('tests/mail-receiving/attachment_security_test.php', 'attachment-security', '27'),
         ('tests/mail-submission/run.php', 'submission-snapshot', '78'),
@@ -117,7 +117,14 @@ def validate(text):
     check('Portable evidence is complete, named and exact-count validated before acceptance',
           "for mode in ('normal', 'noini'):" in text
           and "assert len(report['checks']) == count" in text
-          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text
+          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text and all(label in text for label in (
+              "assert names.count('20i VPS inventory remains optional and requires the owner password and provider inventory') == 1",
+              "assert names.count('Plan-switch storage is registered but not exposed to unified setup') == 1",
+              "assert names.count('Held plan-switch invoice storage is optional, separately registered and not exposed to unified setup') == 1",
+              "assert names.count('Held plan-switch invoice setup cannot be selected in a unified migration plan') == 1",
+              "assert len(set(names)) == 432",
+              "assert hashlib.sha256(json.dumps(names, separators=(',', ':')).encode()).hexdigest() == 'b552c615726931a7cbeddffdf2a0ec6d40e1dc561fbe6a361a9b0557ca328f0a'",
+          ))
           and all(("'" + report + "': " + count) in text for _, report, count in portable))
     check('The workflow requires successful complete named reports',
           text.count("assert report['passed'] is True") == 3
