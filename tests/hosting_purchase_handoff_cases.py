@@ -1,5 +1,6 @@
 """Real installed-page re-link after the separate completed joined native purchase."""
 from owner_browser_forms import assert_no_owner_reprompt
+from hashlib import sha256
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
@@ -57,6 +58,31 @@ def run_browser(env, browser):
             captures.append({'name': name, 'mode': mode, 'selector': selector, 'viewport': {'width': width, 'height': height}, 'viewport_box': box})
         page.set_viewport_size({'width': 1440, 'height': 1050})
 
+    def agreement_service(link, label):
+        check(label + ' opens the purchased agreement', goto(ap, portal + '?agreement=' + seed['agreement']) == 200)
+        progress = ap.locator('[data-hosting-progress]')
+        check(label + ' shows confirmed progress without provider details',
+              progress.count() == 1 and 'Hosting service active' in progress.inner_text()
+              and safe(progress.inner_text()) and seed['mapping'] not in progress.inner_html()
+              and seed['profile'] not in progress.inner_html())
+        shortcut = progress.locator('[data-hosting-service-link]')
+        if link is None:
+            check(label + ' keeps history but removes service navigation',
+                  shortcut.count() == 0 and 'could not confirm a current service link' in progress.inner_text())
+            return
+        fragment = 'hosting-service-' + sha256(('hosting-service|' + link['id']).encode()).hexdigest()
+        target = portal + '?services=1#' + fragment
+        check(label + ' provides an opaque local link for this assignment',
+              shortcut.count() == 1 and shortcut.get_attribute('href') == target
+              and link['id'] not in progress.inner_html())
+        shortcut.click()
+        ap.wait_for_load_state('load', timeout=30000)
+        card = ap.locator('article:target')
+        check(label + ' lands on the exact purchased service card',
+              ap.url == target and card.count() == 1 and card.get_attribute('id') == fragment
+              and card.get_by_role('heading', name=seed['domain'], exact=True).count() == 1)
+        return target
+
     def hosting(page, label):
         check(label + ' workspace navigation is available', goto(page, portal) == 200)
         link = page.get_by_role('link', name='Hosting services', exact=True)
@@ -103,12 +129,17 @@ def run_browser(env, browser):
         package = op.locator('#provider-package-' + str(seed['package_id']))
         check('Actual review navigation reaches the retained package article', op.url == target and package.count() == 1 and seed['domain'] in package.inner_text())
         check('Read-only handoff navigation preserves business and link state', fixture('state') == initial)
+        old_target = agreement_service(initial['link'], 'Original link')
+        check('Opening service from agreement preserves original purchase and link', fixture('state') == initial)
         unlink = form(op, 'provider_inventory_unlink', package)
         check('The existing unlink form binds the retained link ID', unlink.count() == 1 and unlink.locator('[name="link_id"]').input_value() == initial['link']['id'])
         assert_no_owner_reprompt(check, unlink, 'Purchase unlink')
         unlink.get_by_role('button', name='Unlink service', exact=True).click(); op.wait_for_load_state('load', timeout=30000)
         unlinked = fixture('state')
         check('Real owner HTTP unlink records only the intended assignment removal', 'Service link removed.' in op.content() and unlinked['link'] is None and unlinked['assignment']['state'] == 'unlinked' and unlinked['commercial_sha256'] == initial['commercial_sha256'] and unlinked['link_events'] == initial['link_events'] + 1)
+        agreement_service(None, 'Removed link')
+        check('Old service bookmark cannot restore unlinked access', goto(ap, old_target) == 200
+              and ap.locator('article:target').count() == 0 and seed['domain'] not in ap.content())
         hosting(ap, 'Unlinked client')
         check('Confirmed purchase is hidden from Hosting while explicitly unlinked', seed['domain'] not in ap.content() and 'No hosting services are linked' in ap.content())
         check('Owner returns to the original confirmed order', goto(op, agreement) == 200)
@@ -152,6 +183,11 @@ def run_browser(env, browser):
         check('Real owner HTTP re-link creates exactly one new expected-client assignment', 'Service linked to the client.' in op.content() and linked['link']['id'] != initial['link']['id'] and linked['link']['client_id'] == 1 and linked['link']['package_id'] == seed['package_id'] and linked['link_events'] == initial['link_events'] + 2 and linked['commercial_sha256'] == initial['commercial_sha256'])
         goto(op, agreement)
         check('Original order card now shows saved linked state', 'linked to the expected client' in op.locator('[data-hosting-client-handoff]').inner_text() and fixture('state')['assignment']['state'] == 'linked')
+        new_target = agreement_service(linked['link'], 'Reassigned service')
+        check('Re-link replaces the prior bookmark', new_target != old_target and goto(ap, portal) == 200 and goto(ap, old_target) == 200
+              and ap.locator('article:target').count() == 0)
+        check('Another client cannot target this service using the current bookmark', goto(bp, new_target) == 200
+              and bp.locator('article:target').count() == 0 and seed['domain'] not in bp.content())
         hosting(ap, 'Linked client')
         service = ap.locator('article.workspace-card').filter(has=ap.get_by_role('heading', name=seed['domain'], exact=True))
         check('Expected client sees the actual purchased package and saved active observation', service.count() == 1 and 'Active' in service.inner_text() and 'last confirmed read' in service.inner_text())

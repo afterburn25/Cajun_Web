@@ -51,6 +51,11 @@ foreach(['StackCpAccessBinding','StackCpAccessJson','StackCpAccessObservation','
 require_once CWP_CODE_ROOT.'/app/providers/vps_inventory.php';
 final class ProviderInventoryAccessChanged extends RuntimeException {}
 
+/** A fragment for navigation only. A new owner assignment gets a different target. */
+function provider_inventory_service_anchor(string $linkId):string {
+    return 'hosting-service-'.hash('sha256','hosting-service|'.$linkId);
+}
+
 function provider_inventory_ready(): bool {
     $version=(one('SELECT value FROM '.table('settings').' WHERE name=?',['provider_inventory_schema_version'])['value']??'');
     // Version 5 adds explicit cloud ownership and immutable approval history.

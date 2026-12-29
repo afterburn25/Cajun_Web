@@ -232,6 +232,20 @@ try {
     }
     $fulfillment_reads=[];$clientCheckout=hpv_complete($checkoutAgreement,false);
     hpv_ok('Checkout client retains progress and cancellation without owner policy or dispatch',str_contains($clientCheckout,'Hosting record prepared')&&hpv_action($clientCheckout,'service_agreements_order_cancel')&&!str_contains($clientCheckout,'data-checkout-fulfillment-policy')&&!str_contains($clientCheckout,'data-hosting-fulfillment')&&!hpv_action($clientCheckout,'service_plans_order_allow_manual')&&$fulfillment_reads===[]);
+    $progress_context['progress']['status']='active';
+    $unlinked=hpv_complete($checkoutAgreement,false);
+    hpv_ok('Active setup without a current assignment retains history and gives access guidance',
+        str_contains($unlinked,'Hosting service active')&&str_contains($unlinked,'could not confirm a current service link')
+        &&!str_contains($unlinked,'data-hosting-service-link'));
+    $anchor='hosting-service-'.str_repeat('a',64);
+    $progress_context['progress']['service_anchor']=$anchor;
+    hpv_ok('Linked primary customer can navigate to the exact saved service',
+        hpv_links(hpv_complete($checkoutAgreement,false))['View hosting service']===studio_url(['services'=>1]).'#'.$anchor);
+    $progress_context['progress']['order_cancelled']=true;
+    hpv_ok('Cancelled order retains no service shortcut',!str_contains(hpv_complete($checkoutAgreement,false),'data-hosting-service-link'));
+    $progress_context['progress']['order_cancelled']=false;
+    $progress_context['progress']['status']='pending';
+    hpv_ok('Pending order retains no service shortcut',!str_contains(hpv_complete($checkoutAgreement,false),'data-hosting-service-link'));
     hpv_ok('Full rendering never changes either authoritative document format or retained events',$legacyDocuments===[$legacyAgreement->json(),$legacyOrder->json()]&&$checkoutDocuments===[$checkoutAgreement->json(),$checkoutOrder->json()]&&$legacyAgreement->data()['format']===1&&$checkoutAgreement->data()['format']===2);
 
     echo json_encode(['passed'=>true,'count'=>count($checks),'checks'=>$checks,'scope'=>'Actual PHP renderer and extracted controller functions; modeled reader/session seams, no SQL or HTTP.'],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";

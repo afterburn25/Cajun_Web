@@ -28,6 +28,7 @@ SOURCE_PATHS = [
     'tests/hosting_catalog_purchase.py', 'tests/hosting_catalog_browser.py', 'tests/browser_acceptance.py',
     'site/app/hosting/fulfillment_views.php', 'site/includes/layout/hosting_fulfillment.php',
     'site/app/hosting/catalog_offers_storage.php', 'site/app/hosting/order_links.php',
+    'site/app/hosting/order_link_views.php', 'site/includes/layout/hosting_order_links.php',
     'site/app/hosting/fulfillment.php', 'site/app/hosting/fulfillment_confirmation.php',
     'site/app/providers/inventory.php', 'site/admin/controllers/providers.php',
     'site/admin/views/providers.php', 'site/includes/layout/provider_services.php',
