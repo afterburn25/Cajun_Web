@@ -1,6 +1,6 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2026-12-29T10:20:43 UTC. [Main 005780d5](https://github.com/afterburn25/Cajun_Web/commit/005780d5171986a0408d68a897e149349a9ad2f2) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2026-12-29T10:24:24 UTC. [Main 005780d5](https://github.com/afterburn25/Cajun_Web/commit/005780d5171986a0408d68a897e149349a9ad2f2) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
 
 ## Closed checkpoint
 
@@ -71,6 +71,9 @@ Recovery e7def1c7 changes only two fixture arguments to staff_owner. The current
 
 ## PR 468 acceptance
 
+[Main provider and software evidence](verified-provider-005780d5.json) covers 90 successful jobs in 24 workflows. All 88 downloaded ZIPs matched the GitHub digest and passed integrity checks. The 686 provider, service and domain reports contain 64,963 passing check entries including repeats across environments. These are hosted tests with no live 20i acceptance.
+[Installed software on main](https://github.com/afterburn25/Cajun_Web/actions/runs/52490072172) passed fresh installation, 561 HTTP checks and zero PHP diagnostics. All 28 wizard capture hashes match the main source manifest. Visual approval remains separate.
+Local merge 4b21e251 passed the full source envelope and 3,145 installer hashes. FULL-PROJECT and COMPLETE-UPLOAD match the corrected branch. All 3,133 UPDATE entries match except the source_commit in the decoded manifest. The merge UPDATE SHA256 is f8f8a6883f58d3a4a31079d8f3e008b97a0401dff4d48592046a31b280346604.
 [Draft PR #468](https://github.com/afterburn25/Cajun_Web/pull/468) targets 005780d5 at [eeed772b](https://github.com/afterburn25/Cajun_Web/commit/eeed772bdc972ce2de9495a7b47b4872228dff63). GitHub merge 4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9 has those ordered parents and reproduces tree 13c63114023fc347e783473d54cd597b3c72f9d6. Hold for full PR evidence, review requirements and prior main verification.
 [Previous mail flags failure](https://github.com/afterburn25/Cajun_Web/actions/runs/52497900865) found a stale 416-entry expectation against 432 passing registry entries. The correction pins all 432 and their digest in three workflows with matching contracts and a second proof seal. Both reviewers cleared it. All 134 local mail contracts and 16 source tests passed. COMPLETE-UPLOAD remains identical to 66a4f2b9. The new branch FULL-PROJECT SHA256 is 573d5cfe114b8633d6c11976480053babee89728a7480fbcdcaa2aa286ce12c4 and UPDATE is 0520417d69e76e98d59fdf5b23e8586ba26855b54a4367baae04e0b8e574a322.
 [Previous upgrade run](https://github.com/afterburn25/Cajun_Web/actions/runs/52495590935) rejected an unrecognized degraded cloud-init profile before Apache installation. The guard remains in force.
@@ -88,11 +91,11 @@ Recovery e7def1c7 changes only two fixture arguments to staff_owner. The current
 | Hosting operation storage checks | [52499359733](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359733) | queued |
 | Hosting record storage checks | [52499359755](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359755) | queued |
 | Mail copied-draft current-source native acceptance | [52499360191](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360191) | queued |
-| Mail draft storage checks | [52499359645](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359645) | queued |
+| Mail draft storage checks | [52499359645](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359645) | success |
 | Mail flags current-source native acceptance | [52499360080](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360080) | queued |
 | Mail folder current-source native acceptance | [52499360069](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360069) | queued |
-| Mail notice storage checks | [52499359657](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359657) | queued |
-| Mail submission storage checks | [52499360207](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360207) | queued |
+| Mail notice storage checks | [52499359657](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359657) | in_progress |
+| Mail submission storage checks | [52499360207](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360207) | success |
 | Native Directory listing change controls | [52499360360](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360360) | queued |
 | Native Force SSL change controls | [52499359975](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359975) | queued |
 | Native StackCP access observations | [52499359734](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359734) | queued |
@@ -133,7 +136,7 @@ Recovery e7def1c7 changes only two fixture arguments to staff_owner. The current
 | Service-plan storage and client agreement checks | [52499360028](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360028) | queued |
 | Software and financing webhook isolation | [52499360344](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360344) | queued |
 | Software commerce fast native database checks | [52499360378](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360378) | success |
-| Software focused installed acceptance | [52499359821](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359821) | in_progress |
+| Software focused installed acceptance | [52499359821](https://github.com/afterburn25/Cajun_Web/actions/runs/52499359821) | success |
 | Software onboarding native checks | [52499360086](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360086) | pending |
 | Software product model native database acceptance | [52499360493](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360493) | queued |
 | Software published v1.25 upgrade gate | [52499360084](https://github.com/afterburn25/Cajun_Web/actions/runs/52499360084) | queued |
