@@ -1,0 +1,647 @@
+[
+  {
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "name": "release-1.27.0-to-128-beta2-8.2-mariadb-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18185890105,
+    "digest": "sha256:22ea7e95d0289f1949da549c3c2200e2b82810493eb9af4d03796c2709fee7ab",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.27.0",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "root-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "4286d76159a48415c0aa5cf4e752a1ddfafbfaa523a2e14ecbf7d110da8c7897"
+      },
+      {
+        "scope": "subfolder-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "4516b4086f3513c31ba350733bc8c9c2d1b043b07444ac50e764fc8f11c280e5"
+      },
+      {
+        "scope": "root-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "e420d724f6b57316454e3d6533bfb70fb9fc0e7748748b82423b069cf72caed8"
+      },
+      {
+        "scope": "subfolder-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "a9edfeda76a7fcadcf7d401fe027025045bcce4805cebfc3d5862f2f66176018"
+      }
+    ],
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "name": "release-1.28.0-beta.1-to-128-beta2-apache-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18185450312,
+    "digest": "sha256:45b8b2c4b5728f876ea17829a66e9a750192d6909988f5febc73c2900ac586fd",
+    "checks": 105,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.28.0-beta.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-apache/results.json",
+      "qa/release128-beta1-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "name": "release-1.26.1-to-128-beta2-8.2-mariadb-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18185075922,
+    "digest": "sha256:b40ee2775c42497efbf623609997135d3eb34c580018c9c359804375a696bf38",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.26.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release127-input-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "name": "release-1.26.1-to-128-beta2-8.4-mariadb-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18184312415,
+    "digest": "sha256:2abce817bf144eafecbe3b374001c8186be89f0e2dced94223f96dc8f6170a79",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.26.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release127-input-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.2-mariadb-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18184254438,
+    "digest": "sha256:f0fc2a91699a88d3e4a9f544de53ebfbac6c8d5f51ed3ea04b5bc1284866bea0",
+    "checks": 78,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.28.0-beta.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-beta1-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.4-mariadb-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18184187602,
+    "digest": "sha256:75dbdc29eb6625951f80e7cd2e79ea8e1c7a3f48736a046e8915dcf20e2b13bc",
+    "checks": 78,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.28.0-beta.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-beta1-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.4-mysql-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18183968537,
+    "digest": "sha256:072544157775e40851232c39692742d849b8e5856a6cb8de1753aa4285901e1c",
+    "checks": 78,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.28.0-beta.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-beta1-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "128b1-root",
+        "baseline": "1.28.0-beta.1",
+        "checks": 40,
+        "sql_tables_retained": 104,
+        "passed": true
+      },
+      {
+        "scope": "128b1-subfolder",
+        "baseline": "1.28.0-beta.1",
+        "checks": 32,
+        "sql_tables_retained": 104,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "de57fd62815109aa822d4a915a79a74dc52922c1ee18ea21b8e8d14d665c923a",
+    "name": "release-1.28.0-beta.1-to-128-beta2-8.2-mysql-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18183892944,
+    "digest": "sha256:dd5e6ddbb713afc0fe9493613d706496bd35fbd036ab77dde793d22943cb1d72",
+    "checks": 78,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.28.0-beta.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-beta1-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "name": "release-1.27.0-to-128-beta2-8.4-mysql-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18183832308,
+    "digest": "sha256:e2efb95d4750c1c8e12adfd5e01bee7f13699f1d14b5e0def696813534de807f",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.27.0",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "root-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "2aa76cecf299fcb07813a9b1d31db2b923a84113b9d7ae4488eca0052447e70a"
+      },
+      {
+        "scope": "subfolder-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "3716762cad8e29cbcb07851e5e6b4ce48105e91454d383b56599bcaa8614306f"
+      },
+      {
+        "scope": "root-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "556dea89d9cb7f0917eea0aa3d0ce37aa21bffeb5d903828924dfdb63faf3c12"
+      },
+      {
+        "scope": "subfolder-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "039da75fef75131fe3d0c94ef1951a1188c1abd5efe6c797be812b5a79ebb3e0"
+      }
+    ],
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "name": "release-1.27.0-to-128-beta2-apache-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18183748289,
+    "digest": "sha256:522e0323d3fa5eb639220fca93a740827629321ec3f4e68ce8fe0dc32c450bd8",
+    "checks": 105,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.27.0",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-apache/results.json",
+      "qa/release128-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "name": "release-1.27.0-to-128-beta2-8.4-mariadb-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18183688550,
+    "digest": "sha256:4a176ded7f6092379589994f3f8b465e7aeaa8ad413375e59915b036d5b0c4ab",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.27.0",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "name": "release-1.26.1-to-128-beta2-8.2-mysql-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18183293202,
+    "digest": "sha256:3e32da64ae2a42060b622b30a17ed279e545eae10fd660032a091cb6caddcf8d",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.26.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release127-input-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1261-root",
+        "baseline": "1.26.1",
+        "checks": 37,
+        "sql_tables_retained": 81,
+        "passed": true
+      },
+      {
+        "scope": "1261-subfolder",
+        "baseline": "1.26.1",
+        "checks": 29,
+        "sql_tables_retained": 81,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "name": "release-1.26.1-to-128-beta2-8.4-mysql-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18182953835,
+    "digest": "sha256:e5724da2d364f1115e7eb54ba1be75a701ee95db93039e4864cc18534d1218d6",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.26.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release127-input-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "root-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "7a43d1ca5aca8444969350cd8e37740e4552fe2c55e13ec1e3e915f39ea98fe2"
+      },
+      {
+        "scope": "subfolder-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "eeaa84ce2677ac92cb02e8f6c733e4a9649f24a50cef73f9492513c1899b9461"
+      },
+      {
+        "scope": "root-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "f1074b4ef555278bbf560e97274c83c5074f23b423baba8f2bf644e197ea5b2e"
+      },
+      {
+        "scope": "subfolder-no-rewrite",
+        "checks": 25,
+        "passed": true,
+        "evidence_sha256": "4f5e4011592c34d79d885f5faf3de599963633233d344818a7b1e0287d038558"
+      }
+    ],
+    "baseline_archive": "7d7117a25fab556cb3f8dfce7f0b859d072cfc992b98fc91026d96b490e1dad3",
+    "name": "release-1.26.1-to-128-beta2-apache-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18182844488,
+    "digest": "sha256:06ee2767c4daab5a25e4de582c9e5be2b984f39ea6459912be857ce5b9810968",
+    "checks": 105,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.26.1",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-apache/results.json",
+      "qa/release127-input-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  },
+  {
+    "scopes": [
+      {
+        "scope": "1270-root",
+        "baseline": "1.27.0",
+        "checks": 37,
+        "sql_tables_retained": 91,
+        "passed": true
+      },
+      {
+        "scope": "1270-subfolder",
+        "baseline": "1.27.0",
+        "checks": 29,
+        "sql_tables_retained": 91,
+        "passed": true
+      }
+    ],
+    "baseline_archive": "928956f0e9fff29b616c5ceccaac425880a78c3dc80c3a2c55e2511c92f53f5f",
+    "name": "release-1.27.0-to-128-beta2-8.2-mysql-7e4bfb64591f9ca9fde780e26a855b93c306eee3-52609344286-attempt-1",
+    "id": 18182694617,
+    "digest": "sha256:cd8dd6a079d2ebe812c2adbfdf5a4dedc30e92e1ef6ab755476a751a7cf76389",
+    "checks": 72,
+    "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+    "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+    "baseline": "1.27.0",
+    "candidate": {
+      "artifact": "CajunWebPro-1.28.0-beta.2-UPDATE.zip",
+      "bytes": 24728932,
+      "sha256": "e4be515d7bfe85298755ba343d13c85e31486f62ed65b5bf13a89991e3b00987",
+      "manifest": "CajunWebPro-1.28.0-beta.2-UPDATE.manifest.json",
+      "manifest_sha256": "33a0922b82d3980e20ac400300a1d89893935f58552f288c33822af36442380d",
+      "source_commit": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+      "version": "1.28.0-beta.2"
+    },
+    "guards": [
+      "qa/release127-populated/results.json",
+      "qa/release128-history-guards-results.json",
+      "qa/release128-beta1-reproduction-guards-results.json",
+      "qa/release127-upgrade-guards-results.json"
+    ]
+  }
+]

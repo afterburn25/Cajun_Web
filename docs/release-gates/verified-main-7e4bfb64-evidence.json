@@ -1,0 +1,189 @@
+{
+  "source": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+  "scope": "Hosted workflows and archive integrity only. No live provider acceptance.",
+  "runs": [
+    {
+      "workflow": "20i write-boundary checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609344085",
+      "jobs": [
+        162795238103,
+        162795238685
+      ],
+      "artifacts": [
+        {
+          "id": 18183680641,
+          "digest": "sha256:7c2cc20475b975ae9c7bb6d91f0946a2b359f812f78ddda191fc96a31d89c2ef",
+          "name": "twentyi-operations-8.4-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 6,
+          "passed": 746
+        },
+        {
+          "id": 18181684087,
+          "digest": "sha256:24ac702d48387ede927bd1a00a88ee94278ba2cad5f5b7e4c05e49b2d664a22f",
+          "name": "twentyi-operations-8.2-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 6,
+          "passed": 746
+        }
+      ]
+    },
+    {
+      "workflow": "RC exact-source test package (no live operations)",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609341059",
+      "jobs": [
+        162795229062
+      ],
+      "artifacts": [
+        {
+          "id": 18183270803,
+          "digest": "sha256:2a65795fd4fb18bd3143d0adeddd053465ffc00443a0187599645c9663c8b6a8",
+          "name": "CajunWebPro-1.28.0-beta.2-RC-TEST-COMPLETE-UPLOAD-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 3147
+        }
+      ]
+    },
+    {
+      "workflow": "Software focused installed acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609341239",
+      "jobs": [
+        162795229366
+      ],
+      "artifacts": [
+        {
+          "id": 18180504568,
+          "digest": "sha256:267a6ac93d07d6401012cb87a2c0f0aad4ad8ddd2608b9ae4c19f53ce814c225",
+          "name": "software-focused-acceptance-52609341239-1",
+          "files": 42
+        }
+      ]
+    },
+    {
+      "workflow": "20i inventory reader checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609340995",
+      "jobs": [
+        162795230072,
+        162795230684
+      ],
+      "artifacts": [
+        {
+          "id": 18183510116,
+          "digest": "sha256:e0954c83d6707530f75e7fe30502fe21a48c77af66a4f1dbe6d684599f329157",
+          "name": "twentyi-reader-8.2-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 10,
+          "passed": 782
+        },
+        {
+          "id": 18182546885,
+          "digest": "sha256:9df5031ed02dc8bd59a63e5931ed2a3a28c41eafed1b925bc8ad76cc855eac49",
+          "name": "twentyi-reader-8.4-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 10,
+          "passed": 782
+        }
+      ]
+    },
+    {
+      "workflow": "Software and financing webhook isolation",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609341387",
+      "jobs": [
+        162795230711,
+        162795231580
+      ],
+      "artifacts": [
+        {
+          "id": 18182416787,
+          "digest": "sha256:a126c7c69cd8d0910d4dc803e81323812ae74427f341e30d0959ba52e4a24192",
+          "name": "finance-webhook-isolation-php8.4-52609341387-1",
+          "files": 4,
+          "passed": 274
+        },
+        {
+          "id": 18181273452,
+          "digest": "sha256:7929382f205b83978e7bbce021df439ea7a0af0d3b01cb7e19eac57a37895315",
+          "name": "finance-webhook-isolation-php8.2-52609341387-1",
+          "files": 4,
+          "passed": 274
+        }
+      ]
+    },
+    {
+      "workflow": "Software webhook contract",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609340887",
+      "jobs": [
+        162795228993
+      ],
+      "artifacts": []
+    },
+    {
+      "workflow": "Software commerce fast native database checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609341381",
+      "jobs": [
+        162795230633
+      ],
+      "artifacts": [
+        {
+          "id": 18181139029,
+          "digest": "sha256:73d05b7de808c9d74e42cc289e391632925219617becbddb2267d2e36c7cf43c",
+          "name": "software-commerce-native-52609341381",
+          "files": 24,
+          "passed": 224
+        }
+      ]
+    },
+    {
+      "workflow": "Hosting record storage checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609340951",
+      "jobs": [
+        162795229052,
+        162795229545
+      ],
+      "artifacts": [
+        {
+          "id": 18181649061,
+          "digest": "sha256:5c0bcf804f7743b872010e140865d6b27599ad1e4d9f25d6501a081595b0e4f5",
+          "name": "hosting-records-8.2-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 1,
+          "passed": 112
+        },
+        {
+          "id": 18181419716,
+          "digest": "sha256:07156da51d57c04725459654f101a29c955f1b6ce37a15043dfcc5702a3e7dbc",
+          "name": "hosting-records-8.4-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 1,
+          "passed": 112
+        }
+      ]
+    },
+    {
+      "workflow": "Revision-history model checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52609340969",
+      "jobs": [
+        162795229006,
+        162795229342
+      ],
+      "artifacts": [
+        {
+          "id": 18183843011,
+          "digest": "sha256:c17acd49f1f0341eb806a2d8a3a4dfbbb7a49ce0df726dfba07f152901b185e2",
+          "name": "revision-php8.4-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 13,
+          "passed": 78
+        },
+        {
+          "id": 18181854007,
+          "digest": "sha256:4d34d4c9c94dcf6e3f12bbd0fd9abf12c49bd26a242f51fff0f411c14a29885f",
+          "name": "revision-php8.2-7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+          "files": 13,
+          "passed": 78
+        }
+      ]
+    }
+  ],
+  "merge": "7e4bfb64591f9ca9fde780e26a855b93c306eee3",
+  "tree": "02482a56b80c3e01aa1227a3109301e9933b6cad",
+  "verified_rc_files": 3146,
+  "focused_software": {
+    "artifact": 18180504568,
+    "http_checks": 561,
+    "verified_capture_hashes": 28,
+    "install_events": 6
+  }
+}
