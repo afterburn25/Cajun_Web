@@ -559,6 +559,9 @@ COMMERCE_TEST = 'tests/commerce_application_test.py'
 COMMERCE_HEAD = '66a4f2b9bcb4b38149d55d25661107c94f2af935'
 REGISTRY_HEAD = 'eeed772bdc972ce2de9495a7b47b4872228dff63'
 REGISTRY_PR_MERGE = '4b21e2510594006a5073a0ec0d8d1ad32b0ddbb9'
+EVENT_HEAD = '29e913a3bf64d59372dc648faa56e7a558d649b6'
+EVENT_PR_MERGE = '555b5727cc52c0c45ebf99bf2a35f4288dc44434'
+COMMERCE_REVISION_SEAL = 'tests/commerce_revision_seal.json'
 EVENT_SEAL = 'tests/commerce_event_seal.json'
 REGISTRY_SEAL = 'tests/commerce_registry_seal.json'
 REGISTRY_PROOFS = {
@@ -606,7 +609,7 @@ def commerce_identity(head, history, suite, env, event):
         # merge. Only the exact transition from the reviewed predecessor
         # can carry its old merge ID or null. Never check out that value.
         snapshot = pr['merge_commit_sha']
-        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, source},
+        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, EVENT_HEAD, EVENT_PR_MERGE, source},
                 'Invalid or superseded commerce merge')
         if snapshot != ci or event.get('action') == 'synchronize':
             require(env.get('GITHUB_REPOSITORY_ID') == '1416048207'
@@ -617,9 +620,9 @@ def commerce_identity(head, history, suite, env, event):
             require(pr.get('state') == 'open' and pr.get('merged') is False,
                     'Expected an open unmerged commerce PR')
             require(number == 468 and event.get('action') == 'synchronize'
-                    and event.get('before') == REGISTRY_HEAD
-                    and event.get('after') == source and source != REGISTRY_HEAD
-                    and (snapshot is None or snapshot in (REGISTRY_PR_MERGE, ci))
+                    and event.get('before') == EVENT_HEAD
+                    and event.get('after') == source and source != EVENT_HEAD
+                    and (snapshot is None or snapshot in (EVENT_PR_MERGE, ci))
                     and env.get('GITHUB_REF_NAME') == '468/merge'
                     and env.get('GITHUB_REF_TYPE') == 'branch'
                     and env.get('GITHUB_ACTIONS') == 'true',
@@ -728,7 +731,16 @@ def commerce_checkout(root, suite):
     require(revision == COMMERCE_BASE, 'Combined commerce baseline changed')
     validate_proof_step(root, COMMERCE_HEAD, COMMERCE_SOURCE, COMMERCE_SEAL, {'A\t' + COMMERCE_TEST})
     validate_proof_step(root, REGISTRY_HEAD, COMMERCE_HEAD, REGISTRY_SEAL, {'M\t' + path for path in REGISTRY_PROOFS})
-    validate_proof_step(root, source, REGISTRY_HEAD, EVENT_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, EVENT_HEAD, REGISTRY_HEAD, EVENT_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, source, EVENT_HEAD, COMMERCE_REVISION_SEAL,
+                        {'M\t' + COMMERCE_TEST, 'M\t' + REVISION_CONTRACT})
+    prior = git(root, 'cat-file', 'blob', EVENT_HEAD + ':' + REVISION_CONTRACT)
+    old_css = b'371c53769d097f7ab0aa5a1fb3b7ebde93e01a933ed6cc8031c6cdb1721f8db7'
+    new_css = b'c22afb160692b38a5b5489ab49bf336b165577a380e204d623a5170963ffd216'
+    require(prior.count(old_css) == 1
+            and hashlib.sha256(proof.actual_ordinary(root, 'site/assets/css/admin.css')).hexdigest().encode() == new_css
+            and proof.actual_ordinary(root, REVISION_CONTRACT) == prior.replace(old_css, new_css),
+            'Expected only the reviewed Studio CSS digest correction')
     for path, digest in REGISTRY_PROOFS.items():
         require(hashlib.sha256(proof.actual_ordinary(root, path)).hexdigest() == digest,
                 'Registry acceptance proof changed: ' + path)
