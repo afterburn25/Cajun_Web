@@ -20,7 +20,7 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "14b572c3d6e4936b7be08b7571173e41ed85531bc054c51c8b5a79df46c34954",
+  "verifier_sha256": "21a4bfef8f9e4195e819811374753cd2b89fbaed2d80344110ab514538dae121",
   "regression_sha256": "f1c3ac8aedad2591c7d9020baee90b890cc942e1d081895b45fe9b3ff37d5424",
   "adapters": {
     "tests/tickets_integration_contract.py": {
@@ -1979,7 +1979,7 @@
     },
     "tests/provider_workspace_browser.py": {
       "original_sha256": "a00a75df721f35aaa7278ee74b473f64225b109c0d3837e0e2144096eee962ad",
-      "current_sha256": "024e57e59dec8c7118a43c547076d6d020befe5a6bd266f15f9458a4ef0b5ffe",
+      "current_sha256": "608acfb2e105f9f289683cc85c2c1b8db0ff954f623c334624f86f801e9a2fe6",
       "edits": [
         [
           "        check('Unknown section falls back to overview',page.get_by_role('heading',name='Connect once',exact=True).count()==1)\n        visit(view='catalog')\n        check('Local products precede the importer and create form',page.locator('#catalog-products').evaluate('(el)=>el.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(el)=>el.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(el)=>el.getBoundingClientRect().top'))\n        check('Importer defaults to direct package-type catalog',page.locator('nav[aria-label=\"Hosting import source\"] a[aria-current=\"page\"]').inner_text()=='20i hosting catalog')\n        check('Uninstalled provider plan appears as import choice',page.get_by_role('heading',name='Business hosting (synthetic)',exact=True).count()==1)\n        check('Previously imported product links to existing draft',page.get_by_role('link',name='Review draft product',exact=True).count()==1)\n        check('Batch and individual import forms remain explicit',page.get_by_role('button',name='Import this batch',exact=True).count()==1 and page.get_by_role('button',name='Create draft',exact=True).count()==1)\n        check('Catalog forms retain CSRF',page.locator('main form').count()==page.locator('main form input[name=\"csrf\"]').count())\n        page.screenshot(path=str(OUT/'catalog-desktop.png'),full_page=True)\n        visit(view='catalog',scenario='empty')\n",
@@ -2020,12 +2020,28 @@
         [
           "    server.terminate();server.wait(timeout=5);log.close()",
           "    server.terminate();server.wait(timeout=5);log.close();shutil.rmtree(media_storage,ignore_errors=True)"
+        ],
+        [
+          "        page.on('response',lambda response: media_responses.append((response.url,response.status)) if 'fixture_media=1' in response.url else None)\n        def visit(view='provider-settings',section='overview',scenario='connected'):\n            response=page.goto(base+f'/tests/provider_workspace_fixture.php?view={view}&section={section}&scenario={scenario}',wait_until='networkidle')\n            check(f'{view}/{section}/{scenario} renders HTTP 200',response.status==200)\n",
+          "        page.on('response',lambda response: media_responses.append((response.url,response.status)) if 'fixture_media=1' in response.url else None)\n        def visit(view='provider-settings',section='overview',scenario='connected',family=None):\n            response=page.goto(base+f'/tests/provider_workspace_fixture.php?view={view}&section={section}&scenario={scenario}'+('' if family is None else '&new_family='+family),wait_until='networkidle')\n            check(f'{view}/{section}/{scenario} renders HTTP 200',response.status==200)\n"
+        ],
+        [
+          "        check('Catalog exposes the three primary owner tasks',page.get_by_role('link',name='Import 20i products').count()==1 and page.get_by_role('link',name='Add software').count()==1 and page.get_by_role('link',name='Issue customer license').count()==1)\n        check('Add software carries the bounded software-family suggestion','new_family=software' in page.get_by_role('link',name='Add software').get_attribute('href'))\n        visit(view='catalog',scenario='catalog-limited')\n",
+          "        check('Catalog exposes the three primary owner tasks',page.get_by_role('link',name='Import 20i products').count()==1 and page.get_by_role('link',name='Add software').count()==1 and page.get_by_role('link',name='Issue customer license').count()==1)\n        wizard=page.get_by_role('link',name='Add software').get_attribute('href')\n        check('Add software opens only the guided software setup at step one',wizard=='/tests/provider_workspace_fixture.php?view=catalog&scenario=connected&software_wizard_step=1#software-onboarding')\n        check('Advanced tools start closed on the wizard entry page',not page.locator('#catalog-advanced-tools').evaluate('(el)=>el.open'))\n        for suggestion,expected in [('software','software'),('unrecognized','web-design')]:\n            visit(view='catalog',family=suggestion)\n            check('Legacy family suggestion is bounded for '+suggestion,page.locator('select[name=\"family\"]').input_value()==expected)\n        visit(view='catalog',scenario='catalog-limited')\n"
+        ],
+        [
+          "        visit(view='catalog')\n        check('Local products precede the importer and create form',page.locator('#catalog-products').evaluate('(el)=>el.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(el)=>el.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(el)=>el.getBoundingClientRect().top'))\n",
+          "        visit(view='catalog')\n        page.locator('#catalog-advanced-tools > summary').click()\n        check('Advanced tools reveal the importer',page.locator('#hosting-import').is_visible())\n        check('Local products precede the importer and create form',page.locator('#catalog-products').evaluate('(el)=>el.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(el)=>el.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(el)=>el.getBoundingClientRect().top'))\n"
+        ],
+        [
+          "        check('Empty local products explain next action','No local products yet.' in page.locator('#catalog-products').inner_text())\n        check('Empty provider response is not a fabricated successful import','No named plans are available in this saved response.' in page.locator('#hosting-import').inner_text())\n",
+          "        check('Empty local products explain next action','No local products yet.' in page.locator('#catalog-products').inner_text())\n        page.locator('#catalog-advanced-tools > summary').click()\n        check('Empty provider response is not a fabricated successful import','No named plans are available in this saved response.' in page.locator('#hosting-import').inner_text())\n"
         ]
       ]
     },
     "tests/provider_workspace_fixture.php": {
       "original_sha256": "9913ae76b8a36f879c6c58a8bdfa39378d2bffcc423981dd8d20ea4b3fc4cdbb",
-      "current_sha256": "68e2b0f3c10b5a96c31073a3fc0c37d0ac9b97c935d47a72fc495807da45137f",
+      "current_sha256": "809a357651659848a1881a9f666b2a035f3bb68d8dfc9ba32f2e7a49d736b90e",
       "edits": [
         [
           "function one(string $sql,array $args=[]):?array{return ['n'=>0];}\nfunction all(string $sql,array $args=[]):array {\n    if(str_contains($sql,'FROM catalog_products'))return fixture_state()==='empty'?[]:[['id'=>12,'sku'=>'20I-701','title'=>'Starter hosting (synthetic)','status'=>'draft','term'=>'month','amount_cents'=>1500,'setup_cents'=>0,'revision'=>1,'family'=>'hosting']];\n    throw new LogicException('Unexpected fixture query');\n}\n",
@@ -2090,6 +2106,14 @@
         [
           "$user=['id'=>1,'name'=>'Test owner'];$view=$_GET['view']??'provider-settings';\nif($view==='catalog'){",
           "$user=['id'=>1,'name'=>'Test owner'];$view=$_GET['view']??'provider-settings';\nif(($_GET['fixture_media']??null)==='1'){require CWP_CODE_ROOT.'/media/serve.php';exit;}\nif($view==='catalog'){"
+        ],
+        [
+          "function provider_checks_history",
+          "function provider_checks_current_success(string $id,int $revision):bool {\n    return fixture_state()==='connected'&&$revision===2;\n}\nfunction provider_checks_history"
+        ],
+        [
+          "'state'=>'complete','started_at'",
+          "'state'=>'verified','finished_at'=>'2026-10-30 12:00:01','started_at'"
         ]
       ]
     },
@@ -2113,7 +2137,7 @@
     },
     "tests/provider_workspace_render.py": {
       "original_sha256": "7ed28645607847efba7ba362077a1f784f79ca1e3e1c95f467ce7a8087623eca",
-      "current_sha256": "356a5121d43dccb74912e17573cfdca2e5d71db8cd0adfede891a6404f0bdf38",
+      "current_sha256": "7c084c3a6e7c0861aa6bf5e3dc1dbd10167ec20d59f079f1de40d9f820ea5e21",
       "edits": [
         [
           "        check('Traversal-like section safely renders overview',page.get_by_role('heading',name='Connect once',exact=True).count()==1)\n        render(view='catalog')\n        check('Saved local products precede importer and new form',page.locator('#catalog-products').evaluate('(e)=>e.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(e)=>e.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(e)=>e.getBoundingClientRect().top'))\n        check('Product search, type and status filters exist',page.locator('input[name=\"product_search\"],select[name=\"product_family\"],select[name=\"product_status\"]').count()==3)\n",
@@ -2142,6 +2166,26 @@
         [
           "    for image in soup.select('img[src]'):\n        path=(ROOT/image['src'].lstrip('/')).resolve();assert path.is_relative_to(ROOT/'site/images')\n        image['src']='data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode()",
           "    for image in soup.select('img[src]'):\n        source=urlparse(image['src']);query=dict(parse_qsl(source.query))\n        if source.path=='/tests/provider_workspace_fixture.php' and query=={'fixture_media':'1','scenario':'ready-media-file','id':'d'*32}:\n            path=(ROOT/'site/images/icons/favicon.png').resolve()\n        else:\n            path=(ROOT/source.path.lstrip('/')).resolve();assert path.is_relative_to(ROOT/'site/images')\n        image['src']='data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode()"
+        ],
+        [
+          "        ctx.route('**/*',lambda r:r.abort());page=None;errors=[]\n        def render(view='provider-settings',section='overview',scenario='connected',mobile=False):\n            global page\n",
+          "        ctx.route('**/*',lambda r:r.abort());page=None;errors=[]\n        def render(view='provider-settings',section='overview',scenario='connected',mobile=False,family=None):\n            global page\n"
+        ],
+        [
+          "            page=ctx.new_page();page.set_viewport_size({'width':390,'height':844} if mobile else {'width':1440,'height':1000});page.on('pageerror',lambda e: errors.append(str(e)))\n            page.set_content(markup({'view':view,'section':section,'scenario':scenario}),wait_until='domcontentloaded')\n            page.add_script_tag(content=(ROOT/'site/assets/js/admin.js').read_text())\n",
+          "            page=ctx.new_page();page.set_viewport_size({'width':390,'height':844} if mobile else {'width':1440,'height':1000});page.on('pageerror',lambda e: errors.append(str(e)))\n            page.set_content(markup({'view':view,'section':section,'scenario':scenario,**({} if family is None else {'new_family':family})}),wait_until='domcontentloaded')\n            page.add_script_tag(content=(ROOT/'site/assets/js/admin.js').read_text())\n"
+        ],
+        [
+          "        check('Three primary catalog actions are visible',page.get_by_role('link',name='Import 20i products').count()==1 and page.get_by_role('link',name='Add software').count()==1 and page.get_by_role('link',name='Issue customer license').count()==1)\n        check('Add software shortcut carries an explicit software-family suggestion','new_family=software' in page.get_by_role('link',name='Add software').get_attribute('href'))\n        render(view='catalog',scenario='catalog-limited')\n",
+          "        check('Three primary catalog actions are visible',page.get_by_role('link',name='Import 20i products').count()==1 and page.get_by_role('link',name='Add software').count()==1 and page.get_by_role('link',name='Issue customer license').count()==1)\n        wizard=page.get_by_role('link',name='Add software').get_attribute('href')\n        check('Add software opens only the guided software setup at step one',wizard=='/tests/provider_workspace_fixture.php?view=catalog&scenario=connected&software_wizard_step=1#software-onboarding')\n        check('Advanced tools start closed on the wizard entry page',not page.locator('#catalog-advanced-tools').evaluate('(el)=>el.open'))\n        for suggestion,expected in [('software','software'),('unrecognized','web-design')]:\n            render(view='catalog',family=suggestion)\n            check('Legacy family suggestion is bounded for '+suggestion,page.locator('select[name=\"family\"]').input_value()==expected)\n        render(view='catalog',scenario='catalog-limited')\n"
+        ],
+        [
+          "        render(view='catalog')\n        check('Saved local products precede importer and new form',page.locator('#catalog-products').evaluate('(e)=>e.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(e)=>e.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(e)=>e.getBoundingClientRect().top'))\n",
+          "        render(view='catalog')\n        page.locator('#catalog-advanced-tools > summary').click()\n        check('Advanced tools reveal the importer',page.locator('#hosting-import').is_visible())\n        check('Saved local products precede importer and new form',page.locator('#catalog-products').evaluate('(e)=>e.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(e)=>e.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(e)=>e.getBoundingClientRect().top'))\n"
+        ],
+        [
+          "        check('Empty local table has explicit next action','No local products yet.' in page.locator('#catalog-products').inner_text())\n        check('Empty provider catalog is not described as success','No named plans are available in this saved response.' in page.locator('#hosting-import').inner_text())\n",
+          "        check('Empty local table has explicit next action','No local products yet.' in page.locator('#catalog-products').inner_text())\n        page.locator('#catalog-advanced-tools > summary').click()\n        check('Empty provider catalog is not described as success','No named plans are available in this saved response.' in page.locator('#hosting-import').inner_text())\n"
         ]
       ]
     },

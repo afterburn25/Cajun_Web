@@ -22,7 +22,9 @@ function probe_function(string $path,string $name):string {
     if(count($matches)!==1)throw new \RuntimeException('Expected one exact source function: '.$name);
     return $matches[0];
 }
+require_once $root.'/site/includes/foundation/access/AuthorizationVersion.php';
 $functions=[
+    'site/includes/auth/admin.php'=>['admin_session_matches'],
     'site/app/staff/accounts.php'=>['staff_locked','staff_ready','staff_profile'],
     'site/app/settings/store.php'=>['setting'],
     'site/app/hosting/catalog_offers_storage.php'=>['hosting_catalog_lock','hosting_catalog_integer','hosting_catalog_ready','hosting_catalog_action','hosting_catalog_recovery'],
@@ -33,7 +35,7 @@ foreach($functions as $path=>$names){
     $source[$path]=hash_file('sha256',$root.'/'.$path);
     foreach($names as $name)eval('namespace HostingRecoveryProbe; use \\AdminCorrectiveException; use \\RuntimeException; use \\LogicException;'.probe_function($root.'/'.$path,$name));
 }
-// These seams model PDO/catalog rows, session identity and file recovery. The ten functions
+// These seams model PDO/catalog rows, session identity and file recovery. The extracted functions
 // above execute their exact production bodies; schema/document checks are modeled outcomes.
 function config():array {return ['db'=>['name'=>'synthetic','prefix'=>'probe_']];}
 function db():object {return new class {public function inTransaction():bool{return $GLOBALS['probe']['transaction'];}};}
@@ -128,6 +130,8 @@ $temp=sys_get_temp_dir().'/cwp-hosting-recovery-probe-'.bin2hex(random_bytes(8))
 if(!mkdir($temp,0700))throw new \RuntimeException('Cannot create isolated probe directory.');
 $GLOBALS['temp']=$temp;
 try {
+    reset_probe('support-mode');$_GET['support']='1';
+    try{attempt('Support context cannot recover files',false,'Your current owner account');}finally{unset($_GET['support']);}
     reset_probe('unprepared');attempt('Completely absent hosting storage permits file recovery',true);
     reset_probe('legacy-staff');unset($GLOBALS['probe']['settings']['staff_schema_version']);attempt('Legacy owner without prepared staff storage can recover absent hosting history',true);
     reset_probe('prepared-empty','empty');attempt('Validated prepared empty history permits file recovery',true);

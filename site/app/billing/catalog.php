@@ -26,12 +26,20 @@ function catalog_require(bool $invoices=false): array {
     if(support_current())throw new RuntimeException('Billing changes are unavailable during a support session.');
     $actor=staff_require('catalog.manage');if($invoices)staff_require('clients.manage');return $actor;
 }
+/** Existing paid orders retain their snapshots. This rule governs new sales only. */
+function catalog_software_setup_allowed(array $product):bool{
+    return !catalog_is_software_product($product)||($product['term']??null)==='once'
+        ||in_array($product['setup_cents']??null,[0,'0'],true);
+}
 function catalog_product_input(array $input): array {
     $data=[];foreach(['sku'=>60,'title'=>120,'family'=>20,'status'=>20,'term'=>10,'currency'=>3,'provider_ref'=>160,'summary'=>1000,'features'=>4000,'terms'=>4000] as $key=>$limit)$data[$key]=gtext($input,$key,$limit);
     $data['sku']=strtoupper($data['sku']);
     if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$data['sku'])||$data['title']===''||!isset(catalog_families()[$data['family']])||!isset(catalog_terms()[$data['term']])||!in_array($data['status'],['draft','published','retired'],true)||$data['currency']!=='USD')throw new InvalidArgumentException('Enter a unique SKU, title, valid family, status, service period and USD currency.');
     $data['amount_cents']=gcents(gtext($input,'amount',20));$data['setup_cents']=gcents(gtext($input,'setup',20))??0;$data['cost_cents']=gcents(gtext($input,'cost',20));$data['sort_order']=gint($input,'sort_order',0,9999);
     if($data['status']==='published'&&(!in_array($data['family'],['web-design','maintenance','addon','software'],true)||($data['amount_cents']??0)<=0||$data['amount_cents']+$data['setup_cents']>99999999||$data['summary']===''||$data['terms']===''))throw new InvalidArgumentException('Publish only a configured design, care, software or additional service with a positive price, summary and agreed terms. Unit price plus setup cannot exceed 999999.99 USD. Provider products remain draft.');
+    if($data['status']==='published'&&!catalog_software_setup_allowed($data)){
+        throw new InvalidArgumentException('Recurring software offers must have no one-time setup fee. Set the setup fee to zero or keep the offer private.');
+    }
     return $data;
 }
 function catalog_save(int $id,int $expected,array $input): int {
@@ -105,13 +113,18 @@ function catalog_save_in_transaction(int $id,int $expected,array $input,?bool &$
             &&((string)$old['sku']!==$data['sku']||(string)$old['family']!==$data['family']
                 ||(string)$old['term']!==$data['term'])
             &&catalog_software_identity_used($id,(string)$old['sku'])){
-            throw new RuntimeException('Software SKU, family and billing term are immutable after an order, asset, or license exists. Retire this product and create a new SKU instead.');
+            throw new AdminCorrectiveException('Software SKU, family and billing term are immutable after edition mapping or use in an order, asset or license. Retire this product and create a new SKU instead.');
         }
         if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=? AND id<>?',[$data['sku'],$id]))throw new InvalidArgumentException('Another product already uses this SKU.');
+        $snapshot=$data;
+        if($data['family']==='vps'||($old['family']??null)==='vps'||isset($input['vps_edit'])){
+            require_once CWP_CODE_ROOT.'/app/billing/catalog_vps.php';
+            $snapshot=catalog_vps_revision($input,$old,$data);
+        }
         $revision=$old?(int)$old['revision']+1:1;$now=gmdate('Y-m-d H:i:s');$columns=array_keys($data);$values=array_values($data);
         if($id)query('UPDATE '.table('catalog_products').' SET '.implode(',',array_map(fn($k)=>$k.'=?',$columns)).',revision=?,updated_at=? WHERE id=?',[...$values,$revision,$now,$id]);
         else {query('INSERT INTO '.table('catalog_products').' ('.implode(',',$columns).',revision,created_at,updated_at) VALUES ('.implode(',',array_fill(0,count($columns)+3,'?')).')',[...$values,$revision,$now,$now]);$id=(int)db()->lastInsertId();}
-        query('INSERT INTO '.table('catalog_revisions').' (product_id,revision,snapshot,actor_id,created_at) VALUES (?,?,?,?,?)',[$id,$revision,json_encode($data,JSON_THROW_ON_ERROR),$actor['id'],$now]);
+        query('INSERT INTO '.table('catalog_revisions').' (product_id,revision,snapshot,actor_id,created_at) VALUES (?,?,?,?,?)',[$id,$revision,json_encode($snapshot,JSON_THROW_ON_ERROR),$actor['id'],$now]);
         catalog_audit((int)$actor['id'],'save','Product '.$id.' revision '.$revision.' '.$data['status']);return $id;
 }
 /** Only customer-safe fields may be used in public cards or invoice snapshots. */
@@ -141,12 +154,51 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
             foreach($ids as $id)if((int)$id===$productId)return true;
         }
     }
-    return false;
+    // A shared release uses package SKUs. Even an unsold draft can already
+    // identify an edition and billing term in the owner's reviewed offer set.
+    $mapped=false;
+    if(catalog_table_exists('software_product_offers')){
+        $mapped=(bool)one('SELECT id FROM '.table('software_product_offers').' WHERE product_id=? LIMIT 1 FOR UPDATE',[$productId]);
+    }elseif(setting('software_product_model_version')!==''||setting('software_product_model_pending')!==''
+        ||catalog_table_exists('software_product_groups')||catalog_table_exists('software_product_editions')){
+        throw new AdminCorrectiveException('Software offer records need recovery before changing a SKU or billing term.');
+    }
+    // The target can have a customer quote before its first asset, order
+    // or license. The catalog save and quote writer share the staff mutex.
+    $unverified='Plan change records need review. Preserve software identities until the records are verified.';
+    $hasJournal=catalog_table_exists('software_plan_switches');
+    $hasInvoices=catalog_table_exists('software_plan_switch_invoices');
+    if(!$hasJournal){
+        require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
+        if($hasInvoices||software_plan_switch_recorded()||setting('software_plan_switch_version')!==''||setting('software_plan_switch_pending')!==''
+            ||setting('software_plan_switch_invoice_version')!==''||setting('software_plan_switch_invoice_pending')!==''){
+            throw new AdminCorrectiveException($unverified);
+        }
+        return $mapped;
+    }
+    require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
+    if(!software_plan_switch_ready())throw new AdminCorrectiveException($unverified);
+    if($hasInvoices||setting('software_plan_switch_invoice_version')!==''||setting('software_plan_switch_invoice_pending')!==''){
+        if(!software_plan_switch_invoice_ready()||one('SELECT i.switch_id FROM '.table('software_plan_switch_invoices')
+            .' i LEFT JOIN '.table('software_plan_switches').' s ON s.switch_id=i.switch_id AND s.client_id=i.client_id'
+            .' WHERE s.switch_id IS NULL LIMIT 1'))throw new AdminCorrectiveException($unverified);
+    }
+    $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+    try{
+        $used=$store->referencesProduct($productId,$sku);
+    }catch(PDOException $e){
+        throw $e;
+    }catch(JsonException|LogicException|RuntimeException $e){
+        throw new AdminCorrectiveException($unverified);
+    }
+    if($used)throw new AdminCorrectiveException('A plan change references this product. Keep its SKU and billing term. Retire the offer to stop new sales.');
+    return $mapped;
 }
 function catalog_public_fields(): string {return 'id,sku,title,family,term,currency,amount_cents,setup_cents,summary,features,terms,revision';}
 function catalog_public(): array {
     if(!catalog_ready())return [];
     $products=all('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE status='published' AND family IN ('web-design','maintenance','addon','software') ORDER BY sort_order,id LIMIT 200");
+    $products=array_values(array_filter($products,'catalog_software_setup_allowed'));
     if(!$products)return $products;
     if(!catalog_table_exists('software_product_policies')){
         return array_values(array_filter($products,static fn(array $product):bool=>
@@ -164,6 +216,7 @@ function catalog_quote(int $productId,int $revision,int $quantity,bool $lock=fal
     if($quantity<1||$quantity>100)throw new InvalidArgumentException('Choose between 1 and 100 units.');
     $p=one('SELECT '.catalog_public_fields().' FROM '.table('catalog_products')." WHERE id=? AND status='published' AND family IN ('web-design','maintenance','addon','software')".($lock?' FOR UPDATE':''),[$productId]);
     if(!$p||(int)$p['revision']!==$revision||$p['currency']!=='USD'||!isset(catalog_terms()[$p['term']]))throw new AdminCorrectiveException('This product or price changed. Reload and review the current offer.');
+    if(!catalog_software_setup_allowed($p))throw new InvalidArgumentException('Recurring software offers must have no one-time setup fee.');
     $total=(int)$p['amount_cents']*$quantity+(int)$p['setup_cents'];if((int)$p['amount_cents']<=0||$total>99999999||$total<=0)throw new InvalidArgumentException('The invoice total must be between 0.01 and 999999.99 USD.');
     return $p+['quantity'=>$quantity,'total_cents'=>$total];
 }

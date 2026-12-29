@@ -2,6 +2,19 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
+/** Include unresolved events that arrived before the transaction was matched. */
+function software_subscription_has_review(int $invoice):bool {
+    if(!db()->inTransaction())throw new LogicException('Subscription review requires a transaction.');
+    foreach(['software_payment_reversals','software_payment_disputes'] as $name){
+        if(one('SELECT id FROM '.table($name).' WHERE subscription_invoice_id=? OR invoice_id=? LIMIT 1 FOR UPDATE',[$invoice,$invoice]))return true;
+        foreach(['s.gateway_transaction_id=r.original_transaction_id','s.invoice_id=r.invoice_id'] as $relation){
+            if(one('SELECT r.id FROM '.table('software_subscription_receipts').' s JOIN '.table($name).' r ON '.$relation
+                .' WHERE s.subscription_invoice_id=? LIMIT 1 FOR UPDATE',[$invoice]))return true;
+        }
+    }
+    return false;
+}
+
 /** Guard for subscription plans in the shared customer portal. */
 function software_subscription_term(string $term): string {
     if (!in_array($term, ['month', 'year'], true)) {

@@ -1,0 +1,7 @@
+# Same-site recurring software billing | #399
+
+Held separately from #467 and the earlier Application candidate. For a normalized product group, the primary customer cannot start another recurring schedule on the original order domain or an active license domain while an existing subscription is open or uncertain. This includes another edition in the group. A prior unpaid invoice cannot bypass the enrollment check. Different domains and unrelated groups are independent. The original invoice is returned on an exact request replay.
+
+Resolve an uncertain payment or cancellation through the existing billing review process. Confirm the merchant identity and recorded closure before accepting a new schedule. Never cancel or edit a subscription solely to clear the warning. Paid-through rights and original ledger records are retained. This check does not automate provider cutover.
+
+The native product-model suite exercises order and reservation checks. For the extra Chromium regression use a clean Linux checkout with the complete upload build, disposable product-model SQL fixture and empty test-only storage. Set CWP_TEST_OVERLAP_BROWSER=1 and run php tests/software_product_model_native.php with Playwright Chromium installed for python3. The browser verifies the alternate invoice, a separate site and an order POST. It blocks external requests and submits no gateway form. Discard the isolated workspace after the test.

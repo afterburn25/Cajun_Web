@@ -68,6 +68,37 @@ try {
     foreach(['COST_SENTINEL','MAPPING_SENTINEL','SECRET_SENTINEL','outside.invalid'] as $s)hpv_ok('Private or arbitrary field excluded '.$s,!str_contains($owner,$s)&&!str_contains($client,$s));
     hpv_ok('Read-only markup has no forms passwords or hidden input',preg_match('/<(?:form|input|textarea|select)\b/i',$owner.$client)===0);
     hpv_ok('Agreement and payment are separately labeled',str_contains($client,'<dt>Service agreement</dt><dd>Active agreement</dd>')&&str_contains($client,'USD · Awaiting payment'));
+    // A retained offer or accepted request can coexist with an unsettled or reversed payment.
+    foreach([null,'offered','accepted'] as $reviewPhase){
+        $held=$row;
+        $held['payment']=['payment_stage'=>'payment_review','charge_state'=>'review'];
+        $held['invoice']['status']='paid';
+        if($reviewPhase!==null)$held['order']=['id'=>str_repeat('c',32),'phase'=>$reviewPhase,'domain_name'=>null];
+        foreach([true,false] as $ownerView){
+            $reviewHtml=hpv_render(['items'=>[$held],'page'=>1,'has_more'=>false,'ready'=>true],$ownerView);
+            $links=hpv_links($reviewHtml);
+            $expectedInvoice=$ownerView?admin_url('invoice-payments',['invoice_id'=>7]):studio_url(['invoice'=>7]);
+            hpv_ok('Payment review prioritizes the original invoice for '.($ownerView?'owner':'client').' '.($reviewPhase??'unstarted'),
+                str_contains($reviewHtml,'Payment review required')&&str_contains($reviewHtml,'Do not retry payment')
+                &&array_key_first($links)==='View invoice'&&$links['View invoice']===$expectedInvoice
+                &&substr_count($reviewHtml,'>View invoice</a>')===1&&isset($links['View agreement'],$links['View project'])
+                &&!preg_match('/Add website address|Review setup|Pay securely|offer hosting setup|confirm your website address|View hosting progress|Website address needed/',$reviewHtml));
+        }
+    }
+    $held['invoice']['status']='issued';
+    function csrf_field(): string {return '<input type="hidden" name="csrf" value="synthetic-ui-csrf">';}
+    foreach(['admin_input','admin_check','admin_action'] as $helper)hpv_load(CWP_CODE_ROOT.'/includes/layout/admin.php',$helper);
+    foreach(['processing','uncertain','review'] as $charge){
+        $held['payment']['charge_state']=$charge;
+        $reconcile=hpv_render(['items'=>[$held],'page'=>1,'has_more'=>false,'ready'=>true],true);
+        hpv_ok('Owner retains protected reconciliation for '.$charge,substr_count($reconcile,'data-hosting-payment-reconcile')===1
+            &&str_contains($reconcile,'name="csrf"')&&str_contains($reconcile,'value="hosting_payment_reconcile"')
+            &&str_contains($reconcile,'name="transaction_id"')&&str_contains($reconcile,'name="confirm"')
+            &&!str_contains($reconcile,'Pay securely')&&hpv_links($reconcile)['View invoice']===admin_url('invoice-payments',['invoice_id'=>7]));
+        $waiting=hpv_render(['items'=>[$held],'page'=>1,'has_more'=>false,'ready'=>true],false);
+        hpv_ok('Client cannot retry '.$charge.' payment from the inbox',str_contains($waiting,'Do not retry payment')
+            &&!str_contains($waiting,'Pay securely')&&!str_contains($waiting,'<form')&&!str_contains($waiting,'transaction_id'));
+    }
     $page['items'][0]['payment']=['payment_stage'=>'paid_setup_pending'];
     $paidUnstarted=hpv_render($page,false);
     hpv_ok('Paid unstarted client has exactly one agreement action',hpv_links($paidUnstarted)===['View agreement'=>studio_url(['agreement'=>$row['agreement']['id']]),'View invoice'=>studio_url(['invoice'=>7]),'View project'=>studio_url(['job'=>99])]&&substr_count($paidUnstarted,'>View agreement</a>')===1);
@@ -158,7 +189,6 @@ try {
     hpv_load(CWP_CODE_ROOT.'/includes/layout/hosting_order_links.php','hosting_order_links_ui','hpv_actual_order_links_ui');
     foreach(['hosting_fulfillment_ui_hidden','hosting_fulfillment_ui_assignment','hosting_fulfillment_ui'] as $fn)hpv_load(CWP_CODE_ROOT.'/includes/layout/hosting_fulfillment.php',$fn);
     hpv_load(CWP_CODE_ROOT.'/includes/layout/plans.php','service_plans_confirmation');
-    function csrf_field(): string {return '<input type="hidden" name="csrf" value="synthetic-ui-csrf">';}
     function hosting_order_links_context(string $id,int $client,bool $asClient=false): array {return $GLOBALS['progress_context'];}
     function hosting_fulfillment_view(string $id,int $client): array {$GLOBALS['fulfillment_reads'][]=[$id,$client];return $GLOBALS['fulfillment_context'];}
     function hpv_complete(ServiceSubscriptionDocument $source,bool $owner): string {ob_start();try{service_orders_ui($source,$owner);return ob_get_contents();}finally{ob_end_clean();}}
@@ -202,6 +232,20 @@ try {
     }
     $fulfillment_reads=[];$clientCheckout=hpv_complete($checkoutAgreement,false);
     hpv_ok('Checkout client retains progress and cancellation without owner policy or dispatch',str_contains($clientCheckout,'Hosting record prepared')&&hpv_action($clientCheckout,'service_agreements_order_cancel')&&!str_contains($clientCheckout,'data-checkout-fulfillment-policy')&&!str_contains($clientCheckout,'data-hosting-fulfillment')&&!hpv_action($clientCheckout,'service_plans_order_allow_manual')&&$fulfillment_reads===[]);
+    $progress_context['progress']['status']='active';
+    $unlinked=hpv_complete($checkoutAgreement,false);
+    hpv_ok('Active setup without a current assignment retains history and gives access guidance',
+        str_contains($unlinked,'Hosting service active')&&str_contains($unlinked,'could not confirm a current service link')
+        &&!str_contains($unlinked,'data-hosting-service-link'));
+    $anchor='hosting-service-'.str_repeat('a',64);
+    $progress_context['progress']['service_anchor']=$anchor;
+    hpv_ok('Linked primary customer can navigate to the exact saved service',
+        hpv_links(hpv_complete($checkoutAgreement,false))['View hosting service']===studio_url(['services'=>1]).'#'.$anchor);
+    $progress_context['progress']['order_cancelled']=true;
+    hpv_ok('Cancelled order retains no service shortcut',!str_contains(hpv_complete($checkoutAgreement,false),'data-hosting-service-link'));
+    $progress_context['progress']['order_cancelled']=false;
+    $progress_context['progress']['status']='pending';
+    hpv_ok('Pending order retains no service shortcut',!str_contains(hpv_complete($checkoutAgreement,false),'data-hosting-service-link'));
     hpv_ok('Full rendering never changes either authoritative document format or retained events',$legacyDocuments===[$legacyAgreement->json(),$legacyOrder->json()]&&$checkoutDocuments===[$checkoutAgreement->json(),$checkoutOrder->json()]&&$legacyAgreement->data()['format']===1&&$checkoutAgreement->data()['format']===2);
 
     echo json_encode(['passed'=>true,'count'=>count($checks),'checks'=>$checks,'scope'=>'Actual PHP renderer and extracted controller functions; modeled reader/session seams, no SQL or HTTP.'],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";

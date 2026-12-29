@@ -6,6 +6,9 @@ $record=provider_settings_profile();$profileId=$record['id']??'';$revision=(int)
 $register=new TwentyIOperationRegister();$buildable=$register->genericNames();
 $grants=$profileId!==''?provider_operation_grants($profileId):[];
 $history=provider_operations_history();
+$historyStates=[];
+foreach($history as $historyRow){$historyState=(string)($historyRow['status']??'unknown');$historyStates[$historyState]=($historyStates[$historyState]??0)+1;}
+ksort($historyStates,SORT_STRING);
 ?>
 <section class="workspace-card"><h2>Change a hosting package label</h2>
 <p>Choose an existing package and its new label. Approval lasts for the duration you select and can be used once. You will review the approved fields before sending the change.</p>
@@ -49,8 +52,11 @@ admin_input('package_label','New package label',$submitted&&is_string($_POST['pa
 <?php endif; ?>
 <section class="workspace-card"><h2>Operation history</h2>
 <?php if(!$history): ?><p>No provider operation has been attempted.</p><?php endif; ?>
-<?php foreach($history as $row): ?>
-<article><h3><?=esc((string)($row['operation']??'provider.operation'))?> · <?=badge($row['status'])?></h3>
+<?php if($history): ?><dl class="health-list" data-provider-operation-history-summary aria-label="Operation history status totals">
+<?php foreach($historyStates as $historyState=>$historyStateCount): ?><div><dt><?=badge($historyState)?></dt><dd><?=$historyStateCount?> retained record<?=$historyStateCount===1?'':'s'?></dd></div><?php endforeach; ?>
+</dl><p class="hint">Counts describe the retained operation records below. They are not current provider state and do not prove that an uncertain request completed.</p><?php endif; ?>
+<?php foreach($history as $historyIndex=>$row): $historyTitle='provider-operation-history-entry-'.(int)$historyIndex; ?>
+<article aria-labelledby="<?=esc($historyTitle)?>"><h3 id="<?=esc($historyTitle)?>"><?=esc((string)($row['operation']??'provider.operation'))?> · <?=badge($row['status'])?></h3>
 <p><code><?=esc($row['idempotency_key'])?></code> · claimed <?=esc($row['claimed_at'])?> UTC · <?=(int)($row['attempts']??0)?> attempt(s)<?=$row['provider_code']!==null?' · '.esc($row['provider_code']):''?><?=$row['external_id']!==null?' · provider ref '.esc($row['external_id']):''?></p>
 <?php if($row['result_message']!==''): ?><p><?=esc($row['result_message'])?></p><?php endif; ?>
 <?php if(in_array($row['status'],['uncertain','accepted_pending'],true)): ?>

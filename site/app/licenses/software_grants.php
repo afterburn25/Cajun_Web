@@ -28,7 +28,8 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
     if(!in_array($kind,[SoftwareLicensePolicy::STANDARD,SoftwareLicensePolicy::TRIAL,SoftwareLicensePolicy::TEMPORARY],true)){
         throw new InvalidArgumentException('Choose a customer license type. Internal master licenses use the separate owner-only workflow.');
     }
-    $customer=one('SELECT id,name FROM '.table('studio_clients').' WHERE id=? AND active=1',[$clientId]);
+    $lock=db()->inTransaction()?' FOR UPDATE':'';
+    $customer=one('SELECT id,name,email,auth_version FROM '.table('studio_clients').' WHERE id=? AND active=1'.$lock,[$clientId]);
     if(!$customer)throw new InvalidArgumentException('Choose an active customer.');
     $name=trim($name)===''?(string)$customer['name']:$name;
     $issuedAt=new DateTimeImmutable('now',new DateTimeZone('UTC'));
@@ -60,10 +61,22 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
         $detail=$missing?implode(', ',$missing):'one or more required products';
         throw new RuntimeException('This customer is missing required software: '.$detail.'. Issue those customer licenses first, then review this license again.');
     }
-    $release=one('SELECT id,version,title,released_at FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1',[$sku]);
+    $release=one('SELECT id,version,title,released_at,file_path,sha256,byte_size FROM '.table('software_assets').' WHERE sku=? AND is_published=1 AND released_at IS NOT NULL ORDER BY released_at DESC,id DESC LIMIT 1'.$lock,[$sku]);
     if(!$release)$release=software_product_model_release_asset($sku,null,true);
+    if($release){
+        // Verify the private bytes both when displaying the review and under
+        // the issuance lock. The session never needs the private storage path.
+        require_once CWP_CODE_ROOT.'/app/licenses/software_assets.php';
+        $path=software_asset_resolve_path($release['file_path']);
+        $bytes=(int)$release['byte_size'];
+        if(!$path||!is_readable($path)||$bytes<22||$bytes>300*1024*1024
+            ||filesize($path)!==$bytes||!hash_equals($release['sha256'],(string)hash_file('sha256',$path))){
+            throw new AdminCorrectiveException('The approved customer ZIP is unavailable or changed. Verify the private package before issuing a license.');
+        }
+    }
     return [
-        'customer'=>['id'=>(int)$customer['id'],'name'=>(string)$customer['name']],
+        'customer'=>['id'=>(int)$customer['id'],'name'=>(string)$customer['name'],
+            'email'=>(string)$customer['email'],'authority_sha256'=>hash('sha256',(string)$customer['auth_version'])],
         'product'=>['id'=>(int)$product['id'],'sku'=>(string)$product['sku'],'title'=>(string)$product['title'],
             'status'=>(string)$product['status'],'billing_term'=>$billingTerm],
         'license'=>['type'=>$metadata['type'],'licensee'=>$metadata['licensee'],'domain'=>$metadata['domain'],
@@ -73,7 +86,8 @@ function software_grant_manual_review(int $clientId,string $sku,string $kind,str
             'max_installations'=>$policy['max_installations']],
         'edition_rules'=>$editionRules,
         'release'=>$release?['id'=>(int)$release['id'],'version'=>(string)$release['version'],
-            'title'=>(string)$release['title'],'released_at'=>(string)$release['released_at']]:null,
+            'title'=>(string)$release['title'],'released_at'=>(string)$release['released_at'],
+            'sha256'=>$release['sha256'],'byte_size'=>$bytes]:null,
     ];
 }
 
@@ -253,6 +267,23 @@ function software_grant_upgrade_existing(int $clientId,string $sku,string $domai
     if(!$candidates)return null;
     $candidate=$candidates[0];$licenseId=(int)$candidate['id'];
     $now=new DateTimeImmutable('now',new DateTimeZone('UTC'));
+    // A manually issued recurring product has paid-through time but no
+    // subscription. Preserve it when binding this exact key to its first
+    // verified order. Trials and one-time purchases are not prepaid terms.
+    if($recurring&&$candidate['license_type']===SoftwareLicensePolicy::TEMPORARY){
+        if($targetKind!==SoftwareLicensePolicy::TEMPORARY||$targetExpires===null||!is_string($candidate['expires_at'])){
+            throw new RuntimeException('Missing paid-through date during software conversion. Owner review is required.');
+        }
+        $through=SoftwareLicensePolicy::expiry($candidate['expires_at']);
+        if($through===null)throw new RuntimeException('Invalid paid-through date during software conversion.');
+        if($through>$now){
+            $months=$paidBinding['billing_term']==='year'?12:1;
+            $targetExpires=software_subscription_extend_expiry($candidate['expires_at'],$months,$now);
+            if(strlen($targetExpires)!==19){
+                throw new RuntimeException('Converted paid-through date exceeds storage limits. Owner review is required.');
+            }
+        }
+    }
     $policy=software_entitlement_policy_snapshot($sku,$targetExpires,$recurring,$now,$purchasePolicy);
     $active=(int)query('SELECT COUNT(*) FROM '.table('license_domains').' WHERE license_id=? AND is_active=1',[$licenseId])->fetchColumn();
     if($active>(int)$policy['max_installations']){

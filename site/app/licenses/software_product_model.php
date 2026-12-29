@@ -196,11 +196,28 @@ function software_product_model_admin_require():array{
  * This intentionally excludes rules, packages and releases; those have their
  * own focused screens and must not turn one overview into per-product reads.
  */
-function software_product_model_admin_summary():array{
+function software_product_model_admin_summary(string $search='',int $page=1):array{
     software_product_model_admin_require();
     if(!software_product_model_ready())throw new RuntimeException('Prepare software product organization first.');
 
-    $groups=all('SELECT id,name,description,status,visibility,revision FROM '.table('software_product_groups').' ORDER BY id DESC LIMIT 101');
+    if($page<1||$page>42949673||strlen($search)>480||!preg_match('/\A[^\x00-\x1F\x7F]{0,120}\z/u',$search)){
+        throw new InvalidArgumentException('Invalid software overview filter.');
+    }
+    // Literal matching also handles product names containing percent and underscore.
+    $where=$search===''?'':' WHERE LOCATE(?,g.name)>0 OR EXISTS (SELECT 1 FROM '.table('software_product_editions').
+        ' e WHERE e.group_id=g.id AND LOCATE(?,e.name)>0)';
+    $params=$search===''?[]:[$search,$search];
+    // Only compare whole catalog codes. Return a match flag, never an internal identifier.
+    $code=strtoupper($search);
+    if(preg_match('/\A[A-Z0-9][A-Z0-9_-]{1,59}\z/',$code)){
+        $where.=' OR g.id IN (SELECT se.group_id FROM '.table('catalog_products').' cp'
+            .' JOIN '.table('software_product_offers').' so ON so.product_id=cp.id'
+            .' JOIN '.table('software_product_editions').' se ON se.id=so.edition_id'
+            ." WHERE cp.sku=? AND CAST(cp.sku AS BINARY)=? AND cp.family='software' AND cp.status IN ('draft','published') AND so.enabled=1)";
+        $params[]=$code;$params[]=$code;
+    }else{$code=null;}
+    $groups=all('SELECT id,name,description,status,visibility,revision FROM '.table('software_product_groups').
+        ' g'.$where.' ORDER BY id DESC LIMIT 101 OFFSET '.(($page-1)*100),$params);
     $truncated=count($groups)>100;if($truncated)$groups=array_slice($groups,0,100);
     $groupIndexes=[];$summary=[];
     foreach($groups as $group){
@@ -233,12 +250,16 @@ function software_product_model_admin_summary():array{
     if(!$editionIndexes)return ['groups'=>$summary,'truncated'=>$truncated];
 
     $editionIds=array_keys($editionIndexes);$editionMarks=implode(',',array_fill(0,count($editionIds),'?'));
-    $offers=all('SELECT o.id,o.edition_id,o.billing_term,o.enabled,o.trial_days,p.sku,p.family,p.term AS catalog_term,p.status AS catalog_status,p.currency,p.amount_cents,p.revision AS product_revision FROM '.table('software_product_offers').' o JOIN '.table('catalog_products')." p ON p.id=o.product_id WHERE o.edition_id IN (".$editionMarks.") AND o.enabled=1 AND p.status<>'retired' ORDER BY o.edition_id,o.sort_order,o.id LIMIT 15001",$editionIds);
+    $offers=all('SELECT o.id,o.edition_id,o.billing_term,o.enabled,o.trial_days,p.sku,p.family,p.term AS catalog_term,p.status AS catalog_status,p.currency,p.amount_cents,p.setup_cents,p.revision AS product_revision FROM '.table('software_product_offers').' o JOIN '.table('catalog_products')." p ON p.id=o.product_id WHERE o.edition_id IN (".$editionMarks.") AND o.enabled=1 AND p.status<>'retired' ORDER BY o.edition_id,o.sort_order,o.id LIMIT 15001",$editionIds);
     if(count($offers)>15000)throw new RuntimeException('Software billing summary is too large.');
     $perEdition=[];$terms=[];
     foreach($offers as $offer){
         $editionId=(int)($offer['edition_id']??0);$term=(string)($offer['billing_term']??'');$trial=(int)($offer['trial_days']??-1);
         $amount=$offer['amount_cents']??null;
+        $setup=$offer['setup_cents']??null;
+        if((!is_int($setup)&&!is_string($setup))||!preg_match('/\A(?:0|[1-9][0-9]{0,7})\z/',(string)$setup)){
+            throw new RuntimeException('Software setup fee needs review.');
+        }
         if(!isset($editionIndexes[$editionId])||($offer['enabled']??null)!=1
             ||!in_array($term,['once','month','year'],true)||isset($terms[$editionId.'.'.$term])
             ||(($perEdition[$editionId]??0)+1)>3||$trial<0||$trial>365
@@ -251,7 +272,8 @@ function software_product_model_admin_summary():array{
         $amount=$amount===null?null:(int)$amount;if($amount!==null&&$amount<0)throw new RuntimeException('Software billing summary needs review.');
         [$groupIndex,$editionIndex]=$editionIndexes[$editionId];$terms[$editionId.'.'.$term]=true;$perEdition[$editionId]=($perEdition[$editionId]??0)+1;
         $summary[$groupIndex]['editions'][$editionIndex]['offers'][]=[
-            'billing_term'=>$term,'catalog_status'=>$offer['catalog_status'],'amount_cents'=>$amount,'trial_days'=>$trial,
+            'code_match'=>$code!==null&&$offer['sku']===$code,
+            'billing_term'=>$term,'catalog_status'=>$offer['catalog_status'],'amount_cents'=>$amount,'trial_days'=>$trial,'setup_cents'=>(int)$setup,
         ];
     }
     return ['groups'=>$summary,'truncated'=>$truncated];
@@ -286,7 +308,7 @@ function software_product_model_for_product(int $productId):?array{
 }
 
 /** Immutable entitlement-rule source for one explicit normalized offer. */
-function software_product_model_entitlement_rules_for_product(int $productId,bool $sellableOnly=false):?array{
+function software_product_model_entitlement_rules_for_product(int $productId,bool $sellableOnly=false,bool $lock=false):?array{
     if($productId<1)throw new InvalidArgumentException('Software product is required.');
     if(!software_product_model_ready()){
         if(setting('software_product_model_version')!==''||setting('software_product_model_pending')!==''
@@ -300,7 +322,7 @@ function software_product_model_entitlement_rules_for_product(int $productId,boo
         'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
         'JOIN '.table('software_product_groups').' g ON g.id=e.group_id '.
         'LEFT JOIN '.table('software_edition_rules').' er ON er.edition_id=e.id '.
-        'WHERE o.product_id=? LIMIT 2',[$productId]);
+        'WHERE o.product_id=? LIMIT 2'.($lock?' FOR UPDATE':''),[$productId]);
     if($rows===[])return null;
     if(count($rows)!==1||$rows[0]['edition_id']===null){
         throw new RuntimeException('Software entitlement-rule relationship needs recovery.');
@@ -311,7 +333,8 @@ function software_product_model_entitlement_rules_for_product(int $productId,boo
 }
 
 /** Customer-safe full-package lookup for one exact catalog offer; never infer groups from SKU text. */
-function software_product_model_release_asset(string $sku,?string $version=null,bool $publishedOnly=true):?array{
+function software_product_model_release_asset(string $sku,?string $version=null,bool $publishedOnly=true,
+    ?array $checkout=null,bool $lock=false):?array{
     $sku=strtoupper(trim($sku));
     if(!preg_match('/^[A-Z0-9][A-Z0-9_-]{1,59}$/D',$sku)
         ||($version!==null&&!preg_match('/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/D',$version))){
@@ -332,6 +355,12 @@ function software_product_model_release_asset(string $sku,?string $version=null,
         :'';
     $parameters=[$sku];$versionCondition='';
     if($version!==null){$versionCondition=' AND r.version=?';$parameters[]=$version;}
+    if($checkout!==null){
+        // Apply storefront restrictions only to new sales, never to existing license holders.
+        $conditions.=" AND c.id=? AND BINARY c.sku=? AND c.status='published' AND c.term=? AND o.billing_term=c.term".
+            " AND o.enabled=1 AND e.status='active' AND g.status='active' AND g.visibility='public'";
+        array_push($parameters,(int)$checkout['id'],$checkout['sku'],$checkout['term']);
+    }
     $rows=all('SELECT a.*,g.id AS group_id,r.id AS release_id,\'full\' AS package_kind FROM '.table('catalog_products').' c '.
         'JOIN '.table('software_product_offers').' o ON o.product_id=c.id '.
         'JOIN '.table('software_product_editions').' e ON e.id=o.edition_id '.
@@ -339,7 +368,7 @@ function software_product_model_release_asset(string $sku,?string $version=null,
         'JOIN '.table('software_product_releases').' r ON r.group_id=g.id '.
         'JOIN '.table('software_product_packages').' p ON p.group_id=g.id AND p.package_kind=\'full\' AND p.asset_id=r.full_asset_id '.
         'JOIN '.table('software_assets').' a ON a.id=p.asset_id AND a.version=r.version WHERE c.sku=?'.
-        $versionCondition.$conditions.' ORDER BY r.created_at DESC,r.id DESC LIMIT 2',$parameters);
+        $versionCondition.$conditions.' ORDER BY r.created_at DESC,r.id DESC LIMIT 2'.($lock?' FOR UPDATE':''),$parameters);
     if($rows===[])return null;
     if($version!==null&&count($rows)!==1)throw new RuntimeException('Software release relationship needs recovery.');
     return $rows[0];

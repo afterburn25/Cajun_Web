@@ -1,0 +1,5 @@
+# Combined commerce validation
+
+Validation only. Keep #467, the release workflow and both source branches unchanged. Base 1d26c411 carries cancellation reauthorization. The three-path change from bfa70940 relative to 0718df30 supplies hosting partial-balance protection. Verify the payment sources and both installer entries against their own source commits. Earlier CI runs cover their respective inputs only.
+
+The additional Chromium case uses a disposable Linux installation with the retained hpay_ records from tests/hosting_payment_native.php. Use its synthetic test configuration and private storage with the matching COMPLETE-UPLOAD at http://127.0.0.1:8092/hosting-payment/. Isolate gateway and provider connectivity. Run from a fresh output directory with CWP_TEST_DATABASE=cwp_test and CWP_TEST_HOSTING_PAYMENT=1 using Python with Playwright and Chromium. Invoke tests/hosting_partial_receipt_browser.py by absolute path. Inspect qa/partial-receipt/result.json and four original image hashes. Retain failing attempts separately. Verify SQL before and after the browser exercise. Do not treat these checks as external provider acceptance.

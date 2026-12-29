@@ -9,19 +9,116 @@ require_once CWP_CODE_ROOT.'/app/licenses/software_products.php';
 require_once CWP_CODE_ROOT.'/app/licenses/software_grants.php';
 require_once CWP_CODE_ROOT.'/app/billing/software_client.php';
 
+/**
+ * Pin only public release identity and byte evidence. Listings check availability
+ * cheaply. Order creation and first payment both verify bytes under row locks.
+ */
+function software_order_package(array $product,bool $lock):array{
+    if($lock&&!db()->inTransaction())throw new LogicException('Package verification requires a transaction.');
+    $error='The software installer is unavailable or changed. Please review the offer before payment.';
+    $sku=(string)$product['sku'];
+    if($sku!==strtoupper(trim($sku)))throw new RuntimeException($error);
+    $asset=software_product_model_release_asset($sku,null,true,$product,$lock);
+    if(!$asset)throw new RuntimeException($error);
+    require_once CWP_CODE_ROOT.'/app/licenses/software_assets.php';
+    $path=software_asset_resolve_path($asset['file_path']);
+    $bytes=(int)$asset['byte_size'];
+    if(!$path||$bytes<22||$bytes>300*1024*1024||!preg_match('/^[a-f0-9]{64}$/D',$asset['sha256'])){
+        throw new RuntimeException($error);
+    }
+    clearstatcache(true,$path);
+    if(!is_readable($path)||filesize($path)!==$bytes
+        ||($lock&&!hash_equals($asset['sha256'],(string)hash_file('sha256',$path)))){
+        throw new RuntimeException($error);
+    }
+    return ['group_id'=>(int)$asset['group_id'],'release_id'=>(int)$asset['release_id'],
+        'asset_id'=>(int)$asset['id'],'version'=>$asset['version'],'byte_size'=>$bytes,'sha256'=>$asset['sha256']];
+}
+
+/** Reject a sale before payment if issuance could not honor the purchased policy. */
+function software_order_edition_eligible(array $rules,array $policy,array $product):bool{
+    if(($product['term']??'')!=='once'&&(int)$rules['license_duration_days']>0)return false;
+    return $rules['domain_mode']==='required'
+        &&$rules['max_installations']===$policy['max_installations']
+        &&$rules['update_months']===$policy['update_months'];
+}
+
+final class SoftwareSubscriptionOverlap extends RuntimeException {}
+final class SoftwareSwitchOverlap extends RuntimeException {}
+
+function software_order_site_key(int $groupId,string $domain):string{
+    return hash('sha256','recurring-site-v1|'.$groupId.'|'.SoftwareLicensePolicy::domain($domain));
+}
+
+/** Check the interval between a payment reservation and a recorded subscription. */
+function software_order_check_switches(int $clientId,int $groupId,string $domain,bool $lock,?string $self):void{
+    require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
+    if(!software_plan_switch_checkout_ready())return;
+    $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+    $key=software_order_site_key($groupId,$domain);
+    foreach($store->recurringHolds($clientId,$lock) as $hold){
+        if($hold->id===$self)continue;
+        if(isset($hold->policy['recurring_sites'])){
+            if(!in_array($key,$hold->policy['recurring_sites'],true))continue;
+        }else{
+            // Older holds cannot prove which sites were reviewed. Keep their product group on hold.
+            $mapping=one('SELECT e.group_id FROM '.table('software_product_offers').' f JOIN '.
+                table('software_product_editions').' e ON e.id=f.edition_id WHERE f.product_id=?'.($lock?' FOR UPDATE':''),
+                [$hold->target['product_id']]);
+            if(!$mapping||(int)$mapping['group_id']!==$groupId)continue;
+        }
+        throw new SoftwareSwitchOverlap('Review the pending plan change with billing before enrolling for this site.');
+    }
+}
+
+/**
+ * A second invoice must not start another billing schedule for the same site.
+ * Both order creation and enrollment already hold the primary customer's row
+ * through commit. Re-read subscription state with locks at those boundaries.
+ */
+function software_order_check_subscription(int $clientId,int $groupId,string $domain,int $invoiceId,bool $lock,?string $self=null):void{
+    if($lock&&!db()->inTransaction())throw new LogicException('Subscription admission requires a transaction.');
+    $site=SoftwareLicensePolicy::domain($domain);
+    software_order_check_switches($clientId,$groupId,$domain,$lock,$self);
+    $alias='www.'.$site;
+    $rows=all('SELECT o.snapshot,e.group_id,s.status,s.client_id,s.billing_closed_at,s.created_at,'.
+        's.gateway_subscription_id,s.gateway_account_sha256,UTC_TIMESTAMP(6) AS checked_at FROM '.table('software_orders').' o '.
+        'JOIN '.table('software_subscriptions').' s ON s.invoice_id=o.invoice_id '.
+        'LEFT JOIN '.table('software_product_offers').' f ON f.product_id=o.product_id '.
+        'LEFT JOIN '.table('software_product_editions').' e ON e.id=f.edition_id '.
+        'LEFT JOIN '.table('software_entitlements').' t ON t.invoice_id=o.invoice_id '.
+        'LEFT JOIN '.table('license_domains').' d ON d.license_id=t.license_id AND d.is_active=1 AND d.domain IN (?,?) '.
+        'WHERE o.client_id=? AND o.invoice_id<>? AND (o.domain IN (?,?) OR d.id IS NOT NULL)'.
+        ($lock?' FOR UPDATE':''),[$site,$alias,$clientId,$invoiceId,$site,$alias]);
+    foreach($rows as $row){
+        // Keep the original group binding even if a catalog mapping changes.
+        $prior=json_decode($row['snapshot'],true,24,JSON_THROW_ON_ERROR);
+        if((int)$row['group_id']!==$groupId&&(int)($prior['software_package']['group_id']??0)!==$groupId)continue;
+        if((int)$row['client_id']===$clientId&&$row['status']==='cancelled'
+            &&$row['billing_closed_at']!==null&&$row['billing_closed_at']>=$row['created_at']
+            &&$row['billing_closed_at']<=$row['checked_at']
+            &&preg_match('/^[0-9]{1,25}$/D',(string)$row['gateway_subscription_id'])
+            &&preg_match('/^[a-f0-9]{64}$/D',(string)$row['gateway_account_sha256']))continue;
+        throw new SoftwareSubscriptionOverlap('Review the existing subscription for this software and domain with billing before enrolling again.');
+    }
+}
+
 function software_order_offer(array $product):bool {
+    if(!catalog_software_setup_allowed($product))return false;
     $legacySku=preg_match('/^(SOFTWARE|WEBSITE|APP)-[A-Z0-9_-]+$/D',(string)($product['sku']??''))===1;
     if(!(($product['family']??'')==='software'||$legacySku)
         ||!in_array($product['term']??'', ['once','month','year'],true)
         ||(int)($product['id']??0)<1)return false;
     try{
         $productId=(int)$product['id'];
+        $policy=software_product_policy($productId);
         $rules=software_product_model_entitlement_rules_for_product($productId,false);
         if($rules!==null){
             if(software_product_model_entitlement_rules_for_product($productId,true)===null)return false;
-            if(($product['term']??'')!=='once'&&(int)$rules['license_duration_days']>0)return false;
+            software_order_package($product,false);
+            if(!software_order_edition_eligible($rules,$policy,$product))return false;
         }
-        return software_product_policy($productId)['revision']>0;
+        return $policy['revision']>0;
     }
     catch(Throwable){return false;}
 }
@@ -68,7 +165,16 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
         $quote=catalog_quote($productId,$revision,$quantity,true);
         if(!software_order_offer($quote))throw new InvalidArgumentException('Choose a published software product.');
         $policy=software_product_policy_current_snapshot(software_product_policy($productId));
-        $editionRules=software_product_model_entitlement_rules_for_product($productId,true);
+        $editionRules=software_product_model_entitlement_rules_for_product($productId,false,true);
+        if($editionRules!==null){
+            if(!software_order_edition_eligible($editionRules,$policy,$quote)){
+                throw new RuntimeException('Review the software edition and licensing policy before ordering.');
+            }
+            $quote['software_package']=software_order_package($quote,true);
+            if($quote['term']!=='once'){
+                software_order_check_subscription($clientId,$quote['software_package']['group_id'],$domain,0,true);
+            }
+        }
         if($policyRevision!==null&&(int)$policy['revision']!==$policyRevision){
             throw new RuntimeException('This software licensing policy changed. Reload and review the current entitlement terms.');
         }

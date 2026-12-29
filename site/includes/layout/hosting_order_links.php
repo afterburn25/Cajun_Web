@@ -15,6 +15,13 @@ function hosting_order_links_ui(ServiceOrderDocument $order,bool $owner,?array $
         elseif($p['status']==='pending')echo '<p>The studio has prepared your service record. Provider setup has not started; this is not an active hosting service.</p>';
         elseif($p['status']==='active')echo '<p>The provider confirmed this service enabled at its last setup check. Website content, DNS propagation and SSL are checked separately.</p>';
         elseif($p['status']==='unknown')echo '<p>The setup outcome is uncertain. The studio must review the original attempt before any further setup request.</p>';
+        if(!$owner&&!$p['order_cancelled']&&$p['status']==='active'){
+            if(isset($p['service_anchor'])){
+                echo '<a class="btn gold" data-hosting-service-link href="'.esc(studio_url(['services'=>1]).'#'.$p['service_anchor']).'">View hosting service</a>';
+            }else{
+                echo '<p>We could not confirm a current service link. Contact the studio with your service reference if you need access.</p>';
+            }
+        }
         if($owner){
             echo '<p>Reviewed package: '.esc($p['package']['label']).' · Type '.esc($p['package']['provider_type']).' · '.esc($p['package']['region']).'</p>';
             if($p['status']==='pending')echo '<p>Provider package availability and configuration still require verification before setup. No provider request was sent by this preparation form.</p>';

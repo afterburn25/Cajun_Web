@@ -31,7 +31,7 @@ function provider_services_portal_render(): never {
     if(!$services&&!$domains&&!$cloudServices&&!$cloudUnavailable)echo '<p>No hosting services are linked to your account yet. Contact the studio if you expected one.</p>';
     echo '<div class="workspace-grid">';
     foreach($services as $service) {
-        $package=$service['package'];echo '<article class="workspace-card">';
+        $package=$service['package'];echo '<article class="workspace-card" id="'.esc(provider_inventory_service_anchor($service['link']['id'])).'">';
         if($service['context_changed']) {
             echo '<h2>Hosting service #'.(int)$service['link']['package_id'].'</h2><p>The studio changed its provider settings since this service was approved. Details are hidden until the studio confirms this service under the current settings. Contact the studio if this stays unavailable.</p>';
         } elseif($package) {

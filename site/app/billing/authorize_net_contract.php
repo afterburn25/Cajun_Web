@@ -3,6 +3,22 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 
+// A transaction key may rotate. The merchant login and test/live environment identify the account.
+function software_subscription_account(#[\SensitiveParameter]array $gateway):string {
+    $login=$gateway['login']??null;
+    $mode=$gateway['mode']??null;
+    if(!is_string($login)||$login===''||strlen($login)>128||preg_match('/[\x00-\x1F\x7F]/',$login)
+        ||!in_array($mode,['sandbox','production'],true)){
+        throw new RuntimeException('Software subscription merchant identity is unavailable.');
+    }
+    return hash('sha256','authorize-net|software-subscription|'.$mode.'|'.$login);
+}
+function software_subscription_require_account(array $sub,string $account):void {
+    $saved=$sub['gateway_account_sha256']??null;
+    if(!is_string($saved)||!preg_match('/\A[0-9a-f]{64}\z/',$saved)||!hash_equals($saved,$account)){
+        throw new RuntimeException('The subscription merchant account requires verification. No automatic change was made.');
+    }
+}
 function software_anet_amount(int $cents): string {
     if ($cents < 1 || $cents > 99999999) {
         throw new InvalidArgumentException('Amount must be positive and within invoice limits.');

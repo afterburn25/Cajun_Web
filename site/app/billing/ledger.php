@@ -5,7 +5,12 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 require_once CWP_CODE_ROOT.'/database/schema/ledger_schema.php';
 require_once CWP_CODE_ROOT.'/app/licenses/fulfill.php';
 function ledger_ready(): bool {return (one('SELECT value FROM '.table('settings').' WHERE name=?',['invoice_ledger_schema_version'])['value']??'')==='1';}
-function ledger_require(): array {if(!ledger_ready())throw new RuntimeException('Enable invoice payments first.');return payments_require();}
+function ledger_require(): array {
+    // A transaction must unwind on loss of staff authority, before any HTTP login redirect.
+    if (!admin_user()) throw new RuntimeException('An active staff session is required to record invoice payments.');
+    if (!ledger_ready()) throw new RuntimeException('Enable invoice payments first.');
+    return payments_require();
+}
 function ledger_invoice(int $id): array {
     $i=one('SELECT i.*,j.client_id,c.active,c.name AS client_name FROM '.table('studio_invoices').' i JOIN '.table('studio_jobs').' j ON j.id=i.job_id JOIN '.table('studio_clients').' c ON c.id=j.client_id WHERE i.id=?',[$id]);
     if(!$i)throw new RuntimeException('Invoice not found.');return $i;
