@@ -1,0 +1,90 @@
+"""Reject cross-job, cross-branch and mismatched combined Application identities."""
+import unittest
+import hashlib
+import json
+from pathlib import Path
+import recovery_candidate_proof as r
+
+
+class CombinedApplication(unittest.TestCase):
+    def test_provider_provenance(self):
+        root = Path(__file__).resolve().parents[1]
+        verifier = 'tests/combined_source_composition.py'
+        manifest = 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json'
+        names = (*r.PROVIDER_FIXTURES, verifier, manifest)
+        anchor = {p: r.git(root, 'cat-file', 'blob', r.COMMERCE_BASE + ':' + p) for p in names}
+        candidate = {p: (root / p).read_bytes() for p in names}
+        r.verify_provider_inputs(anchor.__getitem__, candidate.__getitem__)
+        for path in names:
+            changed = dict(candidate)
+            record = json.loads(candidate[manifest])
+            if path == manifest:
+                record['base_tree'] = '0' * 40
+            else:
+                changed[path] += b'# drift\n'
+                digest = hashlib.sha256(changed[path]).hexdigest()
+                if path == verifier:
+                    record['verifier_sha256'] = digest
+                else:
+                    row = record['integration_repairs'][path]
+                    changed[verifier] = candidate[verifier].replace(row['current_sha256'].encode(), digest.encode())
+                    record['verifier_sha256'] = hashlib.sha256(changed[verifier]).hexdigest()
+                    row['current_sha256'] = digest
+            changed[manifest] = json.dumps(record).encode()
+            with self.subTest(path=path), self.assertRaises(AssertionError):
+                r.verify_provider_inputs(anchor.__getitem__, changed.__getitem__)
+
+    def test_exact_identity(self):
+        candidate, merge = '1' * 40, '2' * 40
+        paths = [(r.APPLICATION, 'composition', r.COMPOSITION), (r.APPLICATION, 'build', r.HELPERS),
+                 (r.CONSOLIDATION, 'portable', r.HELPERS), (r.CONSOLIDATION, 'checkout-current', r.BILLING),
+                 (r.DIAGNOSTIC, 'build', r.HELPERS), (r.ACCOUNT, 'source', r.HELPERS)]
+        paths.extend((r.ACCOUNT, 'source', s) for s in r.ACCOUNT_SCRIPTS | r.INTEGRATION_SCRIPTS)
+        for path, job, suite in paths:
+            for trigger in ('pull_request', 'push', 'workflow_dispatch'):
+                pr = trigger == 'pull_request'
+                direct = trigger == 'workflow_dispatch'
+                if (pr and path == r.DIAGNOSTIC) or (direct and path == r.CONSOLIDATION):
+                    continue
+                ref = 'refs/pull/500/merge' if pr else 'refs/heads/' + (r.SUCCESSOR if direct else 'main')
+                ci = candidate if direct else merge
+                head = candidate if pr and path == r.ACCOUNT else ci
+                parents = ['3' * 40] if head == candidate else [r.MERGED, candidate]
+                payload = dict(before=r.MERGED, after=ci, forced=False, ref=ref)
+                if pr:
+                    repo = dict(full_name=r.REPOSITORY)
+                    payload = dict(number=500, pull_request=dict(number=500, merge_commit_sha=ci,
+                        base=dict(ref='main', sha=r.MERGED, repo=repo),
+                        head=dict(ref=r.SUCCESSOR, sha=candidate, repo=repo)))
+                env = dict(GITHUB_JOB=job, GITHUB_REPOSITORY=r.REPOSITORY,
+                           GITHUB_EVENT_NAME=trigger, GITHUB_REF=ref,
+                           GITHUB_WORKFLOW_REF=f'{r.REPOSITORY}/{path}@{ref}',
+                           GITHUB_BASE_REF='main' if pr else '', GITHUB_HEAD_REF=r.SUCCESSOR if pr else '',
+                           GITHUB_SHA=ci, GITHUB_WORKFLOW_SHA=ci,
+                           CWP_SOURCE_SHA='' if path == r.CONSOLIDATION else candidate if pr else ci)
+                with self.subTest(job=job, path=path, suite=suite, trigger=trigger):
+                    self.assertEqual(r.commerce_identity(head, parents, suite, env, payload), candidate)
+                    for key in env:
+                        with self.assertRaises(AssertionError):
+                            r.commerce_identity(head, parents, suite, {**env, key: 'other'}, payload)
+                    with self.assertRaises(AssertionError):
+                        r.commerce_identity(head, [candidate, r.MERGED], suite, env, payload)
+                    with self.assertRaises(AssertionError):
+                        r.commerce_identity(head, parents, 'unknown', env, payload)
+                    if pr:
+                        for side in ('base', 'head'):
+                            for key in ('ref', 'sha', 'repo'):
+                                bad = json.loads(json.dumps(payload))
+                                bad['pull_request'][side][key] = dict(full_name='other') if key == 'repo' else 'other'
+                                with self.assertRaises(AssertionError):
+                                    r.commerce_identity(head, parents, suite, env, bad)
+                        with self.assertRaises(AssertionError):
+                            r.commerce_identity(head, parents, suite, env, dict(payload, number=467))
+                    elif not direct:
+                        for key in payload:
+                            with self.assertRaises(AssertionError):
+                                r.commerce_identity(head, parents, suite, env, {**payload, key: 'other'})
+
+
+if __name__ == '__main__':
+    unittest.main()
