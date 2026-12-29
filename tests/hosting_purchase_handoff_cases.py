@@ -119,7 +119,28 @@ def run_browser(env, browser):
         package = op.locator('#provider-package-' + str(seed['package_id']))
         link_form = form(op, 'provider_inventory_link', package)
         check('Guided re-link navigates to the real original package form', op.url == target and link_form.count() == 1 and link_form.locator('[name="profile_id"]').input_value() == seed['profile'] and link_form.locator('[name="package_id"]').input_value() == str(seed['package_id']))
+        domain_form = form(op, 'provider_inventory_domain_link').filter(
+            has=op.locator(f'input[name="package_id"][value="{seed["package_id"]}"]'))
+        check('Observed name has its own assignment form', domain_form.count() == 1
+              and domain_form.locator('[name="domain"]').input_value() == seed['domain'])
+        for label, control in [('Hosting package', link_form), ('Observed domain', domain_form)]:
+            choice = control.locator('select[name="client_id"]')
+            check(label + ' starts without a selected customer', choice.input_value() == ''
+                  and choice.locator('option:checked').inner_text() == 'Choose a client'
+                  and choice.evaluate('(el) => el.required && el.validity.valueMissing'))
+            posts = []
+            def record_post(request):
+                if request.method == 'POST':
+                    posts.append(request.method)
+            op.on('request', record_post)
+            try:
+                control.get_by_role('button').click()
+                check(label + ' refuses an empty client selection without a POST',
+                      not posts and choice.evaluate('(el) => el.validity.valueMissing') and fixture('state') == unlinked)
+            finally:
+                op.remove_listener('request', record_post)
         link_form.locator('[name="client_id"]').select_option('1')
+        check('Package client choice does not assign a domain', domain_form.locator('[name="client_id"]').input_value() == '')
         check('Owner explicitly selects the expected client', link_form.locator('[name="client_id"]').input_value() == '1' and 'Purchase client 1' in link_form.locator('[name="client_id"] option:checked').inner_text())
         capture(op, 'Hosting-Purchase-Owner-Package', '#provider-package-' + str(seed['package_id']))
         # The retained existing helper parses the actual form; no fabricated production endpoint.

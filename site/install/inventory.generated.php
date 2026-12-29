@@ -121,7 +121,7 @@ function setup_expected_files(): array { return [
     'admin/views/provider_workspace/cloud.php'=>'8a27fe84109155346de441e5e50605b632a34b0f5b05c0355e85a4a055562778',
     'admin/views/provider_workspace/connection.php'=>'24b6935eaed2a1700c2159307cb2d0ed1c0422516357f09fe0a76e705b20afc5',
     'admin/views/provider_workspace/domains.php'=>'bc062c9f8e5a6cf77444ffb6ef6f26cb954a97202939a0f955f6de2c74482eac',
-    'admin/views/provider_workspace/services.php'=>'a9c64071be86de282b5f4a1fc0370c4e427ca7b58244b31333523da4096be19c',
+    'admin/views/provider_workspace/services.php'=>'60b8edfe64b726e03295b02080cec08a3f6b56beb5b5c700a431ab4bce9b8ebc',
     'admin/views/provider_workspace/website.php'=>'a467c81c0e4b6f04b8d64fd53ba79c2d3d626b7a19bef33f061da97fe931bbbb',
     'admin/views/providers.php'=>'d7b4106bf5e283f3e09fa5d38b225369b6825687f1ef1b8eb72855dee257533e',
     'admin/views/reviews.php'=>'126793965131eaadf598853c8074e6fc82f6d9f28c8527f486b577b2a9bdfd00',
