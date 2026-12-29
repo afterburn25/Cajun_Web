@@ -206,8 +206,18 @@ function software_product_model_admin_summary(string $search='',int $page=1):arr
     // Literal matching also handles product names containing percent and underscore.
     $where=$search===''?'':' WHERE LOCATE(?,g.name)>0 OR EXISTS (SELECT 1 FROM '.table('software_product_editions').
         ' e WHERE e.group_id=g.id AND LOCATE(?,e.name)>0)';
+    $params=$search===''?[]:[$search,$search];
+    // Only compare whole catalog codes. Return a match flag, never an internal identifier.
+    $code=strtoupper($search);
+    if(preg_match('/\A[A-Z0-9][A-Z0-9_-]{1,59}\z/',$code)){
+        $where.=' OR g.id IN (SELECT se.group_id FROM '.table('catalog_products').' cp'
+            .' JOIN '.table('software_product_offers').' so ON so.product_id=cp.id'
+            .' JOIN '.table('software_product_editions').' se ON se.id=so.edition_id'
+            ." WHERE cp.sku=? AND CAST(cp.sku AS BINARY)=? AND cp.family='software' AND cp.status IN ('draft','published') AND so.enabled=1)";
+        $params[]=$code;$params[]=$code;
+    }else{$code=null;}
     $groups=all('SELECT id,name,description,status,visibility,revision FROM '.table('software_product_groups').
-        ' g'.$where.' ORDER BY id DESC LIMIT 101 OFFSET '.(($page-1)*100),$search===''?[]:[$search,$search]);
+        ' g'.$where.' ORDER BY id DESC LIMIT 101 OFFSET '.(($page-1)*100),$params);
     $truncated=count($groups)>100;if($truncated)$groups=array_slice($groups,0,100);
     $groupIndexes=[];$summary=[];
     foreach($groups as $group){
@@ -262,6 +272,7 @@ function software_product_model_admin_summary(string $search='',int $page=1):arr
         $amount=$amount===null?null:(int)$amount;if($amount!==null&&$amount<0)throw new RuntimeException('Software billing summary needs review.');
         [$groupIndex,$editionIndex]=$editionIndexes[$editionId];$terms[$editionId.'.'.$term]=true;$perEdition[$editionId]=($perEdition[$editionId]??0)+1;
         $summary[$groupIndex]['editions'][$editionIndex]['offers'][]=[
+            'code_match'=>$code!==null&&$offer['sku']===$code,
             'billing_term'=>$term,'catalog_status'=>$offer['catalog_status'],'amount_cents'=>$amount,'trial_days'=>$trial,'setup_cents'=>(int)$setup,
         ];
     }

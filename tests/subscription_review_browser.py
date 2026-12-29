@@ -141,6 +141,22 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                     assert 'No matching software' in overview.inner_text()
                 else:
                     assert 'Studio archive' in overview.inner_text() and 'Studio collection' not in overview.inner_text()
+            for edition in ('Starter','Professional'):
+                for term,label in [('once','One-time'),('month','Monthly'),('year','Annual')]:
+                    code=f'software-archive-{edition.lower()}-{term}'
+                    overview.get_by_role('searchbox').fill(code)
+                    overview_navigation(overview.get_by_role('button',name='Find software'),'overview_search',code)
+                    hit=overview.locator('.overview-offer:has([data-offer-match])')
+                    assert hit.count()==1 and hit.is_visible() and label in hit.inner_text()
+                    assert edition in hit.locator('xpath=ancestor::tr').inner_text()
+                    assert 'SOFTWARE-ARCHIVE' not in overview.inner_html()
+                    if edition=='Professional' and term=='year':
+                        assert 'Recurring setup must be zero' in hit.inner_text()
+                        hit.screenshot(path=str(dest/'offer-code-match.png'))
+            for partial in ('SOFTWARE-ARCHIVE-PROFESSIONAL-YEA','SOFTWARE-ARCHIVE-STARTER-MONTHLY'):
+                overview.get_by_role('searchbox').fill(partial)
+                overview_navigation(overview.get_by_role('button',name='Find software'),'overview_search',partial)
+                assert 'No matching software' in overview.inner_text() and not overview.locator('[data-offer-match]').count()
             assert p.goto(url+'&overview_search=Professional').status==200
             for width in (390,1360):
                 p.set_viewport_size(dict(width=width,height=900))
@@ -216,6 +232,8 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert '99105035' not in limited.content()
             assert limited.goto(url+'&overview_search=Professional').status in (200,403)
             assert 'Studio archive' not in limited.content() and 'SOFTWARE-ARCHIVE' not in limited.content()
+            assert limited.goto(url+'&overview_search=software-archive-professional-year').status in (200,403)
+            assert not limited.locator('[data-offer-match]').count() and 'Studio archive' not in limited.content()
             (dest/'catalog-overview.json').write_text(json.dumps(dict(groups=101,editions=2,options=6,
                 literal_search=True,limited_denied=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
             client=browser.new_context(viewport={'width':390,'height':844},service_workers='block')

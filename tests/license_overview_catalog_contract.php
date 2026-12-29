@@ -83,6 +83,13 @@ contract_assert(count($contractQueries)===3&&$contractQueries[0]['args']===['50%
     &&str_contains($contractQueries[0]['sql'],'LOCATE(?,e.name)')
     &&str_contains($contractQueries[0]['sql'],'LIMIT 101 OFFSET 100'),'Bind literal search and retain the bounded page size.');
 $contractQueries=[];
+$matched=contract_software_product_model_admin_summary('secret-month');
+contract_assert(count($contractQueries)===3&&$contractQueries[0]['args']===['secret-month','secret-month','SECRET-MONTH','SECRET-MONTH']
+    &&str_contains($contractQueries[0]['sql'],'so.enabled=1')&&str_contains($contractQueries[0]['sql'],"cp.status IN ('draft','published')"),
+    'Exact product code lookup retains the bounded query count and visible offer filters.');
+contract_assert(array_column($matched['groups'][0]['editions'][0]['offers'],'code_match')===[false,true,false]
+    &&!str_contains(json_encode($matched,JSON_THROW_ON_ERROR),'SECRET-'),'Only the matching offer is marked without returning a code.');
+$contractQueries=[];
 foreach([['',0],['',42949674],[str_repeat('x',121),1]] as [$name,$page]){
     try{contract_software_product_model_admin_summary($name,$page);throw new RuntimeException('Invalid filter accepted.');}
     catch(InvalidArgumentException){}
