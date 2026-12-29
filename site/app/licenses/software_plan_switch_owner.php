@@ -396,6 +396,7 @@ function software_plan_switch_owner_payment_status(string $id,int $clientId,stri
         $reservation=$switch->paymentReservation();
         return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>count($switch->history()),'state'=>$switch->state(),
             'reservation'=>$reservation,'claim'=>$switch->paymentDispatchClaim(),'billing_intent'=>$switch->paymentBillingIntent(),
+            'quoted_rights'=>software_plan_switch_quoted_rights($switch),
             'held_invoice'=>$invoice,'sandbox_binding'=>$switch->paymentSandboxBinding(),'payment_evidence'=>$switch->paymentEvidence()];
     }));
 }

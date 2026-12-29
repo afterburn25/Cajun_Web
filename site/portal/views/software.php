@@ -471,6 +471,7 @@ function software_portal_held_changes(\CajunWebPro\Foundation\Software\PlanSwitc
             .intdiv($amount,100).'.'.str_pad((string)($amount%100),2,'0',STR_PAD_LEFT).'</p>'
             .'<div data-switch-schedule><p>'.esc($schedule['cadence']).' plan &middot; Hold recorded '.esc($schedule['created']).'</p>'
             .'<p>Proposed start '.esc($schedule['proposed']).'</p>'
+            .'<p data-quoted-rights>Original quote &middot; '.esc(software_plan_switch_quoted_rights($change)).'</p>'
             .($late?'<p class="notice error">The proposed start has passed. Contact billing with the quote reference below.</p>':'')
             .'</div><p>'.$help.'</p><p>Quote reference '.esc($change->id).'</p></article>';
     }

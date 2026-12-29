@@ -132,12 +132,12 @@ $store->append(3,$change);
 foreach(['year'=>'2020','month'=>'2099','once'=>'2099'] as $cadence=>$year){
     $license=['year'=>103,'month'=>104,'once'=>105][$cadence];
     $hold=\CajunWebPro\Foundation\Software\PlanSwitch::quote('schedule-'.$cadence,2,
-        ['license_id'=>$license,'product_id'=>101,'sku'=>'SOFTWARE-STUDIO','cadence'=>'once',
-         'paid_through'=>null,'perpetual'=>true],
+        ['license_id'=>$license,'product_id'=>101,'sku'=>'SOFTWARE-STUDIO','cadence'=>$cadence==='year'?'once':'year',
+         'paid_through'=>$cadence==='year'?null:'2099-01-20T12:30:00Z','perpetual'=>$cadence==='year'],
         ['product_id'=>$license,'sku'=>'SOFTWARE-STUDIO-'.strtoupper($cadence),'cadence'=>$cadence,
          'policy_revision'=>4,'amount_cents'=>12900,'currency'=>'USD'],
-        ['effective_at'=>$year.'-01-15T00:00:00Z','overlap_until'=>null,'proration'=>'none',
-         'proration_charge_cents'=>0,'credit_cents'=>0,'policy_hash'=>hash('sha256','schedule'),'retain_source_access'=>true],
+        ['effective_at'=>$year.'-01-15T00:00:00Z','overlap_until'=>$cadence==='year'?null:'2099-02-02T14:45:00Z','proration'=>'none',
+         'proration_charge_cents'=>0,'credit_cents'=>0,'policy_hash'=>hash('sha256','schedule'),'retain_source_access'=>$cadence!=='once'],
         'owner:1','2020-01-01T00:00:00Z');
     $store->create($hold);
     $hold->accept(2,$hold->quoteHash(),'2020-01-02T00:00:00Z');

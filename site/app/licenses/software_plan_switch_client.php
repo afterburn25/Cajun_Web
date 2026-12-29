@@ -13,6 +13,14 @@ require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
 use CajunWebPro\Foundation\Software\PlanSwitch;
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
 
+/** Historical terms only. These do not establish current access or payment. */
+function software_plan_switch_quoted_rights(PlanSwitch $quote):string{
+    if($quote->source['perpetual'])return 'The existing perpetual license is retained.';
+    $utc=static fn(string $at):string=>str_replace('T',' ',substr($at,0,19)).' UTC';
+    return 'Paid through '.$utc($quote->source['paid_through']).'. Overlap through '.$utc($quote->policy['overlap_until']).'. '
+        .($quote->policy['retain_source_access']?'Existing access continues after overlap.':'Existing access ends after overlap.');
+}
+
 /** Display only. Use the replayed invoice even when the catalog has changed. */
 function software_plan_switch_hold_schedule(array $invoice):array{
     $utc=static fn(string $at):string=>str_replace('T',' ',substr($at,0,19)).' UTC';

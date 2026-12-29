@@ -94,6 +94,12 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                     assert label+' plan' in text and 'Hold recorded 2020-01-03 00:00:03 UTC' in text
                     assert f'Proposed start {year}-01-15 00:00:00 UTC' in text
                     assert ('The proposed start has passed.' in text)==(term=='year')
+                    rights=schedule.locator('[data-quoted-rights]')
+                    assert rights.is_visible()
+                    expected=('The existing perpetual license is retained.' if term=='year' else
+                              'Paid through 2099-01-20 12:30:00 UTC. Overlap through 2099-02-02 14:45:00 UTC. '
+                              + ('Existing access continues after overlap.' if term=='month' else 'Existing access ends after overlap.'))
+                    assert rights.inner_text()=='Original quote \u00b7 '+expected
                     if term=='year':
                         row.screenshot(path=str(dest/('owner-schedule-390.png' if owner else 'client-schedule-390.png')))
                     elif owner:

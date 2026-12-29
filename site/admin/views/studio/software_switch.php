@@ -143,6 +143,7 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
 <div data-switch-schedule>
 <p>License #<?=(int)$invoice['source_license_id']?> &middot; <?=esc($schedule['cadence'])?> plan</p>
 <p>Hold recorded <?=esc($schedule['created'])?><br>Proposed start <?=esc($schedule['proposed'])?></p>
+<p data-quoted-rights>Original quote &middot; <?=esc($record['quoted_rights'])?></p>
 <?php if($schedule['start_reached']): ?>
 <p class="notice error">The proposed start has passed. Check the original payment and renewal records before changing access. Do not retry payment.</p>
 <?php endif; ?>
