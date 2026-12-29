@@ -461,11 +461,18 @@ function software_portal_held_changes(\CajunWebPro\Foundation\Software\PlanSwitc
             PlanSwitch::ACCEPTED=>['No payment recorded','Contact billing before trying again.'],
             default=>throw new RuntimeException('Plan change history changed during review.')
         };
+        $schedule=software_plan_switch_hold_schedule($invoice);
+        $late=$schedule['start_reached']&&in_array($change->state(),[
+            PlanSwitch::PAYMENT_PENDING,PlanSwitch::PAYMENT_REVIEW,PlanSwitch::PAID
+        ],true);
         $amount=$invoice['amount_cents'];
         $cards.='<article class="workspace-card" style="overflow-wrap:anywhere"><h3>'.$title.'</h3><p>License #'.(int)$invoice['source_license_id']
             .' &middot; '.esc($invoice['target_sku']).' &middot; '.esc($invoice['currency']).' '
             .intdiv($amount,100).'.'.str_pad((string)($amount%100),2,'0',STR_PAD_LEFT).'</p>'
-            .'<p>'.$help.'</p><p>Quote reference '.esc($change->id).'</p></article>';
+            .'<div data-switch-schedule><p>'.esc($schedule['cadence']).' plan &middot; Hold recorded '.esc($schedule['created']).'</p>'
+            .'<p>Proposed start '.esc($schedule['proposed']).'</p>'
+            .($late?'<p class="notice error">The proposed start has passed. Contact billing with the quote reference below.</p>':'')
+            .'</div><p>'.$help.'</p><p>Quote reference '.esc($change->id).'</p></article>';
     }
     if($interrupted){
         $cards='<article class="workspace-card" data-plan-change-interrupted><h3>Plan change needs verification</h3>'

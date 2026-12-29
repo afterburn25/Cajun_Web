@@ -129,6 +129,7 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
         $record=software_plan_switch_owner_payment_status($item['switch_id'],(int)$item['client_id'],$item['quote_hash'],$item['attempt_id']);
         $invoice=$record['held_invoice'];
         if(!$invoice||$invoice['payable']!==false)throw new RuntimeException('Held record requires review.');
+        $schedule=software_plan_switch_hold_schedule($invoice);
         $pin=$record['sandbox_binding'];
         $reports=$pin?software_plan_switch_sandbox_observations($item['attempt_id'],$pin['sha256']):null;
     }catch(Throwable $failure){
@@ -136,9 +137,16 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
         echo '<p class="notice error">A held invoice could not be verified. Preserve the records for reconciliation.</p>';
         continue;
     } ?>
-<?php $needsReview=$record['state']==='payment-review'||($reports['review']??false); ?>
+<?php $needsReview=$schedule['start_reached']||$record['state']==='payment-review'||($reports['review']??false); ?>
 <details<?=$needsReview?' open':''?>><summary><?php if($needsReview): ?>Reconciliation required &middot; <?php endif; ?>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
 <p>Quote <?=esc($item['switch_id'])?>. No payment or license change is authorized by this record.</p>
+<div data-switch-schedule>
+<p>License #<?=(int)$invoice['source_license_id']?> &middot; <?=esc($schedule['cadence'])?> plan</p>
+<p>Hold recorded <?=esc($schedule['created'])?><br>Proposed start <?=esc($schedule['proposed'])?></p>
+<?php if($schedule['start_reached']): ?>
+<p class="notice error">The proposed start has passed. Check the original payment and renewal records before changing access. Do not retry payment.</p>
+<?php endif; ?>
+</div>
 <p>Invoice <code><?=esc(chunk_split($invoice['invoice_id'],16,' '))?></code></p>
 <p>Attempt <code><?=esc(chunk_split($invoice['attempt_id'],16,' '))?></code></p>
 <?php

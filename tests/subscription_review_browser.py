@@ -75,6 +75,31 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             writes = []
             p.on('request',lambda request: writes.append(request.method) if request.method!='GET' else None)
             assert p.goto(url).status == 200
+            def verify_schedule(view, owner):
+                assert view.locator('[data-switch-schedule]').count()==3
+                for term,label,year in [('year','Annual','2020'),('month','Monthly','2099'),('once','One-time','2099')]:
+                    row=view.locator('#plan-changes details' if owner else '#plan-change-status article').filter(
+                        has_text=f'Quote {"reference " if not owner else ""}schedule-{term}')
+                    assert row.count()==1
+                    if owner:
+                        assert row.evaluate('(el) => el.open')==(term=='year')
+                        if term!='year':
+                            row.locator('summary').first.click()
+                    else:
+                        assert row.locator('a,button,input,form').count()==0
+                        assert 'Do not pay again.' in row.inner_text()
+                    schedule=row.locator('[data-switch-schedule]')
+                    assert schedule.is_visible() and schedule.evaluate('(el) => el.scrollWidth <= el.clientWidth')
+                    text=schedule.inner_text()
+                    assert label+' plan' in text and 'Hold recorded 2020-01-03 00:00:03 UTC' in text
+                    assert f'Proposed start {year}-01-15 00:00:00 UTC' in text
+                    assert ('The proposed start has passed.' in text)==(term=='year')
+                    if term=='year':
+                        row.screenshot(path=str(dest/('owner-schedule-390.png' if owner else 'client-schedule-390.png')))
+                    elif owner:
+                        row.locator('summary').first.click()
+                assert state()==before
+            verify_schedule(p,True)
             recovery=p.locator('[aria-labelledby=switch-recovery-title]')
             assert recovery.is_visible() and recovery.locator('li').count()==1
             assert all(label in recovery.inner_text() for label in ('Customer #2','review-interrupted-01','Revision 4','Review required'))
@@ -179,6 +204,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             limited=login('assistant')
             assert limited.goto(url).status in (200,403)
             assert 'review-interrupted-01' not in limited.content()
+            assert limited.locator('[data-switch-schedule]').count()==0 and 'schedule-year' not in limited.content()
             assert limited.locator('#switch-recovery-title').count()==0
             assert limited.locator('[data-merchant-review],#subscription-payments,#subscription-transactions,[value=software_subscription_verify_original]').count()==0
             assert '99105035' not in limited.content()
@@ -239,6 +265,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                 assert state()==before
             assert page.goto(portal).status==200
             assert page.locator('[data-plan-change-interrupted]').count()==0
+            assert page.locator('[data-switch-schedule]').count()==0 and 'schedule-year' not in page.content()
             assert page.locator('#software-decisions').count()==0 and 'decision-review-' not in page.content()
             other=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
             other.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin) else route.abort())
@@ -253,6 +280,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             second.wait_for_load_state()
             assert second.goto(portal).status==200
             assert 'include invoice REVIEW-34.' not in second.content()
+            verify_schedule(second,False)
             warning=second.locator('[data-plan-change-interrupted]')
             assert warning.count()==1 and warning.is_visible()
             assert 'Do not pay again.' in warning.inner_text() and 'Contact billing' in warning.inner_text()

@@ -13,6 +13,17 @@ require_once CWP_CODE_ROOT.'/app/billing/software_charge_guard.php';
 use CajunWebPro\Foundation\Software\PlanSwitch;
 use CajunWebPro\Foundation\Software\PlanSwitchStore;
 
+/** Display only. Use the replayed invoice even when the catalog has changed. */
+function software_plan_switch_hold_schedule(array $invoice):array{
+    $utc=static fn(string $at):string=>str_replace('T',' ',substr($at,0,19)).' UTC';
+    return [
+        'cadence'=>match($invoice['cadence']){'once'=>'One-time','month'=>'Monthly','year'=>'Annual'},
+        'created'=>$utc($invoice['created_at']),
+        'proposed'=>$utc($invoice['effective_at']),
+        'start_reached'=>$invoice['effective_at']<=gmdate('Y-m-d\TH:i:s\Z'),
+    ];
+}
+
 /**
  * Read a source from retained commerce authority, inside the quote/decision
  * transaction. A temporary expiration alone is NOT proof of recurring payment.

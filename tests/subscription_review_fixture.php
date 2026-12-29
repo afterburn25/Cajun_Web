@@ -128,6 +128,30 @@ $change->beginPayment('gateway:synthetic','2027-01-03T00:00:00Z');
 $store->append(2,$change);
 $change->recordPayment('unknown',hash('sha256','synthetic uncertainty'),'gateway:synthetic','2027-01-04T00:00:00Z');
 $store->append(3,$change);
+// Use the actual journal and invoice writer. No payment gateway, clock or live catalog required.
+foreach(['year'=>'2020','month'=>'2099','once'=>'2099'] as $cadence=>$year){
+    $license=['year'=>103,'month'=>104,'once'=>105][$cadence];
+    $hold=\CajunWebPro\Foundation\Software\PlanSwitch::quote('schedule-'.$cadence,2,
+        ['license_id'=>$license,'product_id'=>101,'sku'=>'SOFTWARE-STUDIO','cadence'=>'once',
+         'paid_through'=>null,'perpetual'=>true],
+        ['product_id'=>$license,'sku'=>'SOFTWARE-STUDIO-'.strtoupper($cadence),'cadence'=>$cadence,
+         'policy_revision'=>4,'amount_cents'=>12900,'currency'=>'USD'],
+        ['effective_at'=>$year.'-01-15T00:00:00Z','overlap_until'=>null,'proration'=>'none',
+         'proration_charge_cents'=>0,'credit_cents'=>0,'policy_hash'=>hash('sha256','schedule'),'retain_source_access'=>true],
+        'owner:1','2020-01-01T00:00:00Z');
+    $store->create($hold);
+    $hold->accept(2,$hold->quoteHash(),'2020-01-02T00:00:00Z');
+    $store->append(1,$hold);
+    $hold->reservePayment(hash('sha256','review-'.$cadence),'owner:1','2020-01-03T00:00:00Z');
+    $store->append(2,$hold);
+    $attempt=$hold->paymentReservation()['attempt_id'];
+    $hold->claimPaymentDispatch($attempt,'owner:1','2020-01-03T00:00:01Z');
+    $store->append(3,$hold);
+    $hold->holdPaymentBilling($attempt,'owner:1','2020-01-03T00:00:02Z');
+    $store->append(4,$hold);
+    $hold->bindHeldInvoice($attempt,'owner:1','2020-01-03T00:00:03Z');
+    $store->append(5,$hold);
+}
 db()->commit();
 $out=fopen(__DIR__.'/site/config.php','xb');
 fwrite($out,'<?php return '.var_export($cfg,true).';');
