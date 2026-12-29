@@ -563,6 +563,17 @@ EVENT_HEAD = '29e913a3bf64d59372dc648faa56e7a558d649b6'
 EVENT_PR_MERGE = '555b5727cc52c0c45ebf99bf2a35f4288dc44434'
 CLOUD_BASE = '1fed84f776fe83fd2cdd28ab47aebd8f1238d9b9'
 CLOUD_BASE_MERGE = '14516301c3c364d34462c602f73963d983cb05ab'
+CLOUD_HEAD = '3e524aa5f402f25660e56d7fcaa40b8fd699d4a3'
+CLOUD_PR_MERGE = 'b1acf1d070e67bdd90e93d21a976aee2ff2638b6'
+AUTH_PATCH = '64012bba54505c45875d561c6330405ba4c5798c'
+AUTH_PATCH_TREE = 'a381fec84797ff3dd124e1e206010c46997ce5ba'
+AUTH_PATCH_FILES = {
+    'site/admin/controllers/actions.php', 'site/admin/controllers/auth.php',
+    'site/admin/controllers/hosting_catalog.php', 'site/app/hosting/catalog_recovery.php',
+    'site/install/inventory.generated.php', 'tests/hosting_catalog_plan_setup_views.php',
+    'tests/hosting_catalog_recovery_guard.php',
+}
+AUTH_PATCH_SEAL = 'tests/commerce_auth_seal.json'
 CLOUD_PROOF_SEAL = 'tests/commerce_cloud_seal.json'
 CLOUD_FOCUS_TEST = 'tests/twentyi-cloud-assignment/focused-view.php'
 CLOUD_FOCUS_DIGEST = '38586c5b29083afb416e13499490387f89f83ff56c285e8db3240c746fa8815c'
@@ -614,7 +625,7 @@ def commerce_identity(head, history, suite, env, event):
         # merge. Only the exact transition from the reviewed predecessor
         # can carry its old merge ID or null. Never check out that value.
         snapshot = pr['merge_commit_sha']
-        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, EVENT_HEAD, EVENT_PR_MERGE, CLOUD_BASE, CLOUD_BASE_MERGE, source},
+        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, EVENT_HEAD, EVENT_PR_MERGE, CLOUD_BASE, CLOUD_BASE_MERGE, CLOUD_HEAD, CLOUD_PR_MERGE, source},
                 'Invalid or superseded commerce merge')
         if snapshot != ci or event.get('action') == 'synchronize':
             require(env.get('GITHUB_REPOSITORY_ID') == '1416048207'
@@ -625,9 +636,9 @@ def commerce_identity(head, history, suite, env, event):
             require(pr.get('state') == 'open' and pr.get('merged') is False,
                     'Expected an open unmerged commerce PR')
             require(number == 468 and event.get('action') == 'synchronize'
-                    and event.get('before') == CLOUD_BASE
-                    and event.get('after') == source and source != CLOUD_BASE
-                    and (snapshot is None or snapshot in (CLOUD_BASE_MERGE, ci))
+                    and event.get('before') == CLOUD_HEAD
+                    and event.get('after') == source and source != CLOUD_HEAD
+                    and (snapshot is None or snapshot in (CLOUD_PR_MERGE, ci))
                     and env.get('GITHUB_REF_NAME') == '468/merge'
                     and env.get('GITHUB_REF_TYPE') == 'branch'
                     and env.get('GITHUB_ACTIONS') == 'true',
@@ -746,10 +757,15 @@ def commerce_checkout(root, suite):
             and hashlib.sha256(proof.actual_ordinary(root, 'site/assets/css/admin.css')).hexdigest().encode() == new_css
             and proof.actual_ordinary(root, REVISION_CONTRACT) == prior.replace(old_css, new_css),
             'Expected only the reviewed Studio CSS digest correction')
-    validate_proof_step(root, source, CLOUD_BASE, CLOUD_PROOF_SEAL,
+    validate_proof_step(root, CLOUD_HEAD, CLOUD_BASE, CLOUD_PROOF_SEAL,
                         {'M\t' + COMMERCE_TEST, 'M\t' + CLOUD_FOCUS_TEST})
     require(hashlib.sha256(proof.actual_ordinary(root, CLOUD_FOCUS_TEST)).hexdigest() == CLOUD_FOCUS_DIGEST,
             'Unexpected focused cloud test modification')
+    require(parents(root, AUTH_PATCH) == [CLOUD_HEAD]
+            and sha(root, AUTH_PATCH + '^{tree}') == AUTH_PATCH_TREE
+            and changes(root, CLOUD_HEAD, AUTH_PATCH) == {'M\t' + p for p in AUTH_PATCH_FILES},
+            'Unexpected owner authentication patch or parent')
+    validate_proof_step(root, source, AUTH_PATCH, AUTH_PATCH_SEAL, {'M\t' + COMMERCE_TEST})
     for path, digest in REGISTRY_PROOFS.items():
         require(hashlib.sha256(proof.actual_ordinary(root, path)).hexdigest() == digest,
                 'Registry acceptance proof changed: ' + path)

@@ -34,6 +34,26 @@ class CombinedApplication(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(AssertionError):
                 r.verify_provider_inputs(anchor.__getitem__, changed.__getitem__)
 
+    def test_session_and_legacy_boundaries(self):
+        site = Path(__file__).resolve().parents[1] / 'site'
+        helper = 'admin_login_credentials_match'
+        files = {}
+        for path in site.rglob('*.php'):
+            data = path.read_bytes()
+            if helper.encode() in data:
+                files[path.relative_to(site).as_posix()] = data.decode()
+        self.assertEqual({k: v.count(helper) for k, v in files.items()}, {
+            'admin/controllers/auth.php': 2, 'admin/controllers/hosting_catalog.php': 1,
+            'app/hosting/catalog_recovery.php': 1})
+        self.assertIn('$verified=admin_login_credentials_match($password,$hash);', files['admin/controllers/auth.php'])
+        catalog = ''.join(files['admin/controllers/hosting_catalog.php'].split())
+        self.assertIn("if($password!==''&&(!consume_rate(ip_key('hosting-catalog-owner'),10,900)"
+                      "||!admin_login_credentials_match($password,$owner['password_hash'])))", catalog)
+        recovery = ''.join(files['app/hosting/catalog_recovery.php'].split())
+        self.assertLess(recovery.index('returnstaff_locked('), recovery.index('$current=admin_user()'))
+        self.assertLess(recovery.index('!admin_session_matches($current)'), recovery.index(helper))
+        self.assertIn("||($password!==''&&!admin_login_credentials_match($password,$current['password_hash']))", recovery)
+
     def test_revision_seals(self):
         self.assertEqual(r.REVISION_SEAL, 'tests/recovery_revision_proof.json')
         self.assertEqual(r.COMMERCE_REVISION_SEAL, 'tests/commerce_revision_seal.json')
@@ -51,12 +71,12 @@ class CombinedApplication(unittest.TestCase):
                        GITHUB_REPOSITORY=r.REPOSITORY, GITHUB_WORKFLOW_REF=f'{r.REPOSITORY}/{path}@{ref}',
                        GITHUB_BASE_REF='main', GITHUB_HEAD_REF=r.SUCCESSOR, GITHUB_SHA=ci,
                        GITHUB_WORKFLOW_SHA=ci, CWP_SOURCE_SHA='' if path == r.CONSOLIDATION else candidate)
-            for snapshot in (None, r.CLOUD_BASE_MERGE, ci):
+            for snapshot in (None, r.CLOUD_PR_MERGE, ci):
                 repo = dict(full_name=r.REPOSITORY, id=1416048207)
                 pr = dict(number=468, merge_commit_sha=snapshot, state='open', merged=False,
                           base=dict(ref='main', sha=r.MERGED, repo=repo),
                           head=dict(ref=r.SUCCESSOR, sha=candidate, repo=repo))
-                event = dict(repository=repo, action='synchronize', before=r.CLOUD_BASE, after=candidate,
+                event = dict(repository=repo, action='synchronize', before=r.CLOUD_HEAD, after=candidate,
                              number=468, pull_request=pr)
                 self.assertEqual(r.commerce_identity(head, history, suite, env, event), candidate)
                 for key in env:
@@ -69,15 +89,15 @@ class CombinedApplication(unittest.TestCase):
                 for key in ('before', 'after', 'number') + (('action',) if snapshot != ci else ()):
                     with self.assertRaises(AssertionError):
                         r.commerce_identity(head, history, suite, env, {**event, key: 'other'})
-                for bad in (candidate, r.MERGED, r.REGISTRY_PR_MERGE, r.EVENT_PR_MERGE, '6' * 40, ''):
+                for bad in (candidate, r.MERGED, r.CLOUD_BASE_MERGE, r.REGISTRY_PR_MERGE, r.EVENT_PR_MERGE, '6' * 40, ''):
                     with self.assertRaises(AssertionError):
                         r.commerce_identity(head, history, suite, env,
                                             dict(event, pull_request=dict(pr, merge_commit_sha=bad)))
                 with self.assertRaises(AssertionError):
                     r.commerce_identity(head, [candidate, r.MERGED], suite, env, event)
                 with self.assertRaises(AssertionError):
-                    r.commerce_identity(head, history, suite, dict(env, GITHUB_SHA=r.CLOUD_BASE_MERGE,
-                                        GITHUB_WORKFLOW_SHA=r.CLOUD_BASE_MERGE), event)
+                    r.commerce_identity(head, history, suite, dict(env, GITHUB_SHA=r.CLOUD_PR_MERGE,
+                                        GITHUB_WORKFLOW_SHA=r.CLOUD_PR_MERGE), event)
 
     def test_exact_identity(self):
         candidate, merge = '1' * 40, '2' * 40
