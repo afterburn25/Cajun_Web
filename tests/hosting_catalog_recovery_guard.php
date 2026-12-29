@@ -24,6 +24,7 @@ function probe_function(string $path,string $name):string {
 }
 require_once $root.'/site/includes/foundation/access/AuthorizationVersion.php';
 $functions=[
+    'site/admin/controllers/auth.php'=>['admin_login_credentials_match'],
     'site/includes/auth/admin.php'=>['admin_session_matches'],
     'site/app/staff/accounts.php'=>['staff_locked','staff_ready','staff_profile'],
     'site/app/settings/store.php'=>['setting'],

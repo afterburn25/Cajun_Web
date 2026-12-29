@@ -4,7 +4,8 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
     check_csrf();$action=posted('action',60);
-    require CWP_CODE_ROOT.'/admin/controllers/auth.php';
+    require_once CWP_CODE_ROOT.'/admin/controllers/auth.php';
+    admin_auth_action($action);
     $user=require_admin();
     $permission=staff_action_permission($action);if($permission!==null)staff_require($permission);
     // Enforce the support boundary before dispatch, including alternate admin views.

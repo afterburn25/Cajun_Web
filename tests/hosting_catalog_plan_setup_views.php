@@ -19,6 +19,7 @@ function hsv_load(string $file,string $name): void {
     if ($raw===null) throw new LogicException('Missing actual function '.$name);
     $GLOBALS['fragments'][]=['file'=>$file,'function'=>$name,'sha256'=>hash('sha256',$raw)];eval($raw);
 }
+hsv_load('admin/controllers/auth.php','admin_login_credentials_match');
 foreach (['hosting_catalog_admin_owner','hosting_catalog_admin_actions','hosting_catalog_admin_values','hosting_catalog_admin_page','hosting_catalog_admin_positive','hosting_catalog_admin_intent','hosting_catalog_admin_plan_matches','hosting_catalog_admin_data','hosting_catalog_admin_selected_plan'] as $name) hsv_load('app/hosting/catalog_offer_views.php',$name);
 foreach (['hosting_catalog_admin_action','hosting_catalog_admin_retry','hosting_catalog_admin_fields','hosting_catalog_admin_confirmation','hosting_catalog_admin_preserved_submission','hosting_catalog_admin_pagination'] as $name) hsv_load('admin/controllers/hosting_catalog.php',$name);
 // Actual selector predicate; readiness below models the existing canonical-only store.

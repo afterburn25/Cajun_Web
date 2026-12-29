@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
+require_once CWP_CODE_ROOT.'/admin/controllers/auth.php';
 require_once CWP_CODE_ROOT.'/app/hosting/catalog_offer_views.php';
 require_once CWP_CODE_ROOT.'/app/hosting/catalog_offer_setup.php';
 require_once CWP_CODE_ROOT.'/database/migrations/hosting_storefront_migrate.php';
@@ -22,7 +23,7 @@ function hosting_catalog_admin_action(string $action): void {
     $password=service_plans_form_text($_POST,'current_password',200);
     // Current forms use the owner session. Fail closed if a legacy form supplies a stale credential.
     if ($password!=='' && (!consume_rate(ip_key('hosting-catalog-owner'),10,900)
-        || !password_verify($password,$owner['password_hash']))) {
+        || !admin_login_credentials_match($password,$owner['password_hash']))) {
         throw new InvalidArgumentException('Reload the hosting offer form and review your changes.');
     }
     if ($action==='hosting_catalog_finish_plan') {
