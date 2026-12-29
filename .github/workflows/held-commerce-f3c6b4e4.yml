@@ -1,0 +1,180 @@
+name: Held cancellation guidance and software commerce
+on:
+  push:
+    branches: [validation/cancellation-f3c6b4e4-20261229]
+permissions:
+  contents: read
+jobs:
+  checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mariadb, mysql]
+    services:
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7' || 'mysql:8.4@sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f' }}
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-root-only
+          MYSQL_DATABASE: cwp_product_model_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_product_model_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: f3c6b4e4ea29928939d7ea342c5678819e270bba
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "f3c6b4e4ea29928939d7ea342c5678819e270bba"
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring php-gd php-xml python3-venv
+      - name: Verify immutable source and build customer ZIPs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = 'd59c3df670a0b5a2d72a87a70f4089e91f4af0ba'
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          mkdir -p qa
+          git rev-parse HEAD > qa/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/tree.txt
+          sha256sum dist/*-COMPLETE-UPLOAD.zip dist/*-UPDATE.zip > qa/packages.sha256
+          cmp foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitch.php
+          cmp foundation/software/PlanSwitchStore.php site/includes/foundation/software/PlanSwitchStore.php
+          php tests/software_plan_switch_contract.php | tee qa/contract.log
+          php tests/software_plan_switch_replay.php | tee qa/replay.log
+          php tests/software_plan_switch_transition_regression.php | tee qa/transition.log
+          sha256sum site/portal/controllers/actions.php site/includes/foundation/software/PlanSwitch.php site/includes/foundation/software/PlanSwitchStore.php tests/software_plan_switch_contract.php site/database/migrations/software_plan_switch_migrate.php site/app/billing/catalog.php site/app/licenses/software_plan_switch_client.php site/app/licenses/software_plan_switch_owner.php site/app/billing/software_charge_guard.php site/app/billing/software_subscription_enroll.php site/app/billing/software_orders.php site/app/licenses/software_product_model.php site/portal/views/software.php site/install/inventory.generated.php tests/software_product_model_native.php tests/software_overlap_browser.py site/admin/views/studio/licenses.php site/admin/views/studio/subscription_lists.php tests/subscription_review_browser.py tests/subscription_review_fixture.php site/app/licenses/software_asset_access.php site/app/licenses/software_grants.php site/app/licenses/software_fulfill.php site/app/billing/software_subscriptions.php site/app/billing/software_subscription_settle.php tests/software_commerce_native.php tests/software_commerce_authority_boundaries.php site/app/billing/software_subscription_original.php tests/software_plan_switch_setup_native.php tests/software_plan_switch_storage_native.php site/admin/views/studio/license_overview.php tests/license_overview_catalog_contract.php site/assets/css/admin.css site/admin/views/studio/software_switch.php site/admin/controllers/catalog.php site/admin/views/software_onboarding.php > qa/source.sha256
+      - name: Verify isolated database engine
+        run: |
+          set -euo pipefail
+          php -r '$pdo=new PDO("mysql:host=127.0.0.1;port=".getenv("CWP_TEST_PORT").";dbname=".getenv("CWP_TEST_DATABASE"),getenv("CWP_TEST_USER"),getenv("CWP_TEST_PASSWORD")); echo $pdo->query("SELECT VERSION()")->fetchColumn(),PHP_EOL;' > qa/engine.txt
+          if [ "${{ matrix.database }}" = "mysql" ]; then grep -E '^8[.]4[.]' qa/engine.txt; else grep -E '^10[.]11[.].*MariaDB' qa/engine.txt; fi
+      - name: Write isolated test-only config
+        run: |
+          mkdir -p test-runtime/product-model-private qa
+          php -r '$storage=realpath("test-runtime/product-model-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>getenv("CWP_TEST_DATABASE"),"user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"unused_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+      - name: Verify installed monthly and annual billing isolation
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/overlap-test
+          source /tmp/overlap-test/bin/activate
+          python3 -m pip install --disable-pip-version-check playwright
+          python3 -m playwright install --with-deps chromium
+          CWP_TEST_OVERLAP_BROWSER=1 php tests/software_product_model_native.php 2>&1 | tee qa/native.log
+          grep -Fx 'Software product model native: 158 checks passed' qa/native.log
+          test -s qa/conversion-browser.json
+          test -s qa/overlap-browser.json
+          test -s qa/overlap-paused.png
+          test -s qa/site-quote.png
+          test -s qa/switch-held.png
+          test -s qa/switch-restore.png
+          test -s qa/software-setup-fee.png
+          test -s qa/recurring-publication.png
+          test -s qa/software-identity.png
+          test -s qa/pricing-labels.json
+          test -s qa/older-renewals.png
+          test -s qa/cancelled-1.png
+          test -s qa/cancelled-12.png
+          php tests/licensing_workspace_contract.php > qa/workspace.json
+          python3 -c "import json; r=json.load(open('qa/overlap-browser.json')); assert r['history_orders']==101 and r['renewals']==38 and json.load(open('qa/workspace.json'))['passed']"
+          php tests/license_overview_catalog_contract.php > qa/overview-contract.log
+          python3 -B tests/subscription_review_browser.py
+          test -s qa/switch-recovery-390.png
+          test -s qa/client-switch-recovery-390.png
+          test -s qa/cancellation-review-390.png
+          test -s qa/verified-hold-390.png
+          test -s qa/decision-history-390.png
+          test -s qa/catalog-overview.json
+          test -s qa/review-390.png
+          test -s qa/review-1360.png
+          test -s qa/license-history.json
+          php tests/software_shared_package_contract.php > qa/access.log
+          test -s qa/review-queues.json
+          php tests/software_license_master_intent_contract.php > qa/master.log
+          php tests/software_license_wizard_contract.php > qa/wizard.log
+          php tests/software_production_gate_contract.php > qa/production-guard.log
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: Check subscription settlement and historical license ownership
+        shell: bash
+        env:
+          CWP_TEST_DATABASE: cwp_test
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          set -euo pipefail
+          docker exec -e MYSQL_PWD=synthetic-root-only "$DB_CONTAINER" mysql -uroot -e "CREATE DATABASE cwp_test; GRANT ALL PRIVILEGES ON cwp_test.* TO 'cwp_test'@'%'; SET GLOBAL log_bin_trust_function_creators=1;"
+          mkdir -p test-runtime/software-private qa
+          php -r '$storage=realpath("test-runtime/software-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>"cwp_test","user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"swci_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+          php tests/software_plan_switch_setup_native.php 2>&1 | tee qa/switch-setup.log
+          grep -Fx "Installed software plan switch preparation: PASS 473 checks" qa/switch-setup.log
+          php tests/software_plan_switch_storage_native.php 2>&1 | tee qa/switch-storage.log
+          php tests/software_commerce_native.php 2>&1 | tee qa/commerce-native.log
+          grep -Fx 'Software commerce native: 660 checks passed' qa/commerce-native.log
+          git diff --exit-code
+          git diff --cached --exit-code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: software-payment-f3c6b4e4-${{ matrix.database }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            qa/commit.txt
+            qa/tree.txt
+            qa/engine.txt
+            qa/packages.sha256
+            qa/source.sha256
+            qa/switch-setup.log
+            qa/switch-storage.log
+            qa/commerce-native.log
+            qa/native.log
+            qa/conversion-browser.json
+            qa/overlap-browser.json
+            qa/overlap-paused.png
+            qa/site-quote.png
+            qa/switch-held.png
+            qa/switch-restore.png
+            qa/software-setup-fee.png
+            qa/recurring-publication.png
+            qa/software-identity.png
+            qa/pricing-labels.json
+            qa/workspace.json
+            qa/older-renewals.png
+            qa/cancelled-1.png
+            qa/cancelled-12.png
+            qa/contract.log
+            qa/replay.log
+            qa/transition.log
+            qa/license-history.json
+            qa/access.log
+            qa/review-queues.json
+            qa/overview-contract.log
+            qa/catalog-overview.json
+            qa/catalog-overview-*.png
+            qa/switch-recovery-390.png
+            qa/client-switch-recovery-390.png
+            qa/cancellation-review-390.png
+            qa/verified-hold-390.png
+            qa/decision-history-390.png
+            qa/review-390.png
+            qa/review-1360.png
+            qa/master.log
+            qa/wizard.log
+            qa/production-guard.log
