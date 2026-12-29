@@ -545,7 +545,127 @@ def validate_repair(root, source):
         require(prior == proof.actual_ordinary(root, path), 'Unexpected digest changes: ' + path)
 
 
-def validate_envelope(root, suite=None):
+# Validation-only descendant. This does not admit a PR, main, account or release.
+COMMERCE_BASE = '6c38ba5b9cac7f4ace9bf23374cf3d6301743d2d'
+COMMERCE_BASE_TREE = 'a54805ec2ccc404f3e3f2534422804f0a56253ed'
+COMMERCE_SOURCE = 'b4b8218c9bc39271b9d2da2c6edafa289ccd32b1'
+COMMERCE_TREE = '8db72ff421c9040e46b8460b7dabe54fb456acd2'
+COMMERCE_SEAL = 'tests/commerce_application_seal.json'
+COMMERCE_TEST = 'tests/commerce_application_test.py'
+
+
+def commerce_identity(head, suite, env):
+    ref = 'refs/heads/validation/application-' + head
+    jobs = {COMPOSITION: 'composition', HELPERS: 'build'}
+    require(suite in jobs and env.get('GITHUB_JOB') == jobs[suite]
+            and env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+            and env.get('GITHUB_REPOSITORY') == REPOSITORY
+            and env.get('GITHUB_REF') == ref
+            and env.get('GITHUB_WORKFLOW_REF') == f'{REPOSITORY}/{APPLICATION}@{ref}'
+            and env.get('GITHUB_WORKFLOW_SHA') == env.get('GITHUB_SHA')
+            == env.get('CWP_SOURCE_SHA') == head
+            and not env.get('GITHUB_HEAD_REF') and not env.get('GITHUB_BASE_REF'),
+            'Unexpected combined commerce validation identity')
+
+
+PROVIDER_FIXTURES = (
+    'tests/provider_workspace_fixture.php',
+    'tests/provider_workspace_browser.py',
+    'tests/provider_workspace_render.py',
+)
+
+
+def verify_provider_inputs(base, candidate):
+    """Only the three reviewed digest substitutions may differ in the verifier."""
+    verifier = 'tests/combined_source_composition.py'
+    manifest = 'docs/COMBINED_SOURCE_COMPOSITION_20261102.json'
+    historical, current = strict_json(base(manifest)), strict_json(candidate(manifest))
+    original, updated = base(verifier), candidate(verifier)
+    digest = lambda raw: hashlib.sha256(raw).hexdigest()
+    require(current['verifier_sha256'] == digest(updated)
+            and historical['verifier_sha256'] == digest(original), 'Unbound composition verifier')
+    current['verifier_sha256'] = historical['verifier_sha256']
+    for path in PROVIDER_FIXTURES:
+        prior = historical['integration_repairs'][path]
+        row = current['integration_repairs'][path]
+        raw = candidate(path)
+        old = base(path)
+        require(digest(raw) == row['current_sha256'] and digest(old) == prior['current_sha256']
+                and row['edits'][:len(prior['edits'])] == prior['edits'], 'Provider fixture history changed')
+        before, after = digest(old).encode(), digest(raw).encode()
+        require(before != after and original.count(before) == updated.count(after) == 1,
+                'Provider fixture digest is missing or ambiguous')
+        updated = updated.replace(after, before)
+        text = raw.decode('utf-8')
+        for a, b in reversed(row['edits'][len(prior['edits']):]):
+            require(text.count(b) == 1, 'Provider fixture edit is ambiguous')
+            text = text.replace(b, a)
+        require(text.encode('utf-8') == old, 'Provider fixture did not reproduce the anchor')
+        row['edits'] = prior['edits']
+        row['current_sha256'] = prior['current_sha256']
+    require(current == historical and updated == original,
+            'Unexpected composition manifest or verifier change')
+
+
+def commerce_checkout(root, suite):
+    proof.pin_head(root)
+    head = sha(root, 'HEAD')
+    commerce_identity(head, suite, os.environ)
+    proof.ensure_history(root)
+    proof.pin_head(root)
+    require(sha(root, COMMERCE_SOURCE + '^{tree}') == COMMERCE_TREE
+            and sha(root, COMMERCE_BASE + '^{tree}') == COMMERCE_BASE_TREE,
+            'Combined commerce source tree changed')
+    revision = COMMERCE_SOURCE
+    for _ in range(57):
+        history = parents(root, revision)
+        require(len(history) == 1, 'Unexpected combined commerce topology')
+        revision = history[0]
+    require(revision == COMMERCE_BASE, 'Combined commerce baseline changed')
+    validate_proof_step(root, head, COMMERCE_SOURCE, COMMERCE_SEAL, {'A\t' + COMMERCE_TEST})
+    entries = proof.entries(root, head)
+    require(proof.raw_current_index_entries(root) == entries
+            and proof.actual_paths(root, set(entries)) == set(entries) - proof.NARRATIVES
+            and proof.worktree_blob_oids(root, entries) == {p: v[1] for p, v in entries.items()}
+            and (os.name == 'nt' or all(proof.mode(root, p) == v[0] for p, v in entries.items())),
+            'Combined commerce working source, modes or index changed')
+    delta = changes(root, COMMERCE_BASE, COMMERCE_SOURCE)
+    require(len(delta) == 212 and sum(row.startswith('A\t') for row in delta) == 103,
+            'Combined commerce source delta changed')
+    for row in delta | changes(root, COMMERCE_SOURCE, head):
+        status, path = row.split('\t')
+        require(status in {'A', 'M'} and entries[path][0] == '100644'
+                and proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', head + ':' + path),
+                'Combined commerce file changed: ' + path)
+    verify_provider_inputs(lambda path: git(root, 'cat-file', 'blob', COMMERCE_BASE + ':' + path),
+                           lambda path: proof.actual_ordinary(root, path))
+    for path in (APPLICATION, COMPOSITION, HELPERS, DISPATCH_TEST):
+        require(proof.actual_ordinary(root, path) == git(root, 'cat-file', 'blob', COMMERCE_BASE + ':' + path),
+                'Retained Application input changed: ' + path)
+    proof.pin_head(root)
+    return head
+
+
+def application_envelope(root, suite):
+    if not (root / COMMERCE_SEAL).exists():
+        return validate_envelope(root, suite)
+    before = commerce_checkout(root, suite)
+    with tempfile.TemporaryDirectory(prefix='cwp-commerce-proof-') as directory:
+        anchor = Path(directory).resolve() / 'anchor'
+        git(root, '-c', 'core.longpaths=true', '-c', 'core.autocrlf=false',
+            'worktree', 'add', '--detach', str(anchor), COMMERCE_BASE)
+        try:
+            require(validate_envelope(anchor, suite, commerce_root=root) == COMMERCE_BASE,
+                    'Historical dispatch source validation failed')
+        finally:
+            require(anchor.parent == Path(directory).resolve() and anchor.name == 'anchor',
+                    'Unexpected historical commerce worktree')
+            git(root, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', str(anchor))
+    require(commerce_checkout(root, suite) == before, 'Combined checkout changed during verification')
+    return before
+
+
+def validate_envelope(root, suite=None, *, commerce_root=None):
     """Authenticate the exact application tree, proof-only successor and live checkout."""
     proof.ensure_history(root)
     proof.pin_head(root)
@@ -593,7 +713,14 @@ def validate_envelope(root, suite=None):
         registry[lane].insert(1, EMAIL_REPORT)
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
-    source = checkout_source(root, head, repair=True, suite=suite)
+    if commerce_root is None:
+        source = checkout_source(root, head, repair=True, suite=suite)
+    else:
+        commerce_checkout(commerce_root, suite)
+        require(root.resolve() != commerce_root.resolve() and head == COMMERCE_BASE
+                and sha(root, 'HEAD^{tree}') == COMMERCE_BASE_TREE,
+                'Unexpected historical Application checkout')
+        source = head
     validate_repair(root, source)
     validate_layout(root, LAYOUT_HEAD)
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
@@ -829,9 +956,11 @@ def run(root, suite, report=None):
         return False
     require(suite in {COMPOSITION, HELPERS}, 'Unrecognized recovery verification suite')
     require((suite == HELPERS) == (report is not None), 'Invalid recovery result destination')
-    before = validate_envelope(root, suite)
+    before = application_envelope(root, suite)
     subprocess.run([sys.executable, '-B', 'tests/recovery_pr_proof_test.py'],
                    cwd=root, check=True)
+    if (root / COMMERCE_SEAL).exists():
+        subprocess.run([sys.executable, '-B', COMMERCE_TEST], cwd=root, check=True)
     with retained_checkout(root) as anchor:
         helper_report = anchor.parent / 'helpers.json'
         command = [sys.executable, '-B', suite]
@@ -849,7 +978,7 @@ def run(root, suite, report=None):
         require(len({row['name'] for row in checks}) == len(checks)
                 and (suite != COMPOSITION or result.get('count') == len(checks)),
                 'Retained beta.2 assertion evidence is incomplete or ambiguous')
-    require(validate_envelope(root, suite) == before, 'Recovery checkout changed during the historical proof')
+    require(application_envelope(root, suite) == before, 'Recovery checkout changed during the historical proof')
     checks.extend([
         {'name': 'Recovery proof retains the complete unchanged beta.2 suite and frozen proof tree', 'passed': True},
         {'name': 'Recovery live tree, ordinary modes, Git index and executable workflow match the exact sealed candidate', 'passed': True},
