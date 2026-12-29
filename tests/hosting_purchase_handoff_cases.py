@@ -70,6 +70,18 @@ def run_browser(env, browser):
         check('Purchase handoff client signs in through the installed app', login(ap, 'purchase-client1@example.invalid', client_password, True))
         check('Purchase handoff other client signs in through the installed app', login(bp, 'purchase-client2@example.invalid', client_password, True))
         initial = fixture('state')
+        check('Owner can review the installed 20i overview', goto(op, site + '/admin/index.php?view=provider-settings') == 200)
+        check('A saved key and linked package do not establish a verified provider read',
+              op.locator('.provider-console-state').text_content().strip() == 'Connection check needed'
+              and op.locator('.provider-console-next h2').text_content().strip() == 'Verify your saved connection'
+              and 'Last read verified' not in op.content() and 'SYNTHETIC_JOINED_HOSTING_KEY' not in op.content())
+        op.locator('.provider-console-next a').click()
+        check('Unverified account guidance leads to connection settings without starting a check',
+              op.url == site + '/admin/index.php?view=provider-settings&section=connection'
+              and op.locator('input[name="general_key"]').input_value() == ''
+              and 'No connection check has been recorded.' in op.content()
+              and 'SYNTHETIC_JOINED_HOSTING_KEY' not in op.content())
+        check('Reviewing connection guidance leaves the completed purchase intact', fixture('state') == initial)
         check('Joined native purchase starts linked to its exact client', initial['assignment']['state'] == 'linked' and initial['link']['client_id'] == 1 and initial['link']['package_id'] == seed['package_id'])
         inventory_url = env['inventory_url']
         check('Missing or outdated observations target the inventory workspace, without a package selection',
