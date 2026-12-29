@@ -1,0 +1,9 @@
+# Find a billing option by product code
+
+In Studio licensing, use Find software with an exact product code (SKU) to locate the matching edition and billing option. Product and edition names still support literal substring search. Never paste a customer license key. The search is read-only. It matches enabled offers with draft or published software products and marks the matching option. It does not grant access, approve a price or publish a product.
+
+[Source d0543e31](https://github.com/afterburn25/Cajun_Web/commit/d0543e311ca28da236d1d79c1365fdeedda74976) follows 71d81cfa. The first local test expected mixed case from a table header rendered in uppercase. The corrected test checks both the exact original name and the uppercase rendering. The catalog contract still rejects disclosure of internal identifiers and keeps the bounded query count.
+
+[Installed acceptance 52486478317](https://github.com/afterburn25/Cajun_Web/actions/runs/52486478317) checked out the source above using the workflow-only child 52c8114e. Verified MySQL 8.4.13 artifact 18131150562 and MariaDB 10.11.19 artifact 18129852801 against all 36 recorded source hashes including the five changed files and both ZIP hashes. Both passed the original 1,343 native checks per engine plus browser coverage for six offers across two editions, partial-code rejection, limited staff and recurring setup warnings. The screenshot offer-code-match.png uses fixture prices. Installation ZIP SHA-256 9dea8d4576099e4c45fa8b5a64af66040db4f8b866a6b45eca05390c00f4a9f3.
+
+Keep the workflow-only branch out of integration. This change follows the 71d81cfa upgrade matrix and the source of Application run 52483951502. The coordinator must qualify the eventual integrated source. Gate 1 remains open pending approved offers, real installer, hosting and merchant acceptance.

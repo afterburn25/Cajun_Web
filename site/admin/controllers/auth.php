@@ -1,13 +1,21 @@
 <?php
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
+
+// Keep authentication in one place. This pure check never starts a session,
+// consumes an attempt or grants authority to a legacy form.
+function admin_login_credentials_match(#[\SensitiveParameter] string $password, #[\SensitiveParameter] string $hash): bool {
+    return $hash!=='' && password_verify($password,$hash);
+}
+
+function admin_auth_action(string $action): void {
     if($action==='login'){
         $email=strtolower(posted('email',190));$password=posted('password',1000);
         $ipAllowed=consume_rate(ip_key('login'),15,900);$accountAllowed=consume_rate(hash_hmac('sha256','login-account|'.$email,config()['key']),8,900);
         if(!$ipAllowed||!$accountAllowed){usleep(200000);throw new InvalidArgumentException('Too many sign-in attempts. Wait 15 minutes before trying again.');}
         $u=one('SELECT * FROM '.table('users').' WHERE email=?',[$email]);
         $hash=($u['password_hash']??'')?:'$2y$12$k41gRE1TEYzHWgNYkc/yDuDTWYfPr6HvCaDvQfmUTDpAWPSgwOI6u';
-        $verified=password_verify($password,$hash);
+        $verified=admin_login_credentials_match($password,$hash);
         if(!$u||$u['password_hash']===''||!$verified||!staff_profile($u)){log_event('auth.failed','Sign-in rejected');throw new InvalidArgumentException('The email or password is not correct.');}
         if(password_needs_rehash($hash,PASSWORD_DEFAULT)){query('UPDATE '.table('users').' SET password_hash=? WHERE id=? AND auth_version=?',[password_hash($password,PASSWORD_DEFAULT),$u['id'],$u['auth_version']]);}
         support_end_browser('admin-login');login_user($u);query('DELETE FROM '.table('rate_limits').' WHERE expires<?',[time()]);query('DELETE FROM '.table('resets').' WHERE expires<?',[time()]);log_event('auth.login');redirect(master_portal_login_destination($u));
@@ -35,3 +43,4 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
         $password=posted('password',72);if($password!==posted('confirm_password',72))throw new InvalidArgumentException('The passwords do not match.');
         staff_activate(posted('token',64),$password);unset($_SESSION['uid'],$_SESSION['auth_version']);session_regenerate_id(true);flash('Account setup is complete. Sign in with your email and new password.');redirect(admin_url('login'));
     }
+}

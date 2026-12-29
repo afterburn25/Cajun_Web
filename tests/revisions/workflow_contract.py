@@ -21,6 +21,8 @@ ERRORS = ROOT / "site/includes/errors.php"
 PREDECESSOR_BUILD_SHA256 = "28fac11ae02bb9e5adae108122c956ed4f6e13c78d77206d23724aacb2cc8f78"
 EXPECTED_WORKFLOW_SHA256 = "fccca9d9551e9db836c29e7a947fdbdbeeaeb65ec2cc68498aee118d3466cbaf"
 AREA_PREDECESSOR = b"'projects','desk','billing-calendar'"
+SOFTWARE_AREA_PREDECESSOR = b"'service-plans','hosting'"
+SOFTWARE_AREA_SUCCESSOR = b"'service-plans','software','hosting'"
 AREA_SUCCESSOR = b"'projects','desk','revisions','billing-calendar'"
 PACKAGE_GUARD_PREDECESSOR_DECLARATION = b"CUSTOMER_PACKAGE_FORBIDDEN_AREAS=frozenset({'.github','tests','tools'})\n"
 PACKAGE_GUARD_PREDECESSOR_ASSERTION = (
@@ -94,9 +96,9 @@ PATHS = (
     ".github/workflows/revisions.yml",
 )
 EXPECTED_INVENTORY = {
-    "admin/views/studio/history.php": "f1faabb1d8915d57d96a272d9f1510ef7f116bd74cb15edfb882ede5436fa2da",
+    "admin/views/studio/history.php": "a75bb23a83d43d9c049d2faa5bc5551faa8bbe35b8a5bc46ec0deeaf0ee6775c",
     "app/settings/revisions.php": "d98b5e50b7d299df4dab2c3ae771bd38c581046cf0b41356b9ca2a16b2f1849f",
-    "assets/css/admin.css": "6f2a01e2aecc0eeabbf9e478c77c938ece55f58115274fb165e664637e7e9850",
+    "assets/css/admin.css": "c22afb160692b38a5b5489ab49bf336b165577a380e204d623a5170963ffd216",
     "includes/foundation/revisions/ApprovalContext.php": "af34ce558a412986e52b8acd89b431b1e4135d0e48680f7d4bf335ab24281311",
     "includes/foundation/revisions/ContentDocument.php": "077d45494188f902e97f191be3490e735e129dc316b692553dba0bb169df98f3",
     "includes/foundation/revisions/ContentRevision.php": "8a344885e1d040bff0a4c8292b738babc3f76bcbb794c02f76ebec98fa4c2b59",
@@ -244,6 +246,10 @@ def source_checks() -> list[str]:
     require(build.count(AREA_SUCCESSOR) == 1,
             "Revision mirror area is not present exactly once")
     predecessor = build.replace(AREA_SUCCESSOR, AREA_PREDECESSOR, 1)
+    require(build.count(SOFTWARE_AREA_SUCCESSOR) == 1,
+            "Software mirror area is not present exactly once")
+    predecessor = predecessor.replace(
+        SOFTWARE_AREA_SUCCESSOR, SOFTWARE_AREA_PREDECESSOR, 1)
     for successor, reviewed_predecessor in PACKAGE_GUARD_REPLACEMENTS:
         require(predecessor.count(successor) == 1,
                 "Reviewed customer-package successor token is not present exactly once")
@@ -254,8 +260,8 @@ def source_checks() -> list[str]:
     predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_DECLARATION, b"", 1)
     predecessor = predecessor.replace(PACKAGE_GUARD_PREDECESSOR_ASSERTION, b"", 1)
     require(hashlib.sha256(predecessor).hexdigest() == PREDECESSOR_BUILD_SHA256,
-            "Current build predecessor changed outside the reviewed revisions and package-hardening tokens")
-    checks.append("Current build mirror automation changes only the reviewed revisions and customer-package guard tokens")
+            "Current build predecessor changed outside the reviewed revisions, software and package-hardening tokens")
+    checks.append("Current build mirror automation changes only the reviewed revisions, software and customer-package guard tokens")
 
     revision_app = (ROOT / "site/app/settings/revisions.php").read_bytes()
     require(revision_app.count(REVISION_CONFLICT_SUCCESSOR) == 1

@@ -18,6 +18,12 @@ function pc_transport(array $row,#[SensitiveParameter] string $key,string $addre
 }
 function pc_check(string $id,?callable $resolver=null,?callable $transport=null,int $revision=1):string {global $password;return provider_checks_check($id,$revision,$password,$resolver??'pc_resolve',$transport??'pc_transport');}
 function pc_cool():void {query('UPDATE '.table('provider_checks').' SET started_epoch=? WHERE started_epoch>?',[time()-31,time()-30]);}
+function pc_workspace():string {
+    $_GET=['section'=>'overview'];
+    ob_start();
+    try {require __DIR__.'/../site/admin/views/providers.php';return ob_get_contents();}
+    finally {ob_end_clean();$_GET=[];}
+}
 function pc_count(string $name):int {return (int)query('SELECT COUNT(*) FROM '.table($name))->fetchColumn();}
 function pc_audit_failure(string $action,callable $fn):bool {
     db()->exec('CREATE TRIGGER pcci_fail BEFORE INSERT ON '.table('audit')." FOR EACH ROW BEGIN IF NEW.action='provider.".$action."' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic check audit failure'; END IF; END");
@@ -49,8 +55,25 @@ try {
     pc_ok('Intent audit failure prevents DNS and durable start',pc_audit_failure('check_started',fn()=>pc_check($id))&&$dnsCalls===0&&$transportCalls===0&&pc_count('provider_checks')===0);
     pc_ok('Accepted check uses current credentials outside DB transactions',pc_check($id)==='connected'&&$dnsCalls===1&&$transportCalls===1);
     $history=provider_checks_history($id);pc_ok('Successful terminal and intent are retained together',count($history)===1&&$history[0]['state']==='verified'&&$history[0]['result_code']==='connected'&&$history[0]['profile_revision']===1&&$history[0]['actor_id']===1&&$history[0]['finished_at']!==null);
+    $overview=pc_workspace();
+    pc_ok('Current completed read recommends loading plans',str_contains($overview,'Last read verified')&&str_contains($overview,'Load the plans you created in 20i'));
+    pc_ok('A different displayed revision cannot claim the read',!provider_checks_current_success($id,2));
     pc_deny('Profile cooldown prevents immediate duplicate',fn()=>pc_check($id));pc_actor(3);pc_deny('Another owner cannot bypass shared profile cooldown',fn()=>pc_check($id));pc_actor();pc_cool();
     $before=$transportCalls;pc_ok('Private resolver result is refused before credentials and transport',pc_check($id,fn()=>'127.0.0.1')==='unavailable'&&$transportCalls===$before);pc_cool();
+    pc_ok('Failed retry supersedes verified read',str_contains(pc_workspace(),'Connection check needed'));
+    db()->beginTransaction();
+    try {
+        // Both reads succeed so ID ordering cannot hide an ambiguous timestamp.
+        $successId=$history[0]['id'];
+        query('UPDATE '.table('provider_checks').' SET started_epoch=?',[time()]);
+        query('UPDATE '.table('provider_check_results')." SET state='verified',result_code='connected'");
+        $overview=pc_workspace();
+        pc_ok('Tied completed reads require a new check',str_contains($overview,'Connection check needed')
+            &&str_contains($overview,'Verify your saved connection')&&!str_contains($overview,'Last read verified')
+            &&!str_contains($overview,'Load the plans you created in 20i'));
+        query('UPDATE '.table('provider_checks').' SET started_epoch=? WHERE id=?',[time()+5,$successId]);
+        pc_ok('Unambiguous success restores verified guidance',str_contains(pc_workspace(),'Last read verified'));
+    } finally {db()->rollBack();}
     pc_ok('Resolver exceptions produce only a finite local result',pc_check($id,fn()=>throw new RuntimeException('SYNTHETIC_PRIVATE_GENERAL_KEY DNS body'))==='unavailable');pc_cool();
     foreach(['connect','tls','unavailable','timeout','protocol','unknown'] as $kind){pc_ok('Finite transport exception mapping '.$kind,pc_check($id,null,fn()=>throw new TransportException($kind))===$kind);pc_cool();}
     foreach([

@@ -19,6 +19,7 @@ function hsv_load(string $file,string $name): void {
     if ($raw===null) throw new LogicException('Missing actual function '.$name);
     $GLOBALS['fragments'][]=['file'=>$file,'function'=>$name,'sha256'=>hash('sha256',$raw)];eval($raw);
 }
+hsv_load('admin/controllers/auth.php','admin_login_credentials_match');
 foreach (['hosting_catalog_admin_owner','hosting_catalog_admin_actions','hosting_catalog_admin_values','hosting_catalog_admin_page','hosting_catalog_admin_positive','hosting_catalog_admin_intent','hosting_catalog_admin_plan_matches','hosting_catalog_admin_data','hosting_catalog_admin_selected_plan'] as $name) hsv_load('app/hosting/catalog_offer_views.php',$name);
 foreach (['hosting_catalog_admin_action','hosting_catalog_admin_retry','hosting_catalog_admin_fields','hosting_catalog_admin_confirmation','hosting_catalog_admin_preserved_submission','hosting_catalog_admin_pagination'] as $name) hsv_load('admin/controllers/hosting_catalog.php',$name);
 // Actual selector predicate; readiness below models the existing canonical-only store.
@@ -44,7 +45,9 @@ function esc(mixed $value): string {return htmlspecialchars((string)$value,ENT_Q
 function admin_url(string $page='',array $query=[]): string {return '/studio/admin.php?'.http_build_query(['view'=>$page]+$query);}
 function csrf_field(): string {return '<input type="hidden" name="csrf" value="synthetic-csrf">';}
 function check_csrf(): void {$GLOBALS['calls'][]='csrf';if (!($GLOBALS['model']['csrf']??true)) throw new RuntimeException('Bad CSRF.');}
-function service_plans_owner(bool $unused=true): array {$GLOBALS['calls'][]='plan-owner';if (($GLOBALS['model']['support']??false)||!($GLOBALS['model']['owner']??true)) throw new RuntimeException('Current owner required.');return ['id'=>1];}
+function service_plans_owner(bool $unused=true): array {$GLOBALS['calls'][]='plan-owner';if (($GLOBALS['model']['support']??false)||!($GLOBALS['model']['owner']??true)) throw new RuntimeException('Current owner required.');return ['id'=>1,'password_hash'=>password_hash('owner-secret',PASSWORD_BCRYPT,['cost'=>4])];}
+function ip_key(string $action):string {return $action;}
+function consume_rate(string $key,int $limit,int $window):bool {return $key==='hosting-catalog-owner'&&$limit===10&&$window===900&&!($GLOBALS['model']['limited']??false);}
 function provider_catalog_import_owner(): array {$GLOBALS['calls'][]='import-owner';return ['id'=>1];}
 function hosting_catalog_setup_preview(int $id): array {$GLOBALS['calls'][]=['setup-preview',$id];if (($GLOBALS['model']['preview_error']??false)==='pdo') throw new PDOException('PRIVATE_DATABASE_DIAGNOSTIC');if ($GLOBALS['model']['preview_error']??false) throw new RuntimeException('PRIVATE_INTERNAL_DIAGNOSTIC');if ($id!==7) throw new InvalidArgumentException('Unknown product.');return $GLOBALS['model']['preview'];}
 function hosting_catalog_setup_create(string $plan,string $activation,string $mapping,int $product,string $review,array $details,array $configuration,int $days,string $password): array {
@@ -130,13 +133,19 @@ try {
     hsv_ok('Actual controller checks CSRF and current owner before coordinator',array_slice($calls,0,3)===['csrf','plan-owner','import-owner']);
     $create=$calls[3];hsv_ok('Actual controller forwards complete exact service call',$create===['create',$intent['plan_id'],$intent['activation_event_id'],$intent['mapping_id'],7,$intent['review_sha256'],$intent['details'],$intent['configuration'],7,'owner-secret']);
     hsv_ok('Success redirect selects exact created product and plan',$GLOBALS['redirect']===admin_url('hosting-offers',['product_id'=>7,'plan_id'=>$intent['plan_id']]));
+    foreach (['incorrect','limited'] as $probe) {
+        $_POST['current_password']=$probe==='limited'?'owner-secret':'invalid';$model['limited']=$probe==='limited';$calls=[];
+        hsv_bad('Legacy credential rejected '.$probe,fn()=>hosting_catalog_admin_action('hosting_catalog_finish_plan'));
+        hsv_ok('No legacy credential bypass '.$probe,!array_filter($calls,fn($x)=>is_array($x)&&$x[0]==='create'));
+    }
+    unset($model['limited']);
     unset($_POST['current_password']);$calls=[];try {hosting_catalog_admin_action('hosting_catalog_finish_plan');}catch (HsvRedirect) {}
     $emptyCreate=array_values(array_filter($calls,fn($x)=>is_array($x)&&$x[0]==='create'));
     hsv_ok('Signed-in owner submits without a password field and reaches same coordinator',count($emptyCreate)===1&&end($emptyCreate[0])==='');
     $model['csrf']=false;$calls=[];hsv_bad('CSRF refusal precedes coordinator',fn()=>hosting_catalog_admin_action('hosting_catalog_finish_plan'));hsv_ok('Bad CSRF performs no authority or mutation calls',$calls===['csrf']);$model['csrf']=true;
     foreach (['owner','support'] as $field) {$model[$field]=$field==='support';$calls=[];hsv_bad('Current authority refuses '.$field,fn()=>hosting_catalog_admin_action('hosting_catalog_finish_plan'));hsv_ok('Denied authority performs no setup write '.$field,!array_filter($calls,fn($x)=>is_array($x)&&$x[0]==='create'));unset($model[$field]);}
     $_SERVER['REQUEST_METHOD']='GET';$calls=[];hsv_bad('GET never creates a plan',fn()=>hosting_catalog_admin_action('hosting_catalog_finish_plan'));hsv_ok('GET refusal makes no helper calls',$calls===[]);$_SERVER['REQUEST_METHOD']='POST';
-    $_POST['current_password']='wrong-password';$model['owner_session_current']=false;$calls=[];unset($GLOBALS['redirect']);hsv_bad('Coordinator revoked-session failure remains an error',fn()=>hosting_catalog_admin_action('hosting_catalog_finish_plan'));hsv_ok('Failure has no success flash or redirect',!isset($GLOBALS['redirect'])&&!array_filter($calls,fn($x)=>is_array($x)&&$x[0]==='flash'));
+    unset($_POST['current_password']);$model['owner_session_current']=false;$calls=[];unset($GLOBALS['redirect']);hsv_bad('Coordinator revoked-session failure remains an error',fn()=>hosting_catalog_admin_action('hosting_catalog_finish_plan'));hsv_ok('Failure has no success flash or redirect',!isset($GLOBALS['redirect'])&&!array_filter($calls,fn($x)=>is_array($x)&&$x[0]==='flash'));
     $screen=hosting_catalog_setup_screen($product,$_POST);$html=hsv_render(fn()=>hosting_catalog_setup_form($screen));
     hsv_ok('Revoked-session failure preserves the complete safe submitted values',$screen['values']===hosting_catalog_setup_values($_POST)&&$screen['available']);
     hsv_ok('All stable hidden identities remain unchanged on retry',array_reduce(['product_id','plan_id','activation_event_id','mapping_id','review_sha256'],fn($ok,$key)=>$ok&&str_contains($html,'name="'.$key.'" value="'.$_POST[$key].'"'),true));

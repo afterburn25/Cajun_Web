@@ -40,8 +40,8 @@ try:
         ctx.route('**/*',route)
         page=ctx.new_page();errors=[];media_responses=[];page.on('pageerror',lambda error: errors.append(str(error)))
         page.on('response',lambda response: media_responses.append((response.url,response.status)) if 'fixture_media=1' in response.url else None)
-        def visit(view='provider-settings',section='overview',scenario='connected'):
-            response=page.goto(base+f'/tests/provider_workspace_fixture.php?view={view}&section={section}&scenario={scenario}',wait_until='networkidle')
+        def visit(view='provider-settings',section='overview',scenario='connected',family=None):
+            response=page.goto(base+f'/tests/provider_workspace_fixture.php?view={view}&section={section}&scenario={scenario}'+('' if family is None else '&new_family='+family),wait_until='networkidle')
             check(f'{view}/{section}/{scenario} renders HTTP 200',response.status==200)
             check(f'{view}/{section}/{scenario} has no PHP diagnostics',not any(x in page.locator('body').inner_text() for x in ['Fatal error:','Warning:','Parse error:','Uncaught ']))
             check(f'{view}/{section}/{scenario} has no repeated-password input',page.locator('input[name="current_password"], input[name="owner_password"]').count()==0)
@@ -64,10 +64,17 @@ try:
         visit(view='catalog')
         check('Catalog and licensing uses one selected navigation group',page.locator('details[data-nav-group="catalog"][data-active="true"] summary').filter(has_text='Catalog & Licensing').count()==1)
         check('Catalog exposes the three primary owner tasks',page.get_by_role('link',name='Import 20i products').count()==1 and page.get_by_role('link',name='Add software').count()==1 and page.get_by_role('link',name='Issue customer license').count()==1)
-        check('Add software carries the bounded software-family suggestion','new_family=software' in page.get_by_role('link',name='Add software').get_attribute('href'))
+        wizard=page.get_by_role('link',name='Add software').get_attribute('href')
+        check('Add software opens only the guided software setup at step one',wizard=='/tests/provider_workspace_fixture.php?view=catalog&scenario=connected&software_wizard_step=1#software-onboarding')
+        check('Advanced tools start closed on the wizard entry page',not page.locator('#catalog-advanced-tools').evaluate('(el)=>el.open'))
+        for suggestion,expected in [('software','software'),('unrecognized','web-design')]:
+            visit(view='catalog',family=suggestion)
+            check('Legacy family suggestion is bounded for '+suggestion,page.locator('select[name="family"]').input_value()==expected)
         visit(view='catalog',scenario='catalog-limited')
         check('Catalog-only staff do not receive a forbidden license shortcut',page.get_by_role('link',name='Issue customer license').count()==0 and page.get_by_role('link',name='Import 20i products').count()==1 and page.get_by_role('link',name='Add software').count()==1)
         visit(view='catalog')
+        page.locator('#catalog-advanced-tools > summary').click()
+        check('Advanced tools reveal the importer',page.locator('#hosting-import').is_visible())
         check('Local products precede the importer and create form',page.locator('#catalog-products').evaluate('(el)=>el.getBoundingClientRect().top')<page.locator('#hosting-import').evaluate('(el)=>el.getBoundingClientRect().top')<page.get_by_role('heading',name='New product',exact=True).evaluate('(el)=>el.getBoundingClientRect().top'))
         check('Importer defaults to direct package-type catalog',page.locator('nav[aria-label="Hosting import source"] a[aria-current="page"]').inner_text()=='20i hosting catalog')
         check('Uninstalled provider plan appears as import choice',page.get_by_role('heading',name='Business hosting (synthetic)',exact=True).count()==1)
@@ -85,6 +92,7 @@ try:
         check('Physical managed artwork is required before the catalog calls it ready','Image missing' in page.locator('#catalog-products').inner_text() and 'Image ready' not in page.locator('#catalog-products').inner_text() and page.locator('#catalog-products img.catalog-product-thumb').count()==0)
         visit(view='catalog',scenario='empty')
         check('Empty local products explain next action','No local products yet.' in page.locator('#catalog-products').inner_text())
+        page.locator('#catalog-advanced-tools > summary').click()
         check('Empty provider response is not a fabricated successful import','No named plans are available in this saved response.' in page.locator('#hosting-import').inner_text())
         for view in ['provider-settings','catalog']:
             page.set_viewport_size({'width':390,'height':844});visit(view=view)

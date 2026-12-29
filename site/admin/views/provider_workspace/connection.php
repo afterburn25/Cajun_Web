@@ -10,11 +10,14 @@ if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 <form method="post" data-provider-editor>
 <?php admin_action('provider_settings_save'); ?>
 <input type="hidden" name="profile_id" value="<?=esc($profileId)?>"><input type="hidden" name="revision" value="<?=$revision?>">
+<fieldset aria-describedby="provider-connection-settings-help"><legend>Connection settings to save</legend>
+<p class="hint" id="provider-connection-settings-help"><?=esc(($record&&$record['has_credentials'])?'Name this connection, optionally replace its General API key, and choose whether explicit checks are available. A saved key value is never displayed.':'Name this connection, enter the required General API key, and choose whether explicit checks are available. The key is never displayed after it is saved.')?></p>
 <?php admin_input('label','Connection name',$values['label'],'text','required maxlength="120"');
 admin_input('general_key',($record&&$record['has_credentials'])?'Replacement General API key (blank keeps saved key)':'General API key','','password',(($record&&$record['has_credentials'])?'':'required ').'maxlength="4096" autocomplete="new-password"'); ?>
 <p class="hint">Enter the raw General API key from 20i. It is never shown again or refilled after an error. Reenter a changed key before resubmitting.</p>
-<?php admin_check('enabled','Allow explicit checks of this saved connection',$values['enabled']);
-admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?>
+<?php admin_check('enabled','Allow explicit checks of this saved connection',$values['enabled']); ?>
+</fieldset>
+<?php admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?>
 <button class="btn gold">Save 20i settings</button>
 </form></section>
 <?php if($record): ?>
@@ -37,10 +40,14 @@ admin_input('current_password','Your current owner password','','password','requ
 <?php $checkPage=max(1,min((int)($_GET['check_page']??1),100000));$attempts=provider_checks_history($profileId,$checkPage); ?>
 <details class="workspace-card provider-hub-utility" <?=isset($_GET['check_page'])?'open':''?>><summary>Past connection checks and diagnostics</summary><div class="provider-hub-utility-body" data-provider-history><h2>Connection checks</h2>
 <?php if(!$attempts): ?><p>No connection check has been recorded.</p><?php endif; ?>
-<?php foreach(array_slice($attempts,0,20) as $attempt): ?>
-<article class="workspace-card"><h3><?=esc($attempt['result_code']==='connected'?'Read verified':($attempt['state']===null?'Incomplete':ucfirst(str_replace('_',' ',$attempt['state']))))?></h3>
+<?php foreach(array_slice($attempts,0,20) as $attempt):
+    $complete=$attempt['state']!==null&&$attempt['finished_at']!==null
+        &&(($attempt['result_code']==='connected')===($attempt['state']==='verified'));
+    $label=!$complete?'Incomplete':($attempt['state']==='verified'?'Read verified':ucfirst(str_replace('_',' ',$attempt['state'])));
+?>
+<article class="workspace-card"><h3><?=esc($label)?></h3>
 <p><?=esc($attempt['started_at'])?> UTC · <?=esc($attempt['actor_name']??'Former owner')?> · Saved version <?=(int)$attempt['profile_revision']?><?=((int)$attempt['profile_revision']!==(int)$record['revision'])?' · Historical settings':''?></p>
-<p><?=esc(provider_checks_message($attempt['result_code']))?></p></article>
+<p><?=esc(provider_checks_message($complete?$attempt['result_code']:null))?></p></article>
 <?php endforeach; ?>
 <nav aria-label="Connection check pages"><?php if($checkPage>1): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'connection','check_page'=>$checkPage-1]))?>">Newer checks</a><?php endif; ?><?php if(count($attempts)>20): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'connection','check_page'=>$checkPage+1]))?>">Older checks</a><?php endif; ?></nav></div></details>
 <?php $historyPage=max(1,min((int)($_GET['history_page']??1),100000));$history=provider_settings_history($profileId,$historyPage); ?>

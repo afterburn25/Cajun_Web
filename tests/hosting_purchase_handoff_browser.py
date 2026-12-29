@@ -23,13 +23,16 @@ PHASES = ('prepare', 'due', 'portal-own', 'portal-other')
 DISABLED = 'curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open'
 SOURCE_PATHS = [
     'tests/hosting_purchase_handoff_browser.py', 'tests/hosting_purchase_handoff_cases.py',
+    'tests/owner_browser_forms.py',
     'tests/hosting_purchase_handoff_fixture.php', 'tests/hosting_purchase_handoff_guards.py', 'tests/hosting_catalog_purchase_native.php',
     'tests/hosting_catalog_purchase.py', 'tests/hosting_catalog_browser.py', 'tests/browser_acceptance.py',
     'site/app/hosting/fulfillment_views.php', 'site/includes/layout/hosting_fulfillment.php',
     'site/app/hosting/catalog_offers_storage.php', 'site/app/hosting/order_links.php',
+    'site/app/hosting/order_link_views.php', 'site/includes/layout/hosting_order_links.php',
     'site/app/hosting/fulfillment.php', 'site/app/hosting/fulfillment_confirmation.php',
     'site/app/providers/inventory.php', 'site/admin/controllers/providers.php',
     'site/admin/views/providers.php', 'site/includes/layout/provider_services.php',
+    'site/admin/views/provider_workspace/services.php', 'site/app/providers/workspace.php',
     'site/admin/controllers/plans.php', 'site/admin/views/plans.php',
     'site/portal/controllers/router.php', 'site/portal/views/workspace.php', '.github/workflows/hosting-catalog-offers.yml',
 ]
@@ -180,7 +183,7 @@ def main(full_suite=False):
         check('Purchase browser serves the actual installed owner login', response.status_code == 200 and 'name="action" value="login"' in response.text)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
-            try: result = run_browser({**helpers, 'BASE': BASE, 'QA': qa, 'check': check, 'fixture': fixture, 'seed': seed}, browser)
+            try: result = run_browser({**helpers, 'BASE': BASE, 'QA': qa, 'check': check, 'fixture': fixture, 'seed': seed, 'inventory_url': due['inventory_review_url']}, browser)
             finally: browser.close()
         complete = True
     except Exception as error:

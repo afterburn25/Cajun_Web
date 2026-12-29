@@ -2,27 +2,52 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 ?>
-<p class="hint">Create reusable plain-text messages and check their wording with sample values. This library does not send email.</p>
 <?php if ($view==='mail-templates'):
     $filter=is_string($_GET['status']??null)?$_GET['status']:'all';
     $search=is_string($_GET['search']??null)?$_GET['search']:'';
     $page=max(1,min((int)($_GET['p']??1),100000));
     $rows=mail_templates_list($filter,$search,$page);$more=count($rows)>20;
+    $visibleRows=array_slice($rows,0,20);
 ?>
-<div class="workspace-card"><a class="btn gold" href="<?=esc(admin_url('mail-template'))?>">Create template</a>
-<form method="get"><input type="hidden" name="view" value="mail-templates">
-<?php admin_input('search','Find a template',$search,'search','maxlength="120"');admin_select('status','Show',['all'=>'All visible templates','draft'=>'Drafts','active'=>'Active','archived'=>'Archived'],$filter);?>
-<button class="btn outline">Filter templates</button></form></div>
-<div class="workspace-grid">
-<?php foreach (array_slice($rows,0,20) as $row): ?>
-<article class="workspace-card"><h2><a href="<?=esc(admin_url('mail-template',['template_id'=>$row['id']]))?>"><?=esc($row['name'])?></a></h2>
-<p><?=esc($row['subject'])?></p><p><?=badge($row['status'])?> · <?=esc($row['visibility']==='personal'?'Only you':'Shared with template staff')?> · Version <?=(int)$row['revision']?></p></article>
-<?php endforeach; ?>
+<div class="admin-toolbar">
+    <div><p class="admin-intro">Review reusable plain-text messages and their saved status, visibility and version. This library does not send email.</p></div>
+    <a class="btn gold" href="<?=esc(admin_url('mail-template'))?>">Create template</a>
 </div>
-<?php if (!$rows): ?><p class="notice">No templates match this view.</p><?php endif; ?>
-<nav aria-label="Template pages">
-<?php if ($page>1): ?><a class="btn outline" href="<?=esc(admin_url('mail-templates',['status'=>$filter,'search'=>$search,'p'=>$page-1]))?>">Previous</a><?php endif; ?>
-<?php if ($more): ?><a class="btn outline" href="<?=esc(admin_url('mail-templates',['status'=>$filter,'search'=>$search,'p'=>$page+1]))?>">Next</a><?php endif; ?>
+
+<section class="admin-card" aria-labelledby="template-library-title">
+    <div class="card-header"><div><h2 id="template-library-title">Template library</h2><p class="hint">Search template names, or narrow this saved view by status.</p></div><span class="chip"><?=count($visibleRows)?> SHOWN</span></div>
+    <form method="get" class="filter-form" aria-label="Filter email templates">
+        <input type="hidden" name="view" value="mail-templates">
+        <?php admin_input('search','Find by template name',$search,'search','maxlength="120" placeholder="Template name"'); ?>
+        <?php admin_select('status','Show',['all'=>'All visible templates','draft'=>'Drafts','active'=>'Active','archived'=>'Archived'],$filter); ?>
+        <button class="btn outline" type="submit">Filter templates</button>
+    </form>
+</section>
+
+<?php if ($visibleRows): ?>
+<div class="admin-card table-wrap" role="region" aria-labelledby="email-template-list-caption" tabindex="0">
+    <table>
+        <caption id="email-template-list-caption">Email templates available on page <?=$page?></caption>
+        <thead><tr><th scope="col">Template</th><th scope="col">Status</th><th scope="col">Visibility</th><th scope="col">Version</th><th scope="col">Action</th></tr></thead>
+        <tbody><?php foreach ($visibleRows as $row): ?>
+            <tr data-email-template-row>
+                <td data-label="Template"><strong><?=esc($row['name'])?></strong><small><?=esc($row['subject'])?></small></td>
+                <td data-label="Status"><?=badge($row['status'])?></td>
+                <td data-label="Visibility"><?=esc($row['visibility']==='personal'?'Only you':'Shared with template staff')?></td>
+                <td data-label="Version"><?=(int)$row['revision']?></td>
+                <td data-label="Action"><a class="row-link" href="<?=esc(admin_url('mail-template',['template_id'=>$row['id']]))?>" aria-label="<?=esc('Open template '.$row['name'])?>">Open template</a></td>
+            </tr>
+        <?php endforeach; ?></tbody>
+    </table>
+</div>
+<?php else: ?>
+    <?php admin_component_empty_state('No templates on this page','Change the search or status filter, return to a previous page, or create a reusable template.',admin_url('mail-template'),'Create template'); ?>
+<?php endif; ?>
+
+<nav class="pagination" aria-label="Template pages">
+    <span>Page <?=$page?></span>
+    <?php if ($page>1): ?><a class="btn outline small" href="<?=esc(admin_url('mail-templates',['status'=>$filter,'search'=>$search,'p'=>$page-1]))?>">Previous</a><?php endif; ?>
+    <?php if ($more): ?><a class="btn outline small" href="<?=esc(admin_url('mail-templates',['status'=>$filter,'search'=>$search,'p'=>$page+1]))?>">Next</a><?php endif; ?>
 </nav>
 <?php else:
     $templateId=is_string($_GET['template_id']??null)?$_GET['template_id']:'';

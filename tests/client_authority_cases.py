@@ -137,10 +137,12 @@ def run_browser(env, browser):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(url)
+    page.get_by_role('link', name=f"Manage client {retained['name']}, record #{cid}", exact=True).click()
+    expect(page.locator(f'#client-{cid}[open]')).to_be_visible()
     form = page.locator('form').filter(has=page.locator('[name=action][value=studio_client]')).filter(has=page.locator('[name=id][value="'+str(cid)+'"]'))
     form.locator('[name=name]').fill(hostile)
     edit(name='Fresh browser conflict winner')
-    form.get_by_role('button', name='Save / revoke old sessions', exact=True).click()
+    form.get_by_role('button', name=f"Save client {retained['name']}, record #{cid} and revoke old sessions", exact=True).click()
     expect(page.locator('[data-client-unsaved]')).to_be_visible()
     check('Browser conflict cannot execute unsaved markup or overwrite current data', page.evaluate('window.clientConflictExecuted!==true') and page.locator('[data-client-unsaved] script').count() == 0 and current()['name'] == 'Fresh browser conflict winner')
     page.screenshot(path=str(QA/'Client-Conflict-Desktop.png'), full_page=True)

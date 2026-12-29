@@ -54,9 +54,12 @@ function provider_settings_profile():?array {
     if(fixture_state()==='unconfigured')return null;
     return ['id'=>str_repeat('a',32),'revision'=>2,'label'=>'My 20i account','enabled'=>fixture_state()==='paused'?0:1,'has_credentials'=>true];
 }
+function provider_checks_current_success(string $id,int $revision):bool {
+    return fixture_state()==='connected'&&$revision===2;
+}
 function provider_checks_history(string $id,int $page):array {
     if(!in_array(fixture_state(),['connected','stale'],true))return [];
-    return [['profile_revision'=>fixture_state()==='stale'?1:2,'result_code'=>'connected','state'=>'complete','started_at'=>'2026-10-30 12:00:00','actor_name'=>'Synthetic owner']];
+    return [['profile_revision'=>fixture_state()==='stale'?1:2,'result_code'=>'connected','state'=>'verified','finished_at'=>'2026-10-30 12:00:01','started_at'=>'2026-10-30 12:00:00','actor_name'=>'Synthetic owner']];
 }
 function provider_checks_message(?string $result):string{return 'The saved package-list read completed. This does not verify every provider feature.';}
 function provider_settings_history(string $id,int $page):array{return [];}

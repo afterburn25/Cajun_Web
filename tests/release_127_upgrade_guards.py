@@ -344,6 +344,7 @@ def main(output):
           not same_retained(before_retention, extra_column,
                             allow_setting_changes={marker: ('1', '2')}))
     subscription_defaults = {
+        'gateway_account_sha256': None,
         'billing_access_hold': 0, 'billing_access_hold_at': None,
         'billing_last_payment_at': None, 'billing_closed_at': None,
     }
@@ -358,15 +359,25 @@ def main(output):
     billing_row = after_billing['tables']['software_subscriptions']['rows'][subscription_key]
     billing_row.update({column: snapshot_digest(value) for column, value in subscription_defaults.items()})
     billing_defaults = {'software_subscriptions': subscription_defaults}
-    check('Additive billing retention requires all four exact new column values',
+    check('Additive billing retention requires all five exact new column values',
           same_retained(before_billing, after_billing, allow_new_column_defaults=billing_defaults)
           and not same_retained(before_billing, after_billing))
     for column, unexpected in (('billing_access_hold', 1), ('billing_closed_at', '2026-01-01 00:00:00.000000'),
+                               ('gateway_account_sha256', 'a' * 64),
                                ('status', 'cancelled'), ('unexpected', None)):
         invalid_billing = deepcopy(after_billing)
         invalid_billing['tables']['software_subscriptions']['rows'][subscription_key][column] = snapshot_digest(unexpected)
         check(f'Billing retention refuses changed or unexpected {column} column',
               not same_retained(before_billing, invalid_billing, allow_new_column_defaults=billing_defaults))
+    for bad_value in ('', 'NULL', 0):
+        wrong_binding = deepcopy(after_billing)
+        wrong_binding['tables']['software_subscriptions']['rows'][subscription_key]['gateway_account_sha256'] = snapshot_digest(bad_value)
+        check(f'Legacy account binding must be SQL NULL, refusing {bad_value!r}',
+              not same_retained(before_billing, wrong_binding, allow_new_column_defaults=billing_defaults))
+    missing_binding = deepcopy(after_billing)
+    missing_binding['tables']['software_subscriptions']['rows'][subscription_key].pop('gateway_account_sha256')
+    check('Legacy subscription must gain the unbound merchant column',
+          not same_retained(before_billing, missing_binding, allow_new_column_defaults=billing_defaults))
     missing_billing = deepcopy(after_billing)
     missing_billing['tables']['software_subscriptions']['rows'][subscription_key].pop('billing_last_payment_at')
     check('Billing retention refuses a missing new column',

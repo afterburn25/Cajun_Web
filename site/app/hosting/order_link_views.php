@@ -7,6 +7,39 @@ require_once CWP_CODE_ROOT.'/app/hosting/operations.php';
 require_once CWP_CODE_ROOT.'/app/hosting/fulfillment.php';
 require_once CWP_CODE_ROOT.'/app/plans/forms.php';
 
+/**
+ * Only called inside the primary client's authenticated order read, after journal validation.
+ * Match the latest saved package, without opening a provider credential or granting access.
+ */
+function hosting_order_service_anchor(array $binding,?string $packageId,int $client):?string {
+    if(!db()->inTransaction()||$binding['client_id']!==$client||$packageId===null||!preg_match('/^[1-9][0-9]*\z/',$packageId)
+        ||array_key_exists('contact_id',$_SESSION)||array_key_exists('contact_auth',$_SESSION))return null;
+    require_once CWP_CODE_ROOT.'/app/providers/inventory.php';
+    if(!provider_inventory_ready())return null;
+    $link=one('SELECT l.id,l.key_fingerprint,l.profile_revision FROM '.table('provider_package_links').' l'
+        .' JOIN '.table('provider_profiles').' p ON p.id=l.profile_id'
+        .' WHERE l.client_id=? AND l.package_id=? AND l.profile_id=? AND p.enabled=1 AND p.revision=?'
+        ." AND p.provider_code='twenty-i' AND p.environment='live' AND p.credentials<>'' AND SHA2(p.credentials,256)=?",[$client,$packageId,$binding['profile_id'],$binding['profile_revision'],$binding['credential_sha256']]);
+    if(!$link)return null;
+    // Select the observation first. Never fall back to an older read containing the package.
+    $read=one('SELECT r.id,r.key_fingerprint,f.profile_revision FROM '.table('provider_refresh_results').' r'
+        .' JOIN '.table('provider_refreshes').' f ON f.id=r.id'
+        ." WHERE f.profile_id=? AND COALESCE(f.operation,'packages.list')='packages.list' AND r.state IN ('complete','partial')"
+        .' ORDER BY f.started_epoch DESC,f.seq DESC LIMIT 1',[$binding['profile_id']]);
+    if(!provider_inventory_link_context_matches($link,['revision'=>$binding['profile_revision']],$read))return null;
+    $package=one('SELECT package_id,enabled,name,type_ref,names FROM '.table('provider_observation_packages')
+        .' WHERE refresh_id=? AND package_id=?',[$read['id'],$packageId]);
+    $params=$binding['request']['params'];
+    if(!$package||(string)$package['package_id']!==$packageId||(int)$package['enabled']!==1
+        ||(string)$package['type_ref']!==$params['type']||strtolower($package['name'])!==$params['domain_name'])return null;
+    $names=json_decode($package['names'],true,16);
+    if(!is_array($names)||!array_is_list($names))return null;
+    foreach($names as $name){
+        if(is_string($name)&&strtolower($name)===$params['domain_name'])return provider_inventory_service_anchor($link['id']);
+    }
+    return null;
+}
+
 /** GET never prepares storage. Missing established history is not an empty setup state. */
 function hosting_order_links_context(string $orderId,int $client,bool $asClient=false):array {
     return recurring_billing_locked(function()use($orderId,$client,$asClient):array {
@@ -35,6 +68,10 @@ function hosting_order_links_context(string $orderId,int $client,bool $asClient=
             }
             $progress=['account_id'=>$row['account_id'],'created_at'=>$b['created_at'],'status'=>$journal->account()->status(),'order_cancelled'=>$order->state()['phase']==='cancelled'];
             if(in_array($progress['status'],['provisioning','failed'],true)&&$journal->account()->awaitingReconciliation()&&$journal->account()->acknowledgedResourceRef()===null)$progress['status']='unknown';
+            if($asClient&&$progress['status']==='active'&&$order->state()['phase']==='accepted'){
+                $anchor=hosting_order_service_anchor($b,$journal->account()->providerRef(),$client);
+                if($anchor!==null)$progress['service_anchor']=$anchor;
+            }
             if(!$asClient){
                 $progress['package']=$b['package'];$progress['reseller_id']=$b['request']['params']['resellerId'];
                 $progress['profile_current']=false;

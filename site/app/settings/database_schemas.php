@@ -57,6 +57,7 @@ function database_schema_versions(): array {
         'provider_catalog_variant_version'=>'1',
         'provider_cloud_confirmation_schema_version'=>'1',
         'provider_cloud_providers_schema_version'=>'1',
+        'provider_vps_schema_version'=>'1',
         'provider_cloud_site_request_schema_version'=>'1',
         'provider_directory_indexing_control_schema_version'=>'1',
         'provider_directory_indexing_schema_version'=>'1',
@@ -90,6 +91,8 @@ function database_schema_versions(): array {
         'software_commerce_version'=>'4',
         'software_product_model_version'=>'2',
         'software_onboarding_version'=>'1',
+        'software_plan_switch_version'=>'1',
+        'software_plan_switch_invoice_version'=>'1',
         'staff_schema_version'=>'1',
         'studio_schema_version'=>'2',
         'support_schema_version'=>'1',
@@ -133,6 +136,8 @@ function database_schema_separate_setups(): array {
         'provider_stackcp_assignment_schema_version'=>'Use StackCP assignment setup after authentication and inventory are ready.',
         'provider_stackcp_access_schema_version'=>'Use StackCP access setup after authentication and assignment history are ready.',
         'support_schema_version'=>'Use Support policy setup because enabling it also confirms the owner-reviewed support policy.',
+        'software_plan_switch_version'=>'Plan-switch storage is optional and separately managed; setup is not available through the unified database update workflow until the feature is qualified.',
+        'software_plan_switch_invoice_version'=>'Held plan-switch invoice storage is optional and separately managed; it requires prepared plan-switch storage and is not available through the unified database update workflow. It does not enable payments.',
     ];
 }
 
@@ -258,6 +263,7 @@ function database_schema_migrations(): array {
         'provider_catalog_variant_version'=>['depends'=>['provider_catalog_import_version'],'file'=>'database/migrations/provider_catalog_variant_migrate.php','function'=>'provider_catalog_variant_prepare','arguments'=>'password'],
         'provider_cloud_confirmation_schema_version'=>['depends'=>['provider_inventory_schema_version','provider_operations_schema_version'],'file'=>'app/providers/cloud_confirmation_storage.php','function'=>'provider_cloud_confirmation_prepare','arguments'=>'password'],
         'provider_cloud_providers_schema_version'=>['depends'=>['provider_inventory_schema_version'],'file'=>'app/providers/cloud_providers_storage.php','function'=>'provider_cloud_providers_prepare','arguments'=>'password'],
+        'provider_vps_schema_version'=>['depends'=>['provider_inventory_schema_version'],'file'=>'app/providers/vps_inventory.php','function'=>'provider_vps_prepare','arguments'=>'password'],
         'provider_cloud_site_request_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version','provider_inventory_schema_version','provider_operations_schema_version'],'file'=>'app/providers/cloud_site_requests_storage.php','function'=>'provider_cloud_site_requests_prepare','arguments'=>'password'],
         'provider_directory_indexing_schema_version'=>['depends'=>['staff_schema_version','studio_schema_version','provider_inventory_schema_version'],'file'=>'app/providers/directory_listing_storage.php','function'=>'provider_directory_indexing_prepare','arguments'=>'password'],
         'provider_directory_indexing_control_schema_version'=>['depends'=>['provider_directory_indexing_schema_version','provider_operations_schema_version'],'file'=>'app/providers/directory_listing_controls_storage.php','function'=>'provider_directory_indexing_controls_prepare','arguments'=>'password'],

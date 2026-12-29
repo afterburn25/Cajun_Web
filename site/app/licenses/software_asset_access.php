@@ -53,16 +53,16 @@ function software_asset_entitlement_authorized(int $clientId,int $licenseId,arra
     return null;
 }
 
-/** Bounded portal discovery; endpoint authorization remains authoritative. */
-function software_asset_candidates_for_client(int $clientId):array{
-    if($clientId<1||!software_commerce_ready())return [];
-    $legacy=all('SELECT a.id,a.sku,a.version,a.title,a.released_at,l.id AS license_id,e.invoice_id,e.unit_number '.
+function software_asset_legacy_sql():string{
+    return 'SELECT a.id,a.sku,a.version,a.title,a.released_at,l.id AS license_id,e.invoice_id,e.unit_number '.
         'FROM '.table('software_assets').' a JOIN '.table('website_licenses').' l ON l.product_id=a.sku '.
         'JOIN '.table('software_entitlements').' e ON e.license_id=l.id WHERE l.customer_id=? AND l.is_active=1 AND l.is_master=0 '.
         'AND a.is_published=1 AND a.released_at IS NOT NULL AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP()) '.
-        'AND (e.updates_until IS NULL OR a.released_at<=e.updates_until) ORDER BY a.sku,a.released_at DESC,a.id DESC,(e.invoice_id IS NULL),l.id LIMIT 250',[$clientId]);
-    $normalized=[];
-    if(software_product_model_ready())$normalized=all('SELECT a.id,a.sku,a.version,a.title,a.released_at,l.id AS license_id,e.invoice_id,e.unit_number '.
+        'AND (e.updates_until IS NULL OR a.released_at<=e.updates_until)';
+}
+
+function software_asset_normalized_sql():string{
+    return 'SELECT a.id,a.sku,a.version,a.title,a.released_at,l.id AS license_id,e.invoice_id,e.unit_number '.
         'FROM '.table('website_licenses').' l JOIN '.table('software_entitlements').' e ON e.license_id=l.id '.
         'JOIN '.table('catalog_products').' c ON c.sku=l.product_id JOIN '.table('software_product_offers').' o ON o.product_id=c.id '.
         'JOIN '.table('software_product_editions').' ed ON ed.id=o.edition_id '.
@@ -72,7 +72,37 @@ function software_asset_candidates_for_client(int $clientId):array{
         'AND ((p.package_kind=\'full\' AND r.full_asset_id=p.asset_id) OR (p.package_kind=\'upgrade\' AND r.upgrade_asset_id=p.asset_id)) '.
         'JOIN '.table('software_assets').' a ON a.id=p.asset_id AND a.version=r.version AND a.is_published=1 AND a.released_at IS NOT NULL '.
         'WHERE l.customer_id=? AND l.is_active=1 AND l.is_master=0 AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP()) '.
-        'AND (e.updates_until IS NULL OR a.released_at<=e.updates_until) ORDER BY g.id,r.created_at DESC,p.sort_order,a.id,(e.invoice_id IS NULL),l.id LIMIT 250',[$clientId]);
+        'AND (e.updates_until IS NULL OR a.released_at<=e.updates_until)';
+}
+
+/** Duplicate matches count once. Discovery never grants permission to download. */
+function software_asset_page_for_license(int $clientId,int $licenseId,?string $before):array{
+    if($clientId<1||$licenseId<1||!software_commerce_ready())return [[],null];
+    $queries=[software_asset_legacy_sql()];
+    if(software_product_model_ready())$queries[]=software_asset_normalized_sql();
+    $args=[];
+    foreach($queries as &$sql){
+        $sql.=' AND l.id=?';
+        array_push($args,$clientId,$licenseId);
+        if($before!==null){
+            $sql.=' AND a.id<CAST(? AS UNSIGNED)';
+            $args[]=$before;
+        }
+        $sql='(SELECT DISTINCT candidates.* FROM ('.$sql.') candidates ORDER BY id DESC LIMIT 21)';
+    }
+    unset($sql);
+    $rows=all('SELECT * FROM ('.implode(' UNION ',$queries).') releases_for_license ORDER BY id DESC LIMIT 21',$args);
+    if(count($rows)<=20)return [$rows,null];
+    array_pop($rows);
+    return [$rows,end($rows)['id']];
+}
+
+/** Bounded portal discovery; endpoint authorization remains authoritative. */
+function software_asset_candidates_for_client(int $clientId):array{
+    if($clientId<1||!software_commerce_ready())return [];
+    $legacy=all(software_asset_legacy_sql().' ORDER BY a.sku,a.released_at DESC,a.id DESC,(e.invoice_id IS NULL),l.id LIMIT 250',[$clientId]);
+    $normalized=[];
+    if(software_product_model_ready())$normalized=all(software_asset_normalized_sql().' ORDER BY g.id,r.created_at DESC,p.sort_order,a.id,(e.invoice_id IS NULL),l.id LIMIT 250',[$clientId]);
     if($legacy===[])return array_slice($normalized,0,250);
     if($normalized===[])return array_slice($legacy,0,250);
     // Keep bounded discovery useful for both retained exact-SKU installs and

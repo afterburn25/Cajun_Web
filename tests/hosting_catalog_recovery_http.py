@@ -243,18 +243,18 @@ def main(phase):
         post('anonymous wrong password','Owner authentication failed.',password='wrong')
         post('administrator cannot authenticate as owner','Owner authentication failed.',email='hosting-staff2@example.invalid')
         post('owner authenticates and inspects','<h2>Complete</h2>',action='inspect',audit='structure.inspect',login=True)
-        post('current password is required','Your current owner password is required.',password='wrong')
+        post('incorrect supplied password is refused','Your current owner account must authorize file recovery. Sign in again.',password='wrong')
         post('backup confirmation is required','Confirm a recoverable backup of website files, database and configured private storage first.',confirm='')
         if phase == 'empty':
             fixture('demote'); role_changed = True
-            try: post('current role is rechecked after owner login','Your current owner password is required.')
+            try: post('current role is rechecked after owner login','An active owner session is required. Sign in again.')
             finally: fixture('restore-role'); role_changed = False
         if phase == 'published':
             fixture('damage'); damaged = True
             try: post('corrupt established history','Hosting offer history needs recovery. Restore its original tables, settings and audit records.')
             finally: fixture('restore-damage'); damaged = False
         if phase in ('absent','empty'):
-            post('valid empty-history recovery','<h2>Rolled-back</h2>',audit='structure.recover',recover=True)
+            post('valid empty-history recovery','<h2>Rolled-back</h2>',audit='structure.recover',recover=True,password='')
         else:
             post('retained publication prevents file recovery','Published hosting offers need the current website files to preserve their history and images. Automatic file recovery is blocked. Restore a matching backup of website files, database and private storage with your hosting provider if recovery is needed.')
             check('refused phase retains the complete original journal', fixture('state')['journal'] == 'complete')

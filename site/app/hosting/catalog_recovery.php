@@ -2,6 +2,7 @@
 /** Guard owner file recovery; this never changes hosting schema or retained history. */
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
+require_once CWP_CODE_ROOT.'/admin/controllers/auth.php';
 require_once CWP_CODE_ROOT.'/app/staff/accounts.php';
 require_once __DIR__.'/catalog_offers_storage.php';
 require_once CWP_CODE_ROOT.'/app/updates/structure.php';
@@ -17,8 +18,10 @@ function hosting_catalog_recover_files(string $directory,int $ownerId,string $ow
         $current=admin_user();
         if (!$current || $current['role']!=='owner' || (int)$current['id']!==$ownerId
             || !hash_equals($ownerAuthVersion,(string)$current['auth_version'])
-            || !admin_session_matches($current)) {
-            throw new RuntimeException('A currently authorized owner session is required for file recovery.');
+            || !admin_session_matches($current)
+            // Signed-in owners need no additional prompt. A supplied credential must still match after the lock.
+            || ($password!==''&&!admin_login_credentials_match($password,$current['password_hash']))) {
+            throw new RuntimeException('Your current owner account must authorize file recovery. Sign in again.');
         }
         $ready=hosting_catalog_ready();
         // Refuse unmarked partial storage and unknown future tables, including empty ones.

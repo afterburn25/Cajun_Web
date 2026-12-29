@@ -178,7 +178,15 @@ try{
         $issued=$issue();$invoice=ledger_invoice($issued['invoice_id']);hp_ok('Actual period-zero wrapper creates the exact joined client project obligation',!$issued['replayed']&&(int)$invoice['job_id']===1&&(int)$invoice['client_id']===1&&(int)$invoice['amount_cents']===2500&&$invoice['currency']==='USD'&&recurring_billing_invoice_origin((int)$invoice['id'])!==null);$before=hp_state();
         hp_ok('Exact period-zero invoice replay retains one obligation',$issue()===['invoice_id'=>(int)$invoice['id'],'replayed'=>true]&&hp_state()===$before);
         $step='manual-verified-receipt';$receiptArgs=[(int)$invoice['id'],2500,'bank','Synthetic verified joined hosting receipt',gmdate('Y-m-d'),hash('sha256','joined-hosting-receipt'),ledger_review_hash($invoice)];
-        hp_client(2);hp_deny('Client cannot record a verified payment receipt',fn()=>ledger_receive(...$receiptArgs));hp_owner();$before=hp_state();
+        hp_client(2);$before=hp_state();$denied=false;
+        try {ledger_receive(...$receiptArgs);}
+        catch (RuntimeException $e) {
+            if ($e instanceof PDOException || $e->getMessage()!=='An active staff session is required to record invoice payments.') throw $e;
+            $denied=true;
+        }
+        hp_ok('Client cannot record a verified payment receipt',$denied);
+        hp_ok('Client receipt refusal rolls back and preserves all invoice and ledger rows',!db()->inTransaction()&&hp_state()===$before);
+        hp_owner();$before=hp_state();
         hp_ok('Receipt audit failure rolls back the ledger and invoice status',hp_failure('payments.ledger.manual',fn()=>ledger_receive(...$receiptArgs))&&hp_state()===$before);
         $receipt=ledger_receive(...$receiptArgs);$before=hp_state();hp_ok('Verified synthetic manual receipt replay is inert',ledger_receive(...$receiptArgs)===$receipt&&hp_state()===$before);
         $invoice=ledger_invoice((int)$invoice['id']);hp_ok('Recorded manual evidence pays the exact invoice without a gateway attempt',$invoice['status']==='paid'&&ledger_balance($invoice)['due_cents']===0&&(int)query('SELECT COUNT(*) FROM '.table('payment_attempts'))->fetchColumn()===0);
@@ -204,10 +212,21 @@ try{
         hp_ok('Confirmed replay does not repeat the provider status read',$confirm()==='already_confirmed'&&hp_state()===$before&&count(HostingPurchaseTransport::$calls)===2);
         hp_client();hp_ok('Active order progress alone does not silently publish a client package link',hosting_order_links_context(hp_id(70),1,true)['progress']['status']==='active'&&provider_inventory_client_services(1)===[]);hp_owner();
         $before=hp_state();$handoff=hosting_fulfillment_view(hp_id(70),1)['assignment'];
-        hp_ok('Owner handoff identifies the exact unlinked client package and inventory anchor',$handoff['state']==='unlinked'&&$handoff['client_id']===1&&$handoff['package_id']===(string)HPC_PACKAGE&&$handoff['url']===admin_url('provider-settings').'#provider-package-'.HPC_PACKAGE&&hp_state()===$before);
+        $inventoryUrl=admin_url('provider-settings',['section'=>'services']).'#twentyi-hosting';
+        foreach ([
+            'unavailable'=>[true,false,1,null],
+            'missing package'=>[true,false,1,['profile_revision'=>1]],
+            'changed connection'=>[false,true,null,['profile_revision'=>1]],
+            'old observation'=>[true,true,2,['profile_revision'=>1]],
+        ] as $condition=>$args) {
+            hp_ok('Review opens inventory without selecting a package for '.$condition,
+                hosting_fulfillment_access_url((string)HPC_PACKAGE,...$args)===$inventoryUrl);
+        }
+        $result['inventory_review_url']=$inventoryUrl;
+        hp_ok('Owner handoff identifies the exact unlinked client package and inventory anchor',$handoff['state']==='unlinked'&&$handoff['client_id']===1&&$handoff['package_id']===(string)HPC_PACKAGE&&$handoff['url']===admin_url('provider-settings',['section'=>'services']).'#provider-package-'.HPC_PACKAGE&&hp_state()===$before);
         $step='explicit-owner-package-link';$before=hp_state();hp_ok('Owner link audit failure preserves exact purchase and inventory history',hp_failure('provider.service_linked',fn()=>provider_inventory_link($state['profile'],HPC_PACKAGE,1,1,HPC_PASSWORD))&&hp_state()===$before);
         provider_inventory_link($state['profile'],HPC_PACKAGE,1,1,HPC_PASSWORD);$before=hp_state();hp_deny('Duplicate owner package link cannot reassign the purchased service',fn()=>provider_inventory_link($state['profile'],HPC_PACKAGE,2,1,HPC_PASSWORD));hp_ok('Duplicate owner link refusal preserves all rows',hp_state()===$before);
-        $handoff=hosting_fulfillment_view(hp_id(70),1)['assignment'];hp_ok('Owner handoff confirms the exact linked client package without mutation',$handoff['state']==='linked'&&$handoff['client_id']===1&&$handoff['package_id']===(string)HPC_PACKAGE&&$handoff['url']===admin_url('provider-settings').'#provider-package-'.HPC_PACKAGE&&hp_state()===$before);
+        $handoff=hosting_fulfillment_view(hp_id(70),1)['assignment'];hp_ok('Owner handoff confirms the exact linked client package without mutation',$handoff['state']==='linked'&&$handoff['client_id']===1&&$handoff['package_id']===(string)HPC_PACKAGE&&$handoff['url']===admin_url('provider-settings',['section'=>'services']).'#provider-package-'.HPC_PACKAGE&&hp_state()===$before);
         hp_client();$client=studio_client();$services=provider_inventory_client_services((int)$client['id']);hp_ok('Authenticated client Hosting projection includes the exact purchased package',count($services)===1&&$services[0]['present']&&(int)$services[0]['link']['client_id']===1&&(int)$services[0]['package']['package_id']===HPC_PACKAGE&&$services[0]['package']['name']===HPC_DOMAIN&&(int)$services[0]['package']['enabled']===1);
         hp_client(2);hp_ok('Other authenticated client has no purchased Hosting service',provider_inventory_client_services((int)studio_client()['id'])===[]);hp_deny('Other client cannot read the original order progress',fn()=>hosting_order_links_context(hp_id(70),1,true));hp_owner();
         $step='real-unmapped-order-supersession';$secondState=$state['supersession'];$second=service_plans_subscription_get($secondState['agreement'],1);$secondBilling=recurring_billing_get($secondState['billing'],1);

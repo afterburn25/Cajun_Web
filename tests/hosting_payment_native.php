@@ -218,6 +218,14 @@ try {
     $stage='outcomes';$declinedStatus=hosting_payment_run(hp_id(31),1,hp_key(10),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',hp_gateway('declined','8800010',$declined['invoice_id'],hp_id(31)));
     $declinedProjection=hosting_payment_projection(hp_id(31),1);
     hp_ok('Decline remains unpaid and records no authoritative receipt',$declinedStatus==='declined'&&$declinedProjection['invoice_status']==='issued'&&$declinedProjection['charge_state']==='declined'&&$declinedProjection['payment_stage']==='awaiting_payment'&&hp_count('gateway_receipts')===0);
+    query('UPDATE '.table('hosting_payment_attempts').' SET state=? WHERE attempt_key=?',['uncertain',hp_key(10)]);
+    try{
+        $held=hosting_payment_projection(hp_id(31),1);$conflictBefore=hp_state();
+        hp_ok('A declined charge with an uncertain attempt cannot display a retry',
+            !$held['retryable']&&$held['payment_stage']==='payment_review');
+        hp_deny('A conflicting decline cannot reserve another charge',fn()=>hosting_payment_prepare(hp_id(31),1,hp_key(11)));
+        hp_ok('Refused decline retry preserves all records',hp_state()===$conflictBefore);
+    }finally{query('UPDATE '.table('hosting_payment_attempts').' SET state=? WHERE attempt_key=?',['declined',hp_key(10)]);}
     $retryStatus=hosting_payment_run(hp_id(31),1,hp_key(11),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token-2',hp_gateway('approved','8800011',$declined['invoice_id'],hp_id(31)));
     hp_ok('A fresh retry after a definite decline settles once',$retryStatus==='paid'&&hosting_payment_projection(hp_id(31),1)['payment_stage']==='paid_setup_pending');
 
@@ -228,6 +236,26 @@ try {
     hp_ok('Refused uncertain retry is inert',hp_state()===$uncertainBefore);
     hp_owner();$manualBefore=hp_state();hp_deny('Unresolved hosting capture blocks a concurrent manual invoice receipt',fn()=>ledger_receive($uncertain['invoice_id'],2500,'bank','Synthetic conflicting bank transfer',gmdate('Y-m-d'),hp_key(22),ledger_review_hash(ledger_invoice($uncertain['invoice_id']))));
     hp_ok('Blocked manual receipt leaves the complete payment graph unchanged',hp_state()===$manualBefore);
+    $readbacks=0;
+    $verify=hp_gateway('approved','8800020',$uncertain['invoice_id'],hp_id(32));
+    $drift=static function(int $amount):void {
+        query('UPDATE '.table('hosting_payment_attempts').' SET amount_cents=? WHERE attempt_key=?',[$amount,hp_key(20)]);
+    };
+    $duringReadback=static function(string $method,array $request,array $context)use(&$readbacks,$verify,$drift):array {
+        $response=$verify($method,$request,$context);$readbacks++;$drift(2501);return $response;
+    };
+    $drift(2501);
+    try{
+        $wrongAttempt=hp_state();
+        hp_deny('Reconciliation refuses a different attempt amount before readback',fn()=>hosting_payment_reconcile(hp_id(32),'8800020',$password,$duringReadback));
+        hp_ok('Mismatched attempt makes no gateway call and changes no records',$readbacks===0&&hp_state()===$wrongAttempt);
+        $review=hosting_payment_webhook_capture_review(hp_gateway_details('8800020',$uncertain['invoice_id'],hp_id(32)),'8800020',hosting_anet_settings());
+        hp_ok('Signed capture cannot mark a mismatched attempt for review',$review==='hosting_payment_mismatch'&&hp_state()===$wrongAttempt);
+        $drift(2500);
+        hp_deny('Settlement rechecks attempt identity after exact readback',fn()=>hosting_payment_reconcile(hp_id(32),'8800020',$password,$duringReadback));
+        hp_ok('A mutation during readback leaves only the fixture change and no receipt',$readbacks===1&&hp_state()===$wrongAttempt);
+    }finally{$drift(2500);}
+    hp_ok('Restoring the uncertain attempt preserves every payment record',hp_state()===$manualBefore);
     hp_owner();$reconciled=hosting_payment_reconcile(hp_id(32),'8800020',$password,hp_gateway('approved','8800020',$uncertain['invoice_id'],hp_id(32)));hp_client();
     hp_ok('Owner exact readback reconciliation settles the retained uncertain attempt',$reconciled==='paid'&&hosting_payment_projection(hp_id(32),1)['payment_stage']==='paid_setup_pending');
 
@@ -251,6 +279,42 @@ try {
     try{hp_deny('Missing gateway receipt witness fails closed',fn()=>staff_locked(fn()=>staff_transaction(fn()=>ledger_fulfillment_evidence($approved['invoice_id'],1))));}
     finally{query('INSERT INTO '.table('audit').' ('.implode(',',array_keys($audit)).') VALUES ('.implode(',',array_fill(0,count($audit),'?')).')',array_values($audit));}
     hp_ok('Restoring exact receipt history restores fulfillment evidence',staff_locked(fn()=>staff_transaction(fn()=>ledger_fulfillment_evidence($approved['invoice_id'],1)))===$evidence);
+
+    $stage='partial-balance';
+    $partial=hp_checkout($publication,36);
+    $closed=hosting_payment_run(hp_id(36),1,hp_key(61),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',
+        hp_gateway('declined','8800061',$partial['invoice_id'],hp_id(36)));
+    $beforePartial=hosting_payment_projection(hp_id(36),1);
+    hp_ok('A definite decline with the entire balance due permits a new attempt',
+        $closed==='declined'&&$beforePartial['payment_stage']==='awaiting_payment'&&$beforePartial['retryable']);
+    hp_owner();
+    ledger_receive($partial['invoice_id'],500,'bank','Synthetic partial bank payment',gmdate('Y-m-d'),hp_key(62),
+        ledger_review_hash(ledger_invoice($partial['invoice_id'])));
+    hp_client();
+    $afterPartial=hosting_payment_projection(hp_id(36),1);
+    $balance=ledger_balance(ledger_invoice($partial['invoice_id']));
+    hp_ok('A partial ledger receipt removes the full-price card retry after a decline',
+        $balance['paid_cents']===500&&$balance['due_cents']===2000&&$afterPartial['invoice_status']==='issued'
+        &&$afterPartial['charge_state']==='declined'&&$afterPartial['payment_stage']==='payment_review'
+        &&!$afterPartial['retryable']&&!$afterPartial['service_active']);
+    $renderPartial=static function(array $result,array $payment):string {
+        require_once CWP_CODE_ROOT.'/app/clients/workspace.php';
+        require_once CWP_CODE_ROOT.'/app/marketing/growth.php';
+        $gateway=hosting_anet_settings();
+        ob_start();
+        try{require CWP_CODE_ROOT.'/portal/views/hosting_checkout.php';return (string)ob_get_contents();}
+        finally{ob_end_clean();}
+    };
+    $partialHtml=$renderPartial($partial,$afterPartial);
+    hp_ok('Installed checkout keeps the invoice link without a card form or retry invitation',
+        str_contains($partialHtml,'Payment review required')&&str_contains($partialHtml,'View invoice')
+        &&str_contains($partialHtml,'Do not submit another charge')&&!str_contains($partialHtml,'data-authorize-net')
+        &&!str_contains($partialHtml,'fresh token'));
+    $priorPartial=hp_state();$partialCalls=0;
+    $transport=static function()use(&$partialCalls):array{$partialCalls++;throw new LogicException('No partial capture.');};
+    hp_deny('A stale full-price form cannot charge the remaining balance',
+        fn()=>hosting_payment_run(hp_id(36),1,hp_key(63),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',$transport));
+    hp_ok('Partial payment refusal retains all attempts without calling the gateway',$partialCalls===0&&hp_state()===$priorPartial);
 
     $stage='gateway-rotation';hp_client();$rotationCapture=hp_expected_report(fn()=>hosting_payment_run(hp_id(34),1,hp_key(50),'COMMON.ACCEPT.INAPP.PAYMENT','synthetic-opaque-token',hp_gateway('uncertain','8800050',$rotation['invoice_id'],hp_id(34))),'hosting_payment_native.php',102);$rotationStatus=$rotationCapture['value'];
     hp_ok('Production account rotation fixture retains one uncertain original-account intent',$rotationCapture['expected']&&$rotationStatus==='review'&&hosting_payment_projection(hp_id(34),1)['payment_stage']==='payment_review');
@@ -279,6 +343,40 @@ try {
     $linkRow=one('SELECT * FROM '.table('hosting_order_links').' WHERE id=?',[hp_id(70)]);if(!$linkRow)throw new RuntimeException('Expected Shared order link missing.');
     hp_client();hp_ok('Paid Shared order remains setup pending before provider authorization',hosting_payment_projection(hp_id(30),1)['payment_stage']==='paid_setup_pending');hp_owner();
     $dispatch=hp_id(90);$review=['account_type'=>true,'defaults'=>true,'costs'=>true,'confirmation'=>'CREATE paid.example'];
+    $stage='retained-payment-integrity';
+    $charge=one('SELECT * FROM '.table('hosting_payment_charges').' WHERE request_id=?',[hp_id(30)]);
+    $blocked=static function()use($order):bool{
+        $assessment=recurring_billing_locked(fn()=>service_orders_assess($order,time()));
+        return !$assessment['eligible']&&$assessment['basis']===null&&$assessment['checkout_gateway_receipt']===null
+            &&in_array('checkout-payment-history-review',$assessment['blockers'],true);
+    };
+    query('UPDATE '.table('hosting_payment_attempts').' SET amount_cents=amount_cents+1 WHERE attempt_key=?',[hp_key(40)]);
+    try{
+        hp_client();$drifted=hosting_payment_projection(hp_id(30),1);
+        hp_ok('Changed capture amount with intact receipt requires payment review',
+            $drifted['payment_stage']==='payment_review'&&!$drifted['service_active']&&!$drifted['retryable']);
+        hp_deny('Replaying a mismatched paid attempt cannot report success',fn()=>hosting_payment_prepare(hp_id(30),1,hp_key(40)));
+        hp_owner();$driftBefore=hp_state();
+        hp_ok('Acceptance cannot override changed payment attempt evidence',$blocked());
+        hp_deny('A conflicting paid attempt blocks the actual Shared fulfillment request',
+            fn()=>hosting_fulfillment_execute($order->data()['id'],1,$order->revision(),$order->fingerprint(),$linkRow['binding_sha256'],
+                $dispatch,$review,$password,static fn()=>'8.8.8.8','hp_provider_perform'));
+        hp_ok('Conflicting payment cannot reserve or dispatch provider work',HpProviderTransport::$calls===0&&hp_state()===$driftBefore);
+    }finally{query('UPDATE '.table('hosting_payment_attempts').' SET amount_cents=? WHERE attempt_key=?',[$charge['amount_cents'],hp_key(40)]);}
+    query('UPDATE '.table('hosting_payment_charges').' SET gateway_revision=gateway_revision+1 WHERE request_id=?',[hp_id(30)]);
+    try{hp_ok('Different merchant revision blocks Shared fulfillment',$blocked());}
+    finally{query('UPDATE '.table('hosting_payment_charges').' SET gateway_revision=? WHERE request_id=?',[$charge['gateway_revision'],hp_id(30)]);}
+    $otherKey=hp_key(409);
+    query('INSERT INTO '.table('hosting_payment_attempts').' (attempt_key,request_id,invoice_id,client_id,amount_cents,environment,account_sha256,gateway_revision,state,transaction_id,created_at,updated_at) '.
+        'SELECT ?,request_id,invoice_id,client_id,amount_cents,environment,account_sha256,gateway_revision,?,NULL,created_at,updated_at FROM '.table('hosting_payment_attempts').' WHERE attempt_key=?',
+        [$otherKey,'uncertain',hp_key(40)]);
+    try{hp_ok('Unresolved second capture on the same invoice prevents dispatch',$blocked());}
+    finally{query('DELETE FROM '.table('hosting_payment_attempts').' WHERE attempt_key=?',[$otherKey]);}
+    $paidEvent=one('SELECT id,detail_sha256 FROM '.table('hosting_payment_events').' WHERE request_id=? AND event=?',[hp_id(30),'paid']);
+    query('UPDATE '.table('hosting_payment_events').' SET detail_sha256=? WHERE id=?',[str_repeat('0',64),$paidEvent['id']]);
+    try{hp_ok('Changed payment event witness blocks Shared fulfillment',$blocked());}
+    finally{query('UPDATE '.table('hosting_payment_events').' SET detail_sha256=? WHERE id=?',[$paidEvent['detail_sha256'],$paidEvent['id']]);}
+    $stage='shared-lifecycle';
     $sent=hosting_fulfillment_execute($order->data()['id'],1,$order->revision(),$order->fingerprint(),$linkRow['binding_sha256'],$dispatch,$review,$password,static fn()=>'8.8.8.8','hp_provider_perform');
     hp_ok('Verified Shared payment authorizes exactly one closed provider attempt',$sent===['state'=>'accepted_pending','attempt_started'=>true]&&HpProviderTransport::$calls===1);
     hp_client();hp_ok('Provider acknowledgement is still Paid setup pending',hosting_payment_projection(hp_id(30),1)['payment_stage']==='paid_setup_pending');hp_owner();
@@ -289,6 +387,19 @@ try {
     $confirmed=hosting_fulfillment_confirm($order->data()['id'],1,$dispatch,$approval['binding_sha256'],$password,static fn()=>'8.8.8.8','hp_inventory_read');
     hp_ok('Authenticated exact package observation confirms the Shared service',$confirmed==='confirmed');
     hp_client();$active=hosting_payment_projection(hp_id(30),1);hp_ok('Shared status becomes Active only after provider confirmation',$active['payment_stage']==='active'&&$active['invoice_status']==='paid');hp_owner();
+    $recovery=[];
+    foreach([null,'unexpected'] as $marker){
+        try{
+            if($marker===null)query('DELETE FROM '.table('settings').' WHERE name=?',['hosting_order_links_schema_version']);
+            else save_setting('hosting_order_links_schema_version',$marker);
+            hp_client();$damaged=hosting_payment_projection(hp_id(30),1);hp_owner();
+            $recovery[]=$damaged['payment_stage']==='service_review'&&!$damaged['service_active']&&!$damaged['retryable']
+                &&$damaged['receipt_id']===$active['receipt_id']&&HpProviderTransport::$calls===1;
+        }finally{hp_owner();save_setting('hosting_order_links_schema_version','1');}
+    }
+    hp_ok('Established service with missing link marker needs recovery without retry',$recovery[0]);
+    hp_ok('Established service with unexpected link marker needs recovery without retry',$recovery[1]);
+    hp_client();hp_ok('Restored order link marker recovers the exact original service',hosting_payment_projection(hp_id(30),1)===$active);hp_owner();
     $final=hp_state();$replay=hosting_fulfillment_execute($order->data()['id'],1,$order->revision(),$order->fingerprint(),$linkRow['binding_sha256'],$dispatch,$review,$password,static fn()=>'8.8.8.8','hp_provider_perform');
     hp_ok('Fulfillment replay never duplicates provider service',$replay===['state'=>'replayed','attempt_started'=>false]&&HpProviderTransport::$calls===1&&hosting_fulfillment_confirm($order->data()['id'],1,$dispatch,$approval['binding_sha256'],$password,static fn()=>'8.8.8.8','hp_inventory_read')==='already_confirmed'&&hp_state()===$final);
 

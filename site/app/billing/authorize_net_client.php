@@ -26,11 +26,15 @@ function software_anet_settings():array{
     return ['mode'=>$mode,'login'=>$secrets['api_login_id'],'key'=>$secrets['transaction_key'],
         'client_key'=>$secrets['public_client_key']];
 }
-function software_anet_execute(string $method,array $request):array{
+function software_anet_execute(string $method,array $request,#[\SensitiveParameter]?array $expectedGateway=null):array{
     $methods=['createTransactionRequest','getTransactionDetailsRequest','ARBCreateSubscriptionRequest',
         'ARBGetSubscriptionRequest','ARBCancelSubscriptionRequest','createCustomerProfileRequest'];
     if(!in_array($method,$methods,true))throw new InvalidArgumentException('Unsupported gateway method.');
+    if($expectedGateway!==null)unset($GLOBALS['cwp_settings']);
     $cfg=software_anet_settings();
+    if($expectedGateway!==null&&$cfg!==$expectedGateway){
+        throw new RuntimeException('Software payment configuration changed during the operation.');
+    }
     return authorize_net_execute_configured('Software',$method,$request,$cfg);
 }
 /** Shared transport only; each product adapter owns settings, authority and exact-context checks. */

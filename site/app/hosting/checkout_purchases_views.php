@@ -29,9 +29,12 @@ function hosting_purchases_ui_links(array $row,bool $owner): array {
 }
 function hosting_purchases_ui_card(array $row,bool $owner): void {
     $links=hosting_purchases_ui_links($row,$owner);$order=$row['order'];$phase=$order['phase']??null;
-    $purchase=match($row['payment']['payment_stage']??'awaiting_payment'){
-        'paid_setup_pending'=>'Paid / setup pending','active'=>'Active','payment_review'=>'Payment review required',default=>'Awaiting payment'
+    $stage=$row['payment']['payment_stage']??'awaiting_payment';
+    $purchase=match($stage){
+        'paid_setup_pending'=>'Paid / setup pending','active'=>'Active','awaiting_payment'=>'Awaiting payment',
+        'service_review'=>'Paid / service records need review',default=>'Payment review required',
     };
+    $review=!in_array($stage,['paid_setup_pending','active','awaiting_payment'],true);
     $agreement=match($row['agreement']['state']) {
         'pending-consent'=>'Awaiting agreement','active'=>'Active agreement','paused'=>'Paused agreement',
         'cancelled'=>'Ended agreement','abandoned'=>'Declined agreement',default=>'Agreement status unavailable',
@@ -43,9 +46,20 @@ function hosting_purchases_ui_card(array $row,bool $owner): void {
         null=>$row['agreement']['state']==='active'?'Awaiting studio setup review':'No hosting setup offered','offered'=>'Website address needed','accepted'=>'Hosting request accepted',
         'cancelled'=>'Hosting request cancelled','declined'=>'Hosting offer declined','withdrawn'=>'Hosting offer withdrawn',default=>'Setup status unavailable',
     };
-    $next=$owner?(($row['payment']['payment_stage']??'awaiting_payment')==='awaiting_payment'?'Payment pending':($order===null&&$row['agreement']['state']==='active'?'Review setup':'View setup details')):
-        (($row['payment']['payment_stage']??'awaiting_payment')==='awaiting_payment'?'Pay securely':($phase==='offered'&&$row['agreement']['state']==='active'?'Add website address':($phase==='accepted'?'View hosting progress':'View agreement')));
-    $nextUrl=($row['payment']['payment_stage']??'awaiting_payment')==='awaiting_payment'?($owner?$links['invoice']:$links['payment']):$links['agreement'];
+    if ($review) {
+        // Keep the recorded order visible without prompting setup or a second payment.
+        if ($stage==='service_review') $setup='Service verification pending';
+        elseif ($phase==='offered') $setup='Hosting offer recorded';
+        $next='View invoice';
+        $nextUrl=$links['invoice'];
+    } elseif ($stage==='awaiting_payment') {
+        $next=$owner?'Payment pending':'Pay securely';
+        $nextUrl=$owner?$links['invoice']:$links['payment'];
+    } else {
+        $next=$owner?($order===null&&$row['agreement']['state']==='active'?'Review setup':'View setup details'):
+            ($phase==='offered'&&$row['agreement']['state']==='active'?'Add website address':($phase==='accepted'?'View hosting progress':'View agreement'));
+        $nextUrl=$links['agreement'];
+    }
     echo '<article class="workspace-card" data-hosting-purchase="'.esc($row['request_id']).'" style="overflow-wrap:anywhere"><h2>'.esc($row['offer_title']).'</h2>';
     echo '<p class="hint">Purchased '.esc(gmdate('Y-m-d H:i:s',$row['created_epoch'])).' UTC</p><dl>';
     if ($owner) echo '<dt>Client</dt><dd>'.esc($row['client']['name']).'</dd>';
@@ -60,11 +74,17 @@ function hosting_purchases_ui_card(array $row,bool $owner): void {
         admin_check('confirm','I reviewed this retained transaction and authorize an exact gateway readback reconciliation.',false);
         echo '<button class="btn outline">Reconcile payment</button></form>';
     }
-    if ($phase==='accepted') echo '<p class="hint">Open hosting progress for payment, setup and service status.</p>';
+    if($stage==='service_review')echo '<p class="notice warning">'.($owner?
+        'Check the hosting order link schema and restore the verified records before any fulfillment. Do not provision again.':
+        'Your payment is recorded. Contact support to verify your existing service. Do not pay again.').'</p>';
+    elseif ($review) echo '<p class="hint">Do not retry payment or start setup while the payment is under review. '
+        .($owner?'Check the original invoice and reconcile the payment record first.':'Check your invoice and contact the studio if you need help.').'</p>';
+    elseif ($phase==='accepted') echo '<p class="hint">Open hosting progress for payment, setup and service status.</p>';
     elseif ($phase==='offered'&&$row['agreement']['state']==='active') echo '<p>'.($owner?'The client can review this hosting offer and add their website address in the agreement.':'Review the hosting offer and confirm your website address in the agreement.').'</p>';
     elseif ($order===null) echo '<p>'.($row['agreement']['state']!=='active'?'Open the agreement for its current terms and status.':($owner?'Open the agreement to review the original invoice and offer hosting setup.':'The studio will review setup. You can view your invoice and agreement below.')).'</p>';
     $agreementAction=$next==='View agreement'?'':'<a class="btn outline" data-hosting-purchase-agreement href="'.esc($links['agreement']).'">View agreement</a>';
-    echo '<div class="button-row"><a class="btn gold" data-hosting-purchase-next href="'.esc($nextUrl).'">'.esc($next).'</a>'.$agreementAction.'<a class="btn outline" href="'.esc($links['invoice']).'">View invoice</a><a class="btn outline" href="'.esc($links['project']).'">View project</a></div></article>';
+    $invoiceAction=$review?'':'<a class="btn outline" href="'.esc($links['invoice']).'">View invoice</a>';
+    echo '<div class="button-row"><a class="btn gold" data-hosting-purchase-next href="'.esc($nextUrl).'">'.esc($next).'</a>'.$agreementAction.$invoiceAction.'<a class="btn outline" href="'.esc($links['project']).'">View project</a></div></article>';
 }
 /** A failed read never becomes an empty successful history. No data or action is inferred from POST. */
 function hosting_purchases_ui_render(?array $page,bool $owner): void {

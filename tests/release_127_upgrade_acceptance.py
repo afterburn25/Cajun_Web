@@ -593,6 +593,8 @@ def main():
                                 },
                                 allow_new_column_defaults={
                                     'software_subscriptions': {
+                                        # Never infer a legacy merchant from the current credentials.
+                                        'gateway_account_sha256': None,
                                         'billing_access_hold': 0, 'billing_access_hold_at': None,
                                         'billing_last_payment_at': None, 'billing_closed_at': None,
                                     },

@@ -143,9 +143,16 @@ def validate(text):
           and "'body': 34, 'attachment': 14, 'attachment-security': 27" in text
           and "'origin': 20, 'reply': 60, 'reply-all': 37, 'thread': 45" in text
           and "'copied-source': 19, 'storage': 21, 'admin-policy': 23" in text
-          and "'adapter': 19, 'schema-registry': 416" in text
+          and "'adapter': 19, 'schema-registry': 432" in text
           and "assert len(report['checks']) == count" in text
-          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text)
+          and "names.count('Known predecessor is updateable: software_product_model_version 1') == 1" in text and all(label in text for label in (
+              "assert names.count('20i VPS inventory remains optional and requires the owner password and provider inventory') == 1",
+              "assert names.count('Plan-switch storage is registered but not exposed to unified setup') == 1",
+              "assert names.count('Held plan-switch invoice storage is optional, separately registered and not exposed to unified setup') == 1",
+              "assert names.count('Held plan-switch invoice setup cannot be selected in a unified migration plan') == 1",
+              "assert len(set(names)) == 432",
+              "assert hashlib.sha256(json.dumps(names, separators=(',', ':')).encode()).hexdigest() == 'b552c615726931a7cbeddffdf2a0ec6d40e1dc561fbe6a361a9b0557ca328f0a'",
+          )))
     check('Native report counts retain every predecessor and composed assertion',
           "'inbox': (cell / 'inbox-results.json', 72)" in text
           and "'message': (cell / 'message-results.json', 94)" in text

@@ -31,8 +31,8 @@ function swa_case(string $action,array $products):array{
     if($action!=='order')$invoice=software_order_place($loaded,$product,1,1,$tag.'.example',hash('sha256','fixture-'.$tag),$recurring,1);
     if($action==='cancel'){
         $id=(string)++$GLOBALS['swa_gateway_id'];
-        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
-            [$invoice,$client['id'],$id,1,1200,'active',$now,$now]);
+        query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,gateway_subscription_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$invoice,$client['id'],$id,1,1200,'active',$now,$now,software_subscription_account(SoftwareClientAuthority\software_anet_settings())]);
         $GLOBALS['swa_provider'][$id]=['name'=>'CajunWebPro software '.$invoice,'status'=>'active','amount'=>'12.00',
             'paymentSchedule'=>['interval'=>['length'=>1,'unit'=>'months'],'startDate'=>gmdate('Y-m-d',time()+2*86400),'totalOccurrences'=>9999],
             'order'=>['invoiceNumber'=>'CWP-'.$invoice]];
@@ -124,7 +124,7 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
     $originalCount=$GLOBALS['n'];$GLOBALS['swa_calls']=[];$GLOBALS['swa_provider']=[];$GLOBALS['swa_gateway_id']=910000000;
     $GLOBALS['swa_owner_receipts']=[];$GLOBALS['swa_outcomes']=[];$products=[];$now=gmdate('Y-m-d H:i:s');
     try{
-        foreach(['once','month'] as $term){
+        foreach(['once','month','year'] as $term){
             query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 ['SOFTWARE-AUTH-'.strtoupper($term),'Authority regression '.$term,'software','published',$term,'USD',1200,0,null,'','Synthetic authority fixture','','Synthetic terms',0,1,$now,$now]);
             $products[$term]=(int)db()->lastInsertId();
@@ -134,12 +134,70 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
                 throw new AssertionError('Authority positive control requires an owner-reviewed policy.');
             }
         }
+        $annual=swa_case('enroll',['month'=>$products['year']]);
+        $outcome=swa_invoke($annual);
+        $bound=one('SELECT interval_months,gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$annual['invoice']]);
+        $schedule=$GLOBALS['swa_provider'][$bound['gateway_subscription_id']??'']['paymentSchedule']['interval']??[];
+        $check($outcome['allowed']&&$outcome['result']==='pending_first_payment'
+            &&(int)$bound['interval_months']===12&&(int)($schedule['length']??0)===12&&($schedule['unit']??null)==='months',
+            'Annual consent preserves twelve months in SQL and outbound enrollment');
+        foreach(['charge','enroll'] as $action){
+            $legacy=swa_case($action,$products);
+            $saved=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$legacy['invoice']]);
+            $quote=json_decode($saved['snapshot'],true,24,JSON_THROW_ON_ERROR);
+            $legacyHash=hash('sha256',json_encode([(int)$saved['client_id'],(int)$saved['product_id'],1,1,
+                $saved['domain'],$action==='enroll'],JSON_THROW_ON_ERROR));
+            query('UPDATE '.table('software_orders').' SET request_hash=? WHERE invoice_id=?',[$legacyHash,$legacy['invoice']]);
+            $GLOBALS['swa_calls']=[];$before=cwp_test_authority_snapshot();
+            $outcome=swa_invoke($legacy);
+            $check(!$outcome['allowed']&&!$GLOBALS['swa_calls']&&cwp_test_authority_snapshot()===$before&&!db()->inTransaction(),
+                'Policy-bearing '.$action.' cannot fall back to an older request format');
+            unset($quote['software_policy'],$quote['software_edition_rules']);
+            query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[json_encode($quote,JSON_THROW_ON_ERROR),$legacy['invoice']]);
+            $outcome=swa_invoke($legacy);
+            $check($outcome['allowed']&&$outcome['result']===($action==='charge'?'declined':'pending_first_payment')
+                &&count($GLOBALS['swa_calls'])===1&&!db()->inTransaction(),
+                'Exact pre-policy '.$action.' survives the invoice check');
+        }
+        // Corrupt only disposable obligations, after checkout and before either payment reservation.
+        foreach(['charge','enroll'] as $action){
+            foreach(['amount','customer','quantity','term','domain','unit','currency','request','product','price'] as $drift){
+                $case=swa_case($action,$products);$invoiceId=$case['invoice'];
+                $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$invoiceId]);
+                if($drift==='product')query('UPDATE '.table('software_orders').' SET product_id=? WHERE invoice_id=?',[$products['year'],$invoiceId]);
+                if($drift==='amount')query('UPDATE '.table('studio_invoices').' SET amount_cents=amount_cents+1 WHERE id=?',[$invoiceId]);
+                if($drift==='customer')query('UPDATE '.table('studio_jobs').' SET client_id=1 WHERE id=(SELECT job_id FROM '.table('studio_invoices').' WHERE id=?)',[$invoiceId]);
+                if($drift==='quantity')query('UPDATE '.table('software_orders').' SET quantity=quantity+1 WHERE invoice_id=?',[$invoiceId]);
+                if($drift==='domain')query('UPDATE '.table('software_orders').' SET domain=? WHERE invoice_id=?',['changed.example',$invoiceId]);
+                if($drift==='request')query('UPDATE '.table('software_orders').' SET request_hash=? WHERE invoice_id=?',[str_repeat('f',64),$invoiceId]);
+                if(in_array($drift,['term','unit','currency','price'],true)){
+                    $quote=json_decode($order['snapshot'],true,24,JSON_THROW_ON_ERROR);
+                    if($drift==='term')$quote['term']='year';
+                    if($drift==='price')$quote['amount_cents']=1201;
+                    if($drift==='unit')$quote['amount_cents']='1200.0';
+                    if($drift==='currency')$quote['currency']='EUR';
+                    query('UPDATE '.table('software_orders').' SET snapshot=? WHERE invoice_id=?',[json_encode($quote,JSON_THROW_ON_ERROR),$invoiceId]);
+                }
+                $GLOBALS['swa_calls']=[];$before=cwp_test_authority_snapshot();
+                $outcome=swa_invoke($case);
+                $check(!$outcome['allowed']&&$outcome['exception']===RuntimeException::class
+                    &&$outcome['message']==='Software order and invoice details no longer match. Review the original purchase before payment.'
+                    &&!$GLOBALS['swa_calls']&&!db()->inTransaction()&&cwp_test_authority_snapshot()===$before,
+                    'Payment admission refuses '.$action.' '.$drift.' drift without transport or database writes');
+            }
+        }
         foreach(['order','charge','enroll','cancel'] as $action){
             $case=swa_case($action,$products);$GLOBALS['swa_calls']=[];$outcome=swa_invoke($case);
             $expected=match($action){'order'=>is_int($outcome['result'])&&$outcome['result']>0,'charge'=>$outcome['result']==='declined',
                 'enroll'=>$outcome['result']==='pending_first_payment','cancel'=>$outcome['result']==='cancelled'};
+            if($action==='enroll'){
+                $bound=one('SELECT gateway_account_sha256 FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$case['invoice']]);
+                $check($bound['gateway_account_sha256']===software_subscription_account(SoftwareClientAuthority\software_anet_settings()),
+                    'Reservation persists only the expected environment and merchant fingerprint');
+            }
             $check($outcome['allowed']&&$expected,'Current '.$action.' positive control reaches its expected local outcome');
-            $check(count($GLOBALS['swa_calls'])===match($action){'order'=>0,'cancel'=>2,default=>1}
+            $check(count($GLOBALS['swa_calls'])===match($action){'order'=>0,'cancel'=>3,default=>1}
+                &&($action!=='cancel'||array_column($GLOBALS['swa_calls'],'method')===['ARBGetSubscriptionRequest','ARBCancelSubscriptionRequest','ARBGetSubscriptionRequest'])
                 &&!array_filter($GLOBALS['swa_calls'],fn(array $call):bool=>$call['transaction'])&&!db()->inTransaction(),
                 'Current '.$action.' positive control contacts only synthetic transport after commit');
         }
@@ -167,10 +225,26 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
         }
         unset($_GET['support']);$GLOBALS['cwp_support']=null;
         foreach(['order','charge','enroll','cancel'] as $action)swa_lock_case(swa_case($action,$products),$check);
+        // The initial profile lookup is not authorization to send a later mutation.
+        foreach([true,false] as $active){
+            $case=swa_case('cancel',$products);$GLOBALS['swa_calls']=[];
+            $GLOBALS['swa_after_reservation']=static fn()=>swa_owner_revoke($case['client'],$active);
+            $outcome=swa_invoke($case);
+            $stored=one('SELECT status,billing_closed_at FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$case['invoice']]);
+            $row=one('SELECT active,auth_version FROM '.table('studio_clients').' WHERE id=?',[$case['client']['id']]);
+            $label=$active?'Version rotation':'Account disablement';
+            $check($outcome['allowed']&&$outcome['result']==='review'&&$stored===['status'=>'review','billing_closed_at'=>null]
+                &&$GLOBALS['swa_calls']===[['method'=>'ARBGetSubscriptionRequest','transaction'=>false]],
+                $label.' during profile lookup blocks cancellation dispatch and keeps billing open for review');
+            $check((int)$row['active']===(int)$active&&!hash_equals($case['client']['auth_version'],$row['auth_version'])&&!db()->inTransaction(),
+                $label.' survives cancellation review without leaked locks');
+        }
         foreach(['charge','enroll','cancel'] as $action){
+            $GLOBALS['swa_dispatch_method']=$action==='cancel'?'ARBCancelSubscriptionRequest':null;
             $case=swa_case($action,$products);$GLOBALS['swa_calls']=[];
             $GLOBALS['swa_after_reservation']=static fn()=>swa_owner_revoke($case['client'],false);
             $outcome=swa_invoke($case);
+            unset($GLOBALS['swa_dispatch_method']);
             $expected=match($action){'charge'=>'declined','enroll'=>'pending_first_payment','cancel'=>'cancelled'};
             $row=one('SELECT active,auth_version FROM '.table('studio_clients').' WHERE id=?',[$case['client']['id']]);
             $table=$action==='charge'?'software_charges':'software_subscriptions';
@@ -189,6 +263,6 @@ function software_commerce_authority_checks(callable $assert,#[\SensitiveParamet
             'checks'=>$checks,'source'=>$GLOBALS['swa_source'],'owner_workers'=>$GLOBALS['swa_owner_receipts'],'outcomes'=>$GLOBALS['swa_outcomes'],
             'scope'=>'Native SQL and actual separate-process studio_client_save; actual function bodies with only gateway transport/configuration synthetic. Four held-row-lock cases use an explicit SQL version transition. No HTTP, real merchant or external provider evidence.'];
         file_put_contents(__DIR__.'/../qa/software-commerce-native-authority.json',json_encode($report,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL);
-    }finally{$_SESSION=$savedSession;$_GET=$savedGet;$GLOBALS['cwp_support']=$savedSupport;$GLOBALS['swa_after_reservation']=null;}
+    }finally{unset($GLOBALS['swa_dispatch_method']);$_SESSION=$savedSession;$_GET=$savedGet;$GLOBALS['cwp_support']=$savedSupport;$GLOBALS['swa_after_reservation']=null;}
     foreach($checks as $row)$assert($row['passed'],$row['name']);
 }
