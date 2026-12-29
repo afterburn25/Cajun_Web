@@ -1858,6 +1858,77 @@ try{
     $postRenewal=$renewalState();
     swok($renewRetired()==='replay'&&!db()->inTransaction()&&$postRenewal===$renewalState(),
         'Retired renewal replay leaves invoices, receipts, notices and access unchanged');
+    // Settle a separate annual enrollment through the same isolated gateway boundary.
+    $annualDomain='annual-retirement.example.com';
+    $annualInvoice=software_order_place($buyer,$annualNativeProduct,1,1,$annualDomain,
+        hash('sha256','annual retirement enrollment'),true,(int)$annualNativePolicy['revision']);
+    $annualOrder=one('SELECT created_at FROM '.table('software_orders').' WHERE invoice_id=?',[$annualInvoice]);
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+        [$annualInvoice,1,12,10800,'review',$annualOrder['created_at'],gmdate('Y-m-d H:i:s'),$testMerchant]);
+    $annualAccount='423457901';
+    swok(software_subscription_reconcile_finalize($annualInvoice,$annualAccount,'active',false,$password)==='pending_first_payment',
+        'Annual enrollment waits for payment before granting access');
+    $annualSub=fn()=>one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$annualInvoice]);
+    $annualPaidAt=new DateTimeImmutable('now',new DateTimeZone('UTC'));
+    swok(cwp_test_disabled_software_notice($annualInvoice,fn()=>$settle('650009101',$annualPaidAt,$annualSub()))==='first_payment_recorded'
+        &&$annualSub()['status']==='active','Annual enrollment records the first payment before retirement');
+    $annualGrant=fn()=>one('SELECT e.license_id,e.expires_at,e.updates_until,l.license_key FROM '.table('software_entitlements').
+        ' e JOIN '.table('website_licenses').' l ON l.id=e.license_id WHERE e.invoice_id=?',[$annualInvoice]);
+    $issuedAnnual=$annualGrant();
+    // Put the paid-through boundary on a future leap day without changing the enrollment.
+    $leapYear=(int)gmdate('Y')+2;
+    while(!checkdate(2,29,$leapYear))$leapYear++;
+    $leapDay=$leapYear.'-02-29 18:40:22';
+    $nextExpiry=($leapYear+1).'-02-28 18:40:22';
+    query('UPDATE '.table('software_entitlements').' SET expires_at=?,updates_until=? WHERE license_id=?',
+        [$leapDay,$leapDay,$issuedAnnual['license_id']]);
+    $retiredYear=$softwareDraft('SOFTWARE-ANNUAL-NATIVE','Annual native test software','year','retired');
+    $retiredYear['amount']='129.00';
+    $retiredYear['summary']='Synthetic annual recurring';
+    $retiredYear['terms']='Terms';
+    swok(catalog_save($annualNativeProduct,1,$retiredYear)===$annualNativeProduct
+        &&one('SELECT status,amount_cents,revision FROM '.table('catalog_products').' WHERE id=?',[$annualNativeProduct])===
+            ['status'=>'retired','amount_cents'=>12900,'revision'=>2],
+        'Annual retirement persists the new catalog price separately from the enrollment');
+    $beforeRetiredSale=$renewalState();
+    swdenied(fn()=>software_order_place($buyer,$annualNativeProduct,2,1,'annual-retired-sale.example.com',
+        hash('sha256','annual retired sale'),true,(int)$annualNativePolicy['revision']),
+        'Retired annual offer refuses a new sale');
+    swok(!db()->inTransaction()&&$beforeRetiredSale===$renewalState(),
+        'Rejected annual sale creates no order, invoice, license or subscription');
+    $annualRenewAt=new DateTimeImmutable('now',new DateTimeZone('UTC'));
+    $beforeWrongPrice=$renewalState();
+    swdenied(fn()=>$settle('650009102',$annualRenewAt,array_replace($annualSub(),['amount_cents'=>12900])),
+        'Annual renewal rejects the revised catalog amount');
+    swok(!db()->inTransaction()&&$beforeWrongPrice===$renewalState(),
+        'Wrong annual renewal amount leaves billing and access unchanged');
+    $annualRenew=fn()=>$settle('650009103',$annualRenewAt,$annualSub());
+    $annualRenewalId=(int)query('SELECT MAX(id) FROM '.table('studio_invoices'))->fetchColumn()+1;
+    swok(cwp_test_disabled_software_notice($annualRenewalId,$annualRenew)==='renewal_recorded',
+        'Retired annual offer accepts the original enrolled amount');
+    $annualReceipt=one('SELECT invoice_id,subscription_invoice_id FROM '.table('software_subscription_receipts').
+        ' WHERE gateway_transaction_id=?',['650009103']);
+    $annualBill=ledger_invoice($annualRenewalId);
+    swok((int)$annualReceipt['invoice_id']===$annualRenewalId&&(int)$annualReceipt['subscription_invoice_id']===$annualInvoice
+        &&$annualBill['status']==='paid'&&(int)$annualBill['amount_cents']===10800&&ledger_balance($annualBill)['paid_cents']===10800,
+        'Annual renewal credits the original amount to a distinct invoice');
+    $renewedAnnual=$annualGrant();
+    swok($issuedAnnual['license_id']===$renewedAnnual['license_id']&&$issuedAnnual['license_key']===$renewedAnnual['license_key']
+        &&$renewedAnnual['expires_at']===$nextExpiry&&$renewedAnnual['updates_until']===$nextExpiry,
+        'Annual renewal advances leap-day access and updates to February 28 on the same license');
+    $annualCancelledAt=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
+    $cancelAnnual=fn()=>software_subscription_lifecycle_review('net.authorize.customer.subscription.cancelled',
+        $annualAccount,$testMerchant,'evt-native-retired-annual-cancel',$annualCancelledAt);
+    swok($cancelAnnual()==='subscription_cancelled'&&$annualSub()['status']==='cancelled'
+        &&$annualSub()['billing_closed_at']===software_subscription_gateway_time($annualCancelledAt)
+        &&$annualGrant()===$renewedAnnual
+        &&one('SELECT status,revision FROM '.table('catalog_products').' WHERE id=?',[$annualNativeProduct])===
+            ['status'=>'retired','revision'=>2]
+        &&software_grant_verdict(license_get($issuedAnnual['license_key']),$annualDomain),
+        'Annual cancellation closes billing and preserves paid-through access after retirement');
+    $annualClosed=$renewalState();
+    swok($cancelAnnual()==='replay'&&$annualRenew()==='replay'&&!db()->inTransaction()
+        &&$annualClosed===$renewalState(),'Annual cancellation and payment replays cannot reopen billing or duplicate access');
     require __DIR__.'/software_domain_lifecycle_concurrency.php';
     software_domain_lifecycle_concurrency_checks(1,'SOFTWARE-TEST',1,'swok');
     require __DIR__.'/software_commerce_authority.php';
