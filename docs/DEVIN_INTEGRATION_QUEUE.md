@@ -1,3 +1,7 @@
+## Commercial integration checkpoint, 29 December 2026
+
+PR #467 merged into 005780d5. See the [commercial gate tracker](release-gates/commercial.md) and [branch reconciliation](release-gates/reconciliation.csv) for the source snapshot, acceptance and open gates. The held implementation at 579aefa7 and its sealed candidate 66a4f2b9 require hosted qualification. Keep all validation branches out of main. The release owner retains publication and deployment authority.
+
 > **Current queue (2026-12-03, administration redesign):** exact verified main is `493eeb7c6b23ee0310d03f14e34f39bea657e41d`; private `1.28.0-beta.1` is complete and immutable. The owner-approved priority is the ten-milestone Studio administration redesign, with a separate private `1.28.0-beta.2` only after complete qualification. Issue #157 remains authoritative and PR #340 remains the coordinator record.
 
 | Current item | Exact source/disposition | Required next action |
