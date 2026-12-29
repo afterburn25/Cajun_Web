@@ -113,7 +113,7 @@ function catalog_save_in_transaction(int $id,int $expected,array $input,?bool &$
             &&((string)$old['sku']!==$data['sku']||(string)$old['family']!==$data['family']
                 ||(string)$old['term']!==$data['term'])
             &&catalog_software_identity_used($id,(string)$old['sku'])){
-            throw new RuntimeException('Software SKU, family and billing term are immutable after an order, asset, or license exists. Retire this product and create a new SKU instead.');
+            throw new AdminCorrectiveException('Software SKU, family and billing term are immutable after edition mapping or use in an order, asset or license. Retire this product and create a new SKU instead.');
         }
         if(one('SELECT id FROM '.table('catalog_products').' WHERE sku=? AND id<>?',[$data['sku'],$id]))throw new InvalidArgumentException('Another product already uses this SKU.');
         $snapshot=$data;
@@ -154,6 +154,15 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
             foreach($ids as $id)if((int)$id===$productId)return true;
         }
     }
+    // A shared release uses package SKUs. Even an unsold draft can already
+    // identify an edition and billing term in the owner's reviewed offer set.
+    $mapped=false;
+    if(catalog_table_exists('software_product_offers')){
+        $mapped=(bool)one('SELECT id FROM '.table('software_product_offers').' WHERE product_id=? LIMIT 1 FOR UPDATE',[$productId]);
+    }elseif(setting('software_product_model_version')!==''||setting('software_product_model_pending')!==''
+        ||catalog_table_exists('software_product_groups')||catalog_table_exists('software_product_editions')){
+        throw new AdminCorrectiveException('Software offer records need recovery before changing a SKU or billing term.');
+    }
     // The target can have a customer quote before its first asset, order
     // or license. The catalog save and quote writer share the staff mutex.
     $unverified='Plan change records need review. Preserve software identities until the records are verified.';
@@ -165,7 +174,7 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
             ||setting('software_plan_switch_invoice_version')!==''||setting('software_plan_switch_invoice_pending')!==''){
             throw new AdminCorrectiveException($unverified);
         }
-        return false;
+        return $mapped;
     }
     require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
     if(!software_plan_switch_ready())throw new AdminCorrectiveException($unverified);
@@ -183,7 +192,7 @@ function catalog_software_identity_used(int $productId,string $sku):bool{
         throw new AdminCorrectiveException($unverified);
     }
     if($used)throw new AdminCorrectiveException('A plan change references this product. Keep its SKU and billing term. Retire the offer to stop new sales.');
-    return false;
+    return $mapped;
 }
 function catalog_public_fields(): string {return 'id,sku,title,family,term,currency,amount_cents,setup_cents,summary,features,terms,revision';}
 function catalog_public(): array {

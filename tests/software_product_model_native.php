@@ -157,6 +157,22 @@ try{
         'Refused package-role swap leaves no partial group rows');
 
     $created=spmn_transaction(fn()=>software_product_model_create_in_transaction($contract,$productIds,$assets,1,$completion));
+    // A shared package is stored under its package SKU, never the individual offer SKU.
+    foreach($contract['offers'] as $boundOffer){
+        $boundId=$productIds[$boundOffer['sku']];$boundInput=$boundOffer['catalog'];
+        $readBound=static fn()=>[
+            one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$boundId]),
+            one('SELECT * FROM '.table('software_product_offers').' WHERE product_id=?',[$boundId]),
+            all('SELECT * FROM '.table('catalog_revisions').' WHERE product_id=? ORDER BY revision',[$boundId]),
+            one('SELECT * FROM '.table('software_product_policies').' WHERE product_id=?',[$boundId]),
+        ];
+        $boundBefore=$readBound();$term=$boundInput['term'];
+        foreach(['sku'=>'SOFTWARE-OTHER-DRAFT','term'=>$term==='year'?'month':'year'] as $field=>$replacement){
+            spmn_refuse(fn()=>catalog_save($boundId,1,array_replace($boundInput,[$field=>$replacement])),
+                'Mapped draft '.$term.' preserves '.$field.' before any purchases','immutable');
+        }
+        spmn_ok($boundBefore===$readBound(),'Rejected '.$term.' identity edits preserve catalog, revisions, policy and edition binding');
+    }
     spmn_ok($created['group_key']==='NATIVE-PRODUCT-MODEL'&&count($created['editions'])===1
         &&count($created['editions'][0]['offers'])===3&&count($created['packages'])===2&&count($created['releases'])===1,
         'One locked transaction creates the exact group, edition, three-term offers, packages and release graph');

@@ -189,6 +189,22 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert admin.goto(edit_url).status==200
             assert editor.locator('[name=revision]').input_value()==revision
             assert float(editor.locator('[name=setup]').input_value())==0
+            sku=editor.locator('[name=sku]').input_value()
+            assert 'Software linked to an edition' in editor.inner_text()
+            editor.locator('[name=terms]').fill('Monthly fixture. Cancel at any time.')
+            editor.locator('[name=sku]').fill('SOFTWARE-RENAME-REFUSED')
+            with admin.expect_response(lambda r:r.request.method=='POST' and 'view=catalog' in r.url) as refusal:
+                editor.get_by_role('button',name='Save product',exact=True).click()
+            assert refusal.value.status==200
+            admin.wait_for_load_state()
+            identity=admin.get_by_text('Software SKU, family and billing term are immutable',exact=False).first
+            identity.wait_for()
+            assert 'Retire this product and create a new SKU' in identity.inner_text()
+            identity.screenshot(path=str(dest/'software-identity.png'))
+            assert admin.goto(edit_url).status==200
+            assert editor.locator('[name=sku]').input_value()==sku
+            assert editor.locator('[name=revision]').input_value()==revision
+            assert editor.locator('[name=term]').input_value()=='month'
             owner.close()
             # Change only this disposable schema. A saved order must survive an invalid fee on a later offer.
             def set_fee(old,new):
