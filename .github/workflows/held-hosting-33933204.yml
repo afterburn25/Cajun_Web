@@ -1,0 +1,74 @@
+name: Hosting order link recovery
+on:
+  push:
+    branches: [validation/hosting-33933204-20261229]
+permissions:
+  contents: read
+jobs:
+  checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mariadb]
+    services:
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && 'mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7' || 'mysql:8.4@sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f' }}
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-root-only
+          MYSQL_DATABASE: cwp_test
+          MYSQL_USER: cwp_test
+          MYSQL_PASSWORD: local-ci-only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 339332042e609827b10a064dec1ac766b9f3fdcd
+      - name: Verify exact requested source checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "339332042e609827b10a064dec1ac766b9f3fdcd"
+      - name: Bind assigned database port
+        run: echo "CWP_TEST_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Install PHP runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-mysql php-zip php-curl php-mbstring php-gd php-xml python3-venv
+      - name: Verify immutable source and build customer ZIPs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = '3243af004b3499848057c7a26d59aee2a3d1d49e'
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          mkdir -p qa
+          git rev-parse HEAD > qa/commit.txt
+          git rev-parse 'HEAD^{tree}' > qa/tree.txt
+          sha256sum dist/*.zip > qa/packages.sha256
+          sha256sum site/app/hosting/payments.php site/portal/views/hosting_checkout.php site/app/hosting/checkout_purchases_views.php site/install/inventory.generated.php tests/hosting_payment_native.php tests/hosting_purchases_views.php > qa/source.sha256
+          php tests/hosting_purchases_views.php > qa/views.json
+          jq -e '.passed and .count==117' qa/views.json
+          docker exec -e MYSQL_PWD=synthetic-root-only ${{ job.services.mariadb.id }} mariadb -uroot -e "CREATE DATABASE cwp_hpay_foreign; GRANT SELECT,CREATE,DROP,REFERENCES ON cwp_hpay_foreign.* TO 'cwp_test'@'%';"
+          export CWP_TEST_HOSTING_PAYMENT_FOREIGN_DATABASE=cwp_hpay_foreign
+          CWP_TEST_HOSTING_PAYMENT=1 php -d display_errors=0 -d zend.exception_ignore_args=1 -d allow_url_fopen=0 -d disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,mail,exec,shell_exec,system,passthru,popen,proc_open tests/hosting_payment_native.php > qa/hosting-payment-native.stdout.log 2> qa/hosting-payment-native.stderr.log
+          test ! -s qa/hosting-payment-native.stderr.log
+          jq -e '.passed and .live_provider_calls==0 and .live_gateway_calls==0 and ([.checks[]|select(.name|contains("link marker"))|.passed]|length>=3 and all)' qa/hosting-payment-native-results.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hosting-recovery-33933204
+          if-no-files-found: error
+          path: |
+            qa/*.json
+            qa/*.txt
+            qa/*.sha256
