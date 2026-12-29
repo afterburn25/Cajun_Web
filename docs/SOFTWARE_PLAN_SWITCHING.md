@@ -12,6 +12,8 @@ In Studio, open licensing and find **Software plan changes**. Use an owner sessi
 
 **A hold does not collect money or activate the target.** The primary customer can check **Plan change status**. If a pending or uncertain change has no held invoice yet, one warning asks the customer to contact billing before paying again. It omits internal references and amounts. Separately verified invoice cards remain available. Preserve current billing and access until independently verified settlement and an authorized cutover exist.
 
+During reconciliation, compare **Original quote** on the held invoice in Studio and My Software. Both views read the recorded agreement. For a recurring predecessor, check the paid-through and overlap dates in UTC and whether access continues after overlap. For a perpetual predecessor, confirm the retention statement. These are historical terms. Check the current license, renewal and payment records separately before acting. If the records disagree, keep the hold and escalate for review.
+
 ## Recovery and reporting
 
 | Observation | Owner action |
