@@ -99,6 +99,13 @@ try {
         hpv_ok('Client cannot retry '.$charge.' payment from the inbox',str_contains($waiting,'Do not retry payment')
             &&!str_contains($waiting,'Pay securely')&&!str_contains($waiting,'<form')&&!str_contains($waiting,'transaction_id'));
     }
+    $page['items'][0]['payment']=['payment_stage'=>'service_review'];
+    foreach([true,false] as $owner){
+        $damage=hpv_render($page,$owner);
+        hpv_ok('Service recovery protects '.($owner?'owner':'customer').' from duplicate setup and billing',
+            str_contains($damage,'Paid / service records need review')&&str_contains($damage,$owner?'Do not provision again':'Do not pay again')
+            &&!str_contains($damage,'Pay securely')&&!str_contains($damage,'<form')&&!str_contains($damage,'payment is under review'));
+    }
     $page['items'][0]['payment']=['payment_stage'=>'paid_setup_pending'];
     $paidUnstarted=hpv_render($page,false);
     hpv_ok('Paid unstarted client has exactly one agreement action',hpv_links($paidUnstarted)===['View agreement'=>studio_url(['agreement'=>$row['agreement']['id']]),'View invoice'=>studio_url(['invoice'=>7]),'View project'=>studio_url(['job'=>99])]&&substr_count($paidUnstarted,'>View agreement</a>')===1);

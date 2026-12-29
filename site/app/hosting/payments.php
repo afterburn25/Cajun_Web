@@ -336,9 +336,16 @@ function hosting_payment_webhook_reversal_review(array $details,string $eventTra
     }));
     return 'hosting_reversal_review';
 }
-function hosting_payment_service_active_locked(array $source):bool {
+/** Null means existing fulfillment evidence requires recovery. Never offer setup or another charge. */
+function hosting_payment_service_active_locked(array $source):?bool {
     $marker=one('SELECT value FROM '.table('settings').' WHERE name=?',['hosting_order_links_schema_version'])['value']??'';
-    if($marker!=='1')return false;
+    if($marker!=='1'){
+        if($marker!==''||one('SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?',[config()['db']['prefix'].'hosting_order_links'])
+            ||one('SELECT id FROM '.table('audit').' WHERE action=? LIMIT 1',['hosting_records.order_linked'])){
+            return null;
+        }
+        return false;
+    }
     require_once CWP_CODE_ROOT.'/app/hosting/order_links.php';
     $order=one('SELECT * FROM '.table('service_orders').' WHERE agreement_id=? FOR UPDATE',[$source['agreement_id']]);
     if(!$order){
@@ -375,8 +382,9 @@ function hosting_payment_projection_locked(array $source,?bool $paymentsReady=nu
         $stage=$retryable?'awaiting_payment':'payment_review';
         if($source['invoice_status']==='paid'&&$source['paid_cents']===$source['amount_cents']&&$source['due_cents']===0
             &&$receipt&&hosting_payment_history_for_source($charge,$source,$receipt)){
-            $active=hosting_payment_service_active_locked($source);
-            $stage=$active?'active':'paid_setup_pending';
+            $service=hosting_payment_service_active_locked($source);
+            $active=$service===true;
+            $stage=$service===null?'service_review':($active?'active':'paid_setup_pending');
         }
         return ['request_id'=>$request,'invoice_id'=>$source['invoice_id'],'invoice_status'=>$source['invoice_status'],'amount_cents'=>$source['amount_cents'],'currency'=>$source['currency'],
             'charge_state'=>$charge['state']??null,'transaction_id'=>$charge['transaction_id']??null,'receipt_id'=>$receipt['id']??null,'receipt_status'=>$receipt['status']??null,

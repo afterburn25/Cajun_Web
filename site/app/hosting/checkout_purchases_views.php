@@ -32,7 +32,7 @@ function hosting_purchases_ui_card(array $row,bool $owner): void {
     $stage=$row['payment']['payment_stage']??'awaiting_payment';
     $purchase=match($stage){
         'paid_setup_pending'=>'Paid / setup pending','active'=>'Active','awaiting_payment'=>'Awaiting payment',
-        default=>'Payment review required',
+        'service_review'=>'Paid / service records need review',default=>'Payment review required',
     };
     $review=!in_array($stage,['paid_setup_pending','active','awaiting_payment'],true);
     $agreement=match($row['agreement']['state']) {
@@ -48,7 +48,8 @@ function hosting_purchases_ui_card(array $row,bool $owner): void {
     };
     if ($review) {
         // Keep the recorded order visible without prompting setup or a second payment.
-        if ($phase==='offered') $setup='Hosting offer recorded';
+        if ($stage==='service_review') $setup='Service verification pending';
+        elseif ($phase==='offered') $setup='Hosting offer recorded';
         $next='View invoice';
         $nextUrl=$links['invoice'];
     } elseif ($stage==='awaiting_payment') {
@@ -73,7 +74,10 @@ function hosting_purchases_ui_card(array $row,bool $owner): void {
         admin_check('confirm','I reviewed this retained transaction and authorize an exact gateway readback reconciliation.',false);
         echo '<button class="btn outline">Reconcile payment</button></form>';
     }
-    if ($review) echo '<p class="hint">Do not retry payment or start setup while the payment is under review. '
+    if($stage==='service_review')echo '<p class="notice warning">'.($owner?
+        'Check the hosting order link schema and restore the verified records before any fulfillment. Do not provision again.':
+        'Your payment is recorded. Contact support to verify your existing service. Do not pay again.').'</p>';
+    elseif ($review) echo '<p class="hint">Do not retry payment or start setup while the payment is under review. '
         .($owner?'Check the original invoice and reconcile the payment record first.':'Check your invoice and contact the studio if you need help.').'</p>';
     elseif ($phase==='accepted') echo '<p class="hint">Open hosting progress for payment, setup and service status.</p>';
     elseif ($phase==='offered'&&$row['agreement']['state']==='active') echo '<p>'.($owner?'The client can review this hosting offer and add their website address in the agreement.':'Review the hosting offer and confirm your website address in the agreement.').'</p>';

@@ -387,6 +387,17 @@ try {
     $confirmed=hosting_fulfillment_confirm($order->data()['id'],1,$dispatch,$approval['binding_sha256'],$password,static fn()=>'8.8.8.8','hp_inventory_read');
     hp_ok('Authenticated exact package observation confirms the Shared service',$confirmed==='confirmed');
     hp_client();$active=hosting_payment_projection(hp_id(30),1);hp_ok('Shared status becomes Active only after provider confirmation',$active['payment_stage']==='active'&&$active['invoice_status']==='paid');hp_owner();
+    foreach([null,'unexpected'] as $marker){
+        try{
+            if($marker===null)query('DELETE FROM '.table('settings').' WHERE name=?',['hosting_order_links_schema_version']);
+            else save_setting('hosting_order_links_schema_version',$marker);
+            hp_client();$damaged=hosting_payment_projection(hp_id(30),1);hp_owner();
+            hp_ok('Established service with '.($marker??'missing').' link marker needs recovery without retry',
+                $damaged['payment_stage']==='service_review'&&!$damaged['service_active']&&!$damaged['retryable']
+                &&$damaged['receipt_id']===$active['receipt_id']&&HpProviderTransport::$calls===1);
+        }finally{hp_owner();save_setting('hosting_order_links_schema_version','1');}
+    }
+    hp_client();hp_ok('Restored order link marker recovers the exact original service',hosting_payment_projection(hp_id(30),1)===$active);hp_owner();
     $final=hp_state();$replay=hosting_fulfillment_execute($order->data()['id'],1,$order->revision(),$order->fingerprint(),$linkRow['binding_sha256'],$dispatch,$review,$password,static fn()=>'8.8.8.8','hp_provider_perform');
     hp_ok('Fulfillment replay never duplicates provider service',$replay===['state'=>'replayed','attempt_started'=>false]&&HpProviderTransport::$calls===1&&hosting_fulfillment_confirm($order->data()['id'],1,$dispatch,$approval['binding_sha256'],$password,static fn()=>'8.8.8.8','hp_inventory_read')==='already_confirmed'&&hp_state()===$final);
 

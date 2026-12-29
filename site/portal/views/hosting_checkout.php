@@ -2,9 +2,10 @@
 declare(strict_types=1);
 if (!defined('CWP_BOOT')) { http_response_code(404); exit; }
 if ($result!==null) {
-    $stage=match($payment['payment_stage']??'awaiting_payment'){'paid_setup_pending'=>'Paid / setup pending','active'=>'Active','payment_review'=>'Payment review required',default=>'Awaiting payment'};
+    $stage=match($payment['payment_stage']??'awaiting_payment'){'paid_setup_pending'=>'Paid / setup pending','active'=>'Active','service_review'=>'Paid / service records need review','payment_review'=>'Payment review required',default=>'Awaiting payment'};
     echo '<section class="workspace-card"><h2>Your hosting invoice</h2><p>Invoice '.esc($result['invoice_reference']).' is saved for $'.esc(gmoney($result['amount_cents'])).' '.esc($result['currency']).'.</p><p><strong data-hosting-payment-stage>'.esc($stage).'</strong></p>';
     if(($payment['payment_stage']??'')==='paid_setup_pending')echo '<p>Your production payment is verified. Hosting setup still requires a separate owner review and provider fulfillment.</p>';
+    elseif(($payment['payment_stage']??'')==='service_review')echo '<p class="notice warning">Your payment is recorded. Contact support to verify your existing service. Do not pay again.</p>';
     elseif(($payment['payment_stage']??'')==='active')echo '<p>Your verified hosting service is active.</p>';
     elseif(($payment['payment_stage']??'')==='payment_review'||in_array($payment['charge_state']??null,['processing','uncertain','review'],true))echo '<p class="notice warning">This payment needs owner reconciliation. Do not submit another charge.</p>';
     elseif(($payment['charge_state']??null)==='declined')echo '<p class="notice info">The previous card attempt was declined and is closed. You may submit a fresh token.</p>';
