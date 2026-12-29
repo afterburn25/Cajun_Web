@@ -507,6 +507,19 @@ try{
     $otherOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$otherInvoice]);
     spmn_ok((int)$verify($otherOrder)['id']===$otherInvoice,'Another site remains eligible for a monthly plan');
     require_once CWP_CODE_ROOT.'/portal/views/software.php';
+    require_once CWP_CODE_ROOT.'/app/billing/authorize_net_contract.php';
+    $cancelMerchant=['mode'=>'sandbox','login'=>'synthetic_overlap'];
+    $cancelRow=['gateway_subscription_id'=>'85710123','gateway_account_sha256'=>software_subscription_account($cancelMerchant)];
+    spmn_ok(software_portal_can_cancel($cancelRow,$cancelMerchant),'Matching merchant and reference allow cancellation review');
+    foreach([null,'','abc',"123\n",str_repeat('1',26)] as $i=>$reference){
+        spmn_ok(!software_portal_can_cancel(['gateway_subscription_id'=>$reference]+$cancelRow,$cancelMerchant),
+            'Unusable cancellation reference requires billing assistance '.$i);
+    }
+    spmn_ok(!software_portal_can_cancel($cancelRow,null)
+        &&!software_portal_can_cancel($cancelRow,['mode'=>'production']+$cancelMerchant)
+        &&!software_portal_can_cancel($cancelRow,['login'=>'another']+$cancelMerchant)
+        &&!software_portal_can_cancel(['gateway_account_sha256'=>null]+$cancelRow,$cancelMerchant),
+        'Unconfigured, mismatched and unbound merchants require billing assistance');
     foreach(['payment_failed','billing_suspended','cancelled','review','cancelling'] as $billingState){
         $blocked=software_subscription_access_suspended(['status'=>$billingState,'billing_access_hold'=>
             in_array($billingState,['payment_failed','billing_suspended'],true)?0:1]);
@@ -576,6 +589,9 @@ try{
         $browserReview=software_plan_switch_owner_process(...[...$browserArgs,$terms,true,true,null])['snapshot'];
         software_plan_switch_owner_process(...[...$browserArgs,$browserReview['policy'],true,false,$browserReview]);
         // Push a cancellable subscription past the previous 100-order cutoff.
+        $browserMerchant=software_subscription_account($cancelMerchant);
+        query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,gateway_account_sha256=? WHERE invoice_id=?',
+            ['85710123',$browserMerchant,$paidInvoice]);
         $lifecycle('active');
         for($n=1;$n<=101;$n++){
             software_order_place($client,$onceId,1,1,'purchase-'.$n.'.example.com',hash('sha256','history '.$n),false,1);
@@ -617,6 +633,8 @@ try{
             'Installed customer declined the site-specific offer without changing billing');
         spmn_ok($historyState()===$originalHistory&&count($originalHistory[1])===39,
             'Browsing long order and renewal histories preserves all subscriptions and receipts');
+        query('UPDATE '.table('software_subscriptions').' SET gateway_subscription_id=?,gateway_account_sha256=? WHERE invoice_id=?',
+            [$paidSubscription['gateway_subscription_id'],$paidSubscription['gateway_account_sha256'],$paidInvoice]);
         $lifecycle($paidSubscription['status'],$paidSubscription['billing_closed_at']);
     }
     $paidAsset=one('SELECT * FROM '.table('software_assets').' WHERE id=?',[$fullAsset]);

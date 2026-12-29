@@ -100,7 +100,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!$client)throw new RuntimeException('Sign in to cancel recurring billing.');
   require_once CWP_CODE_ROOT.'/app/billing/software_subscription_cancel.php';
   $state=software_subscription_cancel($client,gint($_POST,'invoice_id',1,2147483647));
-  flash($state==='cancelled'?'The gateway confirmed cancellation. Software paid through the current period remains available.':'Your subscription cancellation needs review; please contact billing.');
+  flash($state==='cancelled'?'The gateway confirmed cancellation. Automatic renewal is off. Check My licenses for access dates and any payment holds.':'Cancellation is unconfirmed. Renewals may continue. Contact billing before trying again.');
   redirect(studio_url(['software'=>1]));
  }
  elseif($action==='software_subscription_enroll'){

@@ -92,6 +92,17 @@ function software_portal_subscription_label(string $status,?string $closedAt,boo
     return $label.($status==='cancelled'?'. Automatic renewal is off.':'');
 }
 
+/** Preview only. The cancellation handler must recheck ownership and the locked record. */
+function software_portal_can_cancel(array $subscription,?array $gateway):bool{
+    if(!$gateway||!is_string($subscription['gateway_subscription_id'])
+        ||!preg_match('/^[0-9]{1,25}$/D',$subscription['gateway_subscription_id']))return false;
+    require_once CWP_CODE_ROOT.'/app/billing/authorize_net_contract.php';
+    try{
+        software_subscription_require_account($subscription,software_subscription_account($gateway));
+        return true;
+    }catch(RuntimeException){return false;}
+}
+
 function software_portal_render(?array $client,string $error=''):never{
     if(!$client)fail_page('Sign in to your own account to manage software.',403);
     $review=support_current()!==null;
@@ -278,6 +289,7 @@ function software_portal_render(?array $client,string $error=''):never{
             'JOIN '.table('studio_clients').' c ON c.id=j.client_id WHERE o.client_id=?'.
             ($recurringOnly?" AND o.billing_term IN ('month','year')":''),[$clientId],$history);
         if(!$orders)echo '<p>No orders in this selection.</p>';
+        $ticketSupport=null;
         foreach($orders as $order){
             echo '<article class="workspace-card"><h3>'.esc($order['sku']).' · '.esc($order['reference']).'</h3>';
             echo '<p>Domain: '.esc($order['domain']).' · '.esc($order['status']);
@@ -298,7 +310,7 @@ function software_portal_render(?array $client,string $error=''):never{
                     }
                     echo '</ul>'.$renewalLinks;
                 }
-                $sub=one('SELECT status,billing_access_hold,billing_closed_at FROM '.table('software_subscriptions').' WHERE invoice_id=? AND client_id=?',[$order['invoice_id'],$clientId]);
+                $sub=one('SELECT status,billing_access_hold,billing_closed_at,gateway_subscription_id,gateway_account_sha256 FROM '.table('software_subscriptions').' WHERE invoice_id=? AND client_id=?',[$order['invoice_id'],$clientId]);
                 if($sub){
                     $invoicePaid=(string)$order['status']==='paid';
                     $subscriptionLabel=software_portal_subscription_label($sub['status'],$sub['billing_closed_at'],
@@ -306,11 +318,18 @@ function software_portal_render(?array $client,string $error=''):never{
                     echo '<p class="hint">Subscription: '.esc($subscriptionLabel).'</p>';
                 }
                 if($canPurchase && $sub && in_array($sub['status'],['pending_first_payment','active','payment_failed','billing_suspended','sandbox_test'],true)){
-                    echo '<form method="post">'.support_csrf_field();
-                    echo '<input type="hidden" name="action" value="software_subscription_cancel">';
-                    echo '<input type="hidden" name="invoice_id" value="'.(int)$order['invoice_id'].'">';
-                    echo '<p class="hint">Cancellation stops future renewals. Check My licenses for access dates and any holds.</p>';
-                    echo '<button class="btn outline" type="submit">Cancel future renewal payments</button></form>';
+                    if(!software_portal_can_cancel($sub,$gateway)){
+                        echo '<p class="notice error" data-cancellation-review>Online cancellation is unavailable. Renewals may continue. Contact billing to cancel and include invoice '.esc($order['reference']).'.';
+                        $ticketSupport??=support_tickets_ready();
+                        if($ticketSupport)echo ' <a href="'.esc(studio_url(['tickets'=>1])).'">Support tickets</a>';
+                        echo '</p>';
+                    }else{
+                        echo '<form method="post">'.support_csrf_field();
+                        echo '<input type="hidden" name="action" value="software_subscription_cancel">';
+                        echo '<input type="hidden" name="invoice_id" value="'.(int)$order['invoice_id'].'">';
+                        echo '<p class="hint">Cancellation stops future renewals. Check My licenses for access dates and any holds.</p>';
+                        echo '<button class="btn outline" type="submit">Cancel future renewal payments</button></form>';
+                    }
                 }
             }
             if($canPurchase && $order['status']==='issued' && $gateway && $gateway['client_key']!==''){

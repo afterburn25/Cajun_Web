@@ -199,6 +199,17 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                 form.locator('button').click()
             page.wait_for_load_state()
             assert page.goto(portal).status==200 and page.locator('[data-software-licenses]').count()==1
+            # The configured portal has neither a usable merchant nor a verified
+            # reference for order 34. Do not offer a cancellation that cannot run.
+            for number in (34,33,35):
+                order=page.locator('article.workspace-card').filter(has_text=f'Domain: site{number}.example.com')
+                assert order.count()==1 and order.locator('[value="software_subscription_cancel"]').count()==0
+                notice=order.locator('[data-cancellation-review]')
+                assert notice.is_visible() and 'Renewals may continue.' in notice.inner_text()
+                assert f'include invoice REVIEW-{number}.' in notice.inner_text()
+                assert notice.evaluate('(node) => node.scrollWidth <= node.clientWidth')
+            assert '99100033' not in page.content() and '99100035' not in page.content()
+            order.screenshot(path=str(dest/'cancellation-review-390.png'))
             assert page.locator('[data-plan-change-interrupted]').count()==0
             assert page.locator('#software-decisions').count()==0 and 'decision-review-' not in page.content()
             other=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
@@ -213,6 +224,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                 sign_in.locator('button').click()
             second.wait_for_load_state()
             assert second.goto(portal).status==200
+            assert 'include invoice REVIEW-34.' not in second.content()
             warning=second.locator('[data-plan-change-interrupted]')
             assert warning.count()==1 and warning.is_visible()
             assert 'Do not pay again.' in warning.inner_text() and 'Contact billing' in warning.inner_text()

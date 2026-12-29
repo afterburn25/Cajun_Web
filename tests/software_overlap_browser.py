@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert cancel.count()==1
             follow('Recurring orders')
             assert not purchases() and cancel.count()==1
+            cancellable=cards.filter(has_text='Domain: paid.example.com')
+            assert cancellable.count()==1 and cancellable.locator('input[value="software_subscription_cancel"]').count()==1
+            assert not cancellable.locator('[data-cancellation-review]').count()
+            assert '85710123' not in page.content()
             for months in (1,12):
                 order=cards.filter(has_text=f'Domain: manual-{months}.example.com')
                 assert order.count()==1 and f'Subscription: Cancelled on {sys.argv[3]} UTC' in order.inner_text()
