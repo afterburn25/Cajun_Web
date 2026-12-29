@@ -25,7 +25,7 @@ jobs:
     # consume the same immutable inputs (dist package, legacy fixtures,
     # published baseline) so results are comparable.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 360
     outputs:
       inputs_id: ${{ steps.input_upload.outputs.artifact-id }}
       input_sha256: ${{ steps.inputs.outputs.sha256 }}

@@ -23,6 +23,25 @@ LAYOUT = 'e7179b3b7f0ea35a0cb4792cebc953e8b2dbee84'
 LAYOUT_TREE = '70dc3a6a9ad360e37bbd69c2ad17c00816653cce'
 LAYOUT_SEAL = 'tests/recovery_layout_proof.json'
 LAYOUT_HEAD = '00da6e17d56fe4d6798dd15a2843dbb8b2ad0882'
+LANDED = 'f0aadc482bb6eae8480db5075df9822977491962'
+LANDED_TREE = '838c737c7b1e130369a49840589727da0505d4d2'
+LANDED_SOURCE = 'c2e7eee2de2cccf305c99d765c391f1c16af83f6'
+REPAIR_BRANCH = 'codex/diagnostic-acceptance-beta2-pricing-20261227'
+REPAIR_SEAL = 'tests/recovery_main_diagnostic.json'
+DIAGNOSTIC = '.github/workflows/diagnostic-tests.yml'
+REPAIR_HEAD = 'efc8da6d9968ae289299b54e9029976c649f05fa'
+DISPATCH_SEAL = 'tests/recovery_dispatch_proof.json'
+DISPATCH_TEST = 'tests/recovery_pr_proof_test.py'
+DISPATCH_TEST_SHA256 = 'd4893d5407d6ffe1fc2fa844f4d4ab08d69a9d8fa943b95e8bb6ff8e81e28ccc'
+REPAIR_FILES = {
+    '.github/workflows/diagnostic-tests.yml': '9fe691446ebfe06a5718213ac98f7ac2a71ca00bb2596bf77ae1843351b92728',
+    'site/admin/views/software_onboarding.php': '975d91992a572655439116b1673b993f635929b9f01e2e449dc7090fffe4a9e5',
+    'site/assets/css/admin.css': '6f2a01e2aecc0eeabbf9e478c77c938ece55f58115274fb165e664637e7e9850',
+    'site/install/inventory.generated.php': '58b27efd23f70b9ac9dcb56693d2f202826a526506282843f31341b87bc4b764',
+    'tests/revisions/workflow_contract.py': '78d9873815c845f8f2feae74e9e9565f1182a5a53731af63dbff80328a5b5f9b',
+    'tests/software_commerce_cases.py': '2164dd2070ce405f82f9cfe4ffb42636ead474f641159d0491de769441a7f01e',
+    'tests/recovery_pr_proof_test.py': '85f6d448c6795377ec6f833fa2fee5dde49866f41f7541f53c758488b3734812',
+}
 MAIN = '179b52be4fafa617d3717a1a4571e26c138cda6d'
 PR_SEAL = 'tests/recovery_pr_proof.json'
 PR_HEAD = 'b498135f4173958f59fa4a4892a9367cedb107cf'
@@ -252,7 +271,7 @@ def validate_licensing_summary(root, source):
     validate_proof_step(root, source, SUMMARY_BASE, SUMMARY_SEAL,
                         {'M\t' + path for path in SUMMARY_FILES})
     for path, expected in SUMMARY_FILES.items():
-        require(proof.digest(proof.actual_ordinary(root, path)) == expected,
+        require(proof.digest(git(root, 'cat-file', 'blob', source + ':' + path)) == expected,
                 'Licensing summary differs from the reviewed correction: ' + path)
     css = 'site/assets/css/admin.css'
     old = ACTIONS_FILES[css].encode()
@@ -260,7 +279,7 @@ def validate_licensing_summary(root, source):
     for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
         previous = git(root, 'cat-file', 'blob', SUMMARY_BASE + ':' + path)
         require(previous.count(old) == 1 and old != new
-                and previous.replace(old, new, 1) == proof.actual_ordinary(root, path),
+                and previous.replace(old, new, 1) == git(root, 'cat-file', 'blob', source + ':' + path),
                 'Only the licensing summary stylesheet digest may change: ' + path)
 
 
@@ -399,18 +418,41 @@ def validate_layout(root, head):
                 'Only the reviewed stylesheet hash may change: ' + path)
 
 
-def checkout_source(root, head):
+def repair_pr_ref(history, head):
+    # Use the runner's immutable event, never an inferred next PR number.
+    event = strict_json(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
+    pr = event['pull_request']
+    number = event['number']
+    require(type(number) is int and number > 442 and pr['number'] == number
+            and pr['base']['ref'] == 'main' and pr['base']['sha'] == LANDED
+            and pr['head']['ref'] == REPAIR_BRANCH
+            and pr['head']['sha'] == (head if len(history) == 1 else history[-1])
+            and all(pr[side]['repo']['full_name'] == REPOSITORY for side in ('base', 'head')),
+            'Unexpected repair pull request source')
+    return f'refs/pull/{number}/merge'
+
+
+def checkout_source(root, head, *, repair=False, suite=None):
     """Bind the workflow's checkout to the exact reviewed candidate."""
     history = parents(root, head)
     event = os.environ.get('GITHUB_EVENT_NAME')
     ref = os.environ.get('GITHUB_REF', '')
+    base = LANDED if repair else MAIN
+    workflow = os.environ.get('GITHUB_WORKFLOW_REF')
+    diagnostic = repair and workflow == f'{REPOSITORY}/{DIAGNOSTIC}@{ref}'
+    if diagnostic:
+        require(suite == HELPERS and os.environ.get('GITHUB_JOB') == 'build'
+                and event in {'push', 'workflow_dispatch'}
+                and ref in {'refs/heads/main', 'refs/heads/' + REPAIR_BRANCH}
+                and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                and os.environ.get('GITHUB_SHA') == os.environ.get('CWP_SOURCE_SHA') == head,
+                'Unexpected diagnostic helper identity')
     if event == 'pull_request':
         require(os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
                 and os.environ.get('GITHUB_BASE_REF') == 'main'
-                and os.environ.get('GITHUB_HEAD_REF') == BRANCH
-                and ref == PR_REF,
+                and os.environ.get('GITHUB_HEAD_REF') == (REPAIR_BRANCH if repair else BRANCH)
+                and ref == (repair_pr_ref(history, head) if repair else PR_REF),
                 'Unexpected recovery pull-request identity')
-        workflow = os.environ.get('GITHUB_WORKFLOW_REF')
         if len(history) == 1:
             require(workflow == f'{REPOSITORY}/{ACCOUNT}@{ref}'
                     and os.environ.get('CWP_SOURCE_SHA') == head,
@@ -425,11 +467,25 @@ def checkout_source(root, head):
                 'Unexpected two-parent pull-request checkout')
     elif len(history) == 1:
         require(ref != 'refs/heads/main', 'Main requires the exact two-parent integration')
+        if repair and (event or workflow or ref):
+            # A manual branch run checks out the sealed head, never the PR merge.
+            # Keep workflow and job paired so helper access cannot imply composition access.
+            jobs = {
+                (f'{REPOSITORY}/{APPLICATION}@{ref}', 'composition'): {COMPOSITION},
+                (f'{REPOSITORY}/{APPLICATION}@{ref}', 'build'): {HELPERS},
+                (f'{REPOSITORY}/{ACCOUNT}@{ref}', 'source'): ACCOUNT_SCRIPTS | INTEGRATION_SCRIPTS | {HELPERS},
+            }
+            manual = (event == 'workflow_dispatch' and ref == 'refs/heads/' + REPAIR_BRANCH
+                      and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                      and os.environ.get('GITHUB_WORKFLOW_SHA') == os.environ.get('GITHUB_SHA')
+                      == os.environ.get('CWP_SOURCE_SHA') == head
+                      and suite in jobs.get((workflow, os.environ.get('GITHUB_JOB')), ()))
+            require(diagnostic or manual, 'Unexpected direct repair checkout')
         return head
     else:
         require(event in {'push', 'workflow_dispatch'}
-                and os.environ.get('GITHUB_WORKFLOW_REF') in {
-                    f'{REPOSITORY}/{path}@{ref}' for path in (ACCOUNT, APPLICATION, CONSOLIDATION)}
+                and (diagnostic or workflow in {
+                    f'{REPOSITORY}/{path}@{ref}' for path in (ACCOUNT, APPLICATION, CONSOLIDATION)})
                 and ref == 'refs/heads/main'
                 and os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
                 and os.environ.get('GITHUB_SHA') == head
@@ -437,9 +493,9 @@ def checkout_source(root, head):
                      or (os.environ.get('GITHUB_WORKFLOW_REF') == f'{REPOSITORY}/{CONSOLIDATION}@{ref}'
                          and not os.environ.get('CWP_SOURCE_SHA'))),
                 'Unexpected recovery main checkout')
-    require(len(history) == 2 and history[0] == MAIN, 'Unexpected recovery parent order')
+    require(len(history) == 2 and history[0] == base, 'Unexpected recovery parent order')
     source = history[1]
-    git(root, 'merge-base', '--is-ancestor', MAIN, source)
+    git(root, 'merge-base', '--is-ancestor', base, source)
     require(sha(root, head + '^{tree}') == sha(root, source + '^{tree}'),
             'Recovery checkout differs from the exact candidate tree')
     return source
@@ -460,7 +516,36 @@ def validate_proof_step(root, source, base, path, expected):
             'Unexpected changes after the sealed dashboard layout')
 
 
-def validate_envelope(root):
+def validate_repair(root, source):
+    require(parents(root, LANDED) == [MAIN, LANDED_SOURCE]
+            and sha(root, LANDED + '^{tree}') == sha(root, LANDED_SOURCE + '^{tree}') == LANDED_TREE,
+            'Unexpected integrated beta.2 baseline')
+    validate_proof_step(root, REPAIR_HEAD, LANDED, REPAIR_SEAL, {'M\t' + path for path in REPAIR_FILES})
+    validate_proof_step(root, source, REPAIR_HEAD, DISPATCH_SEAL, {'M\t' + DISPATCH_TEST})
+    require(proof.digest(proof.actual_ordinary(root, DISPATCH_TEST)) == DISPATCH_TEST_SHA256,
+            'Unexpected dispatch regression checks')
+    for path, expected in REPAIR_FILES.items():
+        original = git(root, 'cat-file', 'blob', REPAIR_HEAD + ':' + path)
+        require(proof.digest(original) == expected
+                and (path == DISPATCH_TEST or proof.actual_ordinary(root, path) == original),
+                'Unexpected diagnostic or pricing correction: ' + path)
+    original = git(root, 'cat-file', 'blob', LANDED + ':' + DIAGNOSTIC)
+    old = b'    timeout-minutes: 45\n'
+    require(original.count(old) == 1 and proof.actual_ordinary(root, DIAGNOSTIC)
+            == original.replace(old, b'    timeout-minutes: 360\n', 1),
+            'Only the diagnostic build duration may change')
+    for path in ('site/install/inventory.generated.php', REVISION_CONTRACT):
+        prior = git(root, 'cat-file', 'blob', LANDED + ':' + path)
+        for asset in ('site/assets/css/admin.css', 'site/admin/views/software_onboarding.php'):
+            if path == REVISION_CONTRACT and asset.endswith('.php'):
+                continue
+            old = proof.digest(git(root, 'cat-file', 'blob', LANDED + ':' + asset)).encode()
+            require(prior.count(old) == 1, 'Missing prior digest for ' + asset)
+            prior = prior.replace(old, REPAIR_FILES[asset].encode(), 1)
+        require(prior == proof.actual_ordinary(root, path), 'Unexpected digest changes: ' + path)
+
+
+def validate_envelope(root, suite=None):
     """Authenticate the exact application tree, proof-only successor and live checkout."""
     proof.ensure_history(root)
     proof.pin_head(root)
@@ -508,7 +593,8 @@ def validate_envelope(root):
         registry[lane].insert(1, EMAIL_REPORT)
     require(strict_json(proof.actual_ordinary(root, REGISTRY)) == registry,
             'Recovery must require email evidence in both lanes and preserve every earlier report')
-    source = checkout_source(root, head)
+    source = checkout_source(root, head, repair=True, suite=suite)
+    validate_repair(root, source)
     validate_layout(root, LAYOUT_HEAD)
     validate_proof_step(root, PR_HEAD, LAYOUT_HEAD, PR_SEAL, {'A\ttests/recovery_pr_proof_test.py'})
     validate_proof_step(root, INTEGRATION_HEAD, PR_HEAD, INTEGRATION_SEAL, {'M\ttests/recovery_pr_proof_test.py'})
@@ -542,7 +628,7 @@ def validate_envelope(root):
     require(sha(root, ISSUE_BASE + '^{tree}') == ISSUE_TREE, 'Unexpected suspended enrollment tree')
     require(sha(root, DURATION_BASE + '^{tree}') == DURATION_TREE,
             'Unexpected licensing summary tree')
-    validate_proof_step(root, source, DURATION_BASE, DURATION_SEAL,
+    validate_proof_step(root, LANDED_SOURCE, DURATION_BASE, DURATION_SEAL,
                         {'M\t' + APPLICATION, 'M\t' + ACCOUNT_CONTRACT})
     require(proof.digest(proof.actual_ordinary(root, ACCOUNT_CONTRACT)) == DURATION_CONTRACT_SHA256,
             'Unexpected native/browser duration contract')
@@ -626,6 +712,7 @@ def validate_envelope(root):
     changed_paths.update(set(CORRECTIONS_FILES) | {CORRECTIONS_SEAL, CORRECTIONS_PROOF_SEAL})
     changed_paths.update(set(ACTIONS_FILES) | {ACTIONS_SEAL, OFFICIAL_SEAL})
     changed_paths.update(set(HOLD_FILES) | {HOLD_SEAL})
+    changed_paths.update(set(REPAIR_FILES) | {REPAIR_SEAL, DISPATCH_SEAL})
     changed_paths.update({DURATION_SEAL, APPLICATION})
     changed_paths.update(set(SUMMARY_FILES) | {SUMMARY_SEAL})
     changed_paths.update(set(WEBHOOK_HOLD_FILES) | {WEBHOOK_HOLD_SEAL})
@@ -709,7 +796,7 @@ def run_account(script):
     args = sys.argv[1:]
     require(not args or (suite == BILLING and len(args) == 2 and args[0] == '--report'),
             'Unexpected historical proof arguments')
-    before = validate_envelope(root)
+    before = validate_envelope(root, suite)
     with retained_checkout(root) as anchor:
         command = [sys.executable, '-B', suite]
         if args:
@@ -725,7 +812,7 @@ def run_account(script):
                     'Invalid retained billing proof')
         require(sha(anchor, 'HEAD') == BASE and not git(anchor, 'status', '--porcelain'),
                 'Historical source checkout changed')
-    require(validate_envelope(root) == before, 'Recovery checkout changed during retained proof')
+    require(validate_envelope(root, suite) == before, 'Recovery checkout changed during retained proof')
     if args:
         destination = Path(args[1])
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -742,7 +829,7 @@ def run(root, suite, report=None):
         return False
     require(suite in {COMPOSITION, HELPERS}, 'Unrecognized recovery verification suite')
     require((suite == HELPERS) == (report is not None), 'Invalid recovery result destination')
-    before = validate_envelope(root)
+    before = validate_envelope(root, suite)
     subprocess.run([sys.executable, '-B', 'tests/recovery_pr_proof_test.py'],
                    cwd=root, check=True)
     with retained_checkout(root) as anchor:
@@ -762,7 +849,7 @@ def run(root, suite, report=None):
         require(len({row['name'] for row in checks}) == len(checks)
                 and (suite != COMPOSITION or result.get('count') == len(checks)),
                 'Retained beta.2 assertion evidence is incomplete or ambiguous')
-    require(validate_envelope(root) == before, 'Recovery checkout changed during the historical proof')
+    require(validate_envelope(root, suite) == before, 'Recovery checkout changed during the historical proof')
     checks.extend([
         {'name': 'Recovery proof retains the complete unchanged beta.2 suite and frozen proof tree', 'passed': True},
         {'name': 'Recovery live tree, ordinary modes, Git index and executable workflow match the exact sealed candidate', 'passed': True},
