@@ -20,7 +20,7 @@
       "tree": "5afec38a662307d073e2c54730af36971e177adb"
     }
   },
-  "verifier_sha256": "14b572c3d6e4936b7be08b7571173e41ed85531bc054c51c8b5a79df46c34954",
+  "verifier_sha256": "4dbb2472dd4f5ffda9015e57f52f9779e8000307a0882f97f90980bea4429ecb",
   "regression_sha256": "f1c3ac8aedad2591c7d9020baee90b890cc942e1d081895b45fe9b3ff37d5424",
   "adapters": {
     "tests/tickets_integration_contract.py": {
@@ -2025,7 +2025,7 @@
     },
     "tests/provider_workspace_fixture.php": {
       "original_sha256": "9913ae76b8a36f879c6c58a8bdfa39378d2bffcc423981dd8d20ea4b3fc4cdbb",
-      "current_sha256": "68e2b0f3c10b5a96c31073a3fc0c37d0ac9b97c935d47a72fc495807da45137f",
+      "current_sha256": "809a357651659848a1881a9f666b2a035f3bb68d8dfc9ba32f2e7a49d736b90e",
       "edits": [
         [
           "function one(string $sql,array $args=[]):?array{return ['n'=>0];}\nfunction all(string $sql,array $args=[]):array {\n    if(str_contains($sql,'FROM catalog_products'))return fixture_state()==='empty'?[]:[['id'=>12,'sku'=>'20I-701','title'=>'Starter hosting (synthetic)','status'=>'draft','term'=>'month','amount_cents'=>1500,'setup_cents'=>0,'revision'=>1,'family'=>'hosting']];\n    throw new LogicException('Unexpected fixture query');\n}\n",
@@ -2090,6 +2090,14 @@
         [
           "$user=['id'=>1,'name'=>'Test owner'];$view=$_GET['view']??'provider-settings';\nif($view==='catalog'){",
           "$user=['id'=>1,'name'=>'Test owner'];$view=$_GET['view']??'provider-settings';\nif(($_GET['fixture_media']??null)==='1'){require CWP_CODE_ROOT.'/media/serve.php';exit;}\nif($view==='catalog'){"
+        ],
+        [
+          "function provider_checks_history",
+          "function provider_checks_current_success(string $id,int $revision):bool {\n    return fixture_state()==='connected'&&$revision===2;\n}\nfunction provider_checks_history"
+        ],
+        [
+          "'state'=>'complete','started_at'",
+          "'state'=>'verified','finished_at'=>'2026-10-30 12:00:01','started_at'"
         ]
       ]
     },

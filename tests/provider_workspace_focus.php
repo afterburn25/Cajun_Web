@@ -10,6 +10,7 @@ file_put_contents($root.'/admin/views/provider_cloud.php','<?php if(!$cloudAssig
 foreach(['connection','services','cloud','domains','website','advanced'] as $section)file_put_contents($root.'/admin/views/provider_workspace/'.$section.'.php','<?php echo "<div data-test-section='.$section.'>Selected section</div>";');
 $historyCalls=0;$confirmations=0;$checks=[];
 function provider_settings_profile():array{return ['id'=>str_repeat('a',32),'label'=>'Synthetic connection','revision'=>1,'enabled'=>1,'has_credentials'=>true];}
+function provider_checks_current_success(string $id,int $revision):bool{$GLOBALS['historyCalls']++;return false;}
 function provider_checks_history(string $id,int $page):array{$GLOBALS['historyCalls']++;return [];}
 function provider_cloud_site_request_confirmation_render():void{$GLOBALS['confirmations']++;}
 function admin_url(string $view,array $query=[]):string{return '/admin/index.php?'.http_build_query(['view'=>$view]+$query);}

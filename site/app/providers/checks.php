@@ -97,8 +97,9 @@ function provider_checks_check(string $id,int $revision,#[\SensitiveParameter] s
     });
 }
 /** Saved current-settings success only; viewing the next step never checks the provider. */
-function provider_checks_current_success(string $id):bool {
+function provider_checks_current_success(string $id,?int $displayedRevision=null):bool {
     provider_settings_manager();$profile=provider_settings_load($id);
+    if($displayedRevision!==null&&(int)$profile['revision']!==$displayedRevision)return false;
     if((int)$profile['enabled']!==1||$profile['credentials']==='')return false;
     // Inspect intents, including unfinished ones, independently of the history page.
     $attempts=all('SELECT c.profile_revision,c.started_epoch,r.state,r.result_code,r.finished_at FROM '.table('provider_checks').' c LEFT JOIN '.table('provider_check_results').' r ON r.id=c.id WHERE c.profile_id=? ORDER BY c.started_epoch DESC,c.id DESC LIMIT 2',[$id]);

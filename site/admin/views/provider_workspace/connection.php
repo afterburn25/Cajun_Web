@@ -40,10 +40,14 @@ admin_input('general_key',($record&&$record['has_credentials'])?'Replacement Gen
 <?php $checkPage=max(1,min((int)($_GET['check_page']??1),100000));$attempts=provider_checks_history($profileId,$checkPage); ?>
 <details class="workspace-card provider-hub-utility" <?=isset($_GET['check_page'])?'open':''?>><summary>Past connection checks and diagnostics</summary><div class="provider-hub-utility-body" data-provider-history><h2>Connection checks</h2>
 <?php if(!$attempts): ?><p>No connection check has been recorded.</p><?php endif; ?>
-<?php foreach(array_slice($attempts,0,20) as $attempt): ?>
-<article class="workspace-card"><h3><?=esc($attempt['result_code']==='connected'?'Read verified':($attempt['state']===null?'Incomplete':ucfirst(str_replace('_',' ',$attempt['state']))))?></h3>
+<?php foreach(array_slice($attempts,0,20) as $attempt):
+    $complete=$attempt['state']!==null&&$attempt['finished_at']!==null
+        &&(($attempt['result_code']==='connected')===($attempt['state']==='verified'));
+    $label=!$complete?'Incomplete':($attempt['state']==='verified'?'Read verified':ucfirst(str_replace('_',' ',$attempt['state'])));
+?>
+<article class="workspace-card"><h3><?=esc($label)?></h3>
 <p><?=esc($attempt['started_at'])?> UTC · <?=esc($attempt['actor_name']??'Former owner')?> · Saved version <?=(int)$attempt['profile_revision']?><?=((int)$attempt['profile_revision']!==(int)$record['revision'])?' · Historical settings':''?></p>
-<p><?=esc(provider_checks_message($attempt['result_code']))?></p></article>
+<p><?=esc(provider_checks_message($complete?$attempt['result_code']:null))?></p></article>
 <?php endforeach; ?>
 <nav aria-label="Connection check pages"><?php if($checkPage>1): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'connection','check_page'=>$checkPage-1]))?>">Newer checks</a><?php endif; ?><?php if(count($attempts)>20): ?><a class="btn outline" href="<?=esc(admin_url('provider-settings',['section'=>'connection','check_page'=>$checkPage+1]))?>">Older checks</a><?php endif; ?></nav></div></details>
 <?php $historyPage=max(1,min((int)($_GET['history_page']??1),100000));$history=provider_settings_history($profileId,$historyPage); ?>
