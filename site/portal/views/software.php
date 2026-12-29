@@ -88,7 +88,16 @@ function software_portal_subscription_label(string $status,?string $closedAt,boo
         default=>'Billing status: '.$status,
     };
     if($held)return $label.'. Payment hold blocks access. Contact billing for help.';
-    if($paid===false)return $label.'. This invoice is not marked paid.';
+    if($paid===false){
+        // Only the unpaid order establishes a first-payment lock. License cards
+        // and paid orders can have an existing entitlement under review.
+        $access=match($status){
+            'review'=>' · software remains locked until payment is reconciled',
+            'pending_first_payment'=>' · software remains locked until the first payment is verified',
+            default=>'',
+        };
+        return $label.$access.'. This invoice is not marked paid.';
+    }
     return $label.($status==='cancelled'?'. Automatic renewal is off.':'');
 }
 

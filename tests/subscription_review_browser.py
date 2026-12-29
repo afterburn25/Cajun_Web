@@ -210,6 +210,34 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                 assert notice.evaluate('(node) => node.scrollWidth <= node.clientWidth')
             assert '99100033' not in page.content() and '99100035' not in page.content()
             order.screenshot(path=str(dest/'cancellation-review-390.png'))
+            # Exercise both stages on disposable, unpaid monthly orders. Restore
+            # the failed-payment rows before continuing the unchanged history checks.
+            def transition(invoice, prior, target):
+                code="""define('CWP_BOOT',true);require 'includes/bootstrap.php';
+                $GLOBALS['cwp_config']=require 'config.php';
+                $row=query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=? AND client_id=1 AND status=?',
+                           [$argv[3],$argv[1],$argv[2]]);
+                if($row->rowCount()!==1)exit(2);"""
+                subprocess.run(['php','-r',code,str(invoice),prior,target],cwd=web/'existing',check=True)
+            for number,status,expected in [
+                (34,'review','Subscription: Billing review \u00b7 software remains locked until payment is reconciled'),
+                (33,'pending_first_payment','Subscription: Awaiting first verified payment \u00b7 software remains locked'),
+            ]:
+                transition(5000+number,'payment_failed',status)
+                try:
+                    changed=state()
+                    assert changed!=before
+                    response=page.goto(portal)
+                    assert response.status==200 and expected in response.text()
+                    order=page.locator('article.workspace-card').filter(has_text=f'Domain: site{number}.example.com')
+                    assert order.count()==1 and expected in order.inner_text()
+                    assert 'This invoice is not marked paid.' in order.inner_text()
+                    assert order.locator('form').count()==0 and state()==changed
+                    order.screenshot(path=str(dest/f'unpaid-{status}-390.png'))
+                finally:
+                    transition(5000+number,status,'payment_failed')
+                assert state()==before
+            assert page.goto(portal).status==200
             assert page.locator('[data-plan-change-interrupted]').count()==0
             assert page.locator('#software-decisions').count()==0 and 'decision-review-' not in page.content()
             other=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
