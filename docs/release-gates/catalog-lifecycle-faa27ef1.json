@@ -1,0 +1,50 @@
+{
+  "steps": [
+    {
+      "id": 7,
+      "sku": "SOFTWARE-STUDIO-ARCHIVE",
+      "status": "draft",
+      "revision": 1,
+      "policies": 1,
+      "revisions": 1,
+      "listed": false,
+      "eligible": false,
+      "mapped": false
+    },
+    {
+      "id": 7,
+      "sku": "SOFTWARE-STUDIO-ARCHIVE",
+      "status": "published",
+      "revision": 2,
+      "policies": 1,
+      "revisions": 2,
+      "listed": true,
+      "eligible": true,
+      "mapped": false
+    },
+    {
+      "id": 7,
+      "sku": "SOFTWARE-STUDIO-ARCHIVE",
+      "status": "retired",
+      "revision": 3,
+      "policies": 1,
+      "revisions": 3,
+      "listed": false,
+      "eligible": false,
+      "mapped": false
+    },
+    {
+      "id": 7,
+      "sku": "SOFTWARE-STUDIO-ARCHIVE",
+      "status": "published",
+      "revision": 4,
+      "policies": 1,
+      "revisions": 4,
+      "listed": true,
+      "eligible": true,
+      "mapped": false
+    }
+  ],
+  "unchanged": true,
+  "upload": "22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0"
+}
