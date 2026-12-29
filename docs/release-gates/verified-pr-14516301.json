@@ -1,0 +1,204 @@
+{
+  "source": "1fed84f776fe83fd2cdd28ab47aebd8f1238d9b9",
+  "scope": "Hosted workflows and archive integrity only. No live provider acceptance.",
+  "runs": [
+    {
+      "workflow": "Software webhook contract",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506479443",
+      "jobs": [
+        162441238244
+      ],
+      "artifacts": []
+    },
+    {
+      "workflow": "Software onboarding native checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506479193",
+      "jobs": [
+        162441237920
+      ],
+      "artifacts": [
+        {
+          "id": 18137283645,
+          "digest": "sha256:c1434c7a8c1750aa64d9951b1da1d1b793943d295a0db6fa904aab2857d72e07",
+          "name": "software-onboarding-native-52506479193-1",
+          "files": 6
+        }
+      ]
+    },
+    {
+      "workflow": "Revision-history model checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506478991",
+      "jobs": [
+        162441237080,
+        162441237539
+      ],
+      "artifacts": [
+        {
+          "id": 18138217726,
+          "digest": "sha256:699b7e40e204e2c28345bfa765c57dfac84488df2c63a69b4b5bd7d2027caafa",
+          "name": "revision-php8.2-1fed84f776fe83fd2cdd28ab47aebd8f1238d9b9",
+          "files": 13,
+          "passed": 78
+        },
+        {
+          "id": 18137728448,
+          "digest": "sha256:7ac97a962449be4abdb31701c68decc8e1f048bef1c9e61a741281982d72089e",
+          "name": "revision-php8.4-1fed84f776fe83fd2cdd28ab47aebd8f1238d9b9",
+          "files": 13,
+          "passed": 78
+        }
+      ]
+    },
+    {
+      "workflow": "RC exact-source test package (no live operations)",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506479365",
+      "jobs": [
+        162441237778
+      ],
+      "artifacts": [
+        {
+          "id": 18139160844,
+          "digest": "sha256:719b82fad945cd876c96b7b9a44aa6ab64218b422a0b03fc2ffab0e452ab9c03",
+          "name": "CajunWebPro-1.28.0-beta.2-RC-TEST-COMPLETE-UPLOAD-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 3147
+        }
+      ]
+    },
+    {
+      "workflow": "Software and financing webhook isolation",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506479437",
+      "jobs": [
+        162441238287,
+        162441238658
+      ],
+      "artifacts": [
+        {
+          "id": 18138674294,
+          "digest": "sha256:34d7ca92ee77a73645d67cbc8125c16c408db09a1b47c4b17ee7e68a2b55d1b4",
+          "name": "finance-webhook-isolation-php8.2-52506479437-1",
+          "files": 4,
+          "passed": 274
+        },
+        {
+          "id": 18138149963,
+          "digest": "sha256:872913e634fbc8307995a615b982ecb678da94910c81f487795f80fb85e0a925",
+          "name": "finance-webhook-isolation-php8.4-52506479437-1",
+          "files": 4,
+          "passed": 274
+        }
+      ]
+    },
+    {
+      "workflow": "20i inventory reader checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506479874",
+      "jobs": [
+        162441239694,
+        162441240136
+      ],
+      "artifacts": [
+        {
+          "id": 18140085901,
+          "digest": "sha256:e14cb371b0e0ed8e75355923a9d323648668bacb163c04f009708ff1d0736fc8",
+          "name": "twentyi-reader-8.4-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 10,
+          "passed": 782
+        },
+        {
+          "id": 18139330309,
+          "digest": "sha256:1d052e19147b76192369f03c805be84bf113610aaff48029894bf952c32b817d",
+          "name": "twentyi-reader-8.2-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 10,
+          "passed": 782
+        }
+      ]
+    },
+    {
+      "workflow": "Software commerce fast native database checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506478619",
+      "jobs": [
+        162441236239
+      ],
+      "artifacts": [
+        {
+          "id": 18137777825,
+          "digest": "sha256:96966781cd47d602778d6ba391b56492ffa1343994209121563f769d5714a273",
+          "name": "software-commerce-native-52506478619",
+          "files": 24,
+          "passed": 224
+        }
+      ]
+    },
+    {
+      "workflow": "Hosting record storage checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506478167",
+      "jobs": [
+        162441236347,
+        162441236962
+      ],
+      "artifacts": [
+        {
+          "id": 18138632933,
+          "digest": "sha256:51bd6e7ae28a9fd8a6a6638ffafaa2808940a90c13be33d6c6989b89e341763b",
+          "name": "hosting-records-8.2-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 1,
+          "passed": 112
+        },
+        {
+          "id": 18136584906,
+          "digest": "sha256:d7b7ff812508e00fa8d9611326be06c46fc76eada970a768603bf9a0c9196fcf",
+          "name": "hosting-records-8.4-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 1,
+          "passed": 112
+        }
+      ]
+    },
+    {
+      "workflow": "Software focused installed acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506478607",
+      "jobs": [
+        162441236640
+      ],
+      "artifacts": [
+        {
+          "id": 18137149295,
+          "digest": "sha256:c4b0f3c8f0681d1e52be37c6d396e2065cb1b71bc7252a871e0c7ed45f9765b4",
+          "name": "software-focused-acceptance-52506478607-1",
+          "files": 42
+        }
+      ]
+    },
+    {
+      "workflow": "20i write-boundary checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52506478084",
+      "jobs": [
+        162441235918,
+        162441236230
+      ],
+      "artifacts": [
+        {
+          "id": 18137924695,
+          "digest": "sha256:9f4f5e45a4f13761a50c045e9a9f0a4b2c8a3b502648ed49258e190be258893e",
+          "name": "twentyi-operations-8.4-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 6,
+          "passed": 746
+        },
+        {
+          "id": 18137378999,
+          "digest": "sha256:93414427e65444b6a618fc27842b69f27f755ac3662a506079a4db03a458e2db",
+          "name": "twentyi-operations-8.2-14516301c3c364d34462c602f73963d983cb05ab",
+          "files": 6,
+          "passed": 746
+        }
+      ]
+    }
+  ],
+  "merge": "14516301c3c364d34462c602f73963d983cb05ab",
+  "tree": "103213004df2597440b398893cfca81d019e1516",
+  "verified_rc_files": 3146,
+  "focused_software": {
+    "artifact": 18137149295,
+    "http_checks": 561,
+    "verified_capture_hashes": 28,
+    "install_events": 6
+  }
+}
