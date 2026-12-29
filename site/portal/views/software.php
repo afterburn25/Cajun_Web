@@ -72,6 +72,26 @@ function software_portal_history_page(string $sql,array $bindings,array $params,
     return [$rows,$html?'<p class="software-history-links">'.implode(' · ',$html).'</p>':''];
 }
 
+/** Describe billing independently of the license lifecycle and deployment state. */
+function software_portal_subscription_label(string $status,?string $closedAt,bool $held,?bool $paid=null):string{
+    $label=match($status){
+        'creating'=>'Enrollment pending',
+        'pending_first_payment'=>'Awaiting first verified payment',
+        'active'=>'Active recurring billing',
+        'payment_failed'=>'Payment failed',
+        'billing_suspended'=>'Billing suspended',
+        'cancelling'=>'Cancellation pending',
+        'cancelled'=>'Cancelled'.($closedAt===null?'':' on '.substr($closedAt,0,19).' UTC'),
+        'review'=>'Billing review',
+        'sandbox_test'=>'Sandbox test only',
+        'awaiting_gateway_setup'=>'Gateway enrollment pending',
+        default=>'Billing status: '.$status,
+    };
+    if($held)return $label.'. Payment hold blocks access. Contact billing for help.';
+    if($paid===false)return $label.'. This invoice is not marked paid.';
+    return $label.($status==='cancelled'?'. Automatic renewal is off.':'');
+}
+
 function software_portal_render(?array $client,string $error=''):never{
     if(!$client)fail_page('Sign in to your own account to manage software.',403);
     $review=support_current()!==null;
@@ -119,7 +139,7 @@ function software_portal_render(?array $client,string $error=''):never{
         $summary=array_diff_key($history,array_flip(['sw_release_for','sw_release_before']));
         $selected=null;
         [$licenses,$licenseLinks]=software_portal_history_page('SELECT l.*,l.id AS cursor_id,e.invoice_id AS grant_invoice,e.license_type,e.licensee,e.expires_at,e.updates_until,e.max_installations, '
-            .'s.status AS billing_status,s.billing_access_hold FROM '.table('website_licenses').' l '
+            .'s.status AS billing_status,s.billing_access_hold,s.billing_closed_at FROM '.table('website_licenses').' l '
             .'JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
             .'LEFT JOIN '.table('software_subscriptions').' s ON s.invoice_id=e.invoice_id AND s.client_id=l.customer_id '
             .'WHERE l.customer_id=? AND l.is_master=0',[$clientId],$history,null,true);
@@ -144,7 +164,10 @@ function software_portal_render(?array $client,string $error=''):never{
                     echo '<p>Paid through '.esc($lic['expires_at']).' UTC. See order #'.(int)$lic['grant_invoice'].' for billing status.</p>';
                 }
             }
-            if($billingHold)echo '<p class="notice info">Software access is suspended until a verified subscription payment clears.</p>';
+            if($lic['billing_status']!==null){
+                echo '<p>Subscription: '.esc(software_portal_subscription_label($lic['billing_status'],
+                    $lic['billing_closed_at'],$billingHold)).'</p>';
+            }
             echo '<p>Licensed to: '.esc($lic['licensee']).'</p>';
             echo '<p>Key: <code>'.esc($lic['license_key']).'</code></p>';
             if($lic['expires_at']!==null&&($lic['license_type']!==SoftwareLicensePolicy::TEMPORARY||$lic['billing_status']===null))echo '<p>Expires '.esc($lic['expires_at']).' UTC</p>';
@@ -259,41 +282,18 @@ function software_portal_render(?array $client,string $error=''):never{
                     }
                     echo '</ul>'.$renewalLinks;
                 }
-                $sub=one('SELECT status,gateway_subscription_id FROM '.table('software_subscriptions').' WHERE invoice_id=? AND client_id=?',[$order['invoice_id'],$clientId]);
+                $sub=one('SELECT status,billing_access_hold,billing_closed_at FROM '.table('software_subscriptions').' WHERE invoice_id=? AND client_id=?',[$order['invoice_id'],$clientId]);
                 if($sub){
                     $invoicePaid=(string)$order['status']==='paid';
-                    $subscriptionLabel=match((string)$sub['status']){
-                        'creating'=>'Enrollment pending · software remains locked until verified payment',
-                        'pending_first_payment'=>'Awaiting first verified payment · software remains locked',
-                        'active'=>'Active recurring billing',
-                        'payment_failed'=>$invoicePaid
-                            ?'Payment failed · paid-through access remains until license expiry'
-                            :'Payment failed · software remains locked until payment is verified',
-                        'billing_suspended'=>$invoicePaid
-                            ?'Billing suspended · access resumes automatically after verified payment'
-                            :'Billing suspended · software remains locked until payment is verified',
-                        'cancelling'=>$invoicePaid
-                            ?'Cancellation pending · paid-through access remains until license expiry'
-                            :'Cancellation pending · software remains locked until verified payment',
-                        'cancelled'=>$invoicePaid
-                            ?'Cancelled · paid-through access remains until license expiry'
-                            :'Cancelled · no paid software access was granted',
-                        'review'=>$invoicePaid
-                            ?'Billing review · paid-through access remains until current license expiry'
-                            :'Billing review · software remains locked until payment is reconciled',
-                        'sandbox_test'=>'Sandbox test only · no paid access',
-                        'awaiting_gateway_setup'=>$invoicePaid
-                            ?'Gateway enrollment pending · current paid-through access remains recorded'
-                            :'Gateway enrollment pending · software remains locked',
-                        default=>'Billing status: '.(string)$sub['status'],
-                    };
+                    $subscriptionLabel=software_portal_subscription_label($sub['status'],$sub['billing_closed_at'],
+                        software_subscription_access_suspended($sub),$invoicePaid);
                     echo '<p class="hint">Subscription: '.esc($subscriptionLabel).'</p>';
                 }
                 if($canPurchase && $sub && in_array($sub['status'],['pending_first_payment','active','payment_failed','billing_suspended','sandbox_test'],true)){
                     echo '<form method="post">'.support_csrf_field();
                     echo '<input type="hidden" name="action" value="software_subscription_cancel">';
                     echo '<input type="hidden" name="invoice_id" value="'.(int)$order['invoice_id'].'">';
-                    echo '<p class="hint">Cancellation stops future gateway charges; already-paid license access continues through its paid period.</p>';
+                    echo '<p class="hint">Cancellation stops future renewals. Check My licenses for access dates and any holds.</p>';
                     echo '<button class="btn outline" type="submit">Cancel future renewal payments</button></form>';
                 }
             }

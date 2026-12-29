@@ -3135,7 +3135,7 @@ function setup_expected_files(): array { return [
     'portal/views/plans.php'=>'d3a86b56b3864b26e5c48a36b6f4e4b108340773bc3c7548ca8769c720395b81',
     'portal/views/registered_domains.php'=>'376929c41321666e0101c20d0b987b22ba9ce401cf7ef1cae6c55f6028335c3b',
     'portal/views/service_observations.php'=>'5916d2451dcaa8b3baa6c701e9c6a4cf683a123e392bdb76a5a17b6e3dac4259',
-    'portal/views/software.php'=>'e636b53386f9640560c60e584c4df58c0a928bbd9cc200e17c11f2bf7d8ef997',
+    'portal/views/software.php'=>'e7056f847b4afa07fa6b00ed84d41f24280e2fa34d43d0dfd578e68666ca6251',
     'portal/views/tickets.php'=>'e584022a5f53b56c05623176a854ba8f7e160a1834cac056602072ccd8a80767',
     'portal/views/workspace.php'=>'88f218f1e5029d355ffd392895b0cd308111ec2222e258a3361a3c802d03a690',
     'robots.php'=>'643efa6953174e2ccb0f0ca7d282f5d3f67b07f243b1593f47575bfcc960f567',

@@ -506,9 +506,17 @@ try{
     $otherInvoice=$month('separate.example.com','independent monthly site');
     $otherOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$otherInvoice]);
     spmn_ok((int)$verify($otherOrder)['id']===$otherInvoice,'Another site remains eligible for a monthly plan');
+    require_once CWP_CODE_ROOT.'/portal/views/software.php';
+    foreach(['payment_failed','billing_suspended','cancelled','review','cancelling'] as $billingState){
+        $blocked=software_subscription_access_suspended(['status'=>$billingState,'billing_access_hold'=>
+            in_array($billingState,['payment_failed','billing_suspended'],true)?0:1]);
+        $label=software_portal_subscription_label($billingState,null,$blocked,true);
+        spmn_ok(str_contains($label,'Payment hold blocks access.')&&!str_contains($label,'access remains')
+            &&!str_contains($label,'Cancelled on '),'Portal respects payment hold during '.$billingState);
+    }
     // A manual paid-through grant has no gateway schedule. A first settled
     // purchase on that exact SKU and site must retain its unused calendar time.
-    $conversionDates=[];
+    $conversionDates=[];$conversionInvoices=[];
     $leap=(int)gmdate('Y')+1;
     while(!checkdate(2,29,$leap))$leap++;
     $monthSku=one('SELECT sku FROM '.table('catalog_products').' WHERE id=?',[$monthId])['sku'];
@@ -529,6 +537,7 @@ try{
         $purchase=software_order_place($client,$productId,1,1,$site,hash('sha256','manual conversion '.$site),true,1);
         spmn_refuse(fn()=>software_fulfill_paid_order($purchase),'Unpaid conversion refuses '.$months.' month order','verified full payment');
         spmn_ok($fetch()===$prior&&$subscriptions()===$initial,'Unpaid order preserves manual '.$months.' month grant');
+        $conversionInvoices[$months]=$purchase;
         $receipt=ledger_invoice($purchase);
         spmn_transaction(function()use($receipt,$purchase,$months){
             ledger_insert($receipt,0,'gateway',(int)$receipt['amount_cents'],'authorize_net',
@@ -587,11 +596,17 @@ try{
         }
         $historyState=static fn()=>[all('SELECT * FROM '.table('software_subscriptions').' ORDER BY id'),
             all('SELECT * FROM '.table('software_subscription_receipts').' ORDER BY id')];
+        $cancelledAt=gmdate('Y-m-d H:i:s');
+        // Cancellation does not release a pre-existing payment hold.
+        foreach($conversionInvoices as $months=>$conversionInvoice){
+            query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=?,billing_access_hold=?,billing_access_hold_at=? WHERE invoice_id=?',
+                ['cancelled',$cancelledAt,$months===1?1:0,$months===1?$cancelledAt:null,$conversionInvoice]);
+        }
         $originalHistory=$historyState();
         $beforeHttp=$counts();
         spmn_transaction(fn()=>software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TEMPORARY,
             'Normalized Customer','nonrenewing.example.com',gmdate('Y-m-d H:i:s',time()+86400*7),1));
-        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,...$conversionDates],
+        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,...$conversionDates],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
         spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,
