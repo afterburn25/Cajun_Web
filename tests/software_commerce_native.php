@@ -1785,7 +1785,7 @@ try{
         'receipts'=>all('SELECT * FROM '.table('software_subscription_receipts').' WHERE subscription_invoice_id=? ORDER BY id',[$monthlyInvoice]),
     ];
     $retiredMonthly=$softwareDraft('SOFTWARE-MONTHLY','Monthly test software','month','retired');
-    $retiredMonthly['amount']='99.00';$retiredMonthly['summary']='Synthetic recurring';$retiredMonthly['terms']='Terms';
+    $retiredMonthly['amount']='119.00';$retiredMonthly['summary']='Synthetic recurring';$retiredMonthly['terms']='Terms';
     swok(catalog_save($monthlyProduct,1,$retiredMonthly)===$monthlyProduct
         &&one('SELECT status,revision FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])===
         ['status'=>'retired','revision'=>2],
@@ -1826,6 +1826,38 @@ try{
     ];
     swok($retirementAfter===$retirementHistory,
         'Retirement preserves exact order, invoice, accounting, license, domain, release, subscription and receipt history');
+    // Use the previously enrolled subscription, including its payment-failure hold.
+    // This offer is retired and its latest price is independent of the original order.
+    $priorGrant=one('SELECT license_id,expires_at FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $priorSub=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $paidAfterHold=(new DateTimeImmutable($priorSub['billing_access_hold_at'],new DateTimeZone('UTC')))->modify('+1 minute');
+    $renewedInvoice=(int)query('SELECT MAX(id) FROM '.table('studio_invoices'))->fetchColumn()+1;
+    $renewRetired=fn()=>$settle('650009006',$paidAfterHold,$priorSub);
+    swok((int)$priorSub['amount_cents']===9900
+        &&(int)one('SELECT amount_cents FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])['amount_cents']===11900
+        &&$priorSub['status']==='payment_failed'&&software_subscription_access_suspended($priorSub)
+        &&cwp_test_disabled_software_notice($renewedInvoice,$renewRetired)==='renewal_recorded',
+        'Retired monthly offer accepts verified recovery of an existing subscription');
+    $receipt=one('SELECT * FROM '.table('software_subscription_receipts').' WHERE gateway_transaction_id=?',['650009006']);
+    $paidRenewal=ledger_invoice($renewedInvoice);
+    swok((int)$receipt['subscription_invoice_id']===$reconcileMonthly&&(int)$receipt['invoice_id']===$renewedInvoice
+        &&$paidRenewal['status']==='paid'&&(int)$paidRenewal['amount_cents']===(int)$priorSub['amount_cents']
+        &&ledger_balance($paidRenewal)['paid_cents']===(int)$priorSub['amount_cents'],
+        'Retired renewal records a separate paid invoice and ledger credit at the enrolled amount');
+    $extendedGrant=one('SELECT license_id,expires_at,updates_until FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $restoredSub=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    swok($extendedGrant['license_id']===$priorGrant['license_id']
+        &&$extendedGrant['expires_at']===software_subscription_extend_expiry($priorGrant['expires_at'],1,$paidAfterHold)
+        &&$extendedGrant['updates_until']===$extendedGrant['expires_at']
+        &&software_grant_verdict(license_get(one('SELECT license_key FROM '.table('website_licenses').' WHERE id=?',
+            [$priorGrant['license_id']])['license_key']),'monthly-reconcile.example.com')
+        &&$restoredSub['status']==='active'&&!software_subscription_access_suspended($restoredSub)
+        &&one('SELECT status,revision FROM '.table('catalog_products').' WHERE id=?',[$monthlyProduct])===
+            ['status'=>'retired','revision'=>2],
+        'Retired renewal restores the existing license for one period without reopening sales');
+    $postRenewal=$renewalState();
+    swok($renewRetired()==='replay'&&!db()->inTransaction()&&$postRenewal===$renewalState(),
+        'Retired renewal replay leaves invoices, receipts, notices and access unchanged');
     require __DIR__.'/software_domain_lifecycle_concurrency.php';
     software_domain_lifecycle_concurrency_checks(1,'SOFTWARE-TEST',1,'swok');
     require __DIR__.'/software_commerce_authority.php';
