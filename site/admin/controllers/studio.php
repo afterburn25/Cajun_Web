@@ -117,8 +117,9 @@ function studio_admin_action(string $action,array $user): never {
         redirect(admin_url('studio-licenses'));
     }elseif($action==='software_subscription_verify_original'){
         require_once CWP_CODE_ROOT.'/app/billing/software_subscription_original.php';
-        if(posted('confirm_original',12)!=='verified')throw new InvalidArgumentException('Confirm the original merchant receipt first.');
-        software_subscription_verify_original(gint($_POST,'invoice_id',1,2147483647),posted('gateway_subscription_id',25),posted('transaction_id',30));
+        $enrollment=posted('review_enrollment',12)==='confirmed';
+        if(!$enrollment&&posted('confirm_original',12)!=='verified')throw new InvalidArgumentException('Confirm the original merchant receipt first.');
+        software_subscription_verify_original(gint($_POST,'invoice_id',1,2147483647),posted('gateway_subscription_id',25),posted('transaction_id',30),$enrollment);
         flash('Original merchant verified. Review outstanding payments and cancellation requests separately. No billing or license terms changed.');
         redirect(admin_url('studio-licenses'));
     }elseif($action==='software_subscription_charge_reconcile'){

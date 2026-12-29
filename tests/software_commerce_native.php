@@ -1466,6 +1466,51 @@ try{
     // This customer has a finalized subscription and an issued, unpaid first invoice.
     require_once __DIR__.'/software_commerce_authority_boundaries.php';
     $holdAccount='423456780';
+    require_once CWP_CODE_ROOT.'/app/billing/software_subscription_original.php';
+    $readEnrollment=fn()=>one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $pendingBound=$readEnrollment();
+    $pendingAmount=number_format((int)$pendingBound['amount_cents']/100,2,'.','');
+    $GLOBALS['swa_provider'][$holdAccount]=[
+        'status'=>'active','name'=>'CajunWebPro software '.$reconcileMonthly,'amount'=>$pendingAmount,
+        'order'=>['invoiceNumber'=>'CWP-'.$reconcileMonthly],
+        'paymentSchedule'=>['totalOccurrences'=>9999,'interval'=>['length'=>1,'unit'=>'months'],
+            'startDate'=>(new DateTimeImmutable($pendingBound['created_at'],new DateTimeZone('UTC')))->modify('+2 days')->format('Y-m-d')],
+    ];
+    $bindPending=fn(string $tx='')=>SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,$holdAccount,$tx,true);
+    query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    $pendingLegacy=$readEnrollment();
+    $calls=count($GLOBALS['swa_calls']??[]);
+    swdenied(fn()=>cwp_test_owner_revoked($bindPending),'Revoked owner cannot recover an unpaid enrollment');
+    swdenied(fn()=>SoftwareClientAuthority\software_subscription_verify_original($reconcileMonthly,'423456781','',true),
+        'An owner-entered subscription cannot replace the retained reference');
+    $GLOBALS['swa_account_override']=['mode'=>'sandbox','login'=>'synthetic-merchant'];
+    swdenied($bindPending,'Sandbox cannot claim a pending production enrollment');
+    unset($GLOBALS['swa_account_override']);
+    swok(count($GLOBALS['swa_calls']??[])===$calls,'Failed enrollment prerequisites make no provider requests');
+    $GLOBALS['swa_provider'][$holdAccount]['amount']='0.00';
+    swdenied($bindPending,'Changed provider amount prevents legacy enrollment linkage');
+    $GLOBALS['swa_provider'][$holdAccount]['amount']=$pendingAmount;
+    swok($readEnrollment()===$pendingLegacy,'Unsuccessful linkage preserves the pending enrollment');
+    $GLOBALS['swa_after_reservation']=fn()=>query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['review',$reconcileMonthly]);
+    swdenied($bindPending,'Enrollment changes during provider readback prevent linkage');
+    swdenied($bindPending,'Uncertain enrollment cannot be linked by schedule alone');
+    $GLOBALS['swa_receipts']['650009001']=[
+        'transId'=>'650009001','transactionType'=>'authCaptureTransaction','transactionStatus'=>'settledSuccessfully',
+        'subscription'=>['id'=>$holdAccount,'payNum'=>2],'authAmount'=>$pendingAmount,'settleAmount'=>$pendingAmount,
+        'order'=>['invoiceNumber'=>'CWP-'.$reconcileMonthly],
+    ];
+    swdenied(fn()=>$bindPending('650009001'),'Later payment cannot establish an ambiguous enrollment');
+    $GLOBALS['swa_receipts']['650009001']['subscription']['payNum']=1;
+    $bindPending('650009001');
+    swok($readEnrollment()===array_replace($pendingBound,['status'=>'review']),'First settlement links only the account without resolving review');
+    query('UPDATE '.table('software_subscriptions').' SET status=?,gateway_account_sha256=NULL WHERE invoice_id=?',['pending_first_payment',$reconcileMonthly]);
+    $bindPending();
+    swdenied($bindPending,'Enrollment linkage cannot overwrite an existing merchant binding');
+    swok($readEnrollment()===$pendingBound&&ledger_balance(ledger_invoice($reconcileMonthly))['paid_cents']===0
+        &&!one('SELECT invoice_id FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly])
+        &&!array_diff(array_column(array_slice($GLOBALS['swa_calls'],$calls),'method'),['ARBGetSubscriptionRequest','getTransactionDetailsRequest']),
+        'Pending merchant verification performs only lookups and preserves unpaid rights and schedule');
+    unset($GLOBALS['swa_provider'][$holdAccount],$GLOBALS['swa_receipts']['650009001']);
     swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='billing_suspended',
         'Suspended profile readback holds the finalized subscription');
     $hold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);

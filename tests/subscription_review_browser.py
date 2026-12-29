@@ -179,11 +179,16 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             for label in ('Payment failed','Original receipt recorded','Missing subscription reference','Access on hold','Check first receipt against invoice','No receipt recorded'):
                 assert label in items.inner_text(), label
             assert '9910' not in area.inner_html() and '7700' not in area.inner_html()
-            area.locator('summary').click()
-            for name in ('invoice_id','transaction_id','gateway_subscription_id'):
-                assert area.locator('[name='+name+']').input_value()==''
-            assert not area.locator('[name=confirm_original]').is_checked()
-            area.locator('summary').click()
+            for confirm in ('confirm_original','review_enrollment'):
+                form=area.locator('details').filter(has=p.locator('[name='+confirm+']'))
+                form.locator('summary').click()
+                for name in ('invoice_id','transaction_id','gateway_subscription_id'):
+                    field=form.locator('[name='+name+']')
+                    assert field.input_value()==''
+                    assert field.evaluate('(e)=>e.required')==(name!='transaction_id' or confirm=='confirm_original')
+                check=form.locator('[name='+confirm+']')
+                assert check.is_visible() and not check.is_checked() and check.evaluate('(e)=>e.required')
+                form.locator('summary').click()
             for width in (390,1360):
                 p.set_viewport_size(dict(width=width,height=1900))
                 area.evaluate("(e)=>e.scrollIntoView({block:'center',behavior:'instant'})")
