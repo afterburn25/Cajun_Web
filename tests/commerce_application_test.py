@@ -71,12 +71,12 @@ class CombinedApplication(unittest.TestCase):
                        GITHUB_REPOSITORY=r.REPOSITORY, GITHUB_WORKFLOW_REF=f'{r.REPOSITORY}/{path}@{ref}',
                        GITHUB_BASE_REF='main', GITHUB_HEAD_REF=r.SUCCESSOR, GITHUB_SHA=ci,
                        GITHUB_WORKFLOW_SHA=ci, CWP_SOURCE_SHA='' if path == r.CONSOLIDATION else candidate)
-            for snapshot in (None, r.CLOUD_PR_MERGE, ci):
+            for snapshot in (None, r.AUTH_PR_MERGE, ci):
                 repo = dict(full_name=r.REPOSITORY, id=1416048207)
                 pr = dict(number=468, merge_commit_sha=snapshot, state='open', merged=False,
                           base=dict(ref='main', sha=r.MERGED, repo=repo),
                           head=dict(ref=r.SUCCESSOR, sha=candidate, repo=repo))
-                event = dict(repository=repo, action='synchronize', before=r.CLOUD_HEAD, after=candidate,
+                event = dict(repository=repo, action='synchronize', before=r.AUTH_HEAD, after=candidate,
                              number=468, pull_request=pr)
                 self.assertEqual(r.commerce_identity(head, history, suite, env, event), candidate)
                 for key in env:
@@ -89,15 +89,15 @@ class CombinedApplication(unittest.TestCase):
                 for key in ('before', 'after', 'number') + (('action',) if snapshot != ci else ()):
                     with self.assertRaises(AssertionError):
                         r.commerce_identity(head, history, suite, env, {**event, key: 'other'})
-                for bad in (candidate, r.MERGED, r.CLOUD_BASE_MERGE, r.REGISTRY_PR_MERGE, r.EVENT_PR_MERGE, '6' * 40, ''):
+                for bad in (candidate, r.MERGED, r.CLOUD_PR_MERGE, r.CLOUD_BASE_MERGE, r.REGISTRY_PR_MERGE, r.EVENT_PR_MERGE, '6' * 40, ''):
                     with self.assertRaises(AssertionError):
                         r.commerce_identity(head, history, suite, env,
                                             dict(event, pull_request=dict(pr, merge_commit_sha=bad)))
                 with self.assertRaises(AssertionError):
                     r.commerce_identity(head, [candidate, r.MERGED], suite, env, event)
                 with self.assertRaises(AssertionError):
-                    r.commerce_identity(head, history, suite, dict(env, GITHUB_SHA=r.CLOUD_PR_MERGE,
-                                        GITHUB_WORKFLOW_SHA=r.CLOUD_PR_MERGE), event)
+                    r.commerce_identity(head, history, suite, dict(env, GITHUB_SHA=r.AUTH_PR_MERGE,
+                                        GITHUB_WORKFLOW_SHA=r.AUTH_PR_MERGE), event)
 
     def test_exact_identity(self):
         candidate, merge = '1' * 40, '2' * 40

@@ -2,6 +2,16 @@
 /** Offline contract for administration-only notification freshness and System health presentation. */
 declare(strict_types=1);
 
+// Ubuntu packages tokenizer as a shared PHP module. The pinned minimal
+// CLI job disables ini files. Load only that module from PHP's own directory.
+if (PHP_SAPI === 'cli' && PHP_OS_FAMILY === 'Linux' && php_ini_loaded_file() === false
+    && !extension_loaded('tokenizer') && function_exists('dl')) {
+    dl('tokenizer.so');
+}
+if (!extension_loaded('tokenizer') || !function_exists('token_get_all')) {
+    throw new RuntimeException('Notification health checks require the PHP tokenizer extension.');
+}
+
 function health_contract_function_body(string $source,string $name):?string{
     $tokens=token_get_all($source);$seeking=false;$found=false;$opened=false;$depth=0;$body='';
     foreach($tokens as $token){

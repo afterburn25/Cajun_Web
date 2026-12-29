@@ -573,6 +573,11 @@ AUTH_PATCH_FILES = {
     'site/install/inventory.generated.php', 'tests/hosting_catalog_plan_setup_views.php',
     'tests/hosting_catalog_recovery_guard.php',
 }
+AUTH_HEAD = 'faa27ef1e0ec973ae05e9c339f55d79e3ffc6473'
+AUTH_PR_MERGE = '112a6335705efbb0db686d40944de6c75685383f'
+HEALTH_MODULE_SEAL = 'tests/commerce_health_module_seal.json'
+HEALTH_MODULE_TEST = 'tests/notification_health_view_contract.php'
+HEALTH_MODULE_DIGEST = '1c68c322932905898e331110483ca993a162edd6c73c8aeca5568bbaa3cd6a4f'
 AUTH_PATCH_SEAL = 'tests/commerce_auth_seal.json'
 CLOUD_PROOF_SEAL = 'tests/commerce_cloud_seal.json'
 CLOUD_FOCUS_TEST = 'tests/twentyi-cloud-assignment/focused-view.php'
@@ -625,7 +630,7 @@ def commerce_identity(head, history, suite, env, event):
         # merge. Only the exact transition from the reviewed predecessor
         # can carry its old merge ID or null. Never check out that value.
         snapshot = pr['merge_commit_sha']
-        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, EVENT_HEAD, EVENT_PR_MERGE, CLOUD_BASE, CLOUD_BASE_MERGE, CLOUD_HEAD, CLOUD_PR_MERGE, source},
+        require(ci not in {MERGED, REGISTRY_HEAD, REGISTRY_PR_MERGE, EVENT_HEAD, EVENT_PR_MERGE, CLOUD_BASE, CLOUD_BASE_MERGE, CLOUD_HEAD, CLOUD_PR_MERGE, AUTH_HEAD, AUTH_PR_MERGE, source},
                 'Invalid or superseded commerce merge')
         if snapshot != ci or event.get('action') == 'synchronize':
             require(env.get('GITHUB_REPOSITORY_ID') == '1416048207'
@@ -636,9 +641,9 @@ def commerce_identity(head, history, suite, env, event):
             require(pr.get('state') == 'open' and pr.get('merged') is False,
                     'Expected an open unmerged commerce PR')
             require(number == 468 and event.get('action') == 'synchronize'
-                    and event.get('before') == CLOUD_HEAD
-                    and event.get('after') == source and source != CLOUD_HEAD
-                    and (snapshot is None or snapshot in (CLOUD_PR_MERGE, ci))
+                    and event.get('before') == AUTH_HEAD
+                    and event.get('after') == source and source != AUTH_HEAD
+                    and (snapshot is None or snapshot in (AUTH_PR_MERGE, ci))
                     and env.get('GITHUB_REF_NAME') == '468/merge'
                     and env.get('GITHUB_REF_TYPE') == 'branch'
                     and env.get('GITHUB_ACTIONS') == 'true',
@@ -765,7 +770,17 @@ def commerce_checkout(root, suite):
             and sha(root, AUTH_PATCH + '^{tree}') == AUTH_PATCH_TREE
             and changes(root, CLOUD_HEAD, AUTH_PATCH) == {'M\t' + p for p in AUTH_PATCH_FILES},
             'Unexpected owner authentication patch or parent')
-    validate_proof_step(root, source, AUTH_PATCH, AUTH_PATCH_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, AUTH_HEAD, AUTH_PATCH, AUTH_PATCH_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, source, AUTH_HEAD, HEALTH_MODULE_SEAL,
+                        {'M\t' + COMMERCE_TEST, 'M\t' + HEALTH_MODULE_TEST})
+    health = proof.actual_ordinary(root, HEALTH_MODULE_TEST)
+    original = git(root, 'cat-file', 'blob', AUTH_HEAD + ':' + HEALTH_MODULE_TEST)
+    marker = b'function health_contract_function_body('
+    require(hashlib.sha256(health).hexdigest() == HEALTH_MODULE_DIGEST
+            and original.count(marker) == health.count(marker) == 1
+            and health.startswith(original.split(marker)[0])
+            and health.split(marker)[1] == original.split(marker)[1],
+            'Notification contract must retain every original check')
     for path, digest in REGISTRY_PROOFS.items():
         require(hashlib.sha256(proof.actual_ordinary(root, path)).hexdigest() == digest,
                 'Registry acceptance proof changed: ' + path)
