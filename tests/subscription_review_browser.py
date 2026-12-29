@@ -148,7 +148,9 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                     overview_navigation(overview.get_by_role('button',name='Find software'),'overview_search',code)
                     hit=overview.locator('.overview-offer:has([data-offer-match])')
                     assert hit.count()==1 and hit.is_visible() and label in hit.inner_text()
-                    assert edition in hit.locator('xpath=ancestor::tr').inner_text()
+                    heading=hit.locator('xpath=ancestor::tr').locator('th[scope=row]')
+                    assert heading.is_visible() and heading.text_content()==edition
+                    assert heading.inner_text()==edition.upper()
                     assert 'SOFTWARE-ARCHIVE' not in overview.inner_html()
                     if edition=='Professional' and term=='year':
                         assert 'Recurring setup must be zero' in hit.inner_text()
