@@ -1510,10 +1510,25 @@ try{
         &&!one('SELECT invoice_id FROM '.table('software_entitlements').' WHERE invoice_id=?',[$reconcileMonthly])
         &&!array_diff(array_column(array_slice($GLOBALS['swa_calls'],$calls),'method'),['ARBGetSubscriptionRequest','getTransactionDetailsRequest']),
         'Pending merchant verification performs only lookups and preserves unpaid rights and schedule');
-    unset($GLOBALS['swa_provider'][$holdAccount],$GLOBALS['swa_receipts']['650009001']);
+    query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1,gateway_account_sha256=NULL WHERE invoice_id=?',['payment_failed',$reconcileMonthly]);
+    swdenied($bindPending,'A failure flag alone cannot establish the original enrollment');
+    query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=0,gateway_account_sha256=? WHERE invoice_id=?',['pending_first_payment',$testMerchant,$reconcileMonthly]);
+    software_subscription_lifecycle_review('net.authorize.customer.subscription.failed',$holdAccount,$testMerchant,'legacy-first-failed',null);
+    $failedEnrollment=$readEnrollment();
+    query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    $bindPending();
+    swok($readEnrollment()===$failedEnrollment&&$failedEnrollment['status']==='payment_failed'
+        &&software_subscription_access_suspended($failedEnrollment),'First payment failure recovers only merchant identity and preserves the dated hold');
+    query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=0,billing_access_hold_at=NULL WHERE invoice_id=?',['pending_first_payment',$reconcileMonthly]);
     swok(software_subscription_reconcile_finalize($reconcileMonthly,$holdAccount,'suspended',false,$password)==='billing_suspended',
         'Suspended profile readback holds the finalized subscription');
     $hold=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly]);
+    $GLOBALS['swa_provider'][$holdAccount]['status']='suspended';
+    query('UPDATE '.table('software_subscriptions').' SET gateway_account_sha256=NULL WHERE invoice_id=?',[$reconcileMonthly]);
+    $bindPending();
+    swok($readEnrollment()===$hold&&ledger_balance(ledger_invoice($reconcileMonthly))['paid_cents']===0,
+        'Suspended enrollment recovers the original merchant without releasing access or paying the invoice');
+    unset($GLOBALS['swa_provider'][$holdAccount],$GLOBALS['swa_receipts']['650009001']);
     $heldAt=$hold['billing_access_hold_at'];
     swok(is_string($heldAt)&&software_subscription_access_suspended($hold),
         'Readback records a dated access hold');

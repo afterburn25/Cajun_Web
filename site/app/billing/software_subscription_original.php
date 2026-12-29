@@ -34,12 +34,29 @@ function software_subscription_original_receipt(int $invoice,string $sid,string 
 function software_subscription_unpaid_enrollment(int $invoice,string $sid,string $tx):array {
     if(!db()->inTransaction())throw new LogicException('Enrollment review requires a transaction.');
     $sub=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
-    // Only pending_first_payment establishes a completed production enrollment.
+    // A failed or suspended first payment must retain its original hold and audit evidence.
     // An ambiguous attempt also needs independent production first-payment evidence.
     if(!$sub||$sub['gateway_account_sha256']!==null||$sub['gateway_subscription_id']!==$sid
-        ||!in_array($sub['status'],['pending_first_payment','creating','review'],true)
-        ||($tx===''&&$sub['status']!=='pending_first_payment')||$sub['billing_closed_at']!==null){
+        ||!in_array($sub['status'],['pending_first_payment','creating','review','payment_failed','billing_suspended'],true)
+        ||($tx===''&&in_array($sub['status'],['creating','review'],true))||$sub['billing_closed_at']!==null){
         throw new \AdminCorrectiveException('Check the retained subscription reference and original production enrollment. Uncertain attempts require the first settled transaction.');
+    }
+    $event=null;
+    if(in_array($sub['status'],['payment_failed','billing_suspended'],true)){
+        $kind=$sub['status']==='payment_failed'?'failed':'suspended';
+        $detail='Software invoice '.$invoice.' gateway subscription '.$sid.' event net.authorize.customer.subscription.'.$kind.' -> '.$sub['status'];
+        $event=one('SELECT id FROM '.table('audit').' WHERE action=? AND BINARY detail=? ORDER BY id LIMIT 1 FOR UPDATE',
+            ['license.subscription.lifecycle',$detail]);
+        if(!$event&&$kind==='suspended'){
+            $event=one('SELECT id FROM '.table('audit').' WHERE action=? AND BINARY detail IN (?,?) ORDER BY id LIMIT 1 FOR UPDATE',[
+                'license.subscription.enroll.reconcile',
+                'Software invoice '.$invoice.' reconciled finalized subscription '.$sid.' from local pending_first_payment to billing_suspended after gateway suspended',
+                'Software invoice '.$invoice.' reconciled finalized subscription '.$sid.' from local payment_failed to billing_suspended after gateway suspended',
+            ]);
+        }
+        if((int)$sub['billing_access_hold']!==1||(!$event&&$tx==='')){
+            throw new \AdminCorrectiveException('Restore the original billing hold and failure history or verify the first settled transaction with the hold intact.');
+        }
     }
     $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
     $i=one('SELECT i.*,j.client_id FROM '.table('studio_invoices').' i JOIN '.table('studio_jobs').' j ON j.id=i.job_id WHERE i.id=? FOR UPDATE',[$invoice]);
@@ -64,7 +81,7 @@ function software_subscription_unpaid_enrollment(int $invoice,string $sid,string
             }
         }
     }
-    return compact('sub','order','i');
+    return compact('sub','order','i','event');
 }
 
 function software_subscription_verify_original(int $invoice,string $sid,string $tx,bool $unpaid=false):void {
