@@ -61,9 +61,13 @@ def run_browser(env, browser):
     def agreement_service(link, label):
         check(label + ' opens the purchased agreement', goto(ap, portal + '?agreement=' + seed['agreement']) == 200)
         progress = ap.locator('[data-hosting-progress]')
+        status = progress.locator('.workspace-status')
+        check(label + ' shows the confirmed status in the rendered agreement',
+              progress.count() == 1 and status.count() == 1 and status.is_visible()
+              and status.text_content() == 'Hosting service active'
+              and status.inner_text() == 'HOSTING SERVICE ACTIVE')
         check(label + ' shows confirmed progress without provider details',
-              progress.count() == 1 and 'Hosting service active' in progress.inner_text()
-              and safe(progress.inner_text()) and seed['mapping'] not in progress.inner_html()
+              safe(progress.text_content()) and safe(progress.inner_text()) and seed['mapping'] not in progress.inner_html()
               and seed['profile'] not in progress.inner_html())
         shortcut = progress.locator('[data-hosting-service-link]')
         if link is None:
