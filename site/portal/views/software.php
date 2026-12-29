@@ -125,7 +125,23 @@ function software_portal_render(?array $client,string $error=''):never{
                 if(software_plan_switch_checkout_ready())echo software_portal_quotes($clientId);
             }catch(Throwable $exception){
                 report_error($exception);
-                echo '<p class="notice error">Plan change status and quotes are temporarily unavailable. Check with billing before making another payment.</p>';
+                // The quote transaction failed. Never reuse a partial render or offer a decision.
+                // Independently recheck the schema, current account and complete payment history.
+                $verifiedStatus='';
+                try{
+                    if(software_plan_switch_checkout_ready()){
+                        $verifiedStatus=staff_transaction(static function()use($clientId):string{
+                            $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
+                            return software_portal_held_changes($store,$clientId);
+                        });
+                    }
+                }catch(Throwable $statusError){
+                    report_error($statusError);
+                }
+                echo $verifiedStatus;
+                echo $verifiedStatus===''
+                    ?'<p class="notice error">Plan change status and quotes are temporarily unavailable. Check with billing before making another payment.</p>'
+                    :'<p class="notice error">Plan change quotes are temporarily unavailable. Check with billing before making another payment.</p>';
             }
             try{
                 echo software_portal_decisions($clientId,$history);

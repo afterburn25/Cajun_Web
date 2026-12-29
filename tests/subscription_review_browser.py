@@ -220,6 +220,40 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
             assert warning.locator('a,form,button,input').count()==0
             assert warning.evaluate('(node) => node.scrollWidth <= node.clientWidth')
             warning.screenshot(path=str(dest/'client-switch-recovery-390.png'))
+            # Break one disposable checkpoint at a time, preserving a valid payment warning
+            # when only a separate quote failed. Never render an unverified payment history.
+            def checkpoint(switch_id, value):
+                code="""define('CWP_BOOT',true);require 'includes/bootstrap.php';$GLOBALS['cwp_config']=require 'config.php';
+                if(config()['db']['name']!=='cwp_product_model_test'||config()['db']['host']!=='127.0.0.1'
+                    ||!preg_match('/^srq_[a-f0-9]{12}_$/D',config()['db']['prefix'])
+                    ||!in_array($argv[1],['review-unanswered-01','review-interrupted-01'],true))exit(2);
+                $prior=one('SELECT history_hash FROM '.table('software_plan_switches').' WHERE client_id=2 AND switch_id=?',[$argv[1]]);
+                if(!$prior||!preg_match('/^[0-9a-f]{64}$/D',$argv[2]))exit(3);
+                $changed=query('UPDATE '.table('software_plan_switches').' SET history_hash=? WHERE client_id=2 AND switch_id=? AND history_hash=?',
+                    [$argv[2],$argv[1],$prior['history_hash']]);
+                if($changed->rowCount()!==1)exit(4);echo $prior['history_hash'];"""
+                return subprocess.check_output(['php','-r',code,switch_id,value],cwd=web/'existing').decode()
+            for switch_id in ('review-unanswered-01','review-interrupted-01'):
+                prior=checkpoint(switch_id,'0'*64)
+                try:
+                    changed=state()
+                    assert changed!=before and second.goto(portal).status==200
+                    assert second.locator('input[value=software_switch_decision]').count()==0
+                    assert all(x not in second.content() for x in ('review-unanswered-01','review-interrupted-01',prior))
+                    if switch_id=='review-unanswered-01':
+                        assert warning.count()==1 and 'Do not pay again.' in warning.inner_text()
+                        assert second.get_by_text('Plan change quotes are temporarily unavailable.',exact=False).is_visible()
+                        assert warning.locator('button,a,input,form').count()==0
+                        warning.screenshot(path=str(dest/'verified-hold-390.png'))
+                    else:
+                        assert second.locator('#plan-change-status').count()==0
+                        assert second.get_by_text('Plan change status and quotes are temporarily unavailable.',exact=False).is_visible()
+                    assert page.goto(portal).status==200 and page.locator('#plan-change-status').count()==0
+                    assert state()==changed
+                finally:
+                    assert checkpoint(switch_id,prior)=='0'*64
+                assert before==state()
+            assert second.goto(portal).status==200 and warning.is_visible()
             decisions=second.locator('#software-decisions')
             assert decisions.locator('article').count()==5
             assert all(label in decisions.inner_text() for label in ('Quote accepted','Quote declined','Withdrawn after acceptance','2027-01-03T00:00:00Z'))

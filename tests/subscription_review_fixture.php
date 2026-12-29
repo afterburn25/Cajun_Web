@@ -119,6 +119,7 @@ foreach(range(1,7) as $i){
         $store->append(2,$decision);
     }
 }
+$store->create($sample('review-unanswered-01'));
 $change=$sample('review-interrupted-01');
 $store->create($change);
 $change->accept(2,$change->quoteHash(),'2027-01-02T00:00:00Z');
