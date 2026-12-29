@@ -1,0 +1,89 @@
+{
+  "source": "005780d5171986a0408d68a897e149349a9ad2f2",
+  "scope": "Hosted workflows and archive integrity only. No live provider acceptance.",
+  "runs": [
+    {
+      "workflow": "Combined application and backup consolidation",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52503524893",
+      "jobs": [
+        162431182580,
+        162431185247,
+        162431185357,
+        162431185910,
+        162431186835,
+        162434369104,
+        162434369129,
+        162434369150,
+        162434369166
+      ],
+      "artifacts": [
+        {
+          "id": 18142146605,
+          "digest": "sha256:327b5c984fef254d651ccdec394647e1516ffcbada17a882efb53fda6ffd3447",
+          "name": "checkout-current-8.4-mysql-8.4-005780d5171986a0408d68a897e149349a9ad2f2-52503524893-1",
+          "files": 70,
+          "runtime": {
+            "php": "8.4.28",
+            "database": "8.4.13"
+          },
+          "captures": 40,
+          "native": 85,
+          "payment": 44,
+          "browser": 565,
+          "upload": "6bf31ea3673efae5686843071bd0dd83e48736a45d1ace7c3c468d71dfdae12c"
+        },
+        {
+          "id": 18141726392,
+          "digest": "sha256:a57da49984c65114c6100367402be7d458e5c7a06855e9c916c6a2e4f8f32661",
+          "name": "checkout-current-8.4-mariadb-10.11-005780d5171986a0408d68a897e149349a9ad2f2-52503524893-1",
+          "files": 70,
+          "runtime": {
+            "php": "8.4.28",
+            "database": "10.11.20-MariaDB-ubu2204"
+          },
+          "captures": 40,
+          "native": 85,
+          "payment": 44,
+          "browser": 565,
+          "upload": "6bf31ea3673efae5686843071bd0dd83e48736a45d1ace7c3c468d71dfdae12c"
+        },
+        {
+          "id": 18140783953,
+          "digest": "sha256:97027e8560cacd440f21ff7eb9c01149ff591fc78ed5b18b46c57c0c5fdbead1",
+          "name": "checkout-current-8.2-mysql-8.4-005780d5171986a0408d68a897e149349a9ad2f2-52503524893-1",
+          "files": 70,
+          "runtime": {
+            "php": "8.2.36",
+            "database": "8.4.13"
+          },
+          "captures": 40,
+          "native": 85,
+          "payment": 44,
+          "browser": 565,
+          "upload": "6bf31ea3673efae5686843071bd0dd83e48736a45d1ace7c3c468d71dfdae12c"
+        },
+        {
+          "id": 18140367895,
+          "digest": "sha256:82c2055d4d465df2b0bd3b4aa406e25ab09f58648a4749117f5eb7780b92b4fb",
+          "name": "checkout-current-8.2-mariadb-10.11-005780d5171986a0408d68a897e149349a9ad2f2-52503524893-1",
+          "files": 70,
+          "runtime": {
+            "php": "8.2.36",
+            "database": "10.11.20-MariaDB-ubu2204"
+          },
+          "captures": 40,
+          "native": 85,
+          "payment": 44,
+          "browser": 565,
+          "upload": "6bf31ea3673efae5686843071bd0dd83e48736a45d1ace7c3c468d71dfdae12c"
+        },
+        {
+          "id": 18137711231,
+          "digest": "sha256:036530f23ef91a5415ff6530d34d13e1f3d0f0fa52588fdec889aea8195d6af9",
+          "name": "checkout-admission-005780d5171986a0408d68a897e149349a9ad2f2-52503524893-1",
+          "files": 1
+        }
+      ]
+    }
+  ]
+}
