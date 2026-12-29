@@ -1,0 +1,116 @@
+name: Held installed 20i workspace and hosting purchase
+on:
+  push:
+    branches: [validation/hosting-service-95c0574e-20261229]
+permissions:
+  contents: read
+concurrency:
+  group: hosting-catalog-offers-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  ui:
+    name: Packaged hosting offers HTTP and Chromium on PHP 8.3 and MariaDB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      database:
+        image: mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
+        env:
+          MARIADB_DATABASE: cwp_test
+          MARIADB_USER: cwp_test
+          MARIADB_PASSWORD: local-ci-only
+          MARIADB_ROOT_PASSWORD: synthetic-root-only
+        ports: ['33306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      CWP_TEST_DATABASE: cwp_test
+      CWP_TEST_HOST: 127.0.0.1
+      CWP_TEST_PORT: '33306'
+      CWP_TEST_USER: cwp_test
+      CWP_TEST_PASSWORD: local-ci-only
+      PHP_BINARY: /usr/bin/php8.3
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install maintained runtime and real browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-gd php8.3-zip php8.3-curl php8.3-xml php8.3-mbstring python3-venv libfaketime
+          test -x "$PHP_BINARY"
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --disable-pip-version-check requests beautifulsoup4 playwright
+          .ci-venv/bin/python -m playwright install --with-deps chromium
+      - name: Verify generated deployment and build exact source
+        run: |
+          PYTHONPATH=tools python3 -B -c 'import build; build.generated(False)'
+          mkdir -p qa
+          python3 tools/build.py --commit "$GITHUB_SHA" > qa/hosting-catalog-ui-build.log 2>&1
+      - name: Check explicit client selection and stale inventory rendering
+        run: |
+          php tests/hosting_purchases_views.php > qa/purchase-views.json
+          php tests/provider_assignment_render.php | tee qa/assignment-render.log
+          php tests/admin_provider_inventory_refresh_history_contract.php > qa/inventory-history.json
+      - name: Check recovery listener isolation
+        run: .ci-venv/bin/python -B tests/hosting_catalog_recovery_socket_test.py
+      - name: Seed actual isolated native hosting history
+        env:
+          CWP_TEST_HOSTING_RECOVERY_HTTP: "1"
+        run: '"$PHP_BINARY" tests/hosting_catalog_native.php > qa/hosting-catalog-ui-native.log 2>&1'
+      - name: Actual packaged owner client and agreement browser flow
+        run: .ci-venv/bin/python -B tests/hosting_catalog_browser.py
+      - name: Eventual joined purchase with isolated application time
+        run: |
+          .ci-venv/bin/python -B tests/hosting_catalog_purchase_guards.py
+          .ci-venv/bin/python -B tests/hosting_catalog_purchase.py
+      - name: Packaged owner re-link and client Hosting continuation
+        run: |
+          .ci-venv/bin/python -B tests/hosting_purchase_handoff_guards.py
+          .ci-venv/bin/python -B tests/hosting_purchase_handoff_browser.py
+      - name: Verify native invoice ledger independently
+        if: success() || failure()
+        run: |
+          mkdir -p qa test-runtime
+          mkdir -m 700 test-runtime/ledger-private
+          test ! -e test-runtime/config-fixture.php
+          php -r '$storage=realpath("test-runtime/ledger-private");$cfg=["site_url"=>"http://127.0.0.1:8091/existing","storage"=>$storage,"key"=>str_repeat("a",64),"db"=>["host"=>getenv("CWP_TEST_HOST"),"port"=>(int)getenv("CWP_TEST_PORT"),"name"=>getenv("CWP_TEST_DATABASE"),"user"=>getenv("CWP_TEST_USER"),"pass"=>getenv("CWP_TEST_PASSWORD"),"prefix"=>"unused_"]];file_put_contents("test-runtime/config-fixture.php","<?php return ".var_export($cfg,true).";");'
+          "$PHP_BINARY" tests/ledger_native.php
+      - name: Browser and rendering checks for provider workspace
+        if: success() || failure()
+        run: |
+          CWP_UI_REPORT_DIR=qa/provider-render .ci-venv/bin/python -B tests/provider_workspace_render.py
+          CWP_UI_REPORT_DIR=qa/provider-browser .ci-venv/bin/python -B tests/provider_workspace_browser.py
+      - name: Preserve unchanged source
+        if: always()
+        run: git diff --exit-code -- site foundation tools tests .github/workflows
+      - name: Preserve focused original results and failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hosting-catalog-ui-8.3-mariadb-10.11-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            qa/assignment-render.log
+            qa/purchase-views.json
+            qa/inventory-history.json
+            qa/provider-render/
+            qa/provider-browser/
+            qa/hosting-catalog-ui-build.log
+            qa/hosting-catalog-ui-native.log
+            qa/hosting-catalog-native-results.json
+            qa/hosting-catalog-http/
+            qa/hosting-catalog-recovery-http-results.json
+            qa/hosting-catalog-recovery-http/
+            qa/hosting-purchase/
+            qa/hosting-purchase-http/
+            qa/ledger-native-results.json
+            dist/*-COMPLETE-UPLOAD.zip
+            dist/*-COMPLETE-UPLOAD.manifest.json
+            dist/*-UPDATE.zip
+            dist/*-UPDATE.manifest.json
+          if-no-files-found: error
+          retention-days: 14
