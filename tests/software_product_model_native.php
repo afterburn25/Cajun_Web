@@ -92,7 +92,7 @@ try{
     if((string)db()->query('SELECT DATABASE()')->fetchColumn()!==$testDatabase){
         throw new RuntimeException('Native test connection is not the exact disposable database.');
     }
-    $targetTables=[$testPrefix.'software_plan_switches'];
+    $targetTables=[$testPrefix.'software_plan_switches',$testPrefix.'software_upload_requests'];
     foreach(array_merge(array_keys($baseSchema),array_keys($commerceSchema),array_keys($modelSchema)) as $name)$targetTables[]=$testPrefix.$name;
     $placeholders=implode(',',array_fill(0,count($targetTables),'?'));
     $existing=all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN ('.$placeholders.')',
@@ -560,6 +560,7 @@ try{
     }
 
     if(getenv('CWP_TEST_OVERLAP_BROWSER')==='1'){
+        software_onboarding_prepare();
         require_once CWP_CODE_ROOT.'/app/billing/payments.php';
         $_SERVER['DOCUMENT_ROOT']=CWP_ROOT;
         save_setting('payments_schema_version','2');
@@ -748,7 +749,7 @@ try{
     }
     if($cleanupAllowed){
         $cleanupErrors=[];
-        foreach([['software_plan_switches'],array_reverse(array_keys($modelSchema)),array_reverse(array_keys($commerceSchema)),array_reverse(array_keys($baseSchema))] as $names){
+        foreach([['software_plan_switches','software_upload_requests'],array_reverse(array_keys($modelSchema)),array_reverse(array_keys($commerceSchema)),array_reverse(array_keys($baseSchema))] as $names){
             foreach($names as $name){try{db()->exec('DROP TABLE IF EXISTS '.table($name));}catch(Throwable $error){$cleanupErrors[]=$name;}}
         }
         if($cleanupErrors!==[])throw new RuntimeException('Native cleanup failed for: '.implode(', ',$cleanupErrors));

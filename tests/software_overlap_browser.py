@@ -183,6 +183,39 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             admin.locator('[name=password]').fill('Synthetic product model owner')
             admin.locator('form button').first.click()
             admin.wait_for_url(base+'dashboard')
+            assert admin.goto(base+'catalog').status==200
+            admin.locator('a.catalog-primary-action').filter(has_text='Add software').click()
+            wizard=admin.locator('#software-onboarding')
+            wizard.locator('[data-software-edition-add]').click()
+            for field,value in dict(software_name='Studio',software_description='Studio license plans',
+                    edition_name_0='Lite',edition_description_0='Standard edition',
+                    edition_name_1='Pro',edition_description_1='Professional edition').items():
+                wizard.locator('[name='+field+']').fill(value)
+            wizard.locator('button[name=wizard_target][value="2"]').click()
+            pricing=wizard.get_by_role('region',name='Edition pricing and billing options',exact=True)
+            pricing.wait_for()
+            labels={}
+            for i,edition in enumerate(('Lite','Pro')):
+                for term,period in [('once','One-time'),('month','Monthly'),('year','Annual')]:
+                    for field,role,title in [('offer','checkbox',f'Enable {period} for {edition}'),
+                            ('trial','checkbox',f'Trial for {edition} {period}'),
+                            ('price','textbox',f'{edition} {period} price'),
+                            ('trial_days','spinbutton',f'{edition} {period} trial days')]:
+                        labels[f'{field}_{i}_{term}']=(role,title)
+            assert len(set(labels.values()))==24
+            for width in (320,390,768,1440):
+                admin.set_viewport_size({'width':width,'height':900})
+                pricing.focus()
+                assert pricing.locator('input').count()==24
+                for field,(role,title) in labels.items():
+                    control=pricing.get_by_role(role,name=title,exact=True)
+                    assert control.count()==1 and control.get_attribute('name')==field,(width,field)
+                hint=wizard.locator('#pricing-scroll-help')
+                assert hint.inner_text().startswith('If any prices are out of view,')
+                if pricing.evaluate('e=>e.scrollWidth>e.clientWidth'):
+                    assert hint.is_visible()
+            (dest/'pricing-labels.json').write_text(json.dumps(labels,sort_keys=True))
+            admin.set_viewport_size({'width':1360,'height':950})
             edit_url=base+'catalog&id='+str(int(sys.argv[1]))
             assert admin.goto(edit_url).status==200
             editor=admin.locator('#product-editor form')

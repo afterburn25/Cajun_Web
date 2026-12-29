@@ -130,7 +130,7 @@ function setup_expected_files(): array { return [
     'admin/views/service_observations.php'=>'0108d7cea7e16eacdb3ab276ca9e732b5ab0a2d3e8693e825c3a90e8c495914d',
     'admin/views/services.php'=>'f99c59a1c1d827da1ae43aaf0c9af7351722b0fe7b30d8908dadb060ee14294c',
     'admin/views/settings.php'=>'16a8c6cf269107b49aedca2cdc4b100ae23bb9f95487c9b12b2a69e15e579bbb',
-    'admin/views/software_onboarding.php'=>'975d91992a572655439116b1673b993f635929b9f01e2e449dc7090fffe4a9e5',
+    'admin/views/software_onboarding.php'=>'d320b9bee05644e4ac93f63f48b4752d91a61a91a877d49cd6636bfbf4c20481',
     'admin/views/studio.php'=>'bb384bc66aaf2f6be14c864228ba51125fc60e8eba82a0a54743a81042f49653',
     'admin/views/studio/clients.php'=>'3bd384770e717c8ea1e070b81f597cb426f419ed0a7d2ed2ae3afdc571cea8fe',
     'admin/views/studio/content.php'=>'fa546028f113695571d116ab190a2cdcf444ddf74aa6155cb3872b7972e3560b',
