@@ -110,6 +110,30 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert page.locator(f'{cancel_form} input[name="invoice_id"][value="{monthly_invoice}"]').count()==0
             assert cancellable.count()==1 and cancellable.locator('input[value="software_subscription_cancel"]').count()==1
             assert not cancellable.locator('[data-cancellation-review]').count()
+            # A real billing contact submits the primary account's form with its own valid CSRF token.
+            copied = cancellable.locator(cancel_form).evaluate('f => Object.fromEntries(new FormData(f))')
+            assert copied['action'] == 'software_subscription_cancel' and int(copied['invoice_id']) == annual_invoice
+            billing = browser.new_context(service_workers='block')
+            billing.route('**/*', lambda route: route.continue_()
+                          if route.request.url.startswith('http://127.0.0.1:8091/') else route.abort())
+            contact = billing.new_page()
+            assert contact.goto(url).status == 200
+            form = contact.locator('form:has(input[value=login])')
+            form.locator('[name=email]').fill('billing-contact@example.invalid')
+            form.locator('[name=password]').fill('Synthetic billing contact')
+            with contact.expect_response(lambda r: r.request.method == 'POST'):
+                form.locator('button').click()
+            contact.wait_for_load_state()
+            assert contact.goto(url).status == 200
+            assert 'managed by the primary client account' in contact.locator('body').inner_text()
+            assert not contact.locator(cancel_form).count()
+            csrf = contact.locator('input[name=csrf]').first.input_value()
+            assert csrf and csrf != copied['csrf']
+            copied['csrf'] = csrf
+            response = billing.request.post(url, form=copied, max_redirects=0)
+            assert 'Sign in as the selected primary client outside support access.' in response.text(), response.status
+            assert response.status == 200
+            billing.close()
             assert '85710123' not in page.content()
             for months in (1,12):
                 order=cards.filter(has_text=f'Domain: manual-{months}.example.com')
@@ -295,7 +319,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
-            separate_site_forms=1, site_quote='declined', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()

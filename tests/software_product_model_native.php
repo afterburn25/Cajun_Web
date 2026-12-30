@@ -623,6 +623,10 @@ try{
         $beforeHttp=$counts();
         spmn_transaction(fn()=>software_grant_create($clientId,$yearSku,SoftwareLicensePolicy::TEMPORARY,
             'Normalized Customer','nonrenewing.example.com',gmdate('Y-m-d H:i:s',time()+86400*7),1));
+        save_setting('contacts_schema_version','1');
+        query('INSERT INTO '.table('studio_contacts').' (client_id,name,email,password_hash,auth_version,permissions,created_at) VALUES (?,?,?,?,?,?,?)',
+            [$clientId,'Billing contact','billing-contact@example.invalid',password_hash('Synthetic billing contact',PASSWORD_DEFAULT),
+             bin2hex(random_bytes(16)),json_encode(['billing']),$now]);
         $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,...$conversionDates],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
