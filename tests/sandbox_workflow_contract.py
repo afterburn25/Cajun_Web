@@ -1,4 +1,11 @@
 """Regression pins for reviewed sandbox workflow and credential-boundary bytes."""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
 from hashlib import sha256
 from pathlib import Path
 
@@ -8,14 +15,14 @@ CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
 UPLOAD = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 DOWNLOAD = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
 REVIEWED_FILES = {
-    ".github/workflows/software-authorize-sandbox.yml": "0049fb8b834f26fc8d5a104165ab4745845442c47b34f07a554a73acdd35a69f",
+    ".github/workflows/software-authorize-sandbox.yml": "e59750ea3ee0af83781db268ee46d8bf90cd601327e1b6f8776e8666f07e13a7",
     ".github/workflows/license-financing-authorize-sandbox.yml": "16141d459e7b2de6881dbc0f6fb992bfdc4ca567fe36d74e0409db903677fa85",
     ".github/workflows/sandbox-workflow-security.yml": "4ab277ea2d9d50387093d4202c18b299cddab6e54fbe93f95e4842d0ad7d6175",
-    "tests/software_anet_sandbox_acceptance.py": "21fa7504f6780ad665328f51bc516e86f60dd4a516ce4064fb14741ea7e74e83",
+    "tests/software_anet_sandbox_acceptance.py": "9e1f0a419bc34961aff11edf41ebfc5f19be64c98889cb391d4f98e1093196dd",
     "tests/finance_anet_sandbox_acceptance.py": "685e9e27e4ee727624dab859b9b44715ec5214e09474e08e53efc58797c867d3",
     "tests/anet_sandbox_runtime.py": "df4ba0e1696ee7a7457c84ed28276a2dbe143bf39e36d56b5372150998215e81",
     "tests/anet_sandbox_tokenize.py": "f7cf297d49527f0d83759f4fecf5c35e68f18ecd07f8bc86493f03233fbff400",
-    "tests/anet_sandbox_runtime_contract.py": "ed7f8d8130caa5911538e77373f42fb539b408dee7398b6fae3ce47a1a7e0d75",
+    "tests/anet_sandbox_runtime_contract.py": "a079342fdf580b078f3abdf2558e565f76d3d30d9c71c9351d4bf84265a25406",
     "tests/anet_sandbox_handoff.py": "119271c703634e3da7fb4cda7b87e324e547ad46612bb6237da093713dd2de45",
 }
 WORKFLOWS = {
@@ -67,6 +74,67 @@ for name, gateway_marker in WORKFLOWS.items():
         raise AssertionError(f"{name} executes downloaded Python code on the transaction-key runner")
     if "@v4" in source:
         raise AssertionError(f"{name} uses a mutable action tag")
+
+software_workflow = (ROOT / ".github/workflows/software-authorize-sandbox.yml").read_text(encoding="utf-8")
+if ("--count 4 --output sandbox-handoff/software-tokens.json" not in software_workflow
+        or '"arb_annual_interval_months":12' not in software_workflow
+        or '"arb_annual_cancel_readback_passed"' not in software_workflow):
+    raise AssertionError("Software acceptance must require both cadences and confirmed annual cleanup")
+
+# Exercise the actual sanitizer with synthetic data and no gateway access.
+
+source = software_workflow.split('path=pathlib.Path("qa/software-anet-sandbox-acceptance.json")', 1)[1]
+source = textwrap.dedent('          import base64,json,os,pathlib\n'
+                         '          path=pathlib.Path("qa/software-anet-sandbox-acceptance.json")'
+                         + source.split('          PY', 1)[0])
+gate = textwrap.dedent(software_workflow.split("      - name: Require passing sanitized software evidence", 1)[1]
+                       .split("          python3 - <<'PY'"+chr(10), 1)[1].split("          PY", 1)[0])
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "qa" / "software-anet-sandbox-acceptance.json"
+    path.parent.mkdir()
+    output = Path(folder) / "output"
+    for cleanup, readback, status, expected in [
+        ("ok", "voided", "valid", True), ("ok", "couldNotVoid", "valid", False),
+        ("ok", "settledSuccessfully", "valid", False), ("not_voidable", "not_attempted", "valid", False),
+        ("transport_or_state_error", "not_attempted", "valid", False), ("ok", "unknown", "valid", None),
+        ("ok", "voided", "missing", None), ("ok", "voided", "wrong-type", None),
+        ("ok", "voided", "false", False),
+    ]:
+        payload = {
+            "passed": True, "credentials_or_nonce_recorded": False,
+            "tokenization_passed": True, "transaction_approved": True,
+            "transaction_readback_passed": True, "decline_shape_passed": True,
+            "arb_created": True, "arb_readback_passed": True, "arb_cancelled": True,
+            "arb_cancel_readback_passed": True,
+            "arb_monthly_interval_months": 1, "arb_annual_interval_months": 12,
+            "arb_annual_readback_passed": True, "arb_annual_cancel_readback_passed": True,
+            "one_time_cleanup": cleanup, "one_time_cleanup_readback": readback,
+            "unexpected": "synthetic-private-value",
+        }
+        if status == "missing":
+            del payload["transaction_approved"]
+        elif status == "wrong-type":
+            payload["transaction_approved"] = "true"
+        elif status == "false":
+            payload["transaction_approved"] = False
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        output.write_text("", encoding="utf-8")
+        run = subprocess.run([sys.executable, "-B", "-c", source], cwd=folder,
+                             env={**os.environ, "GITHUB_OUTPUT": str(output), "CWP_GATEWAY_RESULT": "success"},
+                             capture_output=True, timeout=15)
+        if expected is None:
+            if run.returncode == 0 or output.read_bytes():
+                raise AssertionError("Unexpected cleanup states and malformed status fields must fail closed")
+            continue
+        run.check_returncode()
+        data = json.loads(base64.b64decode(output.read_text().strip().split("=", 1)[1], validate=True))
+        if (data.get("passed") is not expected or data.get("one_time_void_confirmed") is not (readback == "voided")
+                or data.get("one_time_cleanup_readback") != readback or "unexpected" in data):
+            raise AssertionError("Sandbox evidence must distinguish a request from a verified void")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        verdict = subprocess.run([sys.executable, "-B", "-c", gate], cwd=folder, capture_output=True, timeout=15)
+        if (verdict.returncode == 0) is not expected:
+            raise AssertionError("Workflow conclusion must agree with the retained cleanup evidence")
 
 runtime = (ROOT / "tests" / "anet_sandbox_runtime.py").read_text(encoding="utf-8")
 if "import requests" in runtime or "playwright" in runtime or "https://api.authorize.net" in runtime:
