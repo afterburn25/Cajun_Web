@@ -117,14 +117,15 @@ class CombinedApplication(unittest.TestCase):
                 direct = trigger == 'workflow_dispatch'
                 if (pr and path == r.DIAGNOSTIC) or (direct and path == r.CONSOLIDATION):
                     continue
-                ref = 'refs/pull/500/merge' if pr else 'refs/heads/' + (branch if direct else 'main')
+                number = 469 if verify is r.contact_identity else 500
+                ref = f'refs/pull/{number}/merge' if pr else 'refs/heads/' + (branch if direct else 'main')
                 ci = candidate if direct else merge
                 head = candidate if pr and path == r.ACCOUNT else ci
                 parents = ['3' * 40] if head == candidate else [base, candidate]
                 payload = dict(before=base, after=ci, forced=False, ref=ref)
                 if pr:
                     repo = dict(full_name=r.REPOSITORY)
-                    payload = dict(number=500, pull_request=dict(number=500, merge_commit_sha=ci,
+                    payload = dict(number=number, pull_request=dict(number=number, merge_commit_sha=ci,
                         base=dict(ref='main', sha=base, repo=repo),
                         head=dict(ref=branch, sha=candidate, repo=repo)))
                 env = dict(GITHUB_JOB=job, GITHUB_REPOSITORY=r.REPOSITORY,
@@ -138,7 +139,8 @@ class CombinedApplication(unittest.TestCase):
                     payload['repository'] = dict(full_name=r.REPOSITORY, id=1416048207)
                     if pr:
                         repo.update(id=1416048207)
-                        payload.update(action='opened')
+                        payload.update(action='synchronize', before=r.CONTACT_OPEN, after=candidate)
+                        env.update(GITHUB_REF_NAME='469/merge', GITHUB_REF_TYPE='branch')
                         payload['pull_request'].update(state='open', merged=False)
                 with self.subTest(job=job, path=path, suite=suite, trigger=trigger):
                     self.assertEqual(verify(head, parents, suite, env, payload), candidate)
@@ -152,12 +154,19 @@ class CombinedApplication(unittest.TestCase):
                     if pr:
                         if verify is r.contact_identity:
                             for change in (dict(merged=True), dict(state='closed'),
-                                           dict(merge_commit_sha=None), dict(merge_commit_sha=candidate)):
+                                           dict(merge_commit_sha=r.CONTACT_OPEN), dict(merge_commit_sha=candidate)):
                                 with self.assertRaises(AssertionError):
                                     verify(head, parents, suite, env, dict(payload, pull_request={
                                         **payload['pull_request'], **change}))
+                            for snapshot in (None, r.CONTACT_OPEN_MERGE, ci):
+                                event = dict(payload, pull_request=dict(payload['pull_request'], merge_commit_sha=snapshot))
+                                self.assertEqual(verify(head, parents, suite, env, event), candidate)
+                                for key in ('action', 'before', 'after'):
+                                    with self.assertRaises(AssertionError):
+                                        verify(head, parents, suite, env, {**event, key: 'other'})
                             with self.assertRaises(AssertionError):
-                                verify(head, parents, suite, env, dict(payload, action='synchronize'))
+                                verify(head, parents, suite, dict(env, GITHUB_SHA=r.CONTACT_OPEN_MERGE,
+                                       GITHUB_WORKFLOW_SHA=r.CONTACT_OPEN_MERGE), payload)
                         for side in ('base', 'head'):
                             for key in ('ref', 'sha', 'repo'):
                                 bad = json.loads(json.dumps(payload))

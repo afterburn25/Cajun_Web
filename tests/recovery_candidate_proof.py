@@ -600,6 +600,9 @@ HEALTH_HEAD = '0791b0d15fec79f1f679db0038fa7c0915080794'
 CONTACT_TEST = '510d1372911afcd231891cf27560579b15a2aa5a'
 CONTACT_RECEIPTS = '5a7e235f21ece29420ad6c37e5a31521f36e3ff0'
 CONTACT_BRANCH = 'qualification/merchant-contact-7e4bfb64'
+CONTACT_OPEN = 'b92573246fc48a4e84d4d451e907b4e2f8c87620'
+CONTACT_OPEN_MERGE = '9df03f1d8f4177b5c9922829469013448f04669c'
+CONTACT_SYNC_SEAL = 'tests/merchant_contact_sync_seal.json'
 CONTACT_SEAL = 'tests/merchant_contact_seal.json'
 
 
@@ -614,16 +617,25 @@ def contact_identity(head, history, suite, env, event):
         pr = event['pull_request']
         number = event['number']
         source = pr['head']['sha']
-        require(path != DIAGNOSTIC and type(number) is int and number > 468
+        require(path != DIAGNOSTIC and type(number) is int and number == 469
                 and number == pr['number'] and ref == f'refs/pull/{number}/merge'
-                and event['action'] == 'opened' and pr['state'] == 'open' and pr['merged'] is False
+                and pr['state'] == 'open' and pr['merged'] is False
                 and env.get('GITHUB_HEAD_REF') == pr['head']['ref'] == CONTACT_BRANCH
                 and env.get('GITHUB_BASE_REF') == pr['base']['ref'] == 'main'
                 and pr['base']['sha'] == CONTACT_BASE
                 and all(pr[side]['repo']['full_name'] == REPOSITORY
                         and pr[side]['repo']['id'] == 1416048207 for side in ('base', 'head'))
-                and pr['merge_commit_sha'] == ci and ci not in (CONTACT_BASE, source),
+                and ci not in (CONTACT_BASE, source, CONTACT_OPEN, CONTACT_OPEN_MERGE),
                 'Unexpected contact PR payload')
+        # The webhook snapshot may precede GitHub's merge computation.
+        # Authenticate the transition, never use that snapshot for checkout.
+        require(event['action'] == 'synchronize' and event['before'] == CONTACT_OPEN
+                and event['after'] == source and source != CONTACT_OPEN
+                and env.get('GITHUB_REF_NAME') == '469/merge'
+                and env.get('GITHUB_REF_TYPE') == 'branch',
+                'Unexpected contact synchronization source or ref')
+        require(pr['merge_commit_sha'] in (None, CONTACT_OPEN_MERGE, ci),
+                'Unexpected contact merge snapshot')
         if path == ACCOUNT:
             require(head == source and len(history) == 1, 'Expected contact PR source')
         else:
@@ -841,7 +853,8 @@ def commerce_checkout(root, suite):
                 'M\t.github/workflows/software-product-model-native.yml',
                 'M\ttests/software_product_model_native.php', 'M\ttests/software_overlap_browser.py'},
             'Unexpected contact regression or predecessor')
-    validate_proof_step(root, source, CONTACT_RECEIPTS, CONTACT_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, source, CONTACT_OPEN, CONTACT_SYNC_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, CONTACT_OPEN, CONTACT_RECEIPTS, CONTACT_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, HEALTH_HEAD, AUTH_HEAD, HEALTH_MODULE_SEAL,
                         {'M\t' + COMMERCE_TEST, 'M\t' + HEALTH_MODULE_TEST})
     health = proof.actual_ordinary(root, HEALTH_MODULE_TEST)
