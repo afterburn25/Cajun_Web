@@ -130,29 +130,38 @@ jobs:
               report=json.loads(path.read_text(encoding="utf-8"))
               if report.get("credentials_or_nonce_recorded") is not False:
                   raise RuntimeError("Sandbox report did not verify secret exclusion")
-              intervals={"arb_monthly_interval_months":1,"arb_annual_interval_months":12}
-              annual=("arb_annual_readback_passed","arb_annual_cancel_readback_passed")
-              valid=all(type(report.get(k)) is int and report[k]==v for k,v in intervals.items())
-              valid=valid and all(report.get(k) is True for k in annual)
-              cleanup=report.get("one_time_cleanup")
-              readback=report.get("one_time_cleanup_readback")
-              if cleanup not in ("ok","not_voidable","transport_or_state_error"):
-                  raise RuntimeError("Unknown cleanup outcome")
-              if readback not in ("voided","declined","couldNotVoid","settledSuccessfully","not_attempted"):
-                  raise RuntimeError("Unknown void readback state")
-              safe["one_time_cleanup"]=cleanup
-              safe["one_time_cleanup_readback"]=readback
-              safe["one_time_void_confirmed"]=cleanup=="ok" and readback=="voided"
-              safe["passed"]=report.get("passed") is True and safe["job_result"]=="success" and valid and safe["one_time_void_confirmed"]
-              if valid:
-                  safe.update(intervals)
-                  safe.update({k:True for k in annual})
-              for key in ["tokenization_passed","transaction_approved","transaction_readback_passed","decline_shape_passed","arb_created","arb_readback_passed","arb_cancelled","arb_cancel_readback_passed"]:
-                  value=report.get(key)
-                  if type(value) is not bool:
-                      raise RuntimeError("Invalid sandbox status field")
-                  safe[key]=value
-                  safe["passed"]=safe["passed"] and value
+              if report.get("passed") is False:
+                  phase=report.get("failure_phase")
+                  cleanup=report.get("cleanup_state")
+                  if phase not in ("setup","capture","capture_readback","capture_void","decline","monthly","annual"):
+                      raise RuntimeError("Unknown sandbox failure phase")
+                  if cleanup not in ("not_started","unknown","unconfirmed","voided","canceled"):
+                      raise RuntimeError("Unknown sandbox failure cleanup state")
+                  safe.update(failure_phase=phase,cleanup_state=cleanup)
+              else:
+                  intervals={"arb_monthly_interval_months":1,"arb_annual_interval_months":12}
+                  annual=("arb_annual_readback_passed","arb_annual_cancel_readback_passed")
+                  valid=all(type(report.get(k)) is int and report[k]==v for k,v in intervals.items())
+                  valid=valid and all(report.get(k) is True for k in annual)
+                  cleanup=report.get("one_time_cleanup")
+                  readback=report.get("one_time_cleanup_readback")
+                  if cleanup not in ("ok","not_voidable","transport_or_state_error"):
+                      raise RuntimeError("Unknown cleanup outcome")
+                  if readback not in ("voided","declined","couldNotVoid","settledSuccessfully","not_attempted"):
+                      raise RuntimeError("Unknown void readback state")
+                  safe["one_time_cleanup"]=cleanup
+                  safe["one_time_cleanup_readback"]=readback
+                  safe["one_time_void_confirmed"]=cleanup=="ok" and readback=="voided"
+                  safe["passed"]=report.get("passed") is True and safe["job_result"]=="success" and valid and safe["one_time_void_confirmed"]
+                  if valid:
+                      safe.update(intervals)
+                      safe.update({k:True for k in annual})
+                  for key in ["tokenization_passed","transaction_approved","transaction_readback_passed","decline_shape_passed","arb_created","arb_readback_passed","arb_cancelled","arb_cancel_readback_passed"]:
+                      value=report.get(key)
+                      if type(value) is not bool:
+                          raise RuntimeError("Invalid sandbox status field")
+                      safe[key]=value
+                      safe["passed"]=safe["passed"] and value
           encoded=base64.b64encode(json.dumps(safe,sort_keys=True,separators=(",",":")).encode()).decode()
           with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as output:
               output.write("safe_evidence="+encoded+"\n")

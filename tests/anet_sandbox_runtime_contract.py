@@ -105,7 +105,7 @@ with TemporaryDirectory(prefix="cwp-sandbox-tokenizer-") as directory:
 import software_anet_sandbox_acceptance as software
 
 
-def subscription_fixture(months, *, corrupt=False, uncancelled=False, unavailable=False):
+def subscription_fixture(months, *, corrupt=False, uncancelled=False, unavailable=False, final='canceled'):
     actions = []
     subscription = {}
     success = {"messages": {"resultCode": "Ok"}}
@@ -125,7 +125,7 @@ def subscription_fixture(months, *, corrupt=False, uncancelled=False, unavailabl
         if unavailable and len(actions) == 2:
             raise RuntimeError("Unavailable readback")
         response = json.loads(json.dumps(subscription))
-        response["status"] = "active" if uncancelled or len(actions) == 2 else "canceled"
+        response["status"] = "active" if uncancelled or len(actions) == 2 else final
         if corrupt and len(actions) == 2:
             response["paymentSchedule"]["interval"]["length"] = 1
         return {**success, "subscription": response}
@@ -133,7 +133,7 @@ def subscription_fixture(months, *, corrupt=False, uncancelled=False, unavailabl
     with patch.object(software, "gateway", gateway):
         def exercise():
             software.verify_subscription(months, token, "12345678901234567890", "fake-login", "fake-key")
-        if corrupt or uncancelled or unavailable:
+        if corrupt or uncancelled or unavailable or final != "canceled":
             denied("Invalid sandbox subscription evidence fails closed", exercise)
         else:
             exercise()
@@ -144,6 +144,8 @@ def subscription_fixture(months, *, corrupt=False, uncancelled=False, unavailabl
 
 subscription_fixture(1)
 subscription_fixture(12)
+subscription_fixture(12, final="terminated")
+subscription_fixture(1, final="cancelled")
 subscription_fixture(12, corrupt=True)
 subscription_fixture(12, uncancelled=True)
 subscription_fixture(12, unavailable=True)
@@ -193,6 +195,28 @@ for status, second, expected_voids in [
         voids = [call.args[1]["transactionRequest"]["refTransId"] for call in api.call_args_list
                  if call.args[1].get("transactionRequest", {}).get("transactionType") == "voidTransaction"]
         check("Only distinct approved captures are voided once", voids == expected_voids and api.call_count == len(replies))
+
+
+with TemporaryDirectory() as folder:
+    previous = Path.cwd()
+    try:
+        os.chdir(folder)
+        for phase in ("capture_void", "monthly"):
+            replies = [approved, details, approved, {**ok, "transaction": {
+                "transId": "123", "transactionStatus": "couldNotVoid" if phase == "capture_void" else "voided"}}]
+            if phase != "capture_void":
+                replies.append({"transactionResponse": {"responseCode": "2", "errors": ["fixture"]}})
+                replies.extend([{**ok, "subscriptionId": "1"}, {}, RuntimeError("private response")])
+            with patch.dict(software.os.environ, {"GITHUB_RUN_ID": "5678"}), \
+                    patch.object(software, "required", return_value="fixture"), \
+                    patch.object(software, "load_tokens", return_value=fresh), \
+                    patch.object(software, "gateway", side_effect=replies) as api:
+                check("Failure is terminal", software.execute() == 1 and api.call_count == len(replies))
+                data = json.loads(Path("qa/software-anet-sandbox-acceptance.json").read_text())
+                check("Only cleanup classification survives", data == {"passed": False,
+                      "credentials_or_nonce_recorded": False, "failure_phase": phase, "cleanup_state": "unconfirmed"})
+    finally:
+        os.chdir(previous)
 
 
 for name in ("software_anet_sandbox_acceptance.py", "finance_anet_sandbox_acceptance.py"):

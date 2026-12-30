@@ -25,7 +25,9 @@ def valid_id(value: str) -> bool:
     return value.isascii() and value.isdigit() and not value.startswith("0")
 
 
-def verify_subscription(months: int, opaque: dict, run_id: str, login: str, key: str) -> None:
+def verify_subscription(months: int, opaque: dict, run_id: str, login: str, key: str, progress: dict | None = None) -> None:
+    if progress is None:
+        progress = {}
     if months not in (1, 12):
         raise ValueError("Unsupported software subscription cadence")
     # Keep the cadence suffix even when a run ID must be truncated.
@@ -33,6 +35,7 @@ def verify_subscription(months: int, opaque: dict, run_id: str, login: str, key:
     invoice = f"ARB-{identity}"
     name = f"CajunWebPro SBX {identity}"
     start_date = (date.today() + timedelta(days=2)).isoformat()
+    progress["cleanup_state"] = "unknown"
     created = gateway(
         "ARBCreateSubscriptionRequest",
         {
@@ -85,11 +88,13 @@ def verify_subscription(months: int, opaque: dict, run_id: str, login: str, key:
             raise RuntimeError("Sandbox ARB subscription has an unexpected initial state")
     finally:
         # A mismatched or failed readback must still clean up the known created ID.
+        progress["cleanup_state"] = "unconfirmed"
         cancelled = gateway("ARBCancelSubscriptionRequest", {"subscriptionId": subscription_id}, login, key)
         if not result_ok(cancelled):
             raise RuntimeError("Sandbox ARB cleanup cancellation failed")
-        if readback() not in {"canceled", "cancelled", "terminated"}:
+        if readback() != "canceled":
             raise RuntimeError("Sandbox ARB cancellation was not confirmed by independent readback")
+        progress["cleanup_state"] = "canceled"
 
 
 def void_one_time(trans_id: str, run_id: str, login: str, transaction_key: str) -> tuple[str, str]:
@@ -127,6 +132,10 @@ def void_one_time(trans_id: str, run_id: str, login: str, transaction_key: str) 
 
 
 def main() -> None:
+    run({"failure_phase": "setup", "cleanup_state": "not_started"})
+
+
+def run(progress: dict) -> None:
     login = required("ANET_SANDBOX_API_LOGIN_ID")
     transaction_key = required("ANET_SANDBOX_TRANSACTION_KEY")
     handoff = load_tokens(4)
@@ -142,6 +151,7 @@ def main() -> None:
     opaque = next(tokens)
 
     # 2) Real sandbox transaction using only the one-use nonce on the server side.
+    progress.update(failure_phase="capture", cleanup_state="unknown")
     charge = gateway(
         "createTransactionRequest",
         {
@@ -162,6 +172,7 @@ def main() -> None:
         raise RuntimeError("Sandbox transaction was not approved")
 
     try:
+        progress["failure_phase"] = "capture_readback"
         # 3) Independent readback shape used by production reconciliation.
         details = gateway("getTransactionDetailsRequest", {"transId": trans_id}, login, transaction_key)
         tx = details.get("transaction") or {}
@@ -176,14 +187,19 @@ def main() -> None:
 
     finally:
         # Never leave a known capture waiting for unrelated decline or ARB checks.
+        progress["cleanup_state"] = "unconfirmed"
         void_result, void_readback = void_one_time(trans_id, run_id, login, transaction_key)
 
+        if (void_result, void_readback) == ("ok", "voided"):
+            progress["cleanup_state"] = "voided"
     if (void_result, void_readback) != ("ok", "voided"):
+        progress["failure_phase"] = "capture_void"
         raise RuntimeError("Sandbox void unconfirmed. Stop and reconcile before further transactions.")
 
     # 4) Deterministic sandbox decline using Authorize.net's documented
     # general bank-decline ZIP trigger (46282). Use a fresh one-use nonce.
     decline_opaque = next(tokens)
+    progress.update(failure_phase="decline", cleanup_state="unknown")
     declined = gateway(
         "createTransactionRequest",
         {
@@ -192,6 +208,10 @@ def main() -> None:
                 "transactionType": "authCaptureTransaction",
                 "amount": AMOUNT,
                 "payment": {"opaqueData": decline_opaque},
+                "order": {
+                    "invoiceNumber": ("CWP-DECL-" + run_id)[-20:],
+                    "description": "CajunWebPro sandbox decline acceptance",
+                },
                 "billTo": {
                     "firstName": "Sandbox",
                     "lastName": "Decline",
@@ -200,10 +220,6 @@ def main() -> None:
                     "state": "CA",
                     "zip": "46282",
                     "country": "US",
-                },
-                "order": {
-                    "invoiceNumber": ("CWP-DECL-" + run_id)[-20:],
-                    "description": "CajunWebPro sandbox decline acceptance",
                 },
             },
         },
@@ -217,8 +233,10 @@ def main() -> None:
         unexpected = str(declined_tx.get("transId") or "")
         if (result_ok(declined) and str(declined_tx.get("responseCode")) == "1"
                 and valid_id(unexpected) and unexpected != trans_id):
+            progress["cleanup_state"] = "unconfirmed"
             if void_one_time(unexpected, "D" + run_id, login, transaction_key) != ("ok", "voided"):
                 raise RuntimeError("Unexpected approval void unconfirmed. Stop and reconcile.")
+            progress["cleanup_state"] = "voided"
         raise RuntimeError(
             "Authorize.net documented sandbox decline trigger did not return response code 2"
         )
@@ -227,7 +245,8 @@ def main() -> None:
 
     # Each subscription consumes a different nonce and is closed before the next one.
     for months in (1, 12):
-        verify_subscription(months, next(tokens), run_id, login, transaction_key)
+        progress["failure_phase"] = "monthly" if months == 1 else "annual"
+        verify_subscription(months, next(tokens), run_id, login, transaction_key, progress)
 
     report = {
         "scope": "Authorize.net sandbox only; no live payment processing",
@@ -260,10 +279,20 @@ def main() -> None:
     print("Authorize.net real sandbox tokenization / transaction / ARB acceptance: PASS")
 
 
-if __name__ == "__main__":
+def execute() -> int:
+    progress = {"failure_phase": "setup", "cleanup_state": "not_started"}
     try:
-        main()
-    except Exception as exc:
-        # Never print environment values, card data, or opaque tokens.
-        print(f"Sandbox acceptance failed: {type(exc).__name__}", file=sys.stderr)
-        raise SystemExit(1) from None
+        run(progress)
+    except Exception:
+        out = Path("qa/software-anet-sandbox-acceptance.json")
+        out.parent.mkdir(exist_ok=True)
+        out.write_text(json.dumps({"passed": False, "credentials_or_nonce_recorded": False,
+                                  "failure_phase": progress["failure_phase"],
+                                  "cleanup_state": progress["cleanup_state"]}) + "\n", encoding="utf-8")
+        print("Sandbox acceptance failed. Review the sanitized cleanup status.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(execute())

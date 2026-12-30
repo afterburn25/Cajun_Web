@@ -15,14 +15,14 @@ CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
 UPLOAD = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 DOWNLOAD = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
 REVIEWED_FILES = {
-    ".github/workflows/software-authorize-sandbox.yml": "e59750ea3ee0af83781db268ee46d8bf90cd601327e1b6f8776e8666f07e13a7",
+    ".github/workflows/software-authorize-sandbox.yml": "bb0c659f6372914c41d857f3b43901e06ab258b9bf528a794c613034126a1f25",
     ".github/workflows/license-financing-authorize-sandbox.yml": "16141d459e7b2de6881dbc0f6fb992bfdc4ca567fe36d74e0409db903677fa85",
     ".github/workflows/sandbox-workflow-security.yml": "4ab277ea2d9d50387093d4202c18b299cddab6e54fbe93f95e4842d0ad7d6175",
-    "tests/software_anet_sandbox_acceptance.py": "9e1f0a419bc34961aff11edf41ebfc5f19be64c98889cb391d4f98e1093196dd",
+    "tests/software_anet_sandbox_acceptance.py": "b36064f13a953226dfd17387a05652477be17195d18858efd48ac3e744f28765",
     "tests/finance_anet_sandbox_acceptance.py": "685e9e27e4ee727624dab859b9b44715ec5214e09474e08e53efc58797c867d3",
     "tests/anet_sandbox_runtime.py": "df4ba0e1696ee7a7457c84ed28276a2dbe143bf39e36d56b5372150998215e81",
     "tests/anet_sandbox_tokenize.py": "f7cf297d49527f0d83759f4fecf5c35e68f18ecd07f8bc86493f03233fbff400",
-    "tests/anet_sandbox_runtime_contract.py": "a079342fdf580b078f3abdf2558e565f76d3d30d9c71c9351d4bf84265a25406",
+    "tests/anet_sandbox_runtime_contract.py": "22bd8b6aeee0481ff8fabec289a590599c0748e138aedef2af8ccd6a884231e9",
     "tests/anet_sandbox_handoff.py": "119271c703634e3da7fb4cda7b87e324e547ad46612bb6237da093713dd2de45",
 }
 WORKFLOWS = {
@@ -93,6 +93,24 @@ with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / "qa" / "software-anet-sandbox-acceptance.json"
     path.parent.mkdir()
     output = Path(folder) / "output"
+    for phase in ("capture_void", "monthly", "annual", "private response"):
+        path.write_text(json.dumps(dict(passed=False, credentials_or_nonce_recorded=False, failure_phase=phase,
+                                        cleanup_state="unconfirmed", raw="exclude")), encoding="utf-8")
+        output.write_bytes(b"")
+        run = subprocess.run([sys.executable, "-B", "-c", source], cwd=folder,
+                             env={**os.environ, "GITHUB_OUTPUT": str(output), "CWP_GATEWAY_RESULT": "failure"},
+                             capture_output=True, timeout=15)
+        if phase == "private response":
+            if not run.returncode or output.read_bytes():
+                raise AssertionError("Unexpected diagnostic failure details exported")
+            continue
+        run.check_returncode()
+        data = json.loads(base64.b64decode(output.read_text().strip().split("=", 1)[1], validate=True))
+        if data != dict(test="software", job_result="failure", passed=False, failure_phase=phase, cleanup_state="unconfirmed"):
+            raise AssertionError("Unsafe or incomplete cleanup report")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        if not subprocess.run([sys.executable, "-B", "-c", gate], cwd=folder, capture_output=True, timeout=15).returncode:
+            raise AssertionError("Failure report passed the workflow")
     for cleanup, readback, status, expected in [
         ("ok", "voided", "valid", True), ("ok", "couldNotVoid", "valid", False),
         ("ok", "settledSuccessfully", "valid", False), ("not_voidable", "not_attempted", "valid", False),
