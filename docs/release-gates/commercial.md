@@ -1,11 +1,15 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2026-12-30T01:57:16 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2026-12-30T02:24:26 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the 1.28.0-beta.2 candidate. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
 
 ## Resulting main reconciliation
 
 [Current inventory](reconcile-7e4bfb64.csv) on 7e4bfb64 covers 142 open PRs and 831 branch tips. Of the PRs, 26 are ancestors, 115 conflict and #400 adds a historical upgrade diagnostic. Of the branch tips, 368 are ancestors, 365 conflict, 30 produce the existing tree and 68 produce a distinct tree. These results measure integration topology only.
 In a detached main worktree the annual sandbox readback from 0dad3a9a passed the offline isolation contract and 54 runtime checks. The issuer probes from bcfc000a passed Python compilation and PHP lint. Neither branch has been integrated. Signed installer acceptance and merchant transactions remain open.
+
+## Gate 1 follow-up
+
+[#469](https://github.com/afterburn25/Cajun_Web/pull/469) at b5b6726b is under hosted review. The [installed product-model matrix](https://github.com/afterburn25/Cajun_Web/actions/runs/52660999297) passed [all four environments](contact-52660999297.json). Each had 158 checks and a real billing-contact session submitting a merchant-bound primary form with its own valid token. The exact refusal and unchanged histories were verified. Merchant settings are synthetic. [Upgrade checks](https://github.com/afterburn25/Cajun_Web/actions/runs/52660999405) passed. The prior opening event was rejected at b9257324. The successor binds the exact synchronization from that reviewed head. Both independent reviewers cleared the source. No beta.2 draft files changed.
 
 ## Integrated work
 
