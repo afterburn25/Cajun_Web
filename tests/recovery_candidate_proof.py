@@ -606,7 +606,23 @@ CONTACT_SYNC_SEAL = 'tests/merchant_contact_sync_seal.json'
 CONTACT_SEAL = 'tests/merchant_contact_seal.json'
 
 
+CONTACT_HEAD = 'b5b6726b70a0906d778ba03907d98aaabd4b4123'
+CONTACT_MERGE = 'b1e5f8644bc8d76d32f5d2ed0b87429c3470e321'
+SANDBOX_BASE = 'e838a51ed38b60d6bcbb608b5b82c7f2c78ed4c1'
+SANDBOX_BRANCH = 'qualification/sandbox-readback-e838a51e'
+SANDBOX_PATCH = '19c300db48c86b488aff8a54147c8a2eb581c263'
+SANDBOX_SEAL = 'tests/sandbox_readback_seal.json'
+
+
 def contact_identity(head, history, suite, env, event):
+    return reviewed_identity(head, history, suite, env, event, CONTACT_BASE, CONTACT_BRANCH, 469)
+
+
+def sandbox_identity(head, history, suite, env, event):
+    return reviewed_identity(head, history, suite, env, event, SANDBOX_BASE, SANDBOX_BRANCH, 470)
+
+
+def reviewed_identity(head, history, suite, env, event, base, branch, expected_number):
     path = commerce_lane(suite, env)
     ref, ci, trigger = env['GITHUB_REF'], env['GITHUB_SHA'], env['GITHUB_EVENT_NAME']
     require(env.get('GITHUB_REPOSITORY_ID') == '1416048207'
@@ -617,42 +633,48 @@ def contact_identity(head, history, suite, env, event):
         pr = event['pull_request']
         number = event['number']
         source = pr['head']['sha']
-        require(path != DIAGNOSTIC and type(number) is int and number == 469
+        require(path != DIAGNOSTIC and type(number) is int and number == expected_number
                 and number == pr['number'] and ref == f'refs/pull/{number}/merge'
                 and pr['state'] == 'open' and pr['merged'] is False
-                and env.get('GITHUB_HEAD_REF') == pr['head']['ref'] == CONTACT_BRANCH
+                and env.get('GITHUB_HEAD_REF') == pr['head']['ref'] == branch
                 and env.get('GITHUB_BASE_REF') == pr['base']['ref'] == 'main'
-                and pr['base']['sha'] == CONTACT_BASE
+                and pr['base']['sha'] == base
                 and all(pr[side]['repo']['full_name'] == REPOSITORY
                         and pr[side]['repo']['id'] == 1416048207 for side in ('base', 'head'))
-                and ci not in (CONTACT_BASE, source, CONTACT_OPEN, CONTACT_OPEN_MERGE),
+                and ci not in (base, source, CONTACT_OPEN, CONTACT_OPEN_MERGE),
                 'Unexpected contact PR payload')
         # The webhook snapshot may precede GitHub's merge computation.
         # Authenticate the transition, never use that snapshot for checkout.
-        require(event['action'] == 'synchronize' and event['before'] == CONTACT_OPEN
-                and event['after'] == source and source != CONTACT_OPEN
-                and env.get('GITHUB_REF_NAME') == '469/merge'
-                and env.get('GITHUB_REF_TYPE') == 'branch',
-                'Unexpected contact synchronization source or ref')
-        require(pr['merge_commit_sha'] in (None, CONTACT_OPEN_MERGE, ci),
-                'Unexpected contact merge snapshot')
+        if base == SANDBOX_BASE:
+            require(event['action'] == 'opened' and env.get('GITHUB_REF_NAME') == '470/merge'
+                    and env.get('GITHUB_REF_TYPE') == 'branch'
+                    and ci not in (CONTACT_HEAD, CONTACT_MERGE)
+                    and pr['merge_commit_sha'] in (None, ci), 'Unexpected sandbox opening event')
+        else:
+            require(event['action'] == 'synchronize' and event['before'] == CONTACT_OPEN
+                    and event['after'] == source and source != CONTACT_OPEN
+                    and env.get('GITHUB_REF_NAME') == '469/merge'
+                    and env.get('GITHUB_REF_TYPE') == 'branch',
+                    'Unexpected contact synchronization source or ref')
+            require(pr['merge_commit_sha'] in (None, CONTACT_OPEN_MERGE, ci),
+                    'Unexpected contact merge snapshot')
         if path == ACCOUNT:
             require(head == source and len(history) == 1, 'Expected contact PR source')
         else:
-            require(head == ci and history == [CONTACT_BASE, source], 'Expected contact PR merge')
+            require(head == ci and history == [base, source], 'Expected contact PR merge')
         expected = source
     else:
         require(trigger in ('push', 'workflow_dispatch') and head == ci
                 and not env.get('GITHUB_HEAD_REF') and not env.get('GITHUB_BASE_REF')
                 and event['ref'] == ref, 'Unexpected contact event')
         if ref == 'refs/heads/main':
-            require(len(history) == 2 and history[0] == CONTACT_BASE, 'Unexpected contact merge')
+            require(len(history) == 2 and history[0] == base, 'Unexpected contact merge')
             source = history[1]
             if trigger == 'push':
-                require(event['before'] == CONTACT_BASE and event['after'] == head
+                require(event['before'] == base and event['after'] == head
                         and event['forced'] is False, 'Unexpected contact push')
         else:
-            require(trigger == 'workflow_dispatch' and ref == 'refs/heads/' + CONTACT_BRANCH
+            require(trigger == 'workflow_dispatch' and ref == 'refs/heads/' + branch
                     and len(history) == 1 and path in (APPLICATION, ACCOUNT, DIAGNOSTIC),
                     'Unexpected contact dispatch')
             source = head
@@ -792,7 +814,7 @@ def commerce_checkout(root, suite):
     require(sha(root, COMMERCE_SOURCE + '^{tree}') == COMMERCE_TREE
             and sha(root, COMMERCE_BASE + '^{tree}') == COMMERCE_BASE_TREE,
             'Combined commerce source tree changed')
-    source = contact_identity(head, parents(root, head), suite, os.environ,
+    source = sandbox_identity(head, parents(root, head), suite, os.environ,
                                strict_json(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes()))
     if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and head == source:
         # Account checks out the sealed source. Validate the runner's merge
@@ -801,7 +823,7 @@ def commerce_checkout(root, suite):
         kind = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch-check'],
                                        input=(ci + '\n').encode(), cwd=root).decode().strip()
         if kind != ci + ' missing':
-            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [CONTACT_BASE, source]
+            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [SANDBOX_BASE, source]
                     and sha(root, ci + '^{tree}') == sha(root, source + '^{tree}'),
                     'Unexpected Account merge parents or tree')
     require(sha(root, source + '^{tree}') == sha(root, head + '^{tree}')
@@ -853,7 +875,19 @@ def commerce_checkout(root, suite):
                 'M\t.github/workflows/software-product-model-native.yml',
                 'M\ttests/software_product_model_native.php', 'M\ttests/software_overlap_browser.py'},
             'Unexpected contact regression or predecessor')
-    validate_proof_step(root, source, CONTACT_OPEN, CONTACT_SYNC_SEAL, {'M\t' + COMMERCE_TEST})
+    require(parents(root, SANDBOX_BASE) == [CONTACT_BASE, CONTACT_HEAD]
+            and sha(root, SANDBOX_BASE + '^{tree}') == sha(root, CONTACT_HEAD + '^{tree}')
+            == '7b85ca37a3d1500142081438e7a5e6e324c678e5'
+            and parents(root, '5151b922d820f2e4ede163c465c01a92c880c8d4') == [SANDBOX_BASE]
+            and parents(root, SANDBOX_PATCH) == ['e6f77d8d2d14d9a7c31671ab2ac3401dc0d6ab9f']
+            and parents(root, 'e6f77d8d2d14d9a7c31671ab2ac3401dc0d6ab9f') == ['5151b922d820f2e4ede163c465c01a92c880c8d4']
+            and sha(root, SANDBOX_PATCH + '^{tree}') == '9529d8a54dc7ac1f20f875880e7689a5e2f5559e'
+            and changes(root, SANDBOX_BASE, SANDBOX_PATCH) == {
+                'M\t.github/workflows/software-authorize-sandbox.yml',
+                'M\ttests/software_anet_sandbox_acceptance.py', 'M\ttests/anet_sandbox_runtime_contract.py',
+                'M\ttests/sandbox_workflow_contract.py'}, 'Unexpected sandbox diagnostic source')
+    validate_proof_step(root, source, SANDBOX_PATCH, SANDBOX_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, CONTACT_HEAD, CONTACT_OPEN, CONTACT_SYNC_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, CONTACT_OPEN, CONTACT_RECEIPTS, CONTACT_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, HEALTH_HEAD, AUTH_HEAD, HEALTH_MODULE_SEAL,
                         {'M\t' + COMMERCE_TEST, 'M\t' + HEALTH_MODULE_TEST})
