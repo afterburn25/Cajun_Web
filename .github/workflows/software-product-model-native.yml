@@ -18,6 +18,7 @@ on:
       - 'site/database/migrations/software_product_model_migrate.php'
       - 'site/database/schema/software_commerce_schema.php'
       - 'site/database/schema/software_product_model_schema.php'
+      - 'tests/software_overlap_browser.py'
       - 'tests/software_product_model_native.php'
       - 'tests/software_shared_package_contract.php'
       - '.github/workflows/software-product-model-native.yml'
@@ -39,6 +40,7 @@ on:
       - 'site/database/migrations/software_product_model_migrate.php'
       - 'site/database/schema/software_commerce_schema.php'
       - 'site/database/schema/software_product_model_schema.php'
+      - 'tests/software_overlap_browser.py'
       - 'tests/software_product_model_native.php'
       - 'tests/software_shared_package_contract.php'
       - '.github/workflows/software-product-model-native.yml'
@@ -89,6 +91,14 @@ jobs:
           coverage: none
       - name: Bind assigned disposable database port
         run: echo "CWP_TEST_PORT=${{ job.services.database.ports[3306] }}" >> "$GITHUB_ENV"
+      - name: Prepare installed browser acceptance
+        run: |
+          python3 tools/build.py --commit "$(git rev-parse HEAD)"
+          python3 -m venv "$RUNNER_TEMP/overlap"
+          "$RUNNER_TEMP/overlap/bin/pip" install --disable-pip-version-check playwright==1.64.1
+          "$RUNNER_TEMP/overlap/bin/python" -m playwright install --with-deps chromium
+          echo "$RUNNER_TEMP/overlap/bin" >> "$GITHUB_PATH"
+          echo "CWP_TEST_OVERLAP_BROWSER=1" >> "$GITHUB_ENV"
       - name: Write isolated test-only configuration
         run: |
           mkdir -p test-runtime/product-model-private qa/software-product-model
@@ -98,7 +108,7 @@ jobs:
         run: |
           git rev-parse HEAD > qa/software-product-model/commit.txt
           git rev-parse 'HEAD^{tree}' > qa/software-product-model/tree.txt
-          sha256sum site/app/licenses/software_product_model.php site/app/licenses/software_asset_access.php site/app/licenses/software_assets.php site/app/licenses/service.php site/app/licenses/software_grants.php site/app/licenses/software_onboarding.php site/app/licenses/software_fulfill.php site/app/billing/ledger.php site/app/billing/software_orders.php site/app/billing/software_subscriptions.php site/database/migrations/software_commerce_migrate.php site/database/migrations/software_product_model_migrate.php site/database/schema/software_commerce_schema.php site/database/schema/software_product_model_schema.php tests/software_product_model_native.php tests/software_shared_package_contract.php .github/workflows/software-product-model-native.yml > qa/software-product-model/source.sha256
+          sha256sum site/app/licenses/software_product_model.php site/app/licenses/software_asset_access.php site/app/licenses/software_assets.php site/app/licenses/service.php site/app/licenses/software_grants.php site/app/licenses/software_onboarding.php site/app/licenses/software_fulfill.php site/app/billing/ledger.php site/app/billing/software_orders.php site/app/billing/software_subscriptions.php site/database/migrations/software_commerce_migrate.php site/database/migrations/software_product_model_migrate.php site/database/schema/software_commerce_schema.php site/database/schema/software_product_model_schema.php tests/software_overlap_browser.py tests/software_product_model_native.php tests/software_shared_package_contract.php .github/workflows/software-product-model-native.yml > qa/software-product-model/source.sha256
           php tests/software_shared_package_contract.php | tee qa/software-product-model/shared-package.log
           php -l tests/software_product_model_native.php | tee qa/software-product-model/lint.log
           php tests/software_product_model_native.php 2>&1 | tee qa/software-product-model/native.log
