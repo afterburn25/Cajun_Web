@@ -1,0 +1,82 @@
+{
+  "run": 52704873283,
+  "source": "e838a51ed38b60d6bcbb608b5b82c7f2c78ed4c1",
+  "results": [
+    {
+      "artifact": 18222660253,
+      "digest": "sha256:f0d27f17ff09804927cb9a93d4b8e2d67a758ccf192b67cb539da5d056e5f2f0",
+      "matrix": "software-product-model-8.2-mariadb-52704873283",
+      "checks": 158,
+      "receipt": {
+        "upload": "22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0",
+        "blocked_forms": 0,
+        "held_forms": 0,
+        "separate_site_forms": 1,
+        "site_quote": "declined",
+        "billing_contact_cancellation": "denied",
+        "history_orders": 101,
+        "renewals": 38,
+        "duplicate_order": "refused",
+        "external_network": "blocked",
+        "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+      }
+    },
+    {
+      "artifact": 18222575318,
+      "digest": "sha256:a95e43ddd4e2bce2eaf60022c8ac07b0c41f8307c4d793d72a708ebed88f69a9",
+      "matrix": "software-product-model-8.2-mysql-52704873283",
+      "checks": 158,
+      "receipt": {
+        "upload": "22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0",
+        "blocked_forms": 0,
+        "held_forms": 0,
+        "separate_site_forms": 1,
+        "site_quote": "declined",
+        "billing_contact_cancellation": "denied",
+        "history_orders": 101,
+        "renewals": 38,
+        "duplicate_order": "refused",
+        "external_network": "blocked",
+        "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+      }
+    },
+    {
+      "artifact": 18222386042,
+      "digest": "sha256:c12f7b87cb880d65728d8c6e9133297c4e67f953b77f82f3a335c2e1bdae3a6c",
+      "matrix": "software-product-model-8.4-mysql-52704873283",
+      "checks": 158,
+      "receipt": {
+        "upload": "22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0",
+        "blocked_forms": 0,
+        "held_forms": 0,
+        "separate_site_forms": 1,
+        "site_quote": "declined",
+        "billing_contact_cancellation": "denied",
+        "history_orders": 101,
+        "renewals": 38,
+        "duplicate_order": "refused",
+        "external_network": "blocked",
+        "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+      }
+    },
+    {
+      "artifact": 18222016316,
+      "digest": "sha256:6bb9b77a5906425b2450bc0b78468559b0f1dbc3f62bf19f803c09e5139f6589",
+      "matrix": "software-product-model-8.4-mariadb-52704873283",
+      "checks": 158,
+      "receipt": {
+        "upload": "22a7dae42c92704671ab40afc8b300a82ff8608fb8d762b7233e5250d19668e0",
+        "blocked_forms": 0,
+        "held_forms": 0,
+        "separate_site_forms": 1,
+        "site_quote": "declined",
+        "billing_contact_cancellation": "denied",
+        "history_orders": 101,
+        "renewals": 38,
+        "duplicate_order": "refused",
+        "external_network": "blocked",
+        "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+      }
+    }
+  ]
+}
