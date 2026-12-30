@@ -100,6 +100,12 @@ class CombinedApplication(unittest.TestCase):
                                         GITHUB_WORKFLOW_SHA=r.AUTH_PR_MERGE), event)
 
     def test_exact_identity(self):
+        self.check_identity(r.commerce_identity, r.MERGED, r.SUCCESSOR)
+
+    def test_contact_identity(self):
+        self.check_identity(r.contact_identity, r.CONTACT_BASE, r.CONTACT_BRANCH)
+
+    def check_identity(self, verify, base, branch):
         candidate, merge = '1' * 40, '2' * 40
         paths = [(r.APPLICATION, 'composition', r.COMPOSITION), (r.APPLICATION, 'build', r.HELPERS),
                  (r.CONSOLIDATION, 'portable', r.HELPERS), (r.CONSOLIDATION, 'checkout-current', r.BILLING),
@@ -111,44 +117,59 @@ class CombinedApplication(unittest.TestCase):
                 direct = trigger == 'workflow_dispatch'
                 if (pr and path == r.DIAGNOSTIC) or (direct and path == r.CONSOLIDATION):
                     continue
-                ref = 'refs/pull/500/merge' if pr else 'refs/heads/' + (r.SUCCESSOR if direct else 'main')
+                ref = 'refs/pull/500/merge' if pr else 'refs/heads/' + (branch if direct else 'main')
                 ci = candidate if direct else merge
                 head = candidate if pr and path == r.ACCOUNT else ci
-                parents = ['3' * 40] if head == candidate else [r.MERGED, candidate]
-                payload = dict(before=r.MERGED, after=ci, forced=False, ref=ref)
+                parents = ['3' * 40] if head == candidate else [base, candidate]
+                payload = dict(before=base, after=ci, forced=False, ref=ref)
                 if pr:
                     repo = dict(full_name=r.REPOSITORY)
                     payload = dict(number=500, pull_request=dict(number=500, merge_commit_sha=ci,
-                        base=dict(ref='main', sha=r.MERGED, repo=repo),
-                        head=dict(ref=r.SUCCESSOR, sha=candidate, repo=repo)))
+                        base=dict(ref='main', sha=base, repo=repo),
+                        head=dict(ref=branch, sha=candidate, repo=repo)))
                 env = dict(GITHUB_JOB=job, GITHUB_REPOSITORY=r.REPOSITORY,
                            GITHUB_EVENT_NAME=trigger, GITHUB_REF=ref,
                            GITHUB_WORKFLOW_REF=f'{r.REPOSITORY}/{path}@{ref}',
-                           GITHUB_BASE_REF='main' if pr else '', GITHUB_HEAD_REF=r.SUCCESSOR if pr else '',
+                           GITHUB_BASE_REF='main' if pr else '', GITHUB_HEAD_REF=branch if pr else '',
                            GITHUB_SHA=ci, GITHUB_WORKFLOW_SHA=ci,
                            CWP_SOURCE_SHA='' if path == r.CONSOLIDATION else candidate if pr else ci)
+                if verify is r.contact_identity:
+                    env.update(GITHUB_ACTIONS='true', GITHUB_REPOSITORY_ID='1416048207')
+                    payload['repository'] = dict(full_name=r.REPOSITORY, id=1416048207)
+                    if pr:
+                        repo.update(id=1416048207)
+                        payload.update(action='opened')
+                        payload['pull_request'].update(state='open', merged=False)
                 with self.subTest(job=job, path=path, suite=suite, trigger=trigger):
-                    self.assertEqual(r.commerce_identity(head, parents, suite, env, payload), candidate)
+                    self.assertEqual(verify(head, parents, suite, env, payload), candidate)
                     for key in env:
                         with self.assertRaises(AssertionError):
-                            r.commerce_identity(head, parents, suite, {**env, key: 'other'}, payload)
+                            verify(head, parents, suite, {**env, key: 'other'}, payload)
                     with self.assertRaises(AssertionError):
-                        r.commerce_identity(head, [candidate, r.MERGED], suite, env, payload)
+                        verify(head, [candidate, base], suite, env, payload)
                     with self.assertRaises(AssertionError):
-                        r.commerce_identity(head, parents, 'unknown', env, payload)
+                        verify(head, parents, 'unknown', env, payload)
                     if pr:
+                        if verify is r.contact_identity:
+                            for change in (dict(merged=True), dict(state='closed'),
+                                           dict(merge_commit_sha=None), dict(merge_commit_sha=candidate)):
+                                with self.assertRaises(AssertionError):
+                                    verify(head, parents, suite, env, dict(payload, pull_request={
+                                        **payload['pull_request'], **change}))
+                            with self.assertRaises(AssertionError):
+                                verify(head, parents, suite, env, dict(payload, action='synchronize'))
                         for side in ('base', 'head'):
                             for key in ('ref', 'sha', 'repo'):
                                 bad = json.loads(json.dumps(payload))
                                 bad['pull_request'][side][key] = dict(full_name='other') if key == 'repo' else 'other'
                                 with self.assertRaises(AssertionError):
-                                    r.commerce_identity(head, parents, suite, env, bad)
+                                    verify(head, parents, suite, env, bad)
                         with self.assertRaises(AssertionError):
-                            r.commerce_identity(head, parents, suite, env, dict(payload, number=467))
+                            verify(head, parents, suite, env, dict(payload, number=467))
                     elif not direct:
                         for key in payload:
                             with self.assertRaises(AssertionError):
-                                r.commerce_identity(head, parents, suite, env, {**payload, key: 'other'})
+                                verify(head, parents, suite, env, {**payload, key: dict(full_name='other') if key == 'repository' else 'other'})
 
 
 if __name__ == '__main__':
