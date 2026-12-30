@@ -81,7 +81,7 @@ def verify_subscription(months: int, opaque: dict, run_id: str, login: str, key:
             or str(sub.get("order", {}).get("invoiceNumber") or "") != invoice
         ):
             raise RuntimeError("Sandbox ARB readback does not match the created subscription contract")
-        return str(sub.get("status") or "").lower()
+        return str(sub.get("status") or "")
 
     try:
         if readback() != "active":
