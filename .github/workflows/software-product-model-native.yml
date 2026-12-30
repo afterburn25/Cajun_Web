@@ -18,6 +18,10 @@ on:
       - 'site/database/migrations/software_product_model_migrate.php'
       - 'site/database/schema/software_commerce_schema.php'
       - 'site/database/schema/software_product_model_schema.php'
+      - 'site/app/billing/software_subscription_cancel.php'
+      - 'site/app/billing/software_client.php'
+      - 'site/portal/controllers/actions.php'
+      - 'site/portal/views/software.php'
       - 'tests/software_overlap_browser.py'
       - 'tests/software_product_model_native.php'
       - 'tests/software_shared_package_contract.php'
@@ -40,6 +44,10 @@ on:
       - 'site/database/migrations/software_product_model_migrate.php'
       - 'site/database/schema/software_commerce_schema.php'
       - 'site/database/schema/software_product_model_schema.php'
+      - 'site/app/billing/software_subscription_cancel.php'
+      - 'site/app/billing/software_client.php'
+      - 'site/portal/controllers/actions.php'
+      - 'site/portal/views/software.php'
       - 'tests/software_overlap_browser.py'
       - 'tests/software_product_model_native.php'
       - 'tests/software_shared_package_contract.php'
@@ -112,6 +120,7 @@ jobs:
           php tests/software_shared_package_contract.php | tee qa/software-product-model/shared-package.log
           php -l tests/software_product_model_native.php | tee qa/software-product-model/lint.log
           php tests/software_product_model_native.php 2>&1 | tee qa/software-product-model/native.log
+          cp qa/overlap-browser.json qa/conversion-browser.json qa/software-product-model/
       - name: Preserve exact native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

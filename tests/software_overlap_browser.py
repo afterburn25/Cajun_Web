@@ -132,6 +132,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             copied['csrf'] = csrf
             response = billing.request.post(url, form=copied, max_redirects=0)
             assert 'Sign in as the selected primary client outside support access.' in response.text(), response.status
+            assert response.status == 200
             billing.close()
             assert '85710123' not in page.content()
             for months in (1,12):
@@ -318,7 +319,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
-            separate_site_forms=1, site_quote='declined', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()
