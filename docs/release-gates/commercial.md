@@ -1,6 +1,14 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2026-12-31T13:21:59 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2026-12-31T15:50:29 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+
+## Standalone subscription overlap candidate
+
+On main a395decd a second standalone checkout and payment admission could proceed while the first subscription was unresolved. [Implementation e188f68b](https://github.com/afterburn25/Cajun_Web/commit/e188f68b512e6a9594d8ac4c73f73941b5c1e306) checks both boundaries and binds registered sites to standalone plan changes. [Linux commerce](https://github.com/afterburn25/Cajun_Web/actions/runs/52992970492) passed 718 commerce and 484 installed plan-switch checks. [Installed browser](https://github.com/afterburn25/Cajun_Web/actions/runs/52992974301) stopped on a fragment navigation after the first refusal. [c260f1b9](https://github.com/afterburn25/Cajun_Web/commit/c260f1b902cec39570d9924b5e5d2d623579cf1f) requires a fresh GET between submissions. [Corrected matrix](https://github.com/afterburn25/Cajun_Web/actions/runs/52993689231). Review, integration, main verification and release remain separate. No merchant acceptance or automatic entitlement cutover is claimed.
+
+## Reconciliation on a395decd
+
+[GitHub heads and PRs](reconciliation-a395decd.csv) compared with main using ancestry and Git merge trees. Of 835 branches, 371 were ancestors, 366 conflicted and 98 combined cleanly, including 30 with no tree change. Of 142 open PRs, 26 were ancestors, 115 conflicted and [#400](https://github.com/afterburn25/Cajun_Web/pull/400) alone combined cleanly. Its historical upgrade input still requires independent qualification. A clean tree alone confers no approval. Only the overlap candidate and two unrelated pipeline and notification branches combined cleanly with site or foundation changes.
 
 ## Current verified main
 
