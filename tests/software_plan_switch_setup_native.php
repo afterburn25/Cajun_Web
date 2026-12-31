@@ -108,13 +108,15 @@ try{
             [$id,'Synthetic decision client '.$id,'ps-decision-'.$id.'@example.invalid','disabled',str_repeat((string)($id+2),32),gmdate('Y-m-d H:i:s')]);
     }
     $products=[];
-    foreach([['SOFTWARE-PS-SOURCE','once',1000],['SOFTWARE-PS-TARGET','month',2000]] as [$sku,$term,$price]){
+    foreach([['SOFTWARE-PS-SOURCE','once',1000],['SOFTWARE-PS-TARGET','month',2000],['SOFTWARE-PS-WITHDRAW','month',2000]] as [$sku,$term,$price]){
         query('INSERT INTO '.table('catalog_products').' (sku,title,family,status,term,currency,amount_cents,setup_cents,cost_cents,provider_ref,summary,features,terms,sort_order,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$sku,$sku,'software','published',$term,'USD',$price,0,null,'','Synthetic offer','','Synthetic terms',0,1,gmdate('Y-m-d H:i:s'),gmdate('Y-m-d H:i:s')]);
         $products[]=(int)db()->lastInsertId();
     }
-    query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
-        [$products[1],'','[]',0,2,1,1,gmdate('Y-m-d H:i:s')]);
+    foreach([$products[1],$products[2]] as $targetId){
+        query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+            [$targetId,'','[]',0,2,1,1,gmdate('Y-m-d H:i:s')]);
+    }
     $key=license_create(1,'SOFTWARE-PS-SOURCE',1);
     $license=(int)one('SELECT id FROM '.table('website_licenses').' WHERE license_key=?',[$key])['id'];
     query('INSERT INTO '.table('software_entitlements').' (license_id,license_type,licensee,expires_at,updates_until,max_installations,policy_revision,issued_by,purpose,invoice_id,unit_number,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -374,7 +376,7 @@ try{
         &&$cancelled->consent()['quote_hash']===$owned->quoteHash()
         &&$cancelled->history()[2]['actor']==='owner:1');
     pss_refuse('Declined quote cannot be withdrawn again',fn()=>software_plan_switch_owner_cancel($q2->id,1,2,$q2->quoteHash()),'The unpaid plan switch is unavailable or has changed.');
-    $pending=$make('owner-withdraw-0002');
+    $pending=software_plan_switch_owner_quote('owner-withdraw-0002',1,$license,$products[2],1,1,$policy);
     $login(1);software_plan_switch_client_decide($pending->id,1,$pending->quoteHash(),'accept');
     $pending=$store->load($pending->id,1);
     $pending->beginPayment('gateway:synthetic',gmdate('Y-m-d\TH:i:s\Z'));
@@ -396,6 +398,9 @@ try{
     query('INSERT INTO '.table('software_product_policies').' (product_id,module_key,dependencies,update_months,max_installations,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?)',
         [$annual,'','[]',0,2,1,1,$now]);
     $login(1);
+    pss_refuse('Unresolved legacy change blocks a new schedule for its target',
+        fn()=>software_order_place(['id'=>1],$products[2],1,1,'plan-switch.example.com',hash('sha256','blocked recurring order'),true,1),
+        'Review the pending plan change with billing before enrolling for this site.');
     $invoice=software_order_place(['id'=>1],$products[1],1,1,'plan-switch.example.com',hash('sha256','synthetic recurring plan switch order'),true,1);
     $paid=ledger_invoice($invoice);
     staff_transaction(function()use($invoice,$paid,$now):void{
@@ -409,8 +414,11 @@ try{
     $expiry=one('SELECT expires_at FROM '.table('software_entitlements').' WHERE license_id=?',[$recurringLicense])['expires_at'];
     $recurringPolicy=$policy;
     $recurringPolicy['overlap_until']=str_replace(' ','T',$expiry).'Z';
-    $recurring=static fn(string $id,?array $override=null):PlanSwitch=>
-        software_plan_switch_owner_quote($id,1,$recurringLicense,$annual,1,1,$override??$recurringPolicy);
+    $recurring=static function(string $id,?array $override=null)use($recurringLicense,$annual,$recurringPolicy):PlanSwitch{
+        $args=[$id,1,$recurringLicense,$annual,1,1];
+        $review=software_plan_switch_owner_process(...[...$args,$override??$recurringPolicy,true,true,null])['snapshot'];
+        return software_plan_switch_owner_process(...[...$args,$review['policy'],true,false,$review])['quote'];
+    };
     $error='Recurring predecessor requires an active, single-license subscription with verified paid history.';
     pss_session(1);
     pss_refuse('Recurring quote cannot infer payment from temporary expiry',fn()=>$recurring('recurring-0001'),$error);
@@ -470,7 +478,10 @@ try{
     $sharedPolicy=$recurringPolicy;
     $sharedPolicy['policy_hash']=software_plan_switch_portal_digest('annual-visible-001',catalog_quote($annual,1,1),
         software_product_policy_current_snapshot(software_product_policy($annual)));
-    $visibleAnnual=software_plan_switch_owner_quote('annual-visible-001',1,$recurringLicense,$annual,1,1,$sharedPolicy,true);
+    pss_refuse('Recurring quote requires explicit site review',
+        fn()=>software_plan_switch_owner_quote('annual-visible-001',1,$recurringLicense,$annual,1,1,$sharedPolicy,true),
+        'Review the current catalog terms and licensing policy before sharing the quote.');
+    $visibleAnnual=$recurring('annual-visible-001');
     $monthly=$recurring('recurring-0001');
     $quotedHistory=$monthly->source['history_sha256'];
     pss_ok('Recurring quote retains only the history digest',preg_match('/^[a-f0-9]{64}$/D',$quotedHistory)===1
@@ -543,7 +554,10 @@ try{
     pss_ok('Owner review binds exact consent/source/target/period price without exposing gateway IDs',
         $reviewed['quote_hash']===$monthly->quoteHash()&&$reviewed['revision']===2&&$reviewed['owner_id']===1
         &&$reviewed['target_cadence']==='year'&&$reviewed['target_period_amount_cents']===20000
-        &&$reviewed['commercial_policy_hash']===$recurringPolicy['policy_hash']
+        &&$reviewed['commercial_policy_hash']===$monthly->policy['policy_hash']
+        &&$reviewed['commercial_policy_hash']===software_plan_switch_portal_digest($monthly->id,catalog_quote($annual,1,1),
+            software_product_policy_current_snapshot(software_product_policy($annual)),
+            ['standalone_product_id'=>$annual,'sites'=>['plan-switch.example.com']])
         &&preg_match('/^[a-f0-9]{64}$/D',$reviewed['source_binding_sha256'])===1
         &&preg_match('/^[a-f0-9]{64}$/D',$reviewed['review_hash'])===1
         &&!str_contains(json_encode($reviewed,JSON_THROW_ON_ERROR),'910000101')
@@ -568,14 +582,14 @@ try{
     query('UPDATE '.table('invoice_payments').' SET external_hash=? WHERE invoice_id=?',[hash('sha256','authorize-net|910000001'),$invoice]);
     query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
     pss_refuse('Changed target price blocks payment review',fn()=>$review($reviewed['review_hash']),
-        'The target offer changed; request a new quote.');
+        'The accepted terms are no longer current. Request a new quote.');
     query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
     query('UPDATE '.table('software_product_policies').' SET revision=2 WHERE product_id=?',[$annual]);
     pss_refuse('Changed target policy revision blocks payment review',fn()=>$review($reviewed['review_hash']),
-        'The target offer changed; request a new quote.');
+        'The accepted terms are no longer current. Request a new quote.');
     query('UPDATE '.table('software_product_policies').' SET revision=1,max_installations=3 WHERE product_id=?',[$annual]);
     pss_refuse('Changed actual policy invalidates reviewed digest even at same revision',fn()=>$review($reviewed['review_hash']),
-        'Plan switch payment review changed; review the current records again.');
+        'The accepted terms are no longer current. Request a new quote.');
     query('UPDATE '.table('software_product_policies').' SET max_installations=2 WHERE product_id=?',[$annual]);
     pss_ok('Restored exact source and target reproduce the original review',$review($reviewed['review_hash'])===$reviewed);
     $afterReview=[];foreach(array_keys($recurringBefore) as $name)$afterReview[$name]=all('SELECT * FROM '.table($name));
@@ -622,6 +636,20 @@ try{
     software_plan_switch_client_decide($second->id,1,$second->quoteHash(),'accept');
     pss_session(1);
     $firstReview=software_plan_switch_owner_payment_review($first->id,1,2,$first->quoteHash(),1);
+    // Retain the independent legacy preflight assertions for a source without registered sites.
+    $legacyReview=static fn()=>software_plan_switch_owner_payment_review($first->id,1,2,$first->quoteHash(),1,$firstReview['review_hash']);
+    query('UPDATE '.table('catalog_products').' SET amount_cents=21000 WHERE id=?',[$annual]);
+    pss_refuse('Legacy review: changed target price blocks payment review',$legacyReview,
+        'The target offer changed; request a new quote.');
+    query('UPDATE '.table('catalog_products').' SET amount_cents=20000 WHERE id=?',[$annual]);
+    query('UPDATE '.table('software_product_policies').' SET revision=2 WHERE product_id=?',[$annual]);
+    pss_refuse('Legacy review: changed target policy revision blocks payment review',$legacyReview,
+        'The target offer changed; request a new quote.');
+    query('UPDATE '.table('software_product_policies').' SET revision=1,max_installations=3 WHERE product_id=?',[$annual]);
+    pss_refuse('Legacy review: changed actual policy invalidates reviewed digest even at same revision',$legacyReview,
+        'Plan switch payment review changed; review the current records again.');
+    query('UPDATE '.table('software_product_policies').' SET max_installations=2 WHERE product_id=?',[$annual]);
+    pss_ok('Restored legacy review matches exactly',$legacyReview()===$firstReview);
     $secondReview=software_plan_switch_owner_payment_review($second->id,1,2,$second->quoteHash(),1);
     $reserve=static fn(?string $digest=null,int $client=1):array=>software_plan_switch_owner_payment_reserve(
         $first->id,$client,2,$first->quoteHash(),1,$digest??$firstReview['review_hash']);

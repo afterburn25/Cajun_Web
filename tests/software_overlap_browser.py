@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             license_cards=page.locator('[data-software-licenses] article')
             annual_invoice,monthly_invoice=map(int,sys.argv[4:6])
             assert annual_invoice>0 and monthly_invoice>0 and annual_invoice!=monthly_invoice
-            for months,expected in zip((1,12),sys.argv[6:],strict=True):
+            for months,expected in zip((1,12),sys.argv[7:],strict=True):
                 card=license_cards.filter(has_text=f'manual-{months}.example.com')
                 assert card.count()==1 and f'Paid through {expected} UTC.' in card.inner_text()
                 assert f'Updates: through {expected} UTC' in card.inner_text()
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert manual.count()==1 and 'does not enroll you in automatic renewal' in manual.inner_text()
             assert 'Paid through ' not in manual.inner_text()
             (dest/'conversion-browser.json').write_text(json.dumps(dict(
-                dates=sys.argv[6:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
+                dates=sys.argv[7:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
             quote = page.locator('article.card:has(input[name=switch_id][value="site-review-001"])')
             assert quote.count() == 1 and 'Registered sites for this change: review.example.com.' in quote.inner_text()
             assert quote.locator('[name=choice][value=accept]').count() == 1
@@ -177,7 +177,9 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             control = cards.filter(has_text='separate.example.com')
             assert control.locator('form[data-authorize-net]').count() == 1
             blocked.screenshot(path=str(dest / 'overlap-paused.png'))
-            separate = cards.filter(has_text='Domain: standalone.example.com')
+            separate = cards.filter(has_text='Domain: standalone.example.com').filter(
+                has=page.locator(f'form[data-authorize-net] input[name="invoice_id"][value="{int(sys.argv[6])}"]'))
+            assert separate.count()==1
             assert separate.locator('form[data-authorize-net]').count()==1
             independent = cards.filter(has=page.get_by_role('heading',name='Independent annual license',exact=True)).locator('form:has(input[name=product_id])')
             recurring_url=page.url

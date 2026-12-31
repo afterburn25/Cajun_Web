@@ -568,8 +568,17 @@ try{
         'Standalone overlap preserves exact retries, unrelated products and separate domains without a second invoice');
 
     [$heldStandalone,$inspected]=$standaloneSwitch('standalone-held-001',(int)$otherSource['id']);
-    $standaloneHold=software_plan_switch_owner_payment_reserve('standalone-held-001',$clientId,2,
+    $reserveStandalone=static fn()=>software_plan_switch_owner_payment_reserve('standalone-held-001',$clientId,2,
         $heldStandalone->quoteHash(),1,$inspected['review_hash']);
+    $changeRegistration=static fn(string $site,int $active)=>query(
+        'UPDATE '.table('license_domains').' SET domain=?,is_active=? WHERE license_id=?',[$site,$active,(int)$otherSource['id']]);
+    try{
+        $changeRegistration('changed-standalone.example.com',1);
+        spmn_refuse($reserveStandalone,'Changed site invalidates standalone consent','accepted terms');
+        $changeRegistration($originalSite,0);
+        spmn_refuse($reserveStandalone,'Removed site invalidates standalone consent','accepted terms');
+    }finally{$changeRegistration($originalSite,1);}
+    $standaloneHold=$reserveStandalone();
     spmn_refuse(fn()=>$standalone($originalSite,'standalone after switch'),
         'Held standalone plan change blocks overlapping checkout','pending plan change');
     spmn_refuse(fn()=>software_plan_switch_owner_process('standalone-competing-001',$clientId,$sourceId,
@@ -680,7 +689,7 @@ try{
         query('INSERT INTO '.table('studio_contacts').' (client_id,name,email,password_hash,auth_version,permissions,created_at) VALUES (?,?,?,?,?,?,?)',
             [$clientId,'Billing contact','billing-contact@example.invalid',password_hash('Synthetic billing contact',PASSWORD_DEFAULT),
              bin2hex(random_bytes(16)),json_encode(['billing']),$now]);
-        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,...$conversionDates],
+        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,(string)$otherProduct,...$conversionDates],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
         spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,
