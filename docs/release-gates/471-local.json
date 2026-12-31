@@ -1,0 +1,32 @@
+{
+  "base": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+  "source": "c1bad06a1955fad60c88d270ca09e60f37a9b01b",
+  "merge": "27367d386a6ef62c2ae8493fc17c93f0888924b6",
+  "tree": "89e0ec6cbaff19cb331584dd9583bbb58d509088",
+  "runtime": "0e4b455114634570cb016c7ad0c1b789bbaac366",
+  "packages": {
+    "CajunWebPro-1.28.0-beta.2-COMPLETE-UPLOAD.zip": {
+      "sha256": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045",
+      "files": 3146
+    },
+    "CajunWebPro-1.28.0-beta.2-FULL-PROJECT.zip": {
+      "sha256": "bc42b81fd7ece52be42d784820b66b31a0c70af153268ae8c0edb4113ba42075",
+      "files": 8359
+    },
+    "CajunWebPro-1.28.0-beta.2-UPDATE.zip": {
+      "sha256": "e6f51ff1d4132b8d143ce672a75082d92ebd57632520d754ea5bf003b1f8d99d",
+      "files": 3133
+    }
+  },
+  "queues": {
+    "unbound": 34,
+    "transactions": 34,
+    "payments": 34,
+    "invalid": 6,
+    "unchanged": true,
+    "limited_denied": true,
+    "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+  },
+  "native_checks": 713,
+  "scope": "Local MariaDB and Chromium, simulated merchant transport. No provider acceptance or publication."
+}

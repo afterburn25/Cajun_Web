@@ -1,6 +1,10 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2026-12-31T01:25:53 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2026-12-31T01:44:22 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+
+## Gate 1 cancellation recovery under review
+
+[#471](https://github.com/afterburn25/Cajun_Web/pull/471) at c1bad06a from aa946689 passed two independent reviews and [local package verification](471-local.json). The installed [mobile control](471-verify-cancellation.png) covers merchant refusal. Successful readback used synthetic responses. [Application](https://github.com/afterburn25/Cajun_Web/actions/runs/52880214851), [Account](https://github.com/afterburn25/Cajun_Web/actions/runs/52880214693), [matrix](https://github.com/afterburn25/Cajun_Web/actions/runs/52880214761) and [upgrades](https://github.com/afterburn25/Cajun_Web/actions/runs/52880214776) require hosted qualification before merge. [Handoff](../agent-handoffs/2026-12-30-codex-cancel-recovery.md).
 
 ## Current verified main
 
@@ -32,6 +36,7 @@ HTTP comparison with #467 found one conditional entry absent among 4,715 passing
 | Scope | Implemented | Tested | Integrated | Verified on main | Released | Externally accepted |
 |---|---|---|---|---|---|---|
 | #467 wizard access and source binding | Yes | PR passed | 005780d5 | Verified on 005780d5 including full Application and checkout recovery | No | No |
+| #471 interrupted cancellation | Owner readback and legacy linkage | Local 713 checks and installed browser | PR open | Pending | No | Synthetic only |
 | #469 copied cancellation | Yes | Installed on four SQL and PHP combinations | e838a51e | Yes | No | Synthetic only |
 | Beta.2 packages | Build and private draft workflow | Local test-key rehearsal and PR upgrades | Base in main | Verified on 7e4bfb64 and privately staged | No | No |
 | #399 and #403 licensing | Partial, including six generic offers and manual grants | Installed and loopback checks | Partial, 7e4bfb64 | Hosted internal checks passed | No full set | No |
@@ -40,7 +45,6 @@ HTTP comparison with #467 found one conditional entry absent among 4,715 passing
 | #217 offer recovery | Four phases | Native and HTTP passed | 7e4bfb64 | Hosted internal checks passed | No full set | No |
 | #470 sandbox diagnostic | Monthly and annual readbacks with cleanup | Offline | aa946689 | Passed | No | Awaiting authorized run |
 | Merchant lifecycle | Partial | Synthetic outcomes | Partial | Open | No full set | No |
-
 | Legacy enrollment recovery | Retained reference only | 675 native checks, packaged browser on e39784e3 | 7e4bfb64 | Hosted internal checks passed | No | No |
 | Hosting association recovery | Warning and retry suppression | 117 view checks and 69 hosted checks on 33933204 | 7e4bfb64 | Hosted internal checks passed | No | No |
 
