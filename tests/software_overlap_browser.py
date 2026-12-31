@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             license_cards=page.locator('[data-software-licenses] article')
             annual_invoice,monthly_invoice=map(int,sys.argv[4:6])
             assert annual_invoice>0 and monthly_invoice>0 and annual_invoice!=monthly_invoice
-            for months,expected in zip((1,12),sys.argv[6:],strict=True):
+            for months,expected in zip((1,12),sys.argv[7:],strict=True):
                 card=license_cards.filter(has_text=f'manual-{months}.example.com')
                 assert card.count()==1 and f'Paid through {expected} UTC.' in card.inner_text()
                 assert f'Updates: through {expected} UTC' in card.inner_text()
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert manual.count()==1 and 'does not enroll you in automatic renewal' in manual.inner_text()
             assert 'Paid through ' not in manual.inner_text()
             (dest/'conversion-browser.json').write_text(json.dumps(dict(
-                dates=sys.argv[6:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
+                dates=sys.argv[7:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
             quote = page.locator('article.card:has(input[name=switch_id][value="site-review-001"])')
             assert quote.count() == 1 and 'Registered sites for this change: review.example.com.' in quote.inner_text()
             assert quote.locator('[name=choice][value=accept]').count() == 1
@@ -160,17 +160,45 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             for invalid in ('sw_after=0','sw_before[]=2','sw_before=1&sw_after=2','sw_invoice=6',
                             'sw_history=invalid','sw_newer=1','sw_before=18446744073709551616'):
                 assert page.request.get(url+'&'+invalid).status==400
-            assert cards.filter(has_text='Enrollment paused.').count() == 2
+            assert cards.filter(has_text='Enrollment paused.').count() == 3
             held = cards.filter(has_text='pending plan change for this site')
             assert held.count() == 1 and 'perpetual-source.example.com' in held.inner_text()
             assert held.locator('form[data-authorize-net]').count() == 0
             held.screenshot(path=str(dest / 'switch-held.png'))
-            blocked = cards.filter(has_text='Enrollment paused.').filter(has_text='existing subscription')
+            conflicts = cards.filter(has_text='Enrollment paused.').filter(has_text='existing subscription')
+            assert conflicts.count()==2
+            standalone = conflicts.filter(has_text='Domain: standalone.example.com')
+            assert standalone.count()==1 and standalone.locator('form[data-authorize-net]').count()==0
+            assert cards.filter(has_text='Domain: standalone-free.example.com').locator('form[data-authorize-net]').count()==1
+            standalone.screenshot(path=str(dest/'standalone-overlap.png'))
+            blocked = conflicts.filter(has_text='Domain: paid.example.com')
             assert blocked.count() == 1 and 'paid.example.com' in blocked.inner_text()
             assert blocked.locator('form[data-authorize-net]').count() == 0
             control = cards.filter(has_text='separate.example.com')
             assert control.locator('form[data-authorize-net]').count() == 1
             blocked.screenshot(path=str(dest / 'overlap-paused.png'))
+            separate = cards.filter(has_text='Domain: standalone.example.com').filter(
+                has=page.locator(f'form[data-authorize-net] input[name="invoice_id"][value="{int(sys.argv[6])}"]'))
+            assert separate.count()==1
+            assert separate.locator('form[data-authorize-net]').count()==1
+            independent = cards.filter(has=page.get_by_role('heading',name='Independent annual license',exact=True)).locator('form:has(input[name=product_id])')
+            refusal=page.get_by_text('Review the existing subscription for this software and domain with billing before enrolling again.',exact=True)
+            assert refusal.count()==0
+            assert independent.count()==1
+            independent.locator('[name=domain]').fill('WWW.STANDALONE.EXAMPLE.COM')
+            independent.locator('[name=subscribe]').check()
+            with page.expect_response(lambda r: r.request.method=='POST') as duplicate:
+                independent.locator('button').click()
+            assert duplicate.value.status in (200,302,303)
+            page.wait_for_load_state()
+            refusal.wait_for()
+            assert standalone.count()==1 and separate.locator('form[data-authorize-net]').count()==1
+            # Leave the POST and its fragment before requiring a fresh HTTP response.
+            assert page.goto(url).status==200
+            recurring=page.goto(url+'&sw_history=recurring')
+            assert recurring.status==200 and recurring.request.method=='GET'
+            assert standalone.count()==1 and separate.count()==1
+            assert refusal.count()==0
             form = page.locator(f'form:has(input[name=product_id][value="{int(sys.argv[1])}"])')
             form.locator('[name=domain]').fill('WWW.PAID.EXAMPLE.COM')
             form.locator('[name=subscribe]').check()
@@ -178,7 +206,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
                 form.locator('button').click()
             assert response.value.status in (200, 302, 303)
             page.wait_for_load_state()
-            page.get_by_text('Review the existing subscription for this software', exact=False).first.wait_for()
+            refusal.wait_for()
             assert blocked.count() == 1 and control.locator('form[data-authorize-net]').count() == 1
             assert held.count() == 1 and held.locator('form[data-authorize-net]').count() == 0
             # Simulate an incomplete restore only on the disposable product-model schema.
@@ -319,7 +347,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
-            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', standalone_duplicate='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()

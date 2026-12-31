@@ -527,6 +527,68 @@ try{
         spmn_ok(str_contains($label,'Payment hold blocks access.')&&!str_contains($label,'access remains')
             &&!str_contains($label,'Cancelled on '),'Portal respects payment hold during '.$billingState);
     }
+    // A standalone product can coexist with normalized products on this same installation.
+    $standaloneId=spmn_product(spmn_catalog('SOFTWARE-STANDALONE-YEAR','year','6.00'),$rules,'standalone.year');
+    query('UPDATE '.table('catalog_products').' SET status=?,title=?,terms=? WHERE id=?',['published','Independent annual license','Standalone renewal terms',$standaloneId]);
+    $standalone=fn(string $domain,string $nonce)=>software_order_place($client,$standaloneId,1,1,$domain,hash('sha256',$nonce),true,1);
+    $first=$standalone('standalone.example.com','standalone submitted');
+    $second=$standalone('WWW.STANDALONE.EXAMPLE.COM','standalone earlier');
+    $free=$standalone('standalone-free.example.com','standalone separate domain');
+    $otherProduct=$month('standalone.example.com','independent edition on standalone domain');
+    $readOrder=static fn(int $id)=>one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$id]);
+    $standaloneSwitch=static function(string $id,int $license)use($clientId,$standaloneId,$terms):array{
+        $args=[$id,$clientId,$license,$standaloneId,1,1];
+        $preview=software_plan_switch_owner_process(...[...$args,$terms,true,true,null])['snapshot'];
+        $quote=software_plan_switch_owner_process(...[...$args,$preview['policy'],true,false,$preview])['quote'];
+        spmn_ok(isset($quote->policy['recurring_sites'])&&count($quote->policy['recurring_sites'])===1
+            &&str_contains(software_plan_switch_delivery_summary($preview['delivery']),$preview['delivery']['sites'][0]),
+            'Standalone switch binds the displayed site '.$id);
+        software_plan_switch_client_decide($id,1,$quote->quoteHash(),'accept',true);
+        return [$quote,software_plan_switch_owner_payment_review($id,$clientId,2,$quote->quoteHash(),1)];
+    };
+    $racingGrant=spmn_transaction(fn()=>software_grant_create($clientId,$onceSku,SoftwareLicensePolicy::STANDARD,
+        'Normalized Customer','standalone.example.com',null,1));
+    [$race,$beforeRace]=$standaloneSwitch('standalone-race-001',(int)$racingGrant['id']);
+    $older=$readOrder($second);
+    $independent=$readOrder($otherProduct);
+    spmn_ok((int)$verify($older)['id']===$second,'Standalone annual invoice is payable before a schedule exists');
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+        [$first,$clientId,12,(int)ledger_invoice($first)['amount_cents'],'review',$now,$now,hash('sha256','standalone fixture')]);
+    $noOverlap=$counts();
+    spmn_refuse(fn()=>software_plan_switch_owner_payment_reserve('standalone-race-001',$clientId,2,
+        $race->quoteHash(),1,$beforeRace['review_hash']),'Standalone schedule arriving after consent blocks reservation','accepted terms');
+    foreach(['creating','pending_first_payment','active','payment_failed','billing_suspended','cancelling','cancelled','review'] as $state){
+        query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',[$state,$first]);
+        spmn_refuse(fn()=>$standalone('www.standalone.example.com','new annual '.$state),
+            'Standalone annual order blocks unresolved '.$state,'existing subscription');
+        spmn_refuse(fn()=>$verify($older),'Standalone annual enrollment blocks unresolved '.$state,'existing subscription');
+    }
+    spmn_ok((int)$verify($readOrder($free))['id']===$free&&(int)$verify($independent)['id']===$otherProduct
+        &&$standalone('standalone.example.com','standalone submitted')===$first&&$counts()===$noOverlap,
+        'Standalone overlap preserves exact retries, unrelated products and separate domains without a second invoice');
+
+    [$heldStandalone,$inspected]=$standaloneSwitch('standalone-held-001',(int)$otherSource['id']);
+    $reserveStandalone=static fn()=>software_plan_switch_owner_payment_reserve('standalone-held-001',$clientId,2,
+        $heldStandalone->quoteHash(),1,$inspected['review_hash']);
+    $changeRegistration=static fn(string $site,int $active)=>query(
+        'UPDATE '.table('license_domains').' SET domain=?,is_active=? WHERE license_id=?',[$site,$active,(int)$otherSource['id']]);
+    try{
+        $changeRegistration('changed-standalone.example.com',1);
+        spmn_refuse($reserveStandalone,'Changed site invalidates standalone consent','accepted terms');
+        $changeRegistration($originalSite,0);
+        spmn_refuse($reserveStandalone,'Removed site invalidates standalone consent','accepted terms');
+    }finally{$changeRegistration($originalSite,1);}
+    $standaloneHold=$reserveStandalone();
+    spmn_refuse(fn()=>$standalone($originalSite,'standalone after switch'),
+        'Held standalone plan change blocks overlapping checkout','pending plan change');
+    spmn_refuse(fn()=>software_plan_switch_owner_process('standalone-competing-001',$clientId,$sourceId,
+        $standaloneId,1,1,$terms,true,true,null),'Another license cannot switch to the same standalone schedule','pending plan change');
+    spmn_ok((int)$verify($readOrder($free))['id']===$free&&$counts()===$noOverlap,
+        'Standalone plan change does not block another registered site or alter invoices');
+    $standaloneClaim=software_plan_switch_owner_payment_claim('standalone-held-001',$clientId,3,$heldStandalone->quoteHash(),1,
+        $inspected['review_hash'],$standaloneHold['reservation']['attempt_id']);
+    spmn_ok($standaloneClaim['revision']===4&&$counts()===$noOverlap,'Standalone claim recognizes its own reservation without billing');
+
     // A manual paid-through grant has no gateway schedule. A first settled
     // purchase on that exact SKU and site must retain its unused calendar time.
     $conversionDates=[];$conversionInvoices=[];
@@ -627,7 +689,7 @@ try{
         query('INSERT INTO '.table('studio_contacts').' (client_id,name,email,password_hash,auth_version,permissions,created_at) VALUES (?,?,?,?,?,?,?)',
             [$clientId,'Billing contact','billing-contact@example.invalid',password_hash('Synthetic billing contact',PASSWORD_DEFAULT),
              bin2hex(random_bytes(16)),json_encode(['billing']),$now]);
-        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,...$conversionDates],
+        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,(string)$otherProduct,...$conversionDates],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
         spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,

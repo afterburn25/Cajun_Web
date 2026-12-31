@@ -1440,12 +1440,35 @@ try{
         ===['gateway_subscription_id'=>'423456790','status'=>'pending_first_payment'],
         'Late uncertainty handling does not downgrade an already-finalized subscription');
 
+    // A pre-existing standalone invoice was issued before the other enrollment started.
+    $standaloneEarlier=software_order_place($buyer,$monthlyProduct,1,1,'WWW.MONTHLY-RECONCILE.EXAMPLE.COM',
+        hash('sha256','earlier standalone monthly'),true);
+    $standaloneOrder=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$standaloneEarlier]);
+    $standaloneReview=static function()use($standaloneOrder):array{
+        db()->beginTransaction();
+        try{return software_payment_obligation($standaloneOrder,software_order_policy_snapshot($standaloneOrder));}
+        finally{db()->rollBack();}
+    };
+    swok((int)$standaloneReview()['id']===$standaloneEarlier,'Standalone offer permits initial payment review without edition tables');
     $reconcileMonthly=software_order_place($buyer,$monthlyProduct,1,1,'monthly-reconcile.example.com',
         hash('sha256','monthly enrollment reconcile'),true);
     $reconcileMonthlyInvoice=ledger_invoice($reconcileMonthly);
     $reconcileMonthlyOrder=one('SELECT created_at FROM '.table('software_orders').' WHERE invoice_id=?',[$reconcileMonthly]);
     query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
         [$reconcileMonthly,1,1,(int)$reconcileMonthlyInvoice['amount_cents'],'review',$reconcileMonthlyOrder['created_at'],$now,$testMerchant]);
+    $standaloneState=static fn()=>array_map(static fn(string $name)=>all('SELECT * FROM '.table($name).' ORDER BY id'),
+        ['software_orders','studio_invoices','software_subscriptions','software_charges']);
+    $standaloneBefore=$standaloneState();
+    $standaloneRefuse=static function(callable $work,string $why):void{
+        try{$work();}catch(SoftwareSubscriptionOverlap $e){swok(!db()->inTransaction(),$why);return;}
+        throw new LogicException($why);
+    };
+    $standaloneRefuse($standaloneReview,'An earlier standalone invoice cannot reserve billing while the original is in review');
+    $standaloneRefuse(fn()=>software_order_place($buyer,$monthlyProduct,1,1,'www.monthly-reconcile.example.com',
+        hash('sha256','overlapping standalone'),true),'A second standalone alias order cannot create billing');
+    swok(software_order_place($buyer,$monthlyProduct,1,1,'monthly-reconcile.example.com',
+        hash('sha256','monthly enrollment reconcile'),true)===$reconcileMonthly&&$standaloneBefore===$standaloneState(),
+        'An exact standalone retry returns the original invoice and leaves payment history unchanged');
     swdenied(fn()=>cwp_test_owner_revoked(fn()=>software_subscription_reconcile_finalize($reconcileMonthly,'423456780','active',false,'')),'ARB reconciliation finalizer refuses revoked owner role without financial changes');
     swok(one('SELECT gateway_subscription_id,status FROM '.table('software_subscriptions').' WHERE invoice_id=?',[$reconcileMonthly])
         ===['gateway_subscription_id'=>null,'status'=>'review'],
@@ -1990,6 +2013,8 @@ try{
     swok($closed['billing_closed_at']!==null&&$closed===array_replace($reserved,['status'=>'cancelled','billing_closed_at'=>$closed['billing_closed_at']])
         &&one('SELECT id FROM '.table('audit').' WHERE action=? AND detail=?',['license.subscription.cancel.recovered','Confirmed existing cancellation for software invoice '.$reconcileMonthly]),
         'Exact cancellation readback only records closure and retains the payment hold');
+    swok((int)$standaloneReview()['id']===$standaloneEarlier,
+        'Verified standalone cancellation permits a separate enrollment review without changing prior rights');
     swdenied($recover,'A closed cancellation cannot be replayed');
     $reads=array_slice($GLOBALS['swa_calls'],$calls);
     swok(count($reads)===13&&!array_diff(array_column($reads,'method'),['ARBGetSubscriptionRequest'])

@@ -111,6 +111,9 @@ class CombinedApplication(unittest.TestCase):
     def test_cancellation_identity(self):
         self.check_identity(r.cancellation_identity, r.CANCEL_BASE, r.CANCEL_BRANCH)
 
+    def test_standalone_identity(self):
+        self.check_identity(r.standalone_identity, r.STANDALONE_BASE, r.STANDALONE_BRANCH)
+
     def check_identity(self, verify, base, branch):
         candidate, merge = '1' * 40, '2' * 40
         paths = [(r.APPLICATION, 'composition', r.COMPOSITION), (r.APPLICATION, 'build', r.HELPERS),
@@ -123,7 +126,7 @@ class CombinedApplication(unittest.TestCase):
                 direct = trigger == 'workflow_dispatch'
                 if (pr and path == r.DIAGNOSTIC) or (direct and path == r.CONSOLIDATION):
                     continue
-                number = {r.contact_identity: 469, r.sandbox_identity: 470, r.cancellation_identity: 471}.get(verify, 500)
+                number = {r.contact_identity: 469, r.sandbox_identity: 470, r.cancellation_identity: 471, r.standalone_identity: 472}.get(verify, 500)
                 ref = f'refs/pull/{number}/merge' if pr else 'refs/heads/' + (branch if direct else 'main')
                 ci = candidate if direct else merge
                 head = candidate if pr and path == r.ACCOUNT else ci
@@ -140,7 +143,7 @@ class CombinedApplication(unittest.TestCase):
                            GITHUB_BASE_REF='main' if pr else '', GITHUB_HEAD_REF=branch if pr else '',
                            GITHUB_SHA=ci, GITHUB_WORKFLOW_SHA=ci,
                            CWP_SOURCE_SHA='' if path == r.CONSOLIDATION else candidate if pr else ci)
-                if verify in (r.contact_identity, r.sandbox_identity, r.cancellation_identity):
+                if verify in (r.contact_identity, r.sandbox_identity, r.cancellation_identity, r.standalone_identity):
                     env.update(GITHUB_ACTIONS='true', GITHUB_REPOSITORY_ID='1416048207')
                     payload['repository'] = dict(full_name=r.REPOSITORY, id=1416048207)
                     if pr:
@@ -176,12 +179,17 @@ class CombinedApplication(unittest.TestCase):
                             with self.assertRaises(AssertionError):
                                 verify(head, parents, suite, dict(env, GITHUB_SHA=r.CONTACT_OPEN_MERGE,
                                        GITHUB_WORKFLOW_SHA=r.CONTACT_OPEN_MERGE), payload)
-                        if verify is r.cancellation_identity:
+                        if verify is r.standalone_identity:
+                            for stale in (r.CANCEL_HEAD, r.CANCEL_MERGE):
+                                with self.assertRaises(AssertionError):
+                                    verify(head, parents, suite, dict(env, GITHUB_SHA=stale, GITHUB_WORKFLOW_SHA=stale),
+                                           dict(payload, pull_request=dict(payload['pull_request'], merge_commit_sha=stale)))
+                        if verify in (r.cancellation_identity, r.standalone_identity):
                             for stale in (r.SANDBOX_HEAD, r.SANDBOX_MERGE):
                                 with self.assertRaises(AssertionError):
                                     verify(head, parents, suite, dict(env, GITHUB_SHA=stale, GITHUB_WORKFLOW_SHA=stale),
                                            dict(payload, pull_request=dict(payload['pull_request'], merge_commit_sha=stale)))
-                        if verify in (r.sandbox_identity, r.cancellation_identity):
+                        if verify in (r.sandbox_identity, r.cancellation_identity, r.standalone_identity):
                             for snapshot in (None, ci):
                                 event = dict(payload, pull_request=dict(payload['pull_request'], merge_commit_sha=snapshot))
                                 self.assertEqual(verify(head, parents, suite, env, event), candidate)

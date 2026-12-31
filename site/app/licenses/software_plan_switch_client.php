@@ -143,17 +143,17 @@ function software_plan_switch_source(int $clientId,int $licenseId):array{
 }
 
 /**
- * Reuse initial-checkout release verification. Historic standalone offers
- * have no edition graph and retain the original consent format.
+ * Reuse initial-checkout verification. A recurring standalone change with registered
+ * sites binds them to the exact product. Older unscoped records remain replayable.
  */
 function software_plan_switch_delivery(array $product,array $policy,bool $lock,int $clientId,array $source,?string $self=null):?array{
     require_once CWP_CODE_ROOT.'/app/billing/software_orders.php';
     $rules=software_product_model_entitlement_rules_for_product((int)$product['id'],false,$lock);
-    if($rules===null)return null;
-    if(!software_order_edition_eligible($rules,$policy,$product)){
+    if($rules===null&&$product['term']==='once')return null;
+    if($rules!==null&&!software_order_edition_eligible($rules,$policy,$product)){
         throw new RuntimeException('Review the edition and licensing policy before switching.');
     }
-    $installer=software_order_package($product,$lock);
+    $installer=$rules===null?null:software_order_package($product,$lock);
     $suffix=$lock?' FOR UPDATE':'';
     $license=one('SELECT l.product_id,e.invoice_id FROM '.table('website_licenses').' l '
         .'JOIN '.table('software_entitlements').' e ON e.license_id=l.id '
@@ -163,29 +163,36 @@ function software_plan_switch_delivery(array $product,array $policy,bool $lock,i
     $exclude=$source['perpetual']?0:(int)$license['invoice_id'];
     $rows=all('SELECT domain FROM '.table('license_domains').' WHERE license_id=? AND is_active=1 ORDER BY domain'.$suffix,
         [$source['license_id']]);
-    if(!$rows||count($rows)>$rules['max_installations']){
+    if(!$rows&&$rules===null)return null;
+    if(!$rows||count($rows)>($rules['max_installations']??$policy['max_installations'])){
         throw new RuntimeException('Review the registered sites and target installation limit before switching.');
     }
     $sites=[];
     foreach($rows as $row){
         $site=SoftwareLicensePolicy::domain($row['domain']);
         if(in_array($site,$sites,true))throw new RuntimeException('Review duplicate site registrations before switching.');
-        if($product['term']!=='once')software_order_check_subscription($clientId,$installer['group_id'],$site,$exclude,$lock,$self);
+        if($product['term']!=='once')software_order_check_subscription($clientId,(int)$product['id'],$installer['group_id']??null,$site,$exclude,$lock,$self);
         $sites[]=$site;
     }
     sort($sites,SORT_STRING);
+    if($rules===null)return ['standalone_product_id'=>(int)$product['id'],'sites'=>$sites];
     return ['edition'=>$rules,'installer'=>$installer,'sites'=>$sites];
 }
 
 function software_plan_switch_recurring_sites(?array $delivery,string $term):?array{
     if($delivery===null||$term==='once')return null;
     $keys=[];
-    foreach($delivery['sites'] as $site)$keys[]=software_order_site_key($delivery['installer']['group_id'],$site);
+    foreach($delivery['sites'] as $site){
+        $keys[]=isset($delivery['standalone_product_id'])
+            ?software_order_standalone_site_key($delivery['standalone_product_id'],$site)
+            :software_order_site_key($delivery['installer']['group_id'],$site);
+    }
     sort($keys,SORT_STRING);
     return $keys;
 }
 
 function software_plan_switch_delivery_summary(array $delivery):string{
+    if(isset($delivery['standalone_product_id']))return 'Registered sites for this change: '.implode(', ',$delivery['sites']).'.';
     $rules=$delivery['edition'];
     return 'Installer '.$delivery['installer']['version'] .'. Registered sites for this change: '.implode(', ',$delivery['sites']).'. '
         .'Activation limit '.$rules['max_activations'].'. Staging domains allowed '.$rules['staging_domains']
@@ -204,6 +211,13 @@ function software_plan_switch_portal_digest(string $id,array $product,array $pol
     return hash('sha256',json_encode([$format,$id,(int)$product['id'],
         (int)$product['revision'],$product['sku'],$product['title'],$product['term'],
         $product['currency'],(int)$product['amount_cents'],$product['terms'],$policy],JSON_THROW_ON_ERROR));
+}
+
+function software_plan_switch_site_review_required(PlanSwitch $switch):bool{
+    if(!db()->inTransaction())throw new LogicException('Site review requires a transaction.');
+    return isset($switch->policy['recurring_sites'])||($switch->target['cadence']!=='once'
+        &&one('SELECT id FROM '.table('license_domains').' WHERE license_id=? AND is_active=1 LIMIT 1 FOR UPDATE',
+            [$switch->source['license_id']]));
 }
 
 /** Check inside the decision transaction even if the customer just loaded the page. */
@@ -248,7 +262,8 @@ function software_plan_switch_client_decide(string $id,int $revision,string $has
         }
         $now=gmdate('Y-m-d\TH:i:s\Z');
         if($portal||PHP_SAPI!=='cli'||($decision==='accept'
-            &&software_product_model_entitlement_rules_for_product($switch->target['product_id'],false,true)!==null)){
+            &&(software_plan_switch_site_review_required($switch)
+                ||software_product_model_entitlement_rules_for_product($switch->target['product_id'],false,true)!==null))){
             $offer=software_plan_switch_portal_offer($switch,true);
             if(!$offer||($decision==='accept'&&!software_dependencies_satisfied($clientId,$offer[1]['dependency_skus']))){
                 throw new RuntimeException('The terms or eligibility changed. Request a new quote.');
