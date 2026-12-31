@@ -8,7 +8,8 @@ function software_subscription_original_receipt(int $invoice,string $sid,string 
     if(!db()->inTransaction())throw new LogicException('Original receipt review requires a transaction.');
     $sub=one('SELECT * FROM '.table('software_subscriptions').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
     if(!$sub||$sub['gateway_account_sha256']!==null||$sub['gateway_subscription_id']!==$sid
-        ||!in_array($sub['status'],['active','payment_failed','billing_suspended','cancelled'],true)){
+        ||!in_array($sub['status'],['active','payment_failed','billing_suspended','cancelled','cancelling'],true)
+        ||($sub['status']==='cancelling'&&$sub['billing_closed_at']!==null)){
         throw new \AdminCorrectiveException('Only a previously linked, unbound subscription with paid history can be reviewed.');
     }
     $order=one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=? FOR UPDATE',[$invoice]);
@@ -37,8 +38,8 @@ function software_subscription_unpaid_enrollment(int $invoice,string $sid,string
     // A failed or suspended first payment must retain its original hold and audit evidence.
     // An ambiguous attempt also needs independent production first-payment evidence.
     if(!$sub||$sub['gateway_account_sha256']!==null||$sub['gateway_subscription_id']!==$sid
-        ||!in_array($sub['status'],['pending_first_payment','creating','review','payment_failed','billing_suspended'],true)
-        ||($tx===''&&in_array($sub['status'],['creating','review'],true))||$sub['billing_closed_at']!==null){
+        ||!in_array($sub['status'],['pending_first_payment','creating','review','payment_failed','billing_suspended','cancelling'],true)
+        ||($tx===''&&in_array($sub['status'],['creating','review','cancelling'],true))||$sub['billing_closed_at']!==null){
         throw new \AdminCorrectiveException('Check the retained subscription reference and original production enrollment. Uncertain attempts require the first settled transaction.');
     }
     $event=null;
@@ -107,7 +108,7 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
         $details=software_anet_execute('getTransactionDetailsRequest',['transId'=>$tx],$gateway);
         $charge=software_anet_subscription_charge_details($details,$tx);
         $t=$details['transaction'];
-        if(($unpaid&&(string)($t['subscription']['payNum']??'')!=='1')
+        if((($unpaid||$sub['status']==='cancelling')&&(string)($t['subscription']['payNum']??'')!=='1')
                 ||$charge['subscription_id']!==$sid||$charge['invoice_number']!=='CWP-'.$invoice||$charge['amount_cents']!==$amount
             ||$charge['transaction_status']!=='settledSuccessfully'||($t['transactionType']??'')!=='authCaptureTransaction'
             ||software_charge_exact_cents($t['settleAmount']??null)!==$amount
@@ -122,6 +123,17 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
         ||!in_array($start,[$created->modify('+2 days')->format('Y-m-d'),$created->modify('+3 days')->format('Y-m-d')],true)
         ||(string)($arb['subscription']['id']??$sid)!==$sid||(string)($arb['subscriptionId']??$sid)!==$sid){
         throw new \AdminCorrectiveException('The gateway subscription or enrollment window differs from the original.');
+    }
+    if($sub['status']==='cancelling'){
+        foreach([$arb,$arb['subscription']] as $record){
+            foreach(['subscriptionId','id'] as $key){
+                if(!array_key_exists($key,$record))continue;
+                $value=$record[$key];
+                if((!is_string($value)&&!is_int($value))||(string)$value!==$sid){
+                    throw new \AdminCorrectiveException('The gateway returned a different subscription reference.');
+                }
+            }
+        }
     }
     software_anet_subscription_profile_details($arb,$sid,$invoice,$amount,(int)$sub['interval_months'],$start);
     staff_locked(fn()=>staff_transaction(function()use($ownerId,$version,$invoice,$sid,$tx,$before,$account,$gateway,$snapshot,$unpaid):void{

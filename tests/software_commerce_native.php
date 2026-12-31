@@ -1501,6 +1501,16 @@ try{
     ];
     swdenied(fn()=>$bindPending('650009001'),'Later payment cannot establish an ambiguous enrollment');
     $GLOBALS['swa_receipts']['650009001']['subscription']['payNum']=1;
+    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['cancelling',$reconcileMonthly]);
+    $interruptedPending=$readEnrollment();
+    swdenied($bindPending,'Unpaid interrupted cancellation cannot be linked from schedule alone');
+    $GLOBALS['swa_receipts']['650009001']['subscription']['payNum']=2;
+    swdenied(fn()=>$bindPending('650009001'),'Later settlement cannot identify an interrupted unpaid cancellation');
+    swok($readEnrollment()===$interruptedPending,'Unconfirmed interrupted enrollment remains on hold');
+    $GLOBALS['swa_receipts']['650009001']['subscription']['payNum']=1;
+    $bindPending('650009001');
+    swok($readEnrollment()===array_replace($pendingBound,['status'=>'cancelling']),'Verified first settlement links only the interrupted enrollment account');
+    query('UPDATE '.table('software_subscriptions').' SET status=?,gateway_account_sha256=NULL WHERE invoice_id=?',['review',$reconcileMonthly]);
     $bindPending('650009001');
     swok($readEnrollment()===array_replace($pendingBound,['status'=>'review']),'First settlement links only the account without resolving review');
     query('UPDATE '.table('software_subscriptions').' SET status=?,gateway_account_sha256=NULL WHERE invoice_id=?',['pending_first_payment',$reconcileMonthly]);
@@ -1650,6 +1660,17 @@ try{
     swdenied($verifyOriginal,'A changed access hold during merchant lookup prevents linking');
     query('UPDATE '.table('software_subscriptions').' SET billing_access_hold_at=? WHERE invoice_id=?',[$legacyRow['billing_access_hold_at'],$reconcileMonthly]);
     swok($originalRow()===$legacyRow,'Failed original merchant reviews preserve unbound history');
+    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['cancelling',$reconcileMonthly]);
+    swdenied($verifyOriginal,'Paid interrupted cancellation needs the original payment sequence');
+    $GLOBALS['swa_receipts']['650009002']['subscription']['payNum']=1;
+    $GLOBALS['swa_provider'][$holdAccount]['subscriptionId']='423456781';
+    swdenied($verifyOriginal,'Contradictory gateway ID prevents interrupted cancellation linkage');
+    unset($GLOBALS['swa_provider'][$holdAccount]['subscriptionId']);
+    $verifyOriginal();
+    swok($originalRow()===array_replace($boundRow,['status'=>'cancelling']),'Merchant recovery preserves the interrupted paid cancellation and hold');
+    unset($GLOBALS['swa_receipts']['650009002']['subscription']['payNum']);
+    query('UPDATE '.table('software_subscriptions').' SET status=?,gateway_account_sha256=NULL WHERE invoice_id=?',[$legacyRow['status'],$reconcileMonthly]);
+    swok($originalRow()===$legacyRow,'Paid linkage regression restores the original fixture');
     $verifyOriginal();
     swok($originalRow()===$boundRow&&one('SELECT id FROM '.table('audit').' WHERE action=?',['license.subscription.account.verify'])
         &&array_column(array_slice($GLOBALS['swa_calls'],-2),'method')===['getTransactionDetailsRequest','ARBGetSubscriptionRequest'],

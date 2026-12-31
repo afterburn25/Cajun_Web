@@ -165,7 +165,7 @@ if(isset($_SESSION['license_key_created'])){
 </ul>
 <?php subscription_admin_links($merchantPage,'subscription-review','unverified invoices'); ?>
 <details><summary>Verify an enrollment before the first local receipt</summary>
-<p>Compare the retained subscription reference with the original production merchant records. If it is missing, restore verified enrollment evidence first. Never create a replacement subscription. For a pending first payment you can leave the transaction blank. For creating or review, enter the first settled transaction. Failed or suspended enrollments require the retained hold and either the original failure history or first settlement. After linking, reconcile enrollment, payments and cancellation requests separately.</p>
+<p>Compare the retained subscription reference with the original production merchant records. If it is missing, restore verified enrollment evidence first. Never create a replacement subscription. For a pending first payment you can leave the transaction blank. For creating, review or interrupted cancellation, enter the first settled transaction. If cancellation was interrupted before any settlement, keep the record on hold and review it with the original merchant. Failed or suspended enrollments require the retained hold and either the original failure history or first settlement. After linking, reconcile enrollment, payments and cancellation requests separately.</p>
 <form method="post"><?php admin_action('software_subscription_verify_original');
 admin_input('invoice_id','Unpaid software invoice number','','number','required min="1" max="2147483647"');
 admin_input('gateway_subscription_id','Retained subscription ID','','text','required pattern="[0-9]{1,25}" maxlength="25"');
@@ -623,7 +623,7 @@ $subscriptionChargeCandidates=$subscriptionChargeCandidatesPage['rows'];
 <?php subscription_admin_links($subscriptionChargeCandidatesPage,'subscription-transactions','recurring transactions'); ?>
 </section>
 <section class="workspace-card" id="subscription-payments"><h2>Subscription payment review</h2>
-<p>Interrupted enrollment, failed, suspended, terminated, or reversed recurring payments remain here until an owner resolves the billing state. Paid-through access is not silently revoked.</p>
+<p>Interrupted enrollment, interrupted cancellation, failed, suspended, terminated, or reversed recurring payments remain here until an owner resolves the billing state. Paid-through access is not silently revoked.</p>
 <?php if(!$subscriptionReviews&&$subscriptionReviewsPage['cursor']!==null): ?><p>No further records on this page.</p><?php elseif(!$subscriptionReviews): ?><p class="muted">No software subscriptions currently require review.</p><?php endif; ?>
 <?php foreach($subscriptionReviews as $r): ?>
 <div class="workspace-card">

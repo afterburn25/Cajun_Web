@@ -25,7 +25,7 @@ if(db()->query('SELECT DATABASE()')->fetchColumn()!==getenv('CWP_TEST_DATABASE')
 foreach(schema_statements($prefix)+software_commerce_schema($prefix) as $sql)db()->exec($sql);
 foreach(default_settings() as $k=>$v)save_setting($k,$v);
 foreach(['studio_schema_version'=>'2','catalog_schema_version'=>'1','license_schema_version'=>'3',
-    'license_invoice_cutover'=>'0','software_commerce_version'=>'4','software_commerce_pending'=>''] as $k=>$v)save_setting($k,$v);
+    'license_invoice_cutover'=>'0','invoice_ledger_schema_version'=>'1','software_commerce_version'=>'4','software_commerce_pending'=>''] as $k=>$v)save_setting($k,$v);
 $now=gmdate('Y-m-d H:i:s');
 foreach(['owner','assistant'] as $role){
     query('INSERT INTO '.table('users').' (name,email,password_hash,auth_version,created_at) VALUES (?,?,?,?,?)',

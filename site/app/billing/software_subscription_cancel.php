@@ -77,7 +77,7 @@ function software_subscription_confirm_cancellation(int $invoice,string $sid):vo
         $actor=staff_owner('');
         if(($actor['role']??null)!=='owner')throw new RuntimeException('An owner must verify cancellation.');
         if(!ledger_ready()||!software_commerce_ready()||!software_subscription_binding_ready()){
-            throw new RuntimeException('Prepare subscription and ledger records before verification.');
+            throw new \AdminCorrectiveException('Prepare subscription and ledger records before verification.');
         }
         $sub=one('SELECT s.*,o.created_at AS order_created_at,o.billing_term,o.sku FROM '.table('software_subscriptions').' s'
             .' JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id AND o.client_id=s.client_id'
@@ -90,8 +90,15 @@ function software_subscription_confirm_cancellation(int $invoice,string $sid):vo
             ||software_subscription_has_review($invoice)){
             throw new \AdminCorrectiveException('Cancellation is no longer pending or requires separate payment review. Reload the subscription.');
         }
+        if($sub['gateway_account_sha256']===null){
+            throw new \AdminCorrectiveException('Verify the original merchant account before checking cancellation. Keep the existing subscription on hold.');
+        }
         unset($GLOBALS['cwp_settings']);
-        $gateway=software_anet_settings();
+        try{$gateway=software_anet_settings();}
+        catch(RuntimeException $error){
+            report_error($error);
+            throw new \AdminCorrectiveException('Cancellation verification requires the original payment gateway configuration. Renewals may continue.');
+        }
         software_subscription_require_account($sub,software_subscription_account($gateway));
         return [(int)$actor['id'],$actor['auth_version'],$sub,$gateway];
     };
