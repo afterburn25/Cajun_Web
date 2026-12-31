@@ -182,7 +182,6 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert separate.count()==1
             assert separate.locator('form[data-authorize-net]').count()==1
             independent = cards.filter(has=page.get_by_role('heading',name='Independent annual license',exact=True)).locator('form:has(input[name=product_id])')
-            recurring_url=page.url
             refusal=page.get_by_text('Review the existing subscription for this software and domain with billing before enrolling again.',exact=True)
             assert refusal.count()==0
             assert independent.count()==1
@@ -194,7 +193,11 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             page.wait_for_load_state()
             refusal.wait_for()
             assert standalone.count()==1 and separate.locator('form[data-authorize-net]').count()==1
-            assert page.goto(recurring_url).status==200
+            # Leave the POST and its fragment before requiring a fresh HTTP response.
+            assert page.goto(url).status==200
+            recurring=page.goto(url+'&sw_history=recurring')
+            assert recurring.status==200 and recurring.request.method=='GET'
+            assert standalone.count()==1 and separate.count()==1
             assert refusal.count()==0
             form = page.locator(f'form:has(input[name=product_id][value="{int(sys.argv[1])}"])')
             form.locator('[name=domain]').fill('WWW.PAID.EXAMPLE.COM')
