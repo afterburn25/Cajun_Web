@@ -1,0 +1,11 @@
+{
+  "source": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+  "run": "52822543111",
+  "artifact": 18292352364,
+  "digest": "sha256:d07581cac5cafc1edf012570c7e00e8fa816ed644bfd209d83d3038ef5e5baaf",
+  "verified_partition_entries": 885,
+  "reports": 236,
+  "http_checks": 4715,
+  "composition_files": 1053,
+  "clean_browser_diagnostics": 11
+}

@@ -1,0 +1,203 @@
+{
+  "time": "2026-12-31T01:05:56.512205+00:00",
+  "runs": [
+    {
+      "name": "Repository checks",
+      "id": 52822543197,
+      "path": ".github/workflows/repository-checks.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543197"
+    },
+    {
+      "name": "Authorize.net sandbox workflow security",
+      "id": 52822543242,
+      "path": ".github/workflows/sandbox-workflow-security.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543242"
+    },
+    {
+      "name": "Scheduling checks",
+      "id": 52822543329,
+      "path": ".github/workflows/scheduling.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543329"
+    },
+    {
+      "name": "Access policy checks",
+      "id": 52822543248,
+      "path": ".github/workflows/access-policy.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543248"
+    },
+    {
+      "name": "Provider contract checks",
+      "id": 52822543259,
+      "path": ".github/workflows/provider.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543259"
+    },
+    {
+      "name": "Review request checks",
+      "id": 52822543181,
+      "path": ".github/workflows/review-requests.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543181"
+    },
+    {
+      "name": "Service-plan contract checks",
+      "id": 52822543246,
+      "path": ".github/workflows/service-plans.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543246"
+    },
+    {
+      "name": "Estimator checks",
+      "id": 52822543114,
+      "path": ".github/workflows/estimator.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543114"
+    },
+    {
+      "name": "Combined application and backup consolidation",
+      "id": 52822543187,
+      "path": ".github/workflows/consolidation-after-backups.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543187"
+    },
+    {
+      "name": "Webmail contract checks",
+      "id": 52822543183,
+      "path": ".github/workflows/webmail.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543183"
+    },
+    {
+      "name": "Email-template contract checks",
+      "id": 52822543292,
+      "path": ".github/workflows/email-templates.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543292"
+    },
+    {
+      "name": "Portfolio catalog checks",
+      "id": 52822543355,
+      "path": ".github/workflows/portfolio-catalog.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543355"
+    },
+    {
+      "name": "Staff invitation checks",
+      "id": 52822543219,
+      "path": ".github/workflows/staff-invitations.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543219"
+    },
+    {
+      "name": "RC exact-source test package (no live operations)",
+      "id": 52822543163,
+      "path": ".github/workflows/rc126-test-package.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543163"
+    },
+    {
+      "name": "Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance",
+      "id": 52822543236,
+      "path": ".github/workflows/software-release-1261-upgrade.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543236"
+    },
+    {
+      "name": "Diagnostic acceptance (multi-failure collection)",
+      "id": 52822543161,
+      "path": ".github/workflows/diagnostic-tests.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543161"
+    },
+    {
+      "name": "Customer account and notification current-source acceptance",
+      "id": 52822543122,
+      "path": ".github/workflows/account-notifications-acceptance.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543122"
+    },
+    {
+      "name": "Application acceptance",
+      "id": 52822543111,
+      "path": ".github/workflows/application-tests.yml",
+      "event": "push",
+      "head_sha": "aa946689e6bc7091ae1237e2e073a95c2a4df612",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52822543111"
+    }
+  ]
+}
