@@ -1,0 +1,124 @@
+{
+  "source": "c1bad06a1955fad60c88d270ca09e60f37a9b01b",
+  "tree": "89e0ec6cbaff19cb331584dd9583bbb58d509088",
+  "matrix": {
+    "workflow": "Software product model native database acceptance",
+    "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/52880214761",
+    "jobs": [
+      163706839352,
+      163706839577,
+      163706839649,
+      163706839654
+    ],
+    "artifacts": [
+      {
+        "id": 18296871177,
+        "digest": "sha256:789807c3087bced831b501325acd9440f41195254ef8273d234e2c67ee87b11b",
+        "name": "software-product-model-8.2-mariadb-52880214761",
+        "files": 11,
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "checks": 158,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "pins": 24,
+        "capture_sha256": "603c35707c20ea23adfe5881c1f9dc1dd511afdd11c4ce840f98ab2adfb5f919"
+      },
+      {
+        "id": 18296690364,
+        "digest": "sha256:1415bd37f64fc7e12484996fc71cd1243a906d0c8422ec1a5266923f42f86479",
+        "name": "software-product-model-8.2-mysql-52880214761",
+        "files": 11,
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "checks": 158,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "pins": 24,
+        "capture_sha256": "603c35707c20ea23adfe5881c1f9dc1dd511afdd11c4ce840f98ab2adfb5f919"
+      },
+      {
+        "id": 18296556993,
+        "digest": "sha256:c31d80c1d652ed95b6c0e287fc10fd0b32d9f734354b648c3e03ecfdf3892ee6",
+        "name": "software-product-model-8.4-mariadb-52880214761",
+        "files": 11,
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "checks": 158,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "pins": 24,
+        "capture_sha256": "603c35707c20ea23adfe5881c1f9dc1dd511afdd11c4ce840f98ab2adfb5f919"
+      },
+      {
+        "id": 18296316019,
+        "digest": "sha256:b33cec333af56fc4c4ed5c98bf524b9ab9599024cf87926332aea9d4aec5e8b8",
+        "name": "software-product-model-8.4-mysql-52880214761",
+        "files": 11,
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "checks": 158,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045"
+        },
+        "pins": 24,
+        "capture_sha256": "603c35707c20ea23adfe5881c1f9dc1dd511afdd11c4ce840f98ab2adfb5f919"
+      }
+    ]
+  }
+}

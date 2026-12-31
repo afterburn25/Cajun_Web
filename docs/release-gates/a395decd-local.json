@@ -1,0 +1,20 @@
+{
+  "source": "a395decd59d38a84cc0ec4c2f7294a01eaef7304",
+  "merge": "27367d386a6ef62c2ae8493fc17c93f0888924b6",
+  "tree": "89e0ec6cbaff19cb331584dd9583bbb58d509088",
+  "packages": {
+    "CajunWebPro-1.28.0-beta.2-COMPLETE-UPLOAD.zip": {
+      "sha256": "7a41166f8c34d8d43c46bee5d50cee451f0d23dac4cb6be3c27ef1335bbcb045",
+      "files": 3146
+    },
+    "CajunWebPro-1.28.0-beta.2-FULL-PROJECT.zip": {
+      "sha256": "bc42b81fd7ece52be42d784820b66b31a0c70af153268ae8c0edb4113ba42075",
+      "files": 8359
+    },
+    "CajunWebPro-1.28.0-beta.2-UPDATE.zip": {
+      "sha256": "f68125b66df1512a98d81511fe8c00cec4cac3821fc0a146601cb393a8907d82",
+      "files": 3133
+    }
+  },
+  "scope": "Local unsigned checks only. Original private staging release preserved."
+}
