@@ -1918,6 +1918,56 @@ try{
     $postRenewal=$renewalState();
     swok($renewRetired()==='replay'&&!db()->inTransaction()&&$postRenewal===$renewalState(),
         'Retired renewal replay leaves invoices, receipts, notices and access unchanged');
+    // A process can stop after committing the cancellation reservation.
+    // Recovery reads the gateway once, never submits another cancellation.
+    $recover=fn()=>SoftwareClientAuthority\software_subscription_confirm_cancellation($reconcileMonthly,$holdAccount);
+    $calls=count($GLOBALS['swa_calls']);
+    swdenied($recover,'Owner recovery cannot displace a currently active enrollment');
+    query('UPDATE '.table('software_subscriptions').' SET status=?,billing_access_hold=1,billing_access_hold_at=? WHERE invoice_id=?',
+        ['cancelling',$now,$reconcileMonthly]);
+    $interrupted=$renewalState();
+    $profile=['status'=>'canceled','id'=>$holdAccount,'name'=>'CajunWebPro software '.$reconcileMonthly,'amount'=>$originalAmount,
+        'order'=>['invoiceNumber'=>'CWP-'.$reconcileMonthly],
+        'paymentSchedule'=>['totalOccurrences'=>9999,'interval'=>['length'=>1,'unit'=>'months'],
+            'startDate'=>(new DateTimeImmutable($restoredSub['created_at'],new DateTimeZone('UTC')))->modify('+2 days')->format('Y-m-d')]];
+    $GLOBALS['swa_provider'][$holdAccount]=$profile;
+    swdenied(fn()=>cwp_test_owner_revoked($recover),'Revoked owner cannot check cancellation');
+    swdenied(fn()=>SoftwareClientAuthority\software_subscription_confirm_cancellation($reconcileMonthly,'423456781'),
+        'Owner recovery refuses a different retained reference');
+    $GLOBALS['swa_account_override']=['mode'=>'sandbox','login'=>'synthetic-merchant'];
+    swdenied($recover,'Owner recovery refuses merchant drift');
+    unset($GLOBALS['swa_account_override']);
+    swok(count($GLOBALS['swa_calls'])===$calls&&$interrupted===$renewalState(),'Invalid cancellation recovery makes no request or billing change');
+    foreach([['status'=>'active'],['status'=>'expired'],['status'=>'terminated'],['status'=>'suspended'],['status'=>'CANCELED'],
+        ['subscriptionId'=>'423456781'],['id'=>'423456781'],['amount'=>'0.01'],['order'=>['invoiceNumber'=>'wrong']],
+        ['paymentSchedule'=>array_replace($profile['paymentSchedule'],['interval'=>['length'=>12,'unit'=>'months']])]] as $index=>$bad){
+        $GLOBALS['swa_provider'][$holdAccount]=array_replace($profile,$bad);
+        swdenied($recover,'Mismatched cancellation readback stays unresolved '.$index);
+    }
+    $GLOBALS['swa_provider'][$holdAccount]=$profile;
+    $GLOBALS['swa_after_reservation']=static function():void{$GLOBALS['swa_account_override']=['mode'=>'production','login'=>'changed'];};
+    swdenied($recover,'Merchant change during cancellation verification refuses closure');
+    unset($GLOBALS['swa_account_override']);
+    swok($renewalState()===$interrupted,'All unconfirmed cancellation outcomes preserve billing, receipts and grants');
+    $GLOBALS['swa_after_reservation']=fn()=>query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['review',$reconcileMonthly]);
+    swdenied($recover,'Concurrent review takes priority over cancellation readback');
+    swok($readEnrollment()['status']==='review','Owner verification preserves concurrent review');
+    query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['cancelling',$reconcileMonthly]);
+    $reserved=$readEnrollment();
+    $recover();
+    $closed=$readEnrollment();
+    swok($closed['billing_closed_at']!==null&&$closed===array_replace($reserved,['status'=>'cancelled','billing_closed_at'=>$closed['billing_closed_at']])
+        &&one('SELECT id FROM '.table('audit').' WHERE action=? AND detail=?',['license.subscription.cancel.recovered','Confirmed existing cancellation for software invoice '.$reconcileMonthly]),
+        'Exact cancellation readback only records closure and retains the payment hold');
+    swdenied($recover,'A closed cancellation cannot be replayed');
+    $reads=array_slice($GLOBALS['swa_calls'],$calls);
+    swok(count($reads)===13&&!array_diff(array_column($reads,'method'),['ARBGetSubscriptionRequest'])
+        &&!in_array(true,array_column($reads,'transaction'),true),'Every cancellation check uses only a single read outside SQL locks');
+    unset($GLOBALS['swa_provider'][$holdAccount]);
+    query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=?,billing_access_hold=?,billing_access_hold_at=? WHERE invoice_id=?',
+        [$restoredSub['status'],$restoredSub['billing_closed_at'],$restoredSub['billing_access_hold'],$restoredSub['billing_access_hold_at'],$reconcileMonthly]);
+    swok($renewalState()===$postRenewal,'Verified cancellation preserves every prior paid period, invoice and delivery record');
+
     // Settle a separate annual enrollment through the same isolated gateway boundary.
     $annualDomain='annual-retirement.example.com';
     $annualInvoice=software_order_place($buyer,$annualNativeProduct,1,1,$annualDomain,

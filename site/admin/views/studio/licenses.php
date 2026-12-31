@@ -628,12 +628,24 @@ $subscriptionChargeCandidates=$subscriptionChargeCandidatesPage['rows'];
 <?php foreach($subscriptionReviews as $r): ?>
 <div class="workspace-card">
 <p><?=esc($r['name'].' · '.$r['sku'])?> · Original invoice <?=(int)$r['invoice_id']?> · local state <?=esc($r['status'])?><?php if($r['gateway_subscription_id']!==null): ?> · Gateway subscription <?=esc((string)$r['gateway_subscription_id'])?><?php endif; ?></p>
+<?php if($r['status']==='cancelling'): ?>
+<p>Cancellation has not been confirmed locally. Renewals may continue. Check the existing gateway record without sending a second cancellation.</p>
+<?php if($r['gateway_subscription_id']!==null): ?>
+<form method="post"><?php admin_action('software_subscription_reconcile'); ?>
+<input type="hidden" name="verify_cancellation" value="1">
+<input type="hidden" name="invoice_id" value="<?=(int)$r['invoice_id']?>">
+<input type="hidden" name="gateway_subscription_id" value="<?=esc($r['gateway_subscription_id'])?>">
+<button class="btn gold">Verify cancellation for invoice <?=(int)$r['invoice_id']?></button>
+</form>
+<?php else: ?><p>The original gateway reference is missing. Review the merchant records before proceeding.</p><?php endif; ?>
+<?php else: ?>
 <form method="post"><?php admin_action('software_subscription_reconcile'); ?>
 <input type="hidden" name="invoice_id" value="<?=(int)$r['invoice_id']?>">
 <?php admin_input('gateway_subscription_id','Verified Authorize.net subscription ID',(string)($r['gateway_subscription_id']??''),'text','required pattern="[0-9]{1,25}" maxlength="25"'); ?>
 <?php admin_input('current_password','Owner password','','password','required autocomplete="current-password"'); ?>
 <button class="btn gold">Reconcile gateway subscription</button>
 </form>
+<?php endif; ?>
 </div>
 <?php endforeach; ?>
 <?php subscription_admin_links($subscriptionReviewsPage,'subscription-payments','payment reviews'); ?>

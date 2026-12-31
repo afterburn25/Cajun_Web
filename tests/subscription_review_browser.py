@@ -276,6 +276,27 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                            [$argv[3],$argv[1],$argv[2]]);
                 if($row->rowCount()!==1)exit(2);"""
                 subprocess.run(['php','-r',code,str(invoice),prior,target],cwd=web/'existing',check=True)
+            transition(5033,'payment_failed','cancelling')
+            try:
+                changed=state()
+                owner=login('owner')
+                assert owner.goto(url).status==200
+                recovery=owner.locator('#subscription-payments form:has([name=verify_cancellation])')
+                assert recovery.count()==1 and recovery.locator('[name=invoice_id]').input_value()=='5033'
+                assert recovery.locator('[name=gateway_subscription_id]').input_value()=='99100033'
+                button=recovery.get_by_role('button',name='Verify cancellation for invoice 5033')
+                assert button.is_visible()
+                recovery.locator('..').screenshot(path=str(dest/'verify-cancellation-390.png'))
+                # No merchant is configured on this installation. The POST must leave the hold intact.
+                with owner.expect_response(lambda r:r.request.method=='POST') as result:
+                    button.click()
+                owner.wait_for_load_state()
+                assert result.value.status in (200,303)
+                assert owner.goto(url).status==200 and recovery.count()==1 and state()==changed
+                owner.context.close()
+            finally:
+                transition(5033,'cancelling','payment_failed')
+            assert state()==before
             for number,status,expected in [
                 (34,'review','Subscription: Billing review \u00b7 software remains locked until payment is reconciled'),
                 (33,'pending_first_payment','Subscription: Awaiting first verified payment \u00b7 software remains locked'),

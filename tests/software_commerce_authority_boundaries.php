@@ -50,6 +50,11 @@ function source_function(string $source,string $name):string{
     throw new \RuntimeException('Missing actual source function '.$name);
 }
 
+// Execute the unchanged owner recovery service with the same isolated provider.
+$recovery=source_function(file_get_contents(CWP_CODE_ROOT.'/app/billing/software_subscription_cancel.php'),
+    'software_subscription_confirm_cancellation');
+eval('namespace SoftwareClientAuthority; use \\RuntimeException; use \\InvalidArgumentException; use \\LogicException; use \\DateTimeImmutable; use \\DateTimeZone; '.$recovery);
+
 foreach([
     'app/billing/software_charge.php'=>'software_charge_run',
     'app/billing/software_subscription_enroll.php'=>'software_subscription_enroll',
