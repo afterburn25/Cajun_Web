@@ -50,25 +50,32 @@ function software_order_site_key(int $groupId,string $domain):string{
     return hash('sha256','recurring-site-v1|'.$groupId.'|'.SoftwareLicensePolicy::domain($domain));
 }
 
+function software_order_standalone_site_key(int $productId,string $domain):string{
+    return hash('sha256','recurring-product-site-v1|'.$productId.'|'.SoftwareLicensePolicy::domain($domain));
+}
+
 /** Check the interval between a payment reservation and a recorded subscription. */
 function software_order_check_switches(int $clientId,int $productId,?int $groupId,string $domain,bool $lock,?string $self):void{
     require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
     if(!software_plan_switch_checkout_ready())return;
     $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
-    $key=$groupId===null?null:software_order_site_key($groupId,$domain);
+    $productKey=software_order_standalone_site_key($productId,$domain);
+    $key=$groupId===null?$productKey:software_order_site_key($groupId,$domain);
     foreach($store->recurringHolds($clientId,$lock) as $hold){
         if($hold->id===$self)continue;
-        if($groupId===null){
-            // Standalone offers have no group/site key. Do not guess which site a held change covers.
-            if((int)$hold->target['product_id']!==$productId)continue;
-        }elseif(isset($hold->policy['recurring_sites'])){
-            if(!in_array($key,$hold->policy['recurring_sites'],true))continue;
+        $sameProduct=(int)$hold->target['product_id']===$productId;
+        if(isset($hold->policy['recurring_sites'])){
+            $sites=$hold->policy['recurring_sites'];
+            if(!in_array($key,$sites,true)&&!($sameProduct&&in_array($productKey,$sites,true)))continue;
+        }elseif($groupId===null){
+            // Historical standalone reservations did not pin a domain.
+            if(!$sameProduct)continue;
         }else{
             // Older holds cannot prove which sites were reviewed. Keep their product group on hold.
             $mapping=one('SELECT e.group_id FROM '.table('software_product_offers').' f JOIN '.
                 table('software_product_editions').' e ON e.id=f.edition_id WHERE f.product_id=?'.($lock?' FOR UPDATE':''),
                 [$hold->target['product_id']]);
-            if(!$mapping||(int)$mapping['group_id']!==$groupId)continue;
+            if(!$sameProduct&&(!$mapping||(int)$mapping['group_id']!==$groupId))continue;
         }
         throw new SoftwareSwitchOverlap('Review the pending plan change with billing before enrolling for this site.');
     }

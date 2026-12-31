@@ -160,7 +160,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             for invalid in ('sw_after=0','sw_before[]=2','sw_before=1&sw_after=2','sw_invoice=6',
                             'sw_history=invalid','sw_newer=1','sw_before=18446744073709551616'):
                 assert page.request.get(url+'&'+invalid).status==400
-            assert cards.filter(has_text='Enrollment paused.').count() == 2
+            assert cards.filter(has_text='Enrollment paused.').count() == 3
             held = cards.filter(has_text='pending plan change for this site')
             assert held.count() == 1 and 'perpetual-source.example.com' in held.inner_text()
             assert held.locator('form[data-authorize-net]').count() == 0
@@ -181,6 +181,8 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert separate.locator('form[data-authorize-net]').count()==1
             independent = cards.filter(has=page.get_by_role('heading',name='Independent annual license',exact=True)).locator('form:has(input[name=product_id])')
             recurring_url=page.url
+            refusal=page.get_by_text('Review the existing subscription for this software and domain with billing before enrolling again.',exact=True)
+            assert refusal.count()==0
             assert independent.count()==1
             independent.locator('[name=domain]').fill('WWW.STANDALONE.EXAMPLE.COM')
             independent.locator('[name=subscribe]').check()
@@ -188,10 +190,10 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
                 independent.locator('button').click()
             assert duplicate.value.status in (200,302,303)
             page.wait_for_load_state()
-            page.get_by_text('Review the existing subscription for this software',exact=False).first.wait_for()
+            refusal.wait_for()
             assert standalone.count()==1 and separate.locator('form[data-authorize-net]').count()==1
             assert page.goto(recurring_url).status==200
-            assert page.get_by_text('Review the existing subscription for this software',exact=False).count()==0
+            assert refusal.count()==0
             form = page.locator(f'form:has(input[name=product_id][value="{int(sys.argv[1])}"])')
             form.locator('[name=domain]').fill('WWW.PAID.EXAMPLE.COM')
             form.locator('[name=subscribe]').check()
@@ -199,7 +201,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
                 form.locator('button').click()
             assert response.value.status in (200, 302, 303)
             page.wait_for_load_state()
-            page.get_by_text('Review the existing subscription for this software', exact=False).first.wait_for()
+            refusal.wait_for()
             assert blocked.count() == 1 and control.locator('form[data-authorize-net]').count() == 1
             assert held.count() == 1 and held.locator('form[data-authorize-net]').count() == 0
             # Simulate an incomplete restore only on the disposable product-model schema.

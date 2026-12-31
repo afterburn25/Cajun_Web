@@ -284,8 +284,9 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
         }
         if($binding['source']!==$switch->source)throw new RuntimeException('The source license changed; request a new quote.');
         $target=$switch->target;
-        // Internal admission also requires the customer-reviewed digest for a shared installer.
-        if($portalInvoice!==null||$portalAccount!==null
+        // A stored site pin or a newly registered site must never bypass portal revalidation
+        // when the internal reservation service is called directly.
+        if(software_plan_switch_site_review_required($switch)||$portalInvoice!==null||$portalAccount!==null
             ||software_product_model_entitlement_rules_for_product($target['product_id'],false,true)!==null){
             $offer=software_plan_switch_portal_offer($switch,true);
             if(!$offer)throw new AdminCorrectiveException('The accepted terms are no longer current. Request a new quote.');
