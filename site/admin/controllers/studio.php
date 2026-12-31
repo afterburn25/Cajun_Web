@@ -139,6 +139,12 @@ function studio_admin_action(string $action,array $user): never {
             default=>'Recurring transaction reconciliation returned '.$state.'.',
         });
         redirect(admin_url('studio-licenses'));
+    }elseif($action==='software_subscription_reconcile'&&isset($_POST['verify_cancellation'])){
+        if(posted('verify_cancellation',1)!=='1')throw new InvalidArgumentException('Review the interrupted cancellation first.');
+        require_once CWP_CODE_ROOT.'/app/billing/software_subscription_cancel.php';
+        software_subscription_confirm_cancellation(gint($_POST,'invoice_id',1,2147483647),posted('gateway_subscription_id',25));
+        flash('The gateway confirmed cancellation. Paid-through dates and payment holds are unchanged.');
+        redirect(admin_url('studio-licenses').'#subscription-payments');
     }elseif($action==='software_subscription_reconcile'){
         require_once CWP_CODE_ROOT.'/app/billing/software_subscription_enroll.php';
         $state=software_subscription_enroll_reconcile(

@@ -165,7 +165,7 @@ if(isset($_SESSION['license_key_created'])){
 </ul>
 <?php subscription_admin_links($merchantPage,'subscription-review','unverified invoices'); ?>
 <details><summary>Verify an enrollment before the first local receipt</summary>
-<p>Compare the retained subscription reference with the original production merchant records. If it is missing, restore verified enrollment evidence first. Never create a replacement subscription. For a pending first payment you can leave the transaction blank. For creating or review, enter the first settled transaction. Failed or suspended enrollments require the retained hold and either the original failure history or first settlement. After linking, reconcile enrollment, payments and cancellation requests separately.</p>
+<p>Compare the retained subscription reference with the original production merchant records. If it is missing, restore verified enrollment evidence first. Never create a replacement subscription. For a pending first payment you can leave the transaction blank. For creating, review or interrupted cancellation, enter the first settled transaction. If cancellation was interrupted before any settlement, keep the record on hold and review it with the original merchant. Failed or suspended enrollments require the retained hold and either the original failure history or first settlement. After linking, reconcile enrollment, payments and cancellation requests separately.</p>
 <form method="post"><?php admin_action('software_subscription_verify_original');
 admin_input('invoice_id','Unpaid software invoice number','','number','required min="1" max="2147483647"');
 admin_input('gateway_subscription_id','Retained subscription ID','','text','required pattern="[0-9]{1,25}" maxlength="25"');
@@ -623,17 +623,29 @@ $subscriptionChargeCandidates=$subscriptionChargeCandidatesPage['rows'];
 <?php subscription_admin_links($subscriptionChargeCandidatesPage,'subscription-transactions','recurring transactions'); ?>
 </section>
 <section class="workspace-card" id="subscription-payments"><h2>Subscription payment review</h2>
-<p>Interrupted enrollment, failed, suspended, terminated, or reversed recurring payments remain here until an owner resolves the billing state. Paid-through access is not silently revoked.</p>
+<p>Interrupted enrollment, interrupted cancellation, failed, suspended, terminated, or reversed recurring payments remain here until an owner resolves the billing state. Paid-through access is not silently revoked.</p>
 <?php if(!$subscriptionReviews&&$subscriptionReviewsPage['cursor']!==null): ?><p>No further records on this page.</p><?php elseif(!$subscriptionReviews): ?><p class="muted">No software subscriptions currently require review.</p><?php endif; ?>
 <?php foreach($subscriptionReviews as $r): ?>
 <div class="workspace-card">
 <p><?=esc($r['name'].' · '.$r['sku'])?> · Original invoice <?=(int)$r['invoice_id']?> · local state <?=esc($r['status'])?><?php if($r['gateway_subscription_id']!==null): ?> · Gateway subscription <?=esc((string)$r['gateway_subscription_id'])?><?php endif; ?></p>
+<?php if($r['status']==='cancelling'): ?>
+<p>Cancellation has not been confirmed locally. Renewals may continue. Check the existing gateway record without sending a second cancellation.</p>
+<?php if($r['gateway_subscription_id']!==null): ?>
+<form method="post"><?php admin_action('software_subscription_reconcile'); ?>
+<input type="hidden" name="verify_cancellation" value="1">
+<input type="hidden" name="invoice_id" value="<?=(int)$r['invoice_id']?>">
+<input type="hidden" name="gateway_subscription_id" value="<?=esc($r['gateway_subscription_id'])?>">
+<button class="btn gold">Verify cancellation for invoice <?=(int)$r['invoice_id']?></button>
+</form>
+<?php else: ?><p>The original gateway reference is missing. Review the merchant records before proceeding.</p><?php endif; ?>
+<?php else: ?>
 <form method="post"><?php admin_action('software_subscription_reconcile'); ?>
 <input type="hidden" name="invoice_id" value="<?=(int)$r['invoice_id']?>">
 <?php admin_input('gateway_subscription_id','Verified Authorize.net subscription ID',(string)($r['gateway_subscription_id']??''),'text','required pattern="[0-9]{1,25}" maxlength="25"'); ?>
 <?php admin_input('current_password','Owner password','','password','required autocomplete="current-password"'); ?>
 <button class="btn gold">Reconcile gateway subscription</button>
 </form>
+<?php endif; ?>
 </div>
 <?php endforeach; ?>
 <?php subscription_admin_links($subscriptionReviewsPage,'subscription-payments','payment reviews'); ?>

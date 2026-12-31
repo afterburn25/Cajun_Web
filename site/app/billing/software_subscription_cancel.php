@@ -62,6 +62,78 @@ function software_subscription_cancel_finalize(int $subscriptionId,int $clientId
     }
 }
 
+/**
+ * Recover an interrupted cancellation by observation only. Never retry ARB
+ * cancellation or infer closure from a timeout, missing profile or expiry.
+ */
+function software_subscription_confirm_cancellation(int $invoice,string $sid):void{
+    require_once CWP_CODE_ROOT.'/app/billing/software_subscriptions.php';
+    if(db()->inTransaction())throw new LogicException('Cancellation verification owns its transaction.');
+    if($invoice<1||!preg_match('/^[1-9][0-9]{0,24}$/D',$sid)){
+        throw new InvalidArgumentException('Select the original subscription and invoice.');
+    }
+    $snapshot=static function()use($invoice,$sid):array{
+        if(support_current()||array_key_exists('support',$_GET))throw new RuntimeException('Leave support mode first.');
+        $actor=staff_owner('');
+        if(($actor['role']??null)!=='owner')throw new RuntimeException('An owner must verify cancellation.');
+        if(!ledger_ready()||!software_commerce_ready()||!software_subscription_binding_ready()){
+            throw new \AdminCorrectiveException('Prepare subscription and ledger records before verification.');
+        }
+        $sub=one('SELECT s.*,o.created_at AS order_created_at,o.billing_term,o.sku FROM '.table('software_subscriptions').' s'
+            .' JOIN '.table('software_orders').' o ON o.invoice_id=s.invoice_id AND o.client_id=s.client_id'
+            .' JOIN '.table('studio_invoices').' i ON i.id=s.invoice_id'
+            .' JOIN '.table('studio_jobs').' j ON j.id=i.job_id AND j.client_id=s.client_id'
+            .' WHERE s.invoice_id=? AND i.amount_cents=s.amount_cents AND i.currency=? FOR UPDATE',[$invoice,'USD']);
+        if(!$sub||$sub['status']!=='cancelling'||$sub['gateway_subscription_id']!==$sid
+            ||$sub['billing_closed_at']!==null||(int)$sub['amount_cents']<1
+            ||([1=>'month',12=>'year'][(int)$sub['interval_months']]??null)!==$sub['billing_term']
+            ||software_subscription_has_review($invoice)){
+            throw new \AdminCorrectiveException('Cancellation is no longer pending or requires separate payment review. Reload the subscription.');
+        }
+        if($sub['gateway_account_sha256']===null){
+            throw new \AdminCorrectiveException('Verify the original merchant account before checking cancellation. Keep the existing subscription on hold.');
+        }
+        unset($GLOBALS['cwp_settings']);
+        try{$gateway=software_anet_settings();}
+        catch(RuntimeException $error){
+            report_error($error);
+            throw new \AdminCorrectiveException('Cancellation verification requires the original payment gateway configuration. Renewals may continue.');
+        }
+        software_subscription_require_account($sub,software_subscription_account($gateway));
+        return [(int)$actor['id'],$actor['auth_version'],$sub,$gateway];
+    };
+    $before=staff_transaction($snapshot);
+    [$owner,,$sub,$gateway]=$before;
+    $details=software_anet_execute('ARBGetSubscriptionRequest',['subscriptionId'=>$sid,'includeTransactions'=>false],$gateway);
+    $profile=$details['subscription']??null;
+    if(!is_array($profile)||($profile['status']??null)!=='canceled'){
+        throw new \AdminCorrectiveException('Cancellation is unconfirmed. Billing may continue. Check the original merchant record before taking action.');
+    }
+    foreach([$details,$profile] as $record){
+        foreach(['subscriptionId','id'] as $key){
+            if(!array_key_exists($key,$record))continue;
+            $value=$record[$key];
+            if((!is_string($value)&&!is_int($value))||(string)$value!==$sid){
+                throw new RuntimeException('Unexpected gateway subscription identity.');
+            }
+        }
+    }
+    $created=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$sub['created_at'],new DateTimeZone('UTC'));
+    $start=$profile['paymentSchedule']['startDate']??null;
+    if(!$created||$created->format('Y-m-d H:i:s')!==$sub['created_at']
+        ||!in_array($start,[$created->modify('+2 days')->format('Y-m-d'),$created->modify('+3 days')->format('Y-m-d')],true)){
+        throw new RuntimeException('The subscription start date does not match enrollment.');
+    }
+    software_anet_subscription_profile_details($details,$sid,$invoice,(int)$sub['amount_cents'],(int)$sub['interval_months'],$start);
+    staff_locked(fn()=>staff_transaction(function()use($snapshot,$before,$owner,$sub,$invoice):void{
+        if($snapshot()!==$before)throw new RuntimeException('Cancellation records changed during verification. Reload and review.');
+        $updated=query('UPDATE '.table('software_subscriptions').' SET status=?,billing_closed_at=UTC_TIMESTAMP(6)'
+            .' WHERE id=? AND status=? AND billing_closed_at IS NULL',['cancelled',$sub['id'],'cancelling']);
+        if($updated->rowCount()!==1)throw new RuntimeException('Subscription cancellation changed during verification.');
+        license_audit($owner,'subscription.cancel.recovered','Confirmed existing cancellation for software invoice '.$invoice);
+    }));
+}
+
 function software_subscription_cancel(array $client,int $invoice):string{
     if(support_current()||!software_commerce_ready())throw new RuntimeException('Subscription cancellation unavailable.');
     if(db()->inTransaction())throw new LogicException('Subscription cancellation owns its transaction.');

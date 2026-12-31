@@ -28,8 +28,8 @@ function subscription_admin_page(string $queue):array {
             $sql.='s.gateway_subscription_id IS NOT NULL AND s.status IN (?,?,?,?,?,?,?)';
             $params=['pending_first_payment','active','payment_failed','billing_suspended','cancelling','cancelled','review'];
         }elseif($queue==='payment_review'){
-            $sql.='(s.billing_access_hold=1 OR s.status IN (?,?,?,?))';
-            $params=['creating','payment_failed','billing_suspended','review'];
+            $sql.='(s.billing_access_hold=1 OR s.status IN (?,?,?,?,?))';
+            $params=['creating','payment_failed','billing_suspended','review','cancelling'];
         }else throw new LogicException('Unknown subscription list.');
     }
     if($cursor!==null){
