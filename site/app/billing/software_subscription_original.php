@@ -108,7 +108,9 @@ function software_subscription_verify_original(int $invoice,string $sid,string $
         $details=software_anet_execute('getTransactionDetailsRequest',['transId'=>$tx],$gateway);
         $charge=software_anet_subscription_charge_details($details,$tx);
         $t=$details['transaction'];
-        if((($unpaid||$sub['status']==='cancelling')&&(string)($t['subscription']['payNum']??'')!=='1')
+        if((($unpaid||$sub['status']==='cancelling')&&!in_array($t['subscription']['payNum']??null,[1,'1'],true))
+            ||(!is_string($t['subscription']['id'])&&!is_int($t['subscription']['id']))
+            ||(!is_string($t['transId'])&&!is_int($t['transId']))
                 ||$charge['subscription_id']!==$sid||$charge['invoice_number']!=='CWP-'.$invoice||$charge['amount_cents']!==$amount
             ||$charge['transaction_status']!=='settledSuccessfully'||($t['transactionType']??'')!=='authCaptureTransaction'
             ||software_charge_exact_cents($t['settleAmount']??null)!==$amount

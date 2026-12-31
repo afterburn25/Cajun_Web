@@ -199,7 +199,7 @@ function setup_expected_files(): array { return [
     'app/billing/software_payment_review.php'=>'d6704a972186aede64ec225b5fef40e99b6bbe8202e2d2a6f48ce55b5782e9db',
     'app/billing/software_subscription_cancel.php'=>'e67dd4ab5ae630a20d21843f8326b74279a4242280a8da0de8f503f07007a44f',
     'app/billing/software_subscription_enroll.php'=>'e6010745ad637c067ed2ab1e4e55ee25cf2b2ab5e66b4458ae15e3f57d65fc21',
-    'app/billing/software_subscription_original.php'=>'bb3553339072f8ad66ce06864e7f1a6288d3d749c22229f7015d7d73fe219954',
+    'app/billing/software_subscription_original.php'=>'c41c2e2fc372e1b5c0e7c54f82fe106cc9d2be32b84a22bbeb2b69bcac5a01fe',
     'app/billing/software_subscription_settle.php'=>'1975da3260ca37e6ea99d54ccec15af4ff51fc0a468aa3ed7b8ff93f0d15d253',
     'app/billing/software_subscriptions.php'=>'d219ddc0e3c10b32eaa534e8e1bed79f0fce04c421566778413a3287d9eb4640',
     'app/clients/account_security.php'=>'fe655b53e6df39acc2aaf1e04d17e4c8ad23e603bf10fe2e1bac8127de5aa4f2',

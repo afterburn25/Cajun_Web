@@ -1662,7 +1662,17 @@ try{
     swok($originalRow()===$legacyRow,'Failed original merchant reviews preserve unbound history');
     query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',['cancelling',$reconcileMonthly]);
     swdenied($verifyOriginal,'Paid interrupted cancellation needs the original payment sequence');
-    $GLOBALS['swa_receipts']['650009002']['subscription']['payNum']=1;
+    foreach([true,1.0,'01','1.0',2] as $key=>$invalidSequence){
+        $GLOBALS['swa_receipts']['650009002']['subscription']['payNum']=$invalidSequence;
+        swdenied($verifyOriginal,'Malformed or later settlement cannot link a cancellation '.$key);
+    }
+    $GLOBALS['swa_receipts']['650009002']['subscription']['payNum']='1';
+    $GLOBALS['swa_receipts']['650009002']['subscription']['id']=(float)$holdAccount;
+    swdenied($verifyOriginal,'A floating point gateway reference cannot link a cancellation');
+    $GLOBALS['swa_receipts']['650009002']['subscription']['id']=$holdAccount;
+    $GLOBALS['swa_receipts']['650009002']['transId']=650009002.0;
+    swdenied($verifyOriginal,'A floating point transaction reference cannot link a cancellation');
+    $GLOBALS['swa_receipts']['650009002']['transId']='650009002';
     $GLOBALS['swa_provider'][$holdAccount]['subscriptionId']='423456781';
     swdenied($verifyOriginal,'Contradictory gateway ID prevents interrupted cancellation linkage');
     unset($GLOBALS['swa_provider'][$holdAccount]['subscriptionId']);
