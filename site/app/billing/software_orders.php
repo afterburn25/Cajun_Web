@@ -51,14 +51,17 @@ function software_order_site_key(int $groupId,string $domain):string{
 }
 
 /** Check the interval between a payment reservation and a recorded subscription. */
-function software_order_check_switches(int $clientId,int $groupId,string $domain,bool $lock,?string $self):void{
+function software_order_check_switches(int $clientId,int $productId,?int $groupId,string $domain,bool $lock,?string $self):void{
     require_once CWP_CODE_ROOT.'/database/migrations/software_plan_switch_migrate.php';
     if(!software_plan_switch_checkout_ready())return;
     $store=new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']);
-    $key=software_order_site_key($groupId,$domain);
+    $key=$groupId===null?null:software_order_site_key($groupId,$domain);
     foreach($store->recurringHolds($clientId,$lock) as $hold){
         if($hold->id===$self)continue;
-        if(isset($hold->policy['recurring_sites'])){
+        if($groupId===null){
+            // Standalone offers have no group/site key. Do not guess which site a held change covers.
+            if((int)$hold->target['product_id']!==$productId)continue;
+        }elseif(isset($hold->policy['recurring_sites'])){
             if(!in_array($key,$hold->policy['recurring_sites'],true))continue;
         }else{
             // Older holds cannot prove which sites were reviewed. Keep their product group on hold.
@@ -76,24 +79,32 @@ function software_order_check_switches(int $clientId,int $groupId,string $domain
  * Both order creation and enrollment already hold the primary customer's row
  * through commit. Re-read subscription state with locks at those boundaries.
  */
-function software_order_check_subscription(int $clientId,int $groupId,string $domain,int $invoiceId,bool $lock,?string $self=null):void{
+function software_order_check_subscription(int $clientId,int $productId,?int $groupId,string $domain,int $invoiceId,bool $lock,?string $self=null):void{
     if($lock&&!db()->inTransaction())throw new LogicException('Subscription admission requires a transaction.');
     $site=SoftwareLicensePolicy::domain($domain);
-    software_order_check_switches($clientId,$groupId,$domain,$lock,$self);
+    if($productId<1||($groupId!==null&&$groupId<1))throw new LogicException('Invalid recurring software identity.');
+    if(!software_subscription_binding_ready())throw new RuntimeException('Prepare subscription account records before enrolling.');
+    software_order_check_switches($clientId,$productId,$groupId,$domain,$lock,$self);
     $alias='www.'.$site;
-    $rows=all('SELECT o.snapshot,e.group_id,s.status,s.client_id,s.billing_closed_at,s.created_at,'.
+    // Older installations can sell standalone products before the edition tables exist.
+    $groupJoins=$groupId===null?'':'LEFT JOIN '.table('software_product_offers').' f ON f.product_id=o.product_id '.
+        'LEFT JOIN '.table('software_product_editions').' e ON e.id=f.edition_id ';
+    $rows=all('SELECT o.product_id,o.snapshot,'.($groupId===null?'NULL':'e.group_id').' AS group_id,'.
+        's.status,s.client_id,s.billing_closed_at,s.created_at,'.
         's.gateway_subscription_id,s.gateway_account_sha256,UTC_TIMESTAMP(6) AS checked_at FROM '.table('software_orders').' o '.
-        'JOIN '.table('software_subscriptions').' s ON s.invoice_id=o.invoice_id '.
-        'LEFT JOIN '.table('software_product_offers').' f ON f.product_id=o.product_id '.
-        'LEFT JOIN '.table('software_product_editions').' e ON e.id=f.edition_id '.
+        'JOIN '.table('software_subscriptions').' s ON s.invoice_id=o.invoice_id '.$groupJoins.
         'LEFT JOIN '.table('software_entitlements').' t ON t.invoice_id=o.invoice_id '.
         'LEFT JOIN '.table('license_domains').' d ON d.license_id=t.license_id AND d.is_active=1 AND d.domain IN (?,?) '.
         'WHERE o.client_id=? AND o.invoice_id<>? AND (o.domain IN (?,?) OR d.id IS NOT NULL)'.
         ($lock?' FOR UPDATE':''),[$site,$alias,$clientId,$invoiceId,$site,$alias]);
     foreach($rows as $row){
-        // Keep the original group binding even if a catalog mapping changes.
-        $prior=json_decode($row['snapshot'],true,24,JSON_THROW_ON_ERROR);
-        if((int)$row['group_id']!==$groupId&&(int)($prior['software_package']['group_id']??0)!==$groupId)continue;
+        // Exact product identity survives a missing or changed mapping. Grouped offers also
+        // share an exclusion across editions and cadences, including historical package pins.
+        if((int)$row['product_id']!==$productId){
+            if($groupId===null)continue;
+            $prior=json_decode($row['snapshot'],true,24,JSON_THROW_ON_ERROR);
+            if((int)$row['group_id']!==$groupId&&(int)($prior['software_package']['group_id']??0)!==$groupId)continue;
+        }
         if((int)$row['client_id']===$clientId&&$row['status']==='cancelled'
             &&$row['billing_closed_at']!==null&&$row['billing_closed_at']>=$row['created_at']
             &&$row['billing_closed_at']<=$row['checked_at']
@@ -171,9 +182,9 @@ function software_order_place(array $client,int $productId,int $revision,int $qu
                 throw new RuntimeException('Review the software edition and licensing policy before ordering.');
             }
             $quote['software_package']=software_order_package($quote,true);
-            if($quote['term']!=='once'){
-                software_order_check_subscription($clientId,$quote['software_package']['group_id'],$domain,0,true);
-            }
+        }
+        if($quote['term']!=='once'){
+            software_order_check_subscription($clientId,$productId,$quote['software_package']['group_id']??null,$domain,0,true);
         }
         if($policyRevision!==null&&(int)$policy['revision']!==$policyRevision){
             throw new RuntimeException('This software licensing policy changed. Reload and review the current entitlement terms.');

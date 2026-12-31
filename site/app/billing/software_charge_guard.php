@@ -82,10 +82,10 @@ function software_payment_review_details(array $order,array $policy,?array $invo
             ||($quote['software_package']??null)!==software_order_package($quote,$lock)){
             throw new RuntimeException('Software edition or installer changed. Review the offer before payment.');
         }
-        if($recurring){
-            software_order_check_subscription((int)$order['client_id'],$quote['software_package']['group_id'],
-                $order['domain'],(int)$order['invoice_id'],$lock);
-        }
+    }
+    if($recurring){
+        software_order_check_subscription((int)$order['client_id'],(int)$order['product_id'],
+            $quote['software_package']['group_id']??null,$order['domain'],(int)$order['invoice_id'],$lock);
     }
     return $invoice;
 }

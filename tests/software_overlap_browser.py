@@ -165,12 +165,33 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert held.count() == 1 and 'perpetual-source.example.com' in held.inner_text()
             assert held.locator('form[data-authorize-net]').count() == 0
             held.screenshot(path=str(dest / 'switch-held.png'))
-            blocked = cards.filter(has_text='Enrollment paused.').filter(has_text='existing subscription')
+            conflicts = cards.filter(has_text='Enrollment paused.').filter(has_text='existing subscription')
+            assert conflicts.count()==2
+            standalone = conflicts.filter(has_text='Domain: standalone.example.com')
+            assert standalone.count()==1 and standalone.locator('form[data-authorize-net]').count()==0
+            assert cards.filter(has_text='Domain: standalone-free.example.com').locator('form[data-authorize-net]').count()==1
+            standalone.screenshot(path=str(dest/'standalone-overlap.png'))
+            blocked = conflicts.filter(has_text='Domain: paid.example.com')
             assert blocked.count() == 1 and 'paid.example.com' in blocked.inner_text()
             assert blocked.locator('form[data-authorize-net]').count() == 0
             control = cards.filter(has_text='separate.example.com')
             assert control.locator('form[data-authorize-net]').count() == 1
             blocked.screenshot(path=str(dest / 'overlap-paused.png'))
+            separate = cards.filter(has_text='Domain: standalone.example.com')
+            assert separate.locator('form[data-authorize-net]').count()==1
+            independent = cards.filter(has=page.get_by_role('heading',name='Independent annual license',exact=True)).locator('form:has(input[name=product_id])')
+            recurring_url=page.url
+            assert independent.count()==1
+            independent.locator('[name=domain]').fill('WWW.STANDALONE.EXAMPLE.COM')
+            independent.locator('[name=subscribe]').check()
+            with page.expect_response(lambda r: r.request.method=='POST') as duplicate:
+                independent.locator('button').click()
+            assert duplicate.value.status in (200,302,303)
+            page.wait_for_load_state()
+            page.get_by_text('Review the existing subscription for this software',exact=False).first.wait_for()
+            assert standalone.count()==1 and separate.locator('form[data-authorize-net]').count()==1
+            assert page.goto(recurring_url).status==200
+            assert page.get_by_text('Review the existing subscription for this software',exact=False).count()==0
             form = page.locator(f'form:has(input[name=product_id][value="{int(sys.argv[1])}"])')
             form.locator('[name=domain]').fill('WWW.PAID.EXAMPLE.COM')
             form.locator('[name=subscribe]').check()
@@ -319,7 +340,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
-            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', standalone_duplicate='refused', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()

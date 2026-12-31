@@ -527,6 +527,31 @@ try{
         spmn_ok(str_contains($label,'Payment hold blocks access.')&&!str_contains($label,'access remains')
             &&!str_contains($label,'Cancelled on '),'Portal respects payment hold during '.$billingState);
     }
+    // A standalone product can coexist with normalized products on this same installation.
+    $standaloneId=spmn_product(spmn_catalog('SOFTWARE-STANDALONE-YEAR','year','6.00'),$rules,'standalone.year');
+    query('UPDATE '.table('catalog_products').' SET status=?,title=? WHERE id=?',['published','Independent annual license',$standaloneId]);
+    $standalone=fn(string $domain,string $nonce)=>software_order_place($client,$standaloneId,1,1,$domain,hash('sha256',$nonce),true,1);
+    $first=$standalone('standalone.example.com','standalone submitted');
+    $second=$standalone('WWW.STANDALONE.EXAMPLE.COM','standalone earlier');
+    $free=$standalone('standalone-free.example.com','standalone separate domain');
+    $otherProduct=$month('standalone.example.com','independent edition on standalone domain');
+    $readOrder=static fn(int $id)=>one('SELECT * FROM '.table('software_orders').' WHERE invoice_id=?',[$id]);
+    $older=$readOrder($second);
+    $independent=$readOrder($otherProduct);
+    spmn_ok((int)$verify($older)['id']===$second,'Standalone annual invoice is payable before a schedule exists');
+    query('INSERT INTO '.table('software_subscriptions').' (invoice_id,client_id,interval_months,amount_cents,status,consented_at,created_at,gateway_account_sha256) VALUES (?,?,?,?,?,?,?,?)',
+        [$first,$clientId,12,(int)ledger_invoice($first)['amount_cents'],'review',$now,$now,hash('sha256','standalone fixture')]);
+    $noOverlap=$counts();
+    foreach(['creating','pending_first_payment','active','payment_failed','billing_suspended','cancelling','cancelled','review'] as $state){
+        query('UPDATE '.table('software_subscriptions').' SET status=? WHERE invoice_id=?',[$state,$first]);
+        spmn_refuse(fn()=>$standalone('www.standalone.example.com','new annual '.$state),
+            'Standalone annual order blocks unresolved '.$state,'existing subscription');
+        spmn_refuse(fn()=>$verify($older),'Standalone annual enrollment blocks unresolved '.$state,'existing subscription');
+    }
+    spmn_ok((int)$verify($readOrder($free))['id']===$free&&(int)$verify($independent)['id']===$otherProduct
+        &&$standalone('standalone.example.com','standalone submitted')===$first&&$counts()===$noOverlap,
+        'Standalone overlap preserves exact retries, unrelated products and separate domains without a second invoice');
+
     // A manual paid-through grant has no gateway schedule. A first settled
     // purchase on that exact SKU and site must retain its unused calendar time.
     $conversionDates=[];$conversionInvoices=[];

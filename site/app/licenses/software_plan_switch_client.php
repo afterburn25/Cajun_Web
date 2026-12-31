@@ -170,7 +170,7 @@ function software_plan_switch_delivery(array $product,array $policy,bool $lock,i
     foreach($rows as $row){
         $site=SoftwareLicensePolicy::domain($row['domain']);
         if(in_array($site,$sites,true))throw new RuntimeException('Review duplicate site registrations before switching.');
-        if($product['term']!=='once')software_order_check_subscription($clientId,$installer['group_id'],$site,$exclude,$lock,$self);
+        if($product['term']!=='once')software_order_check_subscription($clientId,(int)$product['id'],$installer['group_id'],$site,$exclude,$lock,$self);
         $sites[]=$site;
     }
     sort($sites,SORT_STRING);
