@@ -1,0 +1,68 @@
+{
+  "source": "7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+  "scope": "Hosted workflows and archive integrity only. No live provider acceptance.",
+  "runs": [
+    {
+      "workflow": "Customer account and notification current-source acceptance",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53118502159",
+      "jobs": [
+        164488169942,
+        164538275764,
+        164538275786,
+        164538275807,
+        164538275842,
+        164539896299
+      ],
+      "artifacts": [
+        {
+          "id": 18399941710,
+          "digest": "sha256:f2939b94339907961b8b012a74f392813d2a1ea8f8aea00eeee19dd1034ea98e",
+          "name": "combined-account-notification-8.4-mysql-7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+          "files": 118,
+          "reports": {
+            "account-security/browser-results.json": 54,
+            "account-security/native-results.json": 47,
+            "notification-center/native.json": 95
+          }
+        },
+        {
+          "id": 18399383696,
+          "digest": "sha256:408086df89eba4b9356707bbb56ee75b086d1a4f3a33ecc6083979dabf87df4f",
+          "name": "combined-account-notification-8.2-mysql-7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+          "files": 112,
+          "reports": {
+            "account-security/native-results.json": 47,
+            "notification-center/native.json": 95
+          }
+        },
+        {
+          "id": 18399128050,
+          "digest": "sha256:c6585e91ec01d6ef8af17a4606a05a1242b0e05226fd572da00453cfebba1b8b",
+          "name": "account-notification-current-source-7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+          "files": 20
+        },
+        {
+          "id": 18399043340,
+          "digest": "sha256:189f3520a2410d21664583cfa5face167e7c6e8061f299b97eedb1f5fba47368",
+          "name": "combined-account-notification-8.4-mariadb-7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+          "files": 118,
+          "reports": {
+            "account-security/browser-results.json": 54,
+            "account-security/native-results.json": 47,
+            "notification-center/native.json": 95
+          }
+        },
+        {
+          "id": 18399037883,
+          "digest": "sha256:08b02cbb23ad4a63796e59e606b93f6c1a65f8babef06e0f458f100a114f3b70",
+          "name": "combined-account-notification-8.2-mariadb-7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+          "files": 112,
+          "reports": {
+            "account-security/native-results.json": 47,
+            "notification-center/native.json": 95
+          }
+        }
+      ]
+    }
+  ]
+}

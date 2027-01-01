@@ -1,0 +1,9 @@
+# Software product availability and retained history
+
+[PR 473](https://github.com/afterburn25/Cajun_Web/pull/473) merged normally into 7ea18abe from 44943d9b on 9d575222. The tree matches 820042b3. Two independent reviewers cleared the staged ZIP correction, proof and controller. Devin Review passed. The first browser run caught a late HTTP 404. The controller now checks the requested product before sending navigation.
+
+In Catalog, open the software product, then Software availability. An owner confirms retirement to stop new sales. Restore as draft leaves the offer private for separate publication. Delete an unused draft requires typing its SKU. Active product and default policy rows can only be removed after checking revision history, publication, mappings, purchases, licenses, linked uploads and other references. The final revision retains the policy. A deliberately rejected final delete proved the earlier changes rolled back in the disposable fixture. The SKU field may scroll horizontally on mobile. The full SKU is displayed above it.
+
+[47 PR workflows](../release-gates/pr-473-runs.json) and [54 main workflows](../release-gates/main-7ea18abe-runs.json) passed. [Application](../release-gates/verified-application-7ea18abe.json), [matrix](../release-gates/verified-matrix-53118502472.json) and [ZIP comparison](../release-gates/7ea18abe-local.json) verified. [Forwarding](https://github.com/afterburn25/Cajun_Web/actions/runs/53118502398) needed a fresh runner after Docker could not bind port 33306. Assign the host port dynamically in the forwarding workflow.
+
+No production, provider, payment or release operation. Continue from 7ea18abe with hosting administration and isolated provider acceptance. Gate 1 still needs actual payment binding and atomic entitlement cutover. Keep sandbox observations separate from settlement.

@@ -1,0 +1,184 @@
+{
+  "source": "7ea18abe1878bd9dda26b04300f8c937b08b7e44",
+  "tree": "0675a93da3bc4fad7e9578fb45e7723d3cd1083b",
+  "matrix": {
+    "workflow": "Software product model native database acceptance",
+    "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53118502472",
+    "jobs": [
+      164488170982,
+      164488171219,
+      164488171395,
+      164488171397
+    ],
+    "artifacts": [
+      {
+        "id": 18393827269,
+        "digest": "sha256:e7075ceed5920906133528c5b122f36bbe36cc09766e7deff21408d07ab03c68",
+        "name": "software-product-model-8.2-mariadb-53118502472",
+        "files": 13,
+        "overlap": {
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd",
+          "blocked_forms": 0,
+          "held_forms": 0,
+          "separate_site_forms": 1,
+          "site_quote": "declined",
+          "billing_contact_cancellation": "denied",
+          "history_orders": 101,
+          "renewals": 38,
+          "duplicate_order": "refused",
+          "standalone_duplicate": "refused",
+          "draft_lifecycle": "retired-restored-deleted",
+          "external_network": "blocked",
+          "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+        },
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "checks": 210,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "pins": 28,
+        "capture_sha256": "fb3c7f91aaab46de23cdbd7a09e6c5d65689d62073cf94f6d082213af20dd476"
+      },
+      {
+        "id": 18393761111,
+        "digest": "sha256:5e660a1ddc76771e5be5b10bcd4c1025f3d6d2eeaf05b81130653d33d43b3a27",
+        "name": "software-product-model-8.4-mariadb-53118502472",
+        "files": 13,
+        "overlap": {
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd",
+          "blocked_forms": 0,
+          "held_forms": 0,
+          "separate_site_forms": 1,
+          "site_quote": "declined",
+          "billing_contact_cancellation": "denied",
+          "history_orders": 101,
+          "renewals": 38,
+          "duplicate_order": "refused",
+          "standalone_duplicate": "refused",
+          "draft_lifecycle": "retired-restored-deleted",
+          "external_network": "blocked",
+          "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+        },
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "checks": 210,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "pins": 28,
+        "capture_sha256": "12685120d35ff9a779303094871101eecbc0aa01f2468080f2b9ee935aae3be7"
+      },
+      {
+        "id": 18393184716,
+        "digest": "sha256:8a258fc1e91258f3a10d7334ad8d6a5bdb42ad4361e349b11401442885238bb8",
+        "name": "software-product-model-8.2-mysql-53118502472",
+        "files": 13,
+        "overlap": {
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd",
+          "blocked_forms": 0,
+          "held_forms": 0,
+          "separate_site_forms": 1,
+          "site_quote": "declined",
+          "billing_contact_cancellation": "denied",
+          "history_orders": 101,
+          "renewals": 38,
+          "duplicate_order": "refused",
+          "standalone_duplicate": "refused",
+          "draft_lifecycle": "retired-restored-deleted",
+          "external_network": "blocked",
+          "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+        },
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "checks": 210,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "pins": 28,
+        "capture_sha256": "12685120d35ff9a779303094871101eecbc0aa01f2468080f2b9ee935aae3be7"
+      },
+      {
+        "id": 18392959640,
+        "digest": "sha256:f10b33bc35af0dcfa331a2b9c174a52264fcda515f720b56986a6552edcf782a",
+        "name": "software-product-model-8.4-mysql-53118502472",
+        "files": 13,
+        "overlap": {
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd",
+          "blocked_forms": 0,
+          "held_forms": 0,
+          "separate_site_forms": 1,
+          "site_quote": "declined",
+          "billing_contact_cancellation": "denied",
+          "history_orders": 101,
+          "renewals": 38,
+          "duplicate_order": "refused",
+          "standalone_duplicate": "refused",
+          "draft_lifecycle": "retired-restored-deleted",
+          "external_network": "blocked",
+          "scope": "Disposable customer and synthetic payment settings. No gateway submission."
+        },
+        "review": {
+          "unbound": 34,
+          "transactions": 34,
+          "payments": 34,
+          "invalid": 6,
+          "unchanged": true,
+          "limited_denied": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "checks": 210,
+        "history": {
+          "licenses": 101,
+          "releases": 251,
+          "mismatches_denied": 4,
+          "unpublished_denied": true,
+          "oldest_zip": true,
+          "unchanged": true,
+          "upload": "72941686637e41ca412d45ef0b1802ff76e66555775c141dd94bf68a24e2fcbd"
+        },
+        "pins": 28,
+        "capture_sha256": "6d9f99df53e0406042df26fd89659109e2cc98ef4148ff2ac0cceb70894f6390"
+      }
+    ]
+  }
+}
