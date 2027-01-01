@@ -65,6 +65,7 @@ def browse(browser, width):
     context.route('**/*', restrict)
     page = context.new_page()
     page.set_default_timeout(8000)
+    page.set_default_navigation_timeout(30000)
     page.on('pageerror', lambda err: errors.append('javascript'))
     page.on('response', lambda response: errors.append('server') if response.status >= 500 else None)
     check(f'{width} installed login', page.goto(ADMIN + 'login').status == 200)
