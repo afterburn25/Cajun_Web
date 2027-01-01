@@ -86,9 +86,38 @@ if($observedDomains||$domainLinks): ?><h3>Observed domains</h3>
 <form method="post"><?php admin_action('provider_inventory_domain_unlink'); ?><input type="hidden" name="link_id" value="<?=esc($linked['id'])?>"><?php admin_input('current_password','Your current owner password','','password','required autocomplete="current-password"'); ?><button class="btn outline">Unlink domain</button></form></article>
 <?php endforeach; ?><?php endif; ?>
 <?php endif; ?>
-<?php $events=provider_inventory_link_events($profileId);if($events): ?><h3>Link history</h3><?php foreach(array_slice($events,0,20) as $event): ?><p><?=esc($event['recorded_at'])?> UTC · <?=esc(match($event['event']){'link'=>'Linked','relink'=>'Re-approved',default=>'Unlinked'})?> package #<?=(int)$event['package_id']?><?=$event['client_name']?' · '.esc($event['client_name']):''?> · <?=esc($event['actor_name']??'Former owner')?></p><?php endforeach; ?><?php endif; ?>
-<?php $domainEvents=provider_inventory_domain_link_events($profileId);if($domainEvents): ?><h3>Domain link history</h3><?php foreach(array_slice($domainEvents,0,20) as $event): ?><p><?=esc($event['recorded_at'])?> UTC · <?=esc(match($event['event']){'link'=>'Linked','relink'=>'Re-approved',default=>'Unlinked'})?> <?=esc($event['domain'])?><?=$event['client_name']?' · '.esc($event['client_name']):''?> · <?=esc($event['actor_name']??'Former owner')?></p><?php endforeach; ?><?php endif; ?>
 <?php endif; ?>
+<?php
+// Both histories remain available when the latest observation is missing.
+// Retain only validated history page numbers when switching between lists.
+$historyPages=[];
+foreach(['package_page','domain_page','refresh_page'] as $key){
+    $raw=$_GET[$key]??null;
+    if(is_string($raw)&&preg_match('/^[1-9][0-9]{0,5}$/D',$raw)&&(int)$raw<=100000)$historyPages[$key]=(int)$raw;
+}
+foreach(['package','domain'] as $kind):
+    $pageKey=$kind.'_page';$eventPage=$historyPages[$pageKey]??1;
+    $events=$kind==='package'?provider_inventory_link_events($profileId,$eventPage):provider_inventory_domain_link_events($profileId,$eventPage);
+    if(!$events&&$eventPage===1)continue;
+    $sectionId='provider-'.$kind.'-history';
+    $pageUrl=static fn(int $page):string=>admin_url('provider-settings',['section'=>'services',$pageKey=>$page]+$historyPages).'#'.$sectionId;
+?>
+<section id="<?=$sectionId?>" tabindex="-1" aria-label="<?=ucfirst($kind)?> assignment history">
+<?php if($kind==='package'): ?><h3>Link history</h3><?php else: ?><h3>Domain link history</h3><?php endif; ?>
+<p class="hint">Saved local assignments, newest first. Linking or unlinking does not change the provider service.</p>
+<?php if(!$events): ?><p>No assignments on this page.</p><?php endif; ?>
+<?php foreach(array_slice($events,0,20) as $event): ?>
+<p data-assignment-event><?=esc($event['recorded_at'])?> UTC · <?=esc(match($event['event']){'link'=>'Linked','relink'=>'Re-approved','unlink'=>'Unlinked',default=>'Unknown action'})?>
+<?php if($kind==='domain'): ?><?=esc($event['domain'])?> · <?php endif; ?>package #<?=(int)$event['package_id']?>
+ · <?=esc($event['client_name']??'Former client')?> · <?=esc($event['actor_name']??'Former owner')?></p>
+<?php endforeach; ?>
+<nav class="button-row" aria-label="<?=ucfirst($kind)?> history pages">
+<?php if($eventPage>1): ?><a class="btn outline" href="<?=esc($pageUrl(1))?>">Latest <?=$kind?> links</a>
+<a class="btn outline" href="<?=esc($pageUrl($eventPage-1))?>">Newer <?=$kind?> links</a><?php endif; ?>
+<span>Page <?=$eventPage?></span>
+<?php if(count($events)>20&&$eventPage<100000): ?><a class="btn outline" href="<?=esc($pageUrl($eventPage+1))?>">Older <?=$kind?> links</a><?php endif; ?>
+</nav></section>
+<?php endforeach; ?>
 <?php $refreshPage=max(1,min((int)($_GET['refresh_page']??1),100000));$history=provider_inventory_history($profileId,$refreshPage);if($history): ?>
 <section id="provider-refresh-history" data-provider-refresh-history aria-labelledby="provider-refresh-history-title">
 <div class="card-header"><div><h3 id="provider-refresh-history-title">Refresh history</h3><p class="hint">Saved package-inventory refresh evidence, newest first. Results describe the recorded read, not current provider health.</p></div><span class="chip"><?=min(20,count($history))?> shown</span></div>

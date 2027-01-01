@@ -130,6 +130,23 @@ try {
     query('INSERT INTO '.table('provider_refreshes').' (id,profile_id,profile_revision,actor_id,started_at,started_epoch) VALUES (?,?,7,1,?,?)',[$moved,$profile,'2026-01-01 00:02:00',1767225720]);
     query('INSERT INTO '.table('provider_refresh_results').' (id,state,reason,scope,coverage,package_count,skipped,skip_reasons,finished_at,elapsed_ms,key_fingerprint) VALUES (?,?,?,?,?,1,0,?,?,1,?)',[$moved,'complete','','twenty-i|'.$profile.'|packages.list','unknown','[]','2026-01-01 00:02:01',$fp]);
     query('INSERT INTO '.table('provider_observation_packages').' (id,refresh_id,package_id,name,names,enabled,created_at,created_epoch,type_ref,package_type_name,stack_users,package_labels,has_spec,unmapped_keys,unmapped_count) VALUES (?,?,301,?,?,1,?,1,9,?,?,?,0,?,0)',[str_repeat('7',32),$moved,'another-client-private.example','["private-777.example"]','2026-01-01T00:00:00Z','Retained plan','[]','[]','[]']);
+    // A later saved list for a different connection must not fall back to the
+    // earlier matching package. Keep the approved assignments for owner review.
+    db()->beginTransaction();
+    try{
+        foreach(['fingerprint','revision'] as $field){
+            query('UPDATE '.table('provider_refresh_results').' SET key_fingerprint=? WHERE id=?',
+                [$field==='fingerprint'?str_repeat('f',64):$fp,$moved]);
+            query('UPDATE '.table('provider_refreshes').' SET profile_revision=? WHERE id=?',[$field==='revision'?8:7,$moved]);
+            $service=provider_inventory_client_services(1)[0];$domain=provider_inventory_client_domains(2)[0];
+            foreach(['service'=>$service,'domain'=>$domain] as $label=>$mapping){
+                pu_ok('Changed '.$field.' holds the approved '.$label.' without older observations',
+                    $mapping['context_changed']&&!$mapping['present']&&$mapping['package']===null&&$mapping['observed_at']===null);
+            }
+        }
+    }finally{db()->rollBack();}
+    pu_ok('A current observation missing a package is distinct from changed approval',
+        !provider_inventory_client_services(1)[0]['context_changed']&&!provider_inventory_client_domains(2)[0]['context_changed']);
     $html=pu_render();$domainSection=substr($html,strpos($html,'<h3>Observed domains</h3>'));$domainSection=explode('<h3>Link history</h3>',$domainSection)[0];
     pu_ok('Moved-domain owner view identifies original and observed packages',str_contains($domainSection,'package #301')&&str_contains($domainSection,'Approved package #777')&&str_contains($domainSection,'different package'));
     pu_ok('Moved-domain owner view requires unlink and new approval',str_contains($domainSection,'Unlink the old binding')&&str_contains($domainSection,'value="provider_inventory_domain_unlink"')&&!str_contains($domainSection,'value="provider_inventory_domain_relink"'));
@@ -180,6 +197,27 @@ try {
     pu_deny('Missing established v5 storage requires original database recovery',fn()=>provider_inventory_migrate($password));
     db()->exec('RENAME TABLE `'.$prefix.'retained_domain_events` TO '.table('provider_domain_link_events'));
     save_setting('provider_inventory_schema_version','99');pu_deny('Future schema remains refused',fn()=>provider_inventory_migrate($password));save_setting('provider_inventory_schema_version','5');
+    // Equal timestamps exercise the retained id ordering across page boundaries.
+    for($n=1;$n<=41;$n++){
+        $at='2026-01-02 01:02:03';$action=['link','unlink','relink'][$n%3];
+        query('INSERT INTO '.table('provider_package_link_events').' (profile_id,package_id,client_id,event,actor_id,recorded_at) VALUES (?,?,1,?,1,?)',
+            [$profile,7000+$n,$action,$at]);
+        query('INSERT INTO '.table('provider_domain_link_events').' (profile_id,package_id,domain,client_id,event,actor_id,recorded_at) VALUES (?,?,?,2,?,1,?)',
+            [$profile,8000+$n,'archive-'.$n.'.example',$action,$at]);
+    }
+    $saved=pu_snapshot();
+    $recent=pu_render();
+    pu_ok('Newest history page has separate package and domain controls',
+        str_contains($recent,'Older package links')&&str_contains($recent,'Older domain links')&&str_contains($recent,'archive-41.example')
+        &&!str_contains($recent,'archive-21.example')&&str_contains($recent,'package #7041')&&!str_contains($recent,'package #7021'));
+    $older=cwp_test_provider_workspace(['section'=>'services','package_page'=>'2','domain_page'=>'3','ignored'=>'untrusted-query']);
+    pu_ok('Each assignment history has independent paging and ignores unrelated parameters',
+        str_contains($older,'package #7021')&&!str_contains($older,'package #7022')&&str_contains($older,'archive-1.example')
+        &&!str_contains($older,'archive-2.example')&&!str_contains($older,'Older domain links')
+        &&str_contains($older,'Newer domain links')&&!str_contains($older,'untrusted-query'));
+    $invalid=cwp_test_provider_workspace(['section'=>'services','package_page'=>['2'],'domain_page'=>'-1']);
+    pu_ok('Invalid pagination cannot hide current links or change assignment records',str_contains($invalid,'package #7041')
+        &&str_contains($invalid,'archive-41.example')&&pu_snapshot()===$saved);
     pu_ok('No credential or provider operation was needed',one('SELECT credentials FROM '.table('provider_profiles'))['credentials']===''&&!is_file($private.'/provider-master.key'));
 }catch(Throwable $e){$checks[]=['name'=>'Unexpected failure: '.$e->getMessage(),'passed'=>false];fwrite(STDERR,$e->__toString().PHP_EOL);}
 $ok=!array_filter($checks,fn($c)=>!$c['passed']);file_put_contents(__DIR__.'/../qa/provider-inventory-upgrade-results.json',json_encode(['passed'=>$ok,'scope'=>'Native MySQL/MariaDB populated v1/v2/v3 upgrades and actual PHP owner view rendering with synthetic records; no network or browser','checks'=>$checks],JSON_PRETTY_PRINT));echo ($ok?'PASS':'FAIL').': '.count($checks).' native inventory upgrade assertions'.PHP_EOL;exit($ok?0:1);
