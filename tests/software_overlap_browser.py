@@ -352,7 +352,10 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
                 lifecycle.get_by_role('button',name='Delete draft permanently').click()
             assert deleted.value.status in (302,303)
             admin.wait_for_load_state()
-            assert admin.goto(draft_url).status==404
+            missing=admin.goto(draft_url)
+            assert missing.status==404, missing.status
+            assert admin.get_by_text('Product not found.',exact=True).count()==1
+            assert lifecycle.count()==0 and editor.count()==0
             owner.close()
             # Change only this disposable schema. A saved order must survive an invalid fee on a later offer.
             def set_fee(old,new):

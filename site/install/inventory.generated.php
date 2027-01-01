@@ -9,7 +9,7 @@ function setup_expected_files(): array { return [
     'admin/controllers/appointments.php'=>'bd0fb0d0f46e34c0a0851a594379daccf82e810e554529a9fd225dcf42d586f5',
     'admin/controllers/auth.php'=>'8ae96780fea68bedd51a462701d0796936973f6fe51b67e1860dca51b1992fc4',
     'admin/controllers/backups.php'=>'42bfd37d0fd648f4492ffacd73ea74b68d0ee979f8a1200c329426f4c641ed59',
-    'admin/controllers/catalog.php'=>'32054043dd1f36c7838816d9b4295998980b281cb48376c8c65b5d881db0b12b',
+    'admin/controllers/catalog.php'=>'a7acd4fb744de0cc2a10facb0223547d875046d8824377565e061bb577289670',
     'admin/controllers/catalog_variants.php'=>'a6d4995a5aff5c8e461593968d6113ec2f7f2dcdb1333cfc687ef11a17ead283',
     'admin/controllers/domain_contracts.php'=>'3c239c90b6c78eed12cc1054e5bd0d68d7d013e6c266910fd83999c8a53f1cd1',
     'admin/controllers/domain_expiry.php'=>'58095ab5e262aca557a42110231e3bffe84a7b36941fa9e3e0e4c61e358488e7',

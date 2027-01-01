@@ -120,6 +120,18 @@ function catalog_admin_action(string $action,array $user): never {
 }
 function catalog_admin_render(string $view,array $user,string $error): never {
     if($view==='catalog-invoice'&&!staff_can('clients.manage',$user)){http_response_code(403);admin_head('Access unavailable','catalog',$user);echo '<p>Both catalog and client-workspace permissions are required to issue invoices.</p>';admin_foot();exit;}
+    // Send the missing-product status before shared navigation can flush the response.
+    $selectedId=$view==='catalog'&&is_string($_GET['id']??null)?(int)$_GET['id']:0;
+    $selectedProduct=null;
+    if($selectedId&&catalog_ready()){
+        $selectedProduct=one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$selectedId]);
+        if(!$selectedProduct){
+            http_response_code(404);
+            admin_head('Product not found','catalog',$user);
+            echo '<p>Product not found.</p><p><a href="'.esc(admin_url('catalog')).'">Return to catalog</a></p>';
+            admin_foot();exit;
+        }
+    }
     admin_head($view==='catalog-invoice'?'Review service invoice':'Catalog & licensing','catalog',$user);
     if(!catalog_ready()){
         if($error)echo '<div class="notice error" role="alert">'.esc($error).'</div>';
@@ -174,8 +186,7 @@ function catalog_admin_render(string $view,array $user,string $error): never {
     <?php foreach($localProducts as $item): $contextVerified=isset($productContexts[(int)$item['id']]);$context=$productContexts[(int)$item['id']]??catalog_admin_product_readiness($item,null,null,false); ?><tr><td data-label="Product"><div class="catalog-product-cell"><?php if($context['image_id']!==null): ?><img class="catalog-product-thumb" src="<?=esc(site_url('media/index.php?id='.$context['image_id']))?>" alt="Artwork for <?=esc($item['title'])?>" loading="lazy" decoding="async"><?php endif; ?><span><a href="<?=esc(admin_url('catalog',['id'=>$item['id']]))?>"><?=esc($item['sku'].' · '.$item['title'])?></a><small><?=esc((catalog_families()[$item['family']]??$item['family']).' · '.$item['status'].' · '.(catalog_terms()[$item['term']]??$item['term']))?></small><?php if($context['image_label']!==null): ?><small><?=esc($context['image_label'])?><?php if($context['image_label']!=='Image ready'): ?> — <a href="<?=esc(admin_url('catalog',['id'=>$item['id']]))?>#product-image">Add image</a><?php endif; ?></small><?php endif; ?></span></div></td><td data-label="Readiness"><div class="catalog-readiness"><?php foreach($context['missing'] as $label): ?><span class="status-badge warning"><?=esc($label)?></span><?php endforeach; ?><?php if(!$contextVerified): ?><span class="status-badge warning">Readiness unavailable</span><?php elseif($context['offer_label']!==null): ?><span class="status-badge <?=$context['offer_needs_review']?'warning':'active'?>"><?=esc($context['offer_label'])?></span><a href="<?=esc(admin_url('hosting-offers',['product_id'=>$item['id']]))?>"><?=esc($context['offer_action'])?></a><?php elseif(!$context['missing']): ?><span class="status-badge active">Product details ready</span><?php endif; ?></div></td><td data-label="Unit / setup USD"><?=esc($item['amount_cents']===null?'Not configured':gmoney((int)$item['amount_cents']))?> / <?=esc(gmoney((int)$item['setup_cents']))?></td><td data-label="Revision"><?=(int)$item['revision']?></td></tr><?php endforeach; ?>
     </tbody></table></div><nav class="button-row" aria-label="Local product pages"><span>Page <?=$productBrowse['page']?></span><?php if($productBrowse['page']>1): ?><a href="<?=esc(catalog_admin_browse_url($productBrowse,$productBrowse['page']-1))?>">Previous products</a><?php endif; ?><?php if($moreProducts&&$productBrowse['page']<10000): ?><a href="<?=esc(catalog_admin_browse_url($productBrowse,$productBrowse['page']+1))?>">More products</a><?php endif; ?></nav>
     <p class="hint">Hosting storefront visibility is managed in <a href="<?=esc(admin_url('hosting-offers'))?>">Hosting offers</a>. A hosting product may remain a draft here while its separately reviewed offer is published.</p></section><?php
-    $id=is_string($_GET['id']??null)?(int)$_GET['id']:0;$p=$id?one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$id]):null;
-    if($id&&!$p){http_response_code(404);echo '<p>Product not found.</p>';admin_foot();exit;}
+    $id=$selectedId;$p=$selectedProduct;
     $advancedAction=is_string($_POST['action']??null)?$_POST['action']:'';
     $newFamily=is_string($_GET['new_family']??null)?$_GET['new_family']:'';
     $vpsDraft=!$id&&($_GET['vps_draft']??null)==='1'&&$productBrowse['query']['product_family']==='vps';
