@@ -638,6 +638,18 @@ def standalone_identity(head, history, suite, env, event):
     return reviewed_identity(head, history, suite, env, event, STANDALONE_BASE, STANDALONE_BRANCH, 472)
 
 
+STANDALONE_HEAD = 'a862bca146444eba98f0dae5b59772f6453972be'
+STANDALONE_MERGE = '5111d19246c0faae7fb7df3e3a2f32aa9bf3b287'
+LIFECYCLE_BASE = '9d57522211fd258655dd160a750c539626b9ef5e'
+LIFECYCLE_BRANCH = 'integration/product-lifecycle-9d575222'
+LIFECYCLE_PATCH = '8d929c8705ca78171088badc26921dd88da85f1d'
+LIFECYCLE_SEAL = 'tests/software_lifecycle_seal.json'
+
+
+def lifecycle_identity(head, history, suite, env, event):
+    return reviewed_identity(head, history, suite, env, event, LIFECYCLE_BASE, LIFECYCLE_BRANCH, 473)
+
+
 def contact_identity(head, history, suite, env, event):
     return reviewed_identity(head, history, suite, env, event, CONTACT_BASE, CONTACT_BRANCH, 469)
 
@@ -669,12 +681,13 @@ def reviewed_identity(head, history, suite, env, event, base, branch, expected_n
                 'Unexpected contact PR payload')
         # The webhook snapshot may precede GitHub's merge computation.
         # Authenticate the transition, never use that snapshot for checkout.
-        if base in (SANDBOX_BASE, CANCEL_BASE, STANDALONE_BASE):
+        if base in (SANDBOX_BASE, CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE):
             require(event['action'] == 'opened' and env.get('GITHUB_REF_NAME') == f'{expected_number}/merge'
                     and env.get('GITHUB_REF_TYPE') == 'branch'
                     and ci not in (CONTACT_HEAD, CONTACT_MERGE)
-                    and (base not in (CANCEL_BASE, STANDALONE_BASE) or ci not in (SANDBOX_HEAD, SANDBOX_MERGE))
-                    and (base != STANDALONE_BASE or ci not in (CANCEL_HEAD, CANCEL_MERGE))
+                    and (base not in (CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE) or ci not in (SANDBOX_HEAD, SANDBOX_MERGE))
+                    and (base not in (STANDALONE_BASE, LIFECYCLE_BASE) or ci not in (CANCEL_HEAD, CANCEL_MERGE))
+                    and (base != LIFECYCLE_BASE or ci not in (STANDALONE_HEAD, STANDALONE_MERGE))
                     and pr['merge_commit_sha'] in (None, ci), 'Unexpected sandbox opening event')
         else:
             require(event['action'] == 'synchronize' and event['before'] == CONTACT_OPEN
@@ -840,7 +853,7 @@ def commerce_checkout(root, suite):
     require(sha(root, COMMERCE_SOURCE + '^{tree}') == COMMERCE_TREE
             and sha(root, COMMERCE_BASE + '^{tree}') == COMMERCE_BASE_TREE,
             'Combined commerce source tree changed')
-    source = standalone_identity(head, parents(root, head), suite, os.environ,
+    source = lifecycle_identity(head, parents(root, head), suite, os.environ,
                                strict_json(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes()))
     if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and head == source:
         # Account checks out the sealed source. Validate the runner's merge
@@ -849,7 +862,7 @@ def commerce_checkout(root, suite):
         kind = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch-check'],
                                        input=(ci + '\n').encode(), cwd=root).decode().strip()
         if kind != ci + ' missing':
-            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [STANDALONE_BASE, source]
+            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [LIFECYCLE_BASE, source]
                     and sha(root, ci + '^{tree}') == sha(root, source + '^{tree}'),
                     'Unexpected Account merge parents or tree')
     require(sha(root, source + '^{tree}') == sha(root, head + '^{tree}')
@@ -952,7 +965,23 @@ def commerce_checkout(root, suite):
                 'M\ttests/software_plan_switch_setup_native.php',
                 'M\ttests/software_product_model_native.php'},
             'Unexpected standalone overlap source or predecessor')
-    validate_proof_step(root, source, STANDALONE_PATCH, STANDALONE_SEAL, {'M\t' + COMMERCE_TEST})
+    require(parents(root, LIFECYCLE_BASE) == [STANDALONE_BASE, STANDALONE_HEAD]
+            and sha(root, LIFECYCLE_BASE + '^{tree}') == sha(root, STANDALONE_HEAD + '^{tree}')
+            == '352766b82eda2de409b77308cf44fa8a7143a259'
+            and parents(root, '00870eb0292042f3ed07dcc4744969acaa9bb468') == [LIFECYCLE_BASE]
+            and parents(root, LIFECYCLE_PATCH) == ['00870eb0292042f3ed07dcc4744969acaa9bb468']
+            and sha(root, LIFECYCLE_PATCH + '^{tree}') == '2b751073cc64e75fe4a641e156f61ac1cd5e2ccf'
+            and changes(root, LIFECYCLE_BASE, LIFECYCLE_PATCH) == {
+                'M\t.github/workflows/software-product-model-native.yml',
+                'M\tsite/admin/controllers/catalog.php',
+                'A\tsite/app/licenses/software_catalog_lifecycle.php',
+                'M\tsite/app/licenses/software_onboarding.php',
+                'M\tsite/install/inventory.generated.php',
+                'M\ttests/software_overlap_browser.py',
+                'M\ttests/software_product_model_native.php'},
+            'Unexpected software lifecycle source or predecessor')
+    validate_proof_step(root, source, LIFECYCLE_PATCH, LIFECYCLE_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, STANDALONE_HEAD, STANDALONE_PATCH, STANDALONE_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, CANCEL_HEAD, CANCEL_PATCH, CANCEL_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, SANDBOX_HEAD, SANDBOX_PATCH, SANDBOX_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, CONTACT_HEAD, CONTACT_OPEN, CONTACT_SYNC_SEAL, {'M\t' + COMMERCE_TEST})
