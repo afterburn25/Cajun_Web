@@ -563,6 +563,22 @@ function provider_inventory_authority_args(#[\SensitiveParameter] string $passwo
     return [$actor];
 }
 
+/** Select the latest saved package list before comparing it with an approval.
+ * A newer list from a changed context must not resurrect an older observation.
+ * Failed refreshes do not replace the last saved list. No credential read.
+ */
+function provider_inventory_client_observation(array $link):array {
+    $profile=one('SELECT revision FROM '.table('provider_profiles').' WHERE id=?',[$link['profile_id']]);
+    if(!$profile||(int)$profile['revision']!==(int)$link['profile_revision'])return [false,null];
+    $read=one('SELECT r.id AS refresh_id,r.key_fingerprint,f.profile_revision,f.started_at FROM '.
+        table('provider_refresh_results').' r JOIN '.table('provider_refreshes').' f ON f.id=r.id'.
+        " WHERE f.profile_id=? AND COALESCE(f.operation,'packages.list')='packages.list' AND r.state IN ('complete','partial')".
+        ' ORDER BY f.started_epoch DESC,f.seq DESC LIMIT 1',[$link['profile_id']]);
+    if(!$read)return [true,null];
+    if(!provider_inventory_link_context_matches($link,$profile,$read))return [false,null];
+    return [true,$read];
+}
+
 /**
  * Portal read model for one authenticated client: only packages this owner
  * explicitly linked to that account, and only while the mapping's approved
@@ -578,9 +594,7 @@ function provider_inventory_client_services(int $clientId): array {
     $links=all('SELECT l.* FROM '.table('provider_package_links').' l WHERE l.client_id=? ORDER BY l.package_id',[$clientId]);
     $out=[];
     foreach($links as $link) {
-        $profile=one('SELECT revision FROM '.table('provider_profiles').' WHERE id=?',[$link['profile_id']]);
-        $current=$profile!==null&&(int)$profile['revision']===(int)$link['profile_revision'];
-        $observation=$current?one('SELECT r.id AS refresh_id,r.state,r.coverage,f.started_at FROM '.table('provider_refresh_results').' r JOIN '.table('provider_refreshes').' f ON f.id=r.id WHERE f.profile_id=? AND COALESCE(f.operation,\'packages.list\')=\'packages.list\' AND r.state IN (\'complete\',\'partial\') AND r.key_fingerprint=? ORDER BY f.started_epoch DESC,f.seq DESC LIMIT 1',[$link['profile_id'],$link['key_fingerprint']]):null;
+        [$current,$observation]=provider_inventory_client_observation($link);
         $package=$observation?one('SELECT * FROM '.table('provider_observation_packages').' WHERE refresh_id=? AND package_id=?',[$observation['refresh_id'],$link['package_id']]):null;
         if($package){$package['names']=json_decode($package['names'],true);$package['package_labels']=json_decode($package['package_labels'],true);unset($package['stack_users'],$package['unmapped_keys']);}
         $out[]=['link'=>$link,'package'=>$package,'observed_at'=>$observation['started_at']??null,'observation'=>$observation===null?null:'present','present'=>$package!==null,'context_changed'=>!$current];
@@ -599,9 +613,7 @@ function provider_inventory_client_domains(int $clientId): array {
     $links=all('SELECT l.* FROM '.table('provider_domain_links').' l WHERE l.client_id=? ORDER BY l.domain',[$clientId]);
     $out=[];
     foreach($links as $link) {
-        $profile=one('SELECT revision FROM '.table('provider_profiles').' WHERE id=?',[$link['profile_id']]);
-        $current=$profile!==null&&(int)$profile['revision']===(int)$link['profile_revision'];
-        $observation=$current?one('SELECT r.id AS refresh_id,f.started_at FROM '.table('provider_refresh_results').' r JOIN '.table('provider_refreshes').' f ON f.id=r.id WHERE f.profile_id=? AND COALESCE(f.operation,\'packages.list\')=\'packages.list\' AND r.state IN (\'complete\',\'partial\') AND r.key_fingerprint=? ORDER BY f.started_epoch DESC,f.seq DESC LIMIT 1',[$link['profile_id'],$link['key_fingerprint']]):null;
+        [$current,$observation]=provider_inventory_client_observation($link);
         $package=$observation?one('SELECT package_id,names,enabled FROM '.table('provider_observation_packages').' WHERE refresh_id=? AND package_id=?',[$observation['refresh_id'],$link['package_id']]):null;
         $present=false;
         if($package){$names=array_map('strtolower',array_map('strval',json_decode($package['names'],true)?:[]));$present=in_array($link['domain'],$names,true);unset($package['names']);}

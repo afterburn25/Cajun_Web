@@ -2,9 +2,9 @@ name: Provider inventory checks
 on:
   push:
     branches: [main, codex/twentyi-complete, devin/twentyi-complete, devin/twentyi-refresh, devin/twentyi-domain-links]
-    paths: ['site/app/providers/**', 'site/database/**', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_inventory*.php', '.github/workflows/provider-inventory.yml']
+    paths: ['site/app/providers/**', 'site/database/**', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'site/admin/views/provider_workspace/services.php', 'tests/provider_inventory*.php', 'tests/provider_inventory_assignment_browser.py', '.github/workflows/provider-inventory.yml']
   pull_request:
-    paths: ['site/app/providers/**', 'site/database/**', 'site/admin/**', 'site/includes/layout/provider_services.php', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_inventory*.php', '.github/workflows/provider-inventory.yml']
+    paths: ['site/app/providers/**', 'site/database/**', 'site/admin/**', 'site/includes/layout/provider_services.php', 'site/app/staff/**', 'site/includes/auth/**', 'site/portal/**', 'tests/provider_inventory*.php', 'tests/provider_inventory_assignment_browser.py', '.github/workflows/provider-inventory.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
   native-inventory:
     name: Provider inventory PHP ${{ matrix.php }} and ${{ matrix.database.label }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -35,27 +35,35 @@ jobs:
           MYSQL_USER: cwp_test
           MYSQL_PASSWORD: local-ci-only
           MYSQL_ROOT_PASSWORD: synthetic-root-only
-        ports: ['33306:3306']
+        ports: ['3306']
         options: >-
           --health-cmd="mysqladmin ping --silent"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       CWP_TEST_DATABASE: cwp_test
       CWP_TEST_HOST: 127.0.0.1
-      CWP_TEST_PORT: '33306'
       CWP_TEST_USER: cwp_test
       CWP_TEST_PASSWORD: local-ci-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Build exact upload and prepare Chromium
+        run: |
+          python3 -B tools/build.py --commit "$(git rev-parse HEAD)"
+          python3 -m venv "$RUNNER_TEMP/inventory"
+          "$RUNNER_TEMP/inventory/bin/pip" install --disable-pip-version-check playwright==1.64.1
+          "$RUNNER_TEMP/inventory/bin/python" -m playwright install --with-deps chromium
       - name: Prepare official PHP with PDO MySQL
         run: docker build --build-arg PHP_VERSION=${{ matrix.php }} -t cwp-inventory-test -f tests/invitations/Dockerfile tests/invitations
       - name: Allow isolated MySQL audit-failure fixture triggers
         if: matrix.database.label == 'mysql-8.4'
         run: docker exec -e MYSQL_PWD=synthetic-root-only ${{ job.services.database.id }} mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=1'
       - name: Native refresh, observation and link tests
+        env:
+          CWP_TEST_PORT: ${{ job.services.database.ports[3306] }}
         run: |
+          [[ "$CWP_TEST_PORT" =~ ^[0-9]+$ ]] && (( CWP_TEST_PORT > 0 && CWP_TEST_PORT <= 65535 )) || exit 2
           docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD:/workspace" \
             -e CWP_TEST_DATABASE -e CWP_TEST_HOST -e CWP_TEST_PORT \
             -e CWP_TEST_USER -e CWP_TEST_PASSWORD \
@@ -64,15 +72,21 @@ jobs:
               php tests/provider_inventory_native.php
               php tests/provider_inventory_upgrade_native.php
             '
+      - name: Check installed assignment histories
+        env:
+          CWP_TEST_PORT: ${{ job.services.database.ports[3306] }}
+        run: '"$RUNNER_TEMP/inventory/bin/python" -B tests/provider_inventory_assignment_browser.py'
       - name: Preserve named storage evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: provider-inventory-${{ matrix.php }}-${{ matrix.database.label }}-${{ github.sha }}
-          path: qa/provider-inventory-*-results.json
+          path: |
+            qa/provider-inventory-*-results.json
+            qa/provider-assignments-*.png
           if-no-files-found: warn
           retention-days: 14
       - name: Record verification scope
         if: always()
         run: |
-          echo 'Native database orchestration and populated upgrades: synthetic fixtures against disposable MariaDB/MySQL with PHP view rendering. No real 20i API call, credential, browser or deployment is exercised.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Native database orchestration and populated upgrades: synthetic fixtures against disposable MariaDB/MySQL with PHP view rendering and packaged loopback browser checks. No real 20i API call, provider credential or deployment is exercised.' >> "$GITHUB_STEP_SUMMARY"
