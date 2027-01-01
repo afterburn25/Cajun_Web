@@ -103,8 +103,9 @@ foreach(['package','domain'] as $kind):
     $pageUrl=static fn(int $page):string=>admin_url('provider-settings',['section'=>'services',$pageKey=>$page]+$historyPages).'#'.$sectionId;
 ?>
 <section id="<?=$sectionId?>" tabindex="-1" aria-label="<?=ucfirst($kind)?> assignment history">
+<div class="provider-hub-group-heading">
 <?php if($kind==='package'): ?><h3>Link history</h3><?php else: ?><h3>Domain link history</h3><?php endif; ?>
-<p class="hint">Saved local assignments, newest first. Linking or unlinking does not change the provider service.</p>
+<p class="hint">Saved local assignments, newest first. Linking or unlinking does not change the provider service.</p></div>
 <?php if(!$events): ?><p>No assignments on this page.</p><?php endif; ?>
 <?php foreach(array_slice($events,0,20) as $event): ?>
 <p data-assignment-event><?=esc($event['recorded_at'])?> UTC · <?=esc(match($event['event']){'link'=>'Linked','relink'=>'Re-approved','unlink'=>'Unlinked',default=>'Unknown action'})?> <?php if($kind==='domain'): ?><?=esc($event['domain'])?> · <?php endif; ?>package #<?=(int)$event['package_id']?>
