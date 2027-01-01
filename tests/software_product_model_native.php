@@ -92,7 +92,7 @@ try{
     if((string)db()->query('SELECT DATABASE()')->fetchColumn()!==$testDatabase){
         throw new RuntimeException('Native test connection is not the exact disposable database.');
     }
-    $targetTables=[$testPrefix.'software_plan_switches',$testPrefix.'software_upload_requests'];
+    $targetTables=[$testPrefix.'spmn_delete_guard',$testPrefix.'software_plan_switches',$testPrefix.'software_upload_requests'];
     foreach(array_merge(array_keys($baseSchema),array_keys($commerceSchema),array_keys($modelSchema)) as $name)$targetTables[]=$testPrefix.$name;
     $placeholders=implode(',',array_fill(0,count($targetTables),'?'));
     $existing=all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN ('.$placeholders.')',
@@ -634,8 +634,89 @@ try{
             'Replayed '.$months.' month conversion adds no second term or gateway enrollment');
     }
 
+    require_once CWP_CODE_ROOT.'/app/licenses/software_catalog_lifecycle.php';
+    $testDraft=spmn_catalog('SOFTWARE-DRAFT-CARE','month','12.50');
+    $draftId=catalog_save(0,0,$testDraft);
+    $life=static fn(string $action,int $rev,string $confirm)=>software_catalog_lifecycle(
+        $draftId,$rev,$testDraft['sku'],$action,$confirm);
+    $draftState=static fn()=>[
+        one('SELECT * FROM '.table('catalog_products').' WHERE id=?',[$draftId]),
+        one('SELECT * FROM '.table('software_product_policies').' WHERE product_id=?',[$draftId]),
+        all('SELECT * FROM '.table('catalog_revisions').' WHERE product_id=? ORDER BY revision',[$draftId]),
+        all('SELECT * FROM '.table('audit').' ORDER BY id'),
+    ];
+    $initialDraft=$draftState();
+    $deleteDraft=static fn()=>$life('delete',1,$testDraft['sku']);
+    spmn_refuse(fn()=>$life('delete',1,'wrong'),'Delete requires exact typed SKU','exact SKU');
+    spmn_refuse(fn()=>$life('retire',1,''),'Retirement needs confirmation','Confirm the current');
+    spmn_refuse(fn()=>$life('restore',1,'1'),'Restore only accepts retired products','Confirm the current');
+    spmn_refuse(fn()=>software_catalog_lifecycle($draftId,1,'OTHER','delete','OTHER'),'Posted SKU cannot redirect deletion','changed');
+    $_GET['support']='';
+    try{spmn_refuse($deleteDraft,'Support context blocks deleting an unused draft','Leave client support');}
+    finally{unset($_GET['support']);}
+    query('UPDATE '.table('staff_profiles').' SET role=?,permissions=? WHERE user_id=1',['administrator','["catalog.manage"]']);
+    try{spmn_refuse($deleteDraft,'Catalog administrator cannot delete an unused draft','does not have access');}
+    finally{query('UPDATE '.table('staff_profiles').' SET role=?,permissions=? WHERE user_id=1',['owner','[]']);}
+    spmn_ok($draftState()===$initialDraft,'Rejected operations retain the full draft, policy, revisions and audit');
+    $dependent=catalog_save(0,0,spmn_catalog('SOFTWARE-DRAFT-DEPENDENT','once','1.00'));
+    software_product_policy_save($dependent,1,'',$testDraft['sku'],0,2,'');
+    spmn_refuse($deleteDraft,'Incoming dependency preserves draft identity','Only unused');
+    software_product_policy_save($dependent,2,'','',0,2,'');
+    spmn_refuse(fn()=>software_catalog_lifecycle($dependent,1,'SOFTWARE-DRAFT-DEPENDENT','delete','SOFTWARE-DRAFT-DEPENDENT'),
+        'An edited policy survives even after reverting its values','Only unused');
+    $life('retire',1,'1');
+    spmn_refuse($deleteDraft,'A stale confirmation cannot remove a retired product','changed');
+    $life('restore',2,'1');
+    $restored=$draftState();
+    $original=$initialDraft[0];$original['revision']=$restored[0]['revision'];$original['updated_at']=$restored[0]['updated_at'];
+    spmn_ok($restored[0]===$original&&(int)$restored[0]['revision']===3&&$restored[1]===$initialDraft[1]
+        &&count($restored[2])===3,'Restoration returns the exact private product and its policy without publication');
+    // A database constraint can reject the final delete after the policy removal.
+    // Confirm the original policy, revision chain and audit survive the rollback.
+    db()->exec('CREATE TABLE '.table('spmn_delete_guard').' (product_id INT UNSIGNED PRIMARY KEY, FOREIGN KEY(product_id) REFERENCES '.
+        table('catalog_products').'(id) ON DELETE RESTRICT) ENGINE=InnoDB');
+    try{
+        query('INSERT INTO '.table('spmn_delete_guard').' (product_id) VALUES (?)',[$draftId]);
+        $refusedByDatabase=false;
+        try{$life('delete',3,$testDraft['sku']);}
+        catch(PDOException $error){if((int)($error->errorInfo[1]??0)!==1451)throw $error;$refusedByDatabase=true;}
+        spmn_ok($refusedByDatabase&&!db()->inTransaction()&&$draftState()===$restored,
+            'Late product deletion failure rolls back policy removal, archived revision and audit');
+    }finally{db()->exec('DROP TABLE '.table('spmn_delete_guard'));}
+    $life('delete',3,$testDraft['sku']);
+    $removed=$draftState();
+    spmn_ok(!$removed[0]&&!$removed[1]&&count($removed[2])===4&&array_slice($removed[2],0,3)===$restored[2]
+        &&json_decode($removed[2][3]['snapshot'],true,32,JSON_THROW_ON_ERROR)['policy']===$initialDraft[1]
+        &&end($removed[3])['action']==='catalog.software.delete','Deletion archives the exact policy and preserves every revision');
+    spmn_refuse(fn()=>$life('delete',3,$testDraft['sku']),'Deletion replay is refused','changed');
+    $priorSale=spmn_catalog('SOFTWARE-PAST-LISTING','once','7.00');
+    $priorId=catalog_save(0,0,$priorSale);
+    catalog_save($priorId,1,array_replace($priorSale,['terms'=>'Single installation','status'=>'published']));
+    software_catalog_lifecycle($priorId,2,$priorSale['sku'],'retire','1');
+    software_catalog_lifecycle($priorId,3,$priorSale['sku'],'restore','1');
+    spmn_refuse(fn()=>software_catalog_lifecycle($priorId,4,$priorSale['sku'],'delete',$priorSale['sku']),
+        'A previous publication cannot become deletable by restoration','Only unused');
+
+    software_onboarding_prepare();
+    $uploadSku='SOFTWARE-PRIVATE-UPLOAD';
+    $uploadId=catalog_save(0,0,spmn_catalog($uploadSku,'once','2.00'));
+    $staged=software_onboarding_stage($privateRoot.DIRECTORY_SEPARATOR.$fullName,'review.zip',false,$uploadId);
+    spmn_ok($staged['sha256']===$fullEvidence['sha256']&&(int)$staged['byte_size']===$fullEvidence['byte_size']
+        &&$staged['product_id']===null&&$staged['metadata']['target_product_id']===$uploadId&&$staged['state']==='review',
+        'Private upload review retains its target solely in metadata');
+    spmn_refuse(fn()=>software_catalog_lifecycle($uploadId,1,$uploadSku,'delete',$uploadSku),
+        'Pending ZIP review protects its target even with no product_id column binding','Only unused');
+    spmn_ok(software_onboarding_request($staged['request_key'])===$staged
+        &&(bool)one('SELECT id FROM '.table('catalog_products').' WHERE id=?',[$uploadId]),
+        'Refusal keeps both the target draft and staged ZIP request');
+
+    $otherDraft=catalog_save(0,0,spmn_catalog('SOFTWARE-OTHER-DRAFT','once','2.00'));
+    software_catalog_lifecycle($otherDraft,1,'SOFTWARE-OTHER-DRAFT','delete','SOFTWARE-OTHER-DRAFT');
+    spmn_ok(!one('SELECT id FROM '.table('catalog_products').' WHERE id=?',[$otherDraft])
+        &&software_onboarding_request($staged['request_key'])===$staged,'Unrelated staged review permits a clean draft deletion');
+
     if(getenv('CWP_TEST_OVERLAP_BROWSER')==='1'){
-        software_onboarding_prepare();
+        $browserId=catalog_save(0,0,spmn_catalog('SOFTWARE-LIFECYCLE-WEB','once','8.00'));
         require_once CWP_CODE_ROOT.'/app/billing/payments.php';
         $_SERVER['DOCUMENT_ROOT']=CWP_ROOT;
         save_setting('payments_schema_version','2');
@@ -689,11 +770,15 @@ try{
         query('INSERT INTO '.table('studio_contacts').' (client_id,name,email,password_hash,auth_version,permissions,created_at) VALUES (?,?,?,?,?,?,?)',
             [$clientId,'Billing contact','billing-contact@example.invalid',password_hash('Synthetic billing contact',PASSWORD_DEFAULT),
              bin2hex(random_bytes(16)),json_encode(['billing']),$now]);
-        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,(string)$otherProduct,...$conversionDates],
+        $process=proc_open(['python3',__DIR__.'/software_overlap_browser.py',(string)$monthId,$testPrefix,$cancelledAt,(string)$paidInvoice,(string)$earlierInvoice,(string)$otherProduct,(string)$browserId,...$conversionDates],
             [0=>STDIN,1=>STDOUT,2=>STDERR],$pipes);
         if(!is_resource($process))throw new RuntimeException('Unable to start overlap browser test.');
         spmn_ok(proc_close($process)===0&&$counts()===$beforeHttp,
             'Installed portal blocks overlapping billing, preserves the separate site and creates no invoice');
+        spmn_ok(!one('SELECT id FROM '.table('catalog_products').' WHERE id=?',[$browserId])
+            &&!one('SELECT product_id FROM '.table('software_product_policies').' WHERE product_id=?',[$browserId])
+            &&(int)one('SELECT COUNT(*) AS n FROM '.table('catalog_revisions').' WHERE product_id=?',[$browserId])['n']===4,
+            'Browser draft deletion persists with four retained revisions');
         $decision=one('SELECT state,revision FROM '.table('software_plan_switches').' WHERE switch_id=? AND client_id=?',['site-review-001',$clientId]);
         spmn_ok($decision['state']==='declined'&&(int)$decision['revision']===2&&$counts()===$beforeHttp,
             'Installed customer declined the site-specific offer without changing billing');
@@ -758,6 +843,26 @@ try{
     license_deactivate_domain((int)$grant['id'],'second.example.com',1);
     spmn_refuse(fn()=>license_register_domain((int)$grant['id'],'fourth.example.com',1),
         'Snapshotted lifetime activation limit refuses a fourth distinct installation','lifetime activation');
+
+    $retainedRecords=static function():array{
+        $records=[];
+        foreach(['website_licenses','software_entitlements','software_subscriptions','software_subscription_receipts',
+            'software_orders','software_charges','studio_invoices','invoice_payments','software_product_policies'] as $name){
+            $records[$name]=all('SELECT * FROM '.table($name).' ORDER BY 1');
+        }
+        return $records;
+    };
+    $beforeRetire=$retainedRecords();
+    software_catalog_lifecycle($yearProductId,1,$yearSku,'retire','1');
+    spmn_refuse(fn()=>catalog_quote($yearProductId,2,1),'Retiring the paid annual product stops new sales','product or price changed');
+    spmn_ok($retainedRecords()===$beforeRetire&&software_asset_entitlement_authorized($clientId,(int)$paidGrant['id'],$paidAsset)!==null,
+        'Retiring a paid offer retains download access, paid rights and all billing records');
+    software_catalog_lifecycle($yearProductId,2,$yearSku,'restore','1');
+    spmn_refuse(fn()=>catalog_quote($yearProductId,3,1),'Restoring a paid offer requires separate publication','product or price changed');
+    spmn_refuse(fn()=>software_catalog_lifecycle($yearProductId,3,$yearSku,'delete',$yearSku),
+        'Mapped paid software is protected from deletion','Only unused');
+    spmn_ok($retainedRecords()===$beforeRetire&&software_asset_entitlement_authorized($clientId,(int)$paidGrant['id'],$paidAsset)!==null,
+        'Restored paid offer retains license, subscription history and access');
 
     db()->beginTransaction();
     try{

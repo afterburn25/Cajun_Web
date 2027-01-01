@@ -67,8 +67,12 @@ function software_onboarding_copy_upload(string $source,string $target):void{
     $in=@fopen($source,'rb');$out=@fopen($target,'x+b');
     if(!$in||!$out){if(is_resource($in))fclose($in);if(is_resource($out))fclose($out);throw new RuntimeException('The private package staging file could not be created.');}
     try{
-        $limit=300*1024*1024;$copied=stream_copy_to_stream($in,$out,$limit+1);
-        if(!is_int($copied)||$copied<22||$copied>$limit||!feof($in))throw new InvalidArgumentException('ZIP must be between 22 bytes and 300 MB.');
+        $limit=300*1024*1024;$expected=fstat($in)['size']??null;
+        $copied=stream_copy_to_stream($in,$out,$limit+1);
+        // A file stream can complete a bounded copy without setting EOF until the next read.
+        if(!is_int($copied)||$copied<22||$copied>$limit||$copied!==$expected||fread($in,1)!==''||!feof($in)){
+            throw new InvalidArgumentException('ZIP must be between 22 bytes and 300 MB.');
+        }
         fflush($out);if(function_exists('fsync'))fsync($out);
     }catch(Throwable $e){fclose($in);fclose($out);@unlink($target);throw $e;}
     fclose($in);fclose($out);
