@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             license_cards=page.locator('[data-software-licenses] article')
             annual_invoice,monthly_invoice=map(int,sys.argv[4:6])
             assert annual_invoice>0 and monthly_invoice>0 and annual_invoice!=monthly_invoice
-            for months,expected in zip((1,12),sys.argv[7:],strict=True):
+            for months,expected in zip((1,12),sys.argv[8:],strict=True):
                 card=license_cards.filter(has_text=f'manual-{months}.example.com')
                 assert card.count()==1 and f'Paid through {expected} UTC.' in card.inner_text()
                 assert f'Updates: through {expected} UTC' in card.inner_text()
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert manual.count()==1 and 'does not enroll you in automatic renewal' in manual.inner_text()
             assert 'Paid through ' not in manual.inner_text()
             (dest/'conversion-browser.json').write_text(json.dumps(dict(
-                dates=sys.argv[7:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
+                dates=sys.argv[8:],nonrenewing=True,upload=hashlib.sha256(archive.read_bytes()).hexdigest())))
             quote = page.locator('article.card:has(input[name=switch_id][value="site-review-001"])')
             assert quote.count() == 1 and 'Registered sites for this change: review.example.com.' in quote.inner_text()
             assert quote.locator('[name=choice][value=accept]').count() == 1
@@ -313,6 +313,46 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             assert editor.locator('[name=sku]').input_value()==sku
             assert editor.locator('[name=revision]').input_value()==revision
             assert editor.locator('[name=term]').input_value()=='month'
+            # Use the owner's real catalog forms at a narrow viewport. Verify fresh requests and deletion.
+            admin.set_viewport_size({'width':390,'height':900})
+            lifecycle=admin.locator('#software-lifecycle')
+            browser_sku='SOFTWARE-LIFECYCLE-WEB'
+            draft_url=base+'catalog&id='+str(int(sys.argv[7]))
+            assert admin.goto(draft_url).status==200
+            assert browser_sku in lifecycle.inner_text() and 'Draft' in lifecycle.inner_text()
+            def change_availability(label,expected):
+                confirm=lifecycle.get_by_role('checkbox')
+                confirm.focus()
+                confirm.press('Space')
+                assert confirm.is_checked()
+                confirm.press('Tab')
+                submit=lifecycle.get_by_role('button',name=label,exact=True)
+                assert submit.evaluate('e => document.activeElement === e')
+                with admin.expect_response(lambda r:r.request.method=='POST') as operation:
+                    submit.press('Enter')
+                assert operation.value.status in (302,303)
+                admin.wait_for_load_state()
+                assert admin.reload().status==200 and expected in lifecycle.inner_text()
+                assert lifecycle.evaluate('e => e.scrollWidth <= e.clientWidth+1')
+            change_availability('Retire product','Retired')
+            assert lifecycle.locator('[name=confirm_sku]').count()==0
+            change_availability('Restore as draft','Draft')
+            assert editor.locator('[name=status]').input_value()=='draft'
+            lifecycle.locator('summary').click()
+            lifecycle.locator('[name=confirm_sku]').fill('WRONG')
+            with admin.expect_response(lambda r:r.request.method=='POST') as refused:
+                lifecycle.get_by_role('button',name='Delete draft permanently').click()
+            assert refused.value.status==200
+            admin.get_by_text('Enter the exact SKU of the unused private draft',exact=False).first.wait_for()
+            assert admin.goto(draft_url).status==200
+            lifecycle.locator('summary').click()
+            lifecycle.locator('[name=confirm_sku]').fill(browser_sku)
+            lifecycle.screenshot(path=str(dest/'software-lifecycle.png'))
+            with admin.expect_response(lambda r:r.request.method=='POST') as deleted:
+                lifecycle.get_by_role('button',name='Delete draft permanently').click()
+            assert deleted.value.status in (302,303)
+            admin.wait_for_load_state()
+            assert admin.goto(draft_url).status==404
             owner.close()
             # Change only this disposable schema. A saved order must survive an invalid fee on a later offer.
             def set_fee(old,new):
@@ -347,7 +387,7 @@ with tempfile.TemporaryDirectory(prefix='cwp-overlap-') as tmp:
             browser.close()
         (dest / 'overlap-browser.json').write_text(json.dumps(dict(
             upload=hashlib.sha256(archive.read_bytes()).hexdigest(), blocked_forms=0, held_forms=0,
-            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', standalone_duplicate='refused', external_network='blocked',
+            separate_site_forms=1, site_quote='declined', billing_contact_cancellation='denied', history_orders=len(seen), renewals=len(history), duplicate_order='refused', standalone_duplicate='refused', draft_lifecycle='retired-restored-deleted', external_network='blocked',
             scope='Disposable customer and synthetic payment settings. No gateway submission.'), indent=2))
     finally:
         server.terminate()

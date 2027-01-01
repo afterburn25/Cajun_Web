@@ -12,6 +12,19 @@ function catalog_selection(): array {
 }
 function catalog_admin_action(string $action,array $user): never {
     check_csrf();
+    if(in_array($action,['catalog_software_retire','catalog_software_restore','catalog_software_delete'],true)){
+        require_once CWP_CODE_ROOT.'/app/licenses/software_catalog_lifecycle.php';
+        $id=gint($_POST,'id',1,9999999);
+        $operation=substr($action,strlen('catalog_software_'));
+        software_catalog_lifecycle($id,gint($_POST,'revision',1,9999999),posted('reviewed_sku',60),$operation,
+            $operation==='delete'?posted('confirm_sku',60):posted('confirm',1));
+        if($operation==='delete'){
+            flash('Unused software draft deleted. Revision and audit history were retained.');
+            redirect(admin_url('catalog'));
+        }
+        flash($operation==='retire'?'Software product retired. Existing rights were preserved.':'Software product restored as a private draft.');
+        redirect(admin_url('catalog',['id'=>$id]).'#software-lifecycle');
+    }
     if($action==='catalog_software_prepare'){
         if(posted('confirm',1)!=='1')throw new InvalidArgumentException('Confirm that you have a current database and private-file backup.');
         software_product_model_prepare(posted('owner_password',1000));software_onboarding_prepare();
@@ -184,6 +197,33 @@ function catalog_admin_render(string $view,array $user,string $error): never {
         admin_select('family','Product family',$familyChoices,$values['family']);
         admin_select('status','Visibility',['draft'=>'Draft','published'=>'Published','retired'=>'Retired'],$values['status']);
     }admin_select('term','Service period',catalog_terms(),$values['term']);if(!$vpsEditor){?><p class="hint">New software must start as a private draft and receives a default license policy atomically. Use a zero setup fee for monthly and annual software. A one-time software offer may include a single setup fee per order. Software linked to an edition or referenced by orders, licenses, assets or plan change quotes keeps its SKU, family and billing term. Retire the offer to stop new sales and create a new variant for different terms. Existing licenses and support rights remain in place.</p><?php }admin_input('currency','Currency','USD','text','readonly');admin_input('amount','Unit price in USD',$values['amount'],'text','inputmode="decimal" placeholder="Not configured"');admin_input('setup','One-time setup fee in USD',$values['setup'],'text','inputmode="decimal"');?></div><div><?php admin_textarea('summary','Public summary',$values['summary'],3,1000);admin_textarea('features','Public features (one per line)',$values['features'],4,4000);admin_textarea('terms','Public service terms / included period',$values['terms'],4,4000);admin_input('sort_order','Display order',$values['sort_order'],'number','min="0" max="9999"');?><details><summary>Internal product information</summary><p>Only administrators with catalog access see these values. Enter identifiers, never provider credentials.</p><?php admin_input('cost','Internal cost in USD (optional)',$values['cost'],'text','inputmode="decimal"');admin_input('provider_ref','Internal provider product reference (optional)',$values['provider_ref'],'text','maxlength="160"');?></details></div></div><button class="btn gold">Save product</button></form></section>
+    <?php if($p&&$p['family']==='software'&&staff_can('staff.manage',$user)&&!support_current()&&!array_key_exists('support',$_GET)){
+        $restoring=$p['status']==='retired';
+        $lifecycleFields=static function(string $operation)use($p):void{
+            admin_action('catalog_software_'.$operation);
+            studio_hidden('id',$p['id']);studio_hidden('revision',$p['revision']);studio_hidden('reviewed_sku',$p['sku']);
+        }; ?>
+        <section class="workspace-card" aria-labelledby="software-lifecycle-title" id="software-lifecycle" tabindex="-1">
+            <h2 id="software-lifecycle-title">Software availability</h2>
+            <p><?=esc($p['title'])?> · <?=esc($p['sku'])?> · <?=esc(ucfirst($p['status']))?> · Revision <?=(int)$p['revision']?></p>
+            <p><?=$restoring?'Restore this product as a private draft. Review its terms and licensing before publishing again.':'Retiring this offer stops new sales. Existing subscriptions, licenses and paid access continue.'?></p>
+            <form method="post">
+                <?php $lifecycleFields($restoring?'restore':'retire'); ?>
+                <label><input type="checkbox" name="confirm" value="1" required> Confirm <?=$restoring?'restoration as a draft':'retirement'?> of <?=esc($p['sku'])?></label>
+                <button type="submit"><?=$restoring?'Restore as draft':'Retire product'?></button>
+            </form>
+            <?php if($p['status']==='draft'){ ?>
+            <details><summary>Delete an unused draft</summary>
+                <p>Deletion is permanent. Only never-published drafts with the original default policy and no linked records qualify. Revision and audit history stay on file.</p>
+                <form method="post">
+                    <?php $lifecycleFields('delete'); ?>
+                    <label>Type <?=esc($p['sku'])?> to confirm deletion<input type="text" name="confirm_sku" maxlength="60" required autocomplete="off"></label>
+                    <button type="submit">Delete draft permanently</button>
+                </form>
+            </details>
+            <?php } ?>
+        </section>
+    <?php } ?>
     <?php if($p)provider_catalog_variant_admin_view($p,$user); ?>
 
     <?php if($id){?><section class="workspace-card"><h2>Price and publication history</h2><p>Last 20 saved revisions. Issued invoices keep the price and service text they were issued with.</p><?php foreach(all('SELECT r.*,u.name FROM '.table('catalog_revisions').' r LEFT JOIN '.table('users').' u ON u.id=r.actor_id WHERE r.product_id=? ORDER BY r.revision DESC LIMIT 20',[$id]) as $r){$v=json_decode($r['snapshot'],true,32,JSON_THROW_ON_ERROR);echo '<p>Revision '.(int)$r['revision'].' · '.esc($r['created_at'].' UTC · '.$r['name'].' · '.$v['status'].' · '.($v['amount_cents']===null?'No price':'$'.gmoney((int)$v['amount_cents'])).' + $'.gmoney((int)$v['setup_cents']).' setup').'</p>';}?></section><?php }
