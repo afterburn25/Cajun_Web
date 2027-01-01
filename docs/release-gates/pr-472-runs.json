@@ -1,0 +1,280 @@
+{
+  "time": "2026-12-31T21:23:16.750369+00:00",
+  "runs": [
+    {
+      "name": "Customer account and notification current-source acceptance",
+      "id": 52995029429,
+      "path": ".github/workflows/account-notifications-acceptance.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029429"
+    },
+    {
+      "name": "Native paid domain renewal dispatch checks",
+      "id": 52995029375,
+      "path": ".github/workflows/domain-renewal-dispatch.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029375"
+    },
+    {
+      "name": "Mail flags current-source native acceptance",
+      "id": 52995029334,
+      "path": ".github/workflows/mail-flags-native.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029334"
+    },
+    {
+      "name": "Software focused installed acceptance",
+      "id": 52995029374,
+      "path": ".github/workflows/software-focused-acceptance.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029374"
+    },
+    {
+      "name": "Mail folder current-source native acceptance",
+      "id": 52995029380,
+      "path": ".github/workflows/mail-folder-native.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029380"
+    },
+    {
+      "name": "Service-plan storage and client agreement checks",
+      "id": 52995029392,
+      "path": ".github/workflows/service-plan-records.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029392"
+    },
+    {
+      "name": "Provider operation ledger checks",
+      "id": 52995029465,
+      "path": ".github/workflows/provider-operations.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029465"
+    },
+    {
+      "name": "Software product model native database acceptance",
+      "id": 52995029344,
+      "path": ".github/workflows/software-product-model-native.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029344"
+    },
+    {
+      "name": "Project progress foundation checks",
+      "id": 52995029385,
+      "path": ".github/workflows/project-progress.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029385"
+    },
+    {
+      "name": "Published 1.26.1/1.27.0 and private beta.1 to 1.28.0-beta.2 upgrade acceptance",
+      "id": 52995029421,
+      "path": ".github/workflows/software-release-1261-upgrade.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029421"
+    },
+    {
+      "name": "Repository checks",
+      "id": 52995029396,
+      "path": ".github/workflows/repository-checks.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029396"
+    },
+    {
+      "name": "Service-plan contract checks",
+      "id": 52995029322,
+      "path": ".github/workflows/service-plans.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029322"
+    },
+    {
+      "name": "Mail draft storage checks",
+      "id": 52995029438,
+      "path": ".github/workflows/mail-drafts.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029438"
+    },
+    {
+      "name": "Mail notice storage checks",
+      "id": 52995029345,
+      "path": ".github/workflows/mail-notices.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029345"
+    },
+    {
+      "name": "Software commerce fast native database checks",
+      "id": 52995029394,
+      "path": ".github/workflows/software-commerce-native-fast.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029394"
+    },
+    {
+      "name": "Provider settings storage checks",
+      "id": 52995029382,
+      "path": ".github/workflows/provider-settings.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029382"
+    },
+    {
+      "name": "Client authority checks",
+      "id": 52995029389,
+      "path": ".github/workflows/client-authority.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029389"
+    },
+    {
+      "name": "Revision-history model checks",
+      "id": 52995029419,
+      "path": ".github/workflows/revisions.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029419"
+    },
+    {
+      "name": "Hosting record storage checks",
+      "id": 52995029428,
+      "path": ".github/workflows/hosting-records.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029428"
+    },
+    {
+      "name": "RC exact-source test package (no live operations)",
+      "id": 52995029378,
+      "path": ".github/workflows/rc126-test-package.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029378"
+    },
+    {
+      "name": "Native domain renewal agreement checks",
+      "id": 52995029316,
+      "path": ".github/workflows/domain-renewal-agreements.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029316"
+    },
+    {
+      "name": "Hosting operation storage checks",
+      "id": 52995029384,
+      "path": ".github/workflows/hosting-operations.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029384"
+    },
+    {
+      "name": "Native recurring agreement and period invoice checks",
+      "id": 52995029395,
+      "path": ".github/workflows/recurring-billing-native.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029395"
+    },
+    {
+      "name": "Combined application and backup consolidation",
+      "id": 52995029307,
+      "path": ".github/workflows/consolidation-after-backups.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029307"
+    },
+    {
+      "name": "Application acceptance",
+      "id": 52995029599,
+      "path": ".github/workflows/application-tests.yml",
+      "event": "pull_request",
+      "head_sha": "a862bca146444eba98f0dae5b59772f6453972be",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/afterburn25/Cajun_Web/actions/runs/52995029599"
+    }
+  ]
+}

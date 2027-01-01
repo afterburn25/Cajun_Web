@@ -1,0 +1,39 @@
+{
+  "tested_merge": {
+    "commit": "5111d19246c0faae7fb7df3e3a2f32aa9bf3b287",
+    "tree": "352766b82eda2de409b77308cf44fa8a7143a259",
+    "packages": {
+      "CajunWebPro-1.28.0-beta.2-COMPLETE-UPLOAD.zip": {
+        "sha256": "8e85fb6eb99ef9f040e2e5f3bd606ded28e47fda5c4328f9da2efbb52ca3ddfc",
+        "files": 3146
+      },
+      "CajunWebPro-1.28.0-beta.2-FULL-PROJECT.zip": {
+        "sha256": "93286ae037667635c10ea9e389ae68557233a011e81af96366b3f11ed162795a",
+        "files": 8360
+      },
+      "CajunWebPro-1.28.0-beta.2-UPDATE.zip": {
+        "sha256": "1a4aa2cbca6e6e8c05a7b77a73cd03de96d8b87beef2bc872d04ec176f4ef8e4",
+        "files": 3133
+      }
+    }
+  },
+  "resulting_main": {
+    "commit": "9d57522211fd258655dd160a750c539626b9ef5e",
+    "tree": "352766b82eda2de409b77308cf44fa8a7143a259",
+    "packages": {
+      "CajunWebPro-1.28.0-beta.2-COMPLETE-UPLOAD.zip": {
+        "sha256": "8e85fb6eb99ef9f040e2e5f3bd606ded28e47fda5c4328f9da2efbb52ca3ddfc",
+        "files": 3146
+      },
+      "CajunWebPro-1.28.0-beta.2-FULL-PROJECT.zip": {
+        "sha256": "93286ae037667635c10ea9e389ae68557233a011e81af96366b3f11ed162795a",
+        "files": 8360
+      },
+      "CajunWebPro-1.28.0-beta.2-UPDATE.zip": {
+        "sha256": "7e62f6fbc99ccd24e05e970aec198da8cc97289cc43b4a5a302b41029c40f9db",
+        "files": 3133
+      }
+    }
+  },
+  "scope": "Unsigned local verification only. Only the UPDATE manifest source_commit differs."
+}
