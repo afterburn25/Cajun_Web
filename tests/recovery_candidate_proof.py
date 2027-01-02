@@ -674,6 +674,18 @@ def consent_identity(head, history, suite, env, event):
     return reviewed_identity(head, history, suite, env, event, CONSENT_BASE, CONSENT_BRANCH, 475)
 
 
+CONSENT_HEAD = '9be5ebceb57a57ced97a0e978229d99f50a875e9'
+CONSENT_MERGE = 'f79bd24e089220ba221487fb79d3a06acf954eca'
+PORTS_BASE = '6bb1117775a0648d709de03ae42cdaef813d7cc1'
+PORTS_BRANCH = 'integration/provider-ports-6bb11177'
+PORTS_PATCH = '7dc9fab464c0fde86a995ba126ebb9b4c1a932a9'
+PORTS_SEAL = 'tests/provider_ports_seal.json'
+
+
+def ports_identity(head, history, suite, env, event):
+    return reviewed_identity(head, history, suite, env, event, PORTS_BASE, PORTS_BRANCH, 476)
+
+
 def contact_identity(head, history, suite, env, event):
     return reviewed_identity(head, history, suite, env, event, CONTACT_BASE, CONTACT_BRANCH, 469)
 
@@ -705,15 +717,16 @@ def reviewed_identity(head, history, suite, env, event, base, branch, expected_n
                 'Unexpected contact PR payload')
         # The webhook snapshot may precede GitHub's merge computation.
         # Authenticate the transition, never use that snapshot for checkout.
-        if base in (SANDBOX_BASE, CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE):
+        if base in (SANDBOX_BASE, CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE, PORTS_BASE):
             require(event['action'] == 'opened' and env.get('GITHUB_REF_NAME') == f'{expected_number}/merge'
                     and env.get('GITHUB_REF_TYPE') == 'branch'
                     and ci not in (CONTACT_HEAD, CONTACT_MERGE)
-                    and (base not in (CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (SANDBOX_HEAD, SANDBOX_MERGE))
-                    and (base not in (STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (CANCEL_HEAD, CANCEL_MERGE))
-                    and (base not in (LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (STANDALONE_HEAD, STANDALONE_MERGE))
-                    and (base not in (ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (LIFECYCLE_HEAD, LIFECYCLE_MERGE))
-                    and (base != CONSENT_BASE or ci not in (ASSIGNMENT_HEAD, ASSIGNMENT_MERGE))
+                    and (base not in (CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE, PORTS_BASE) or ci not in (SANDBOX_HEAD, SANDBOX_MERGE))
+                    and (base not in (STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE, PORTS_BASE) or ci not in (CANCEL_HEAD, CANCEL_MERGE))
+                    and (base not in (LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE, PORTS_BASE) or ci not in (STANDALONE_HEAD, STANDALONE_MERGE))
+                    and (base not in (ASSIGNMENT_BASE, CONSENT_BASE, PORTS_BASE) or ci not in (LIFECYCLE_HEAD, LIFECYCLE_MERGE))
+                    and (base not in (CONSENT_BASE, PORTS_BASE) or ci not in (ASSIGNMENT_HEAD, ASSIGNMENT_MERGE))
+                    and (base != PORTS_BASE or ci not in (CONSENT_HEAD, CONSENT_MERGE))
                     and pr['merge_commit_sha'] in (None, ci), 'Unexpected sandbox opening event')
         else:
             require(event['action'] == 'synchronize' and event['before'] == CONTACT_OPEN
@@ -879,7 +892,7 @@ def commerce_checkout(root, suite):
     require(sha(root, COMMERCE_SOURCE + '^{tree}') == COMMERCE_TREE
             and sha(root, COMMERCE_BASE + '^{tree}') == COMMERCE_BASE_TREE,
             'Combined commerce source tree changed')
-    source = consent_identity(head, parents(root, head), suite, os.environ,
+    source = ports_identity(head, parents(root, head), suite, os.environ,
                                strict_json(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes()))
     if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and head == source:
         # Account checks out the sealed source. Validate the runner's merge
@@ -888,7 +901,7 @@ def commerce_checkout(root, suite):
         kind = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch-check'],
                                        input=(ci + '\n').encode(), cwd=root).decode().strip()
         if kind != ci + ' missing':
-            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [CONSENT_BASE, source]
+            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [PORTS_BASE, source]
                     and sha(root, ci + '^{tree}') == sha(root, source + '^{tree}'),
                     'Unexpected Account merge parents or tree')
     require(sha(root, source + '^{tree}') == sha(root, head + '^{tree}')
@@ -1037,7 +1050,26 @@ def commerce_checkout(root, suite):
                 'M\ttests/software_plan_switch_setup_native.php',
                 'M\ttests/subscription_review_browser.py'},
             'Unexpected switch consent source or predecessor')
-    validate_proof_step(root, source, CONSENT_PATCH, CONSENT_SEAL, {'M\t' + COMMERCE_TEST})
+    require(parents(root, PORTS_BASE) == [CONSENT_BASE, CONSENT_HEAD]
+            and sha(root, PORTS_BASE + '^{tree}') == sha(root, CONSENT_HEAD + '^{tree}')
+            == '3b5bfb4b0be1450e0fbc0631418457d7803254cd'
+            and parents(root, PORTS_PATCH) == [PORTS_BASE]
+            and sha(root, PORTS_PATCH + '^{tree}') == '30696408ef7e58023f8489a7226c32743e23c277'
+            and changes(root, PORTS_BASE, PORTS_PATCH) == {
+                'M\t.github/workflows/provider-cloud-providers.yml',
+                'M\t.github/workflows/provider-cloud-sites.yml',
+                'M\t.github/workflows/provider-directory-listing-controls.yml',
+                'M\t.github/workflows/provider-directory-listing.yml',
+                'M\t.github/workflows/provider-domain-search.yml',
+                'M\t.github/workflows/provider-operations.yml',
+                'M\t.github/workflows/provider-package-force-ssl.yml',
+                'M\t.github/workflows/provider-package-php.yml',
+                'M\t.github/workflows/provider-package-wordpress-installed.yml',
+                'M\t.github/workflows/provider-registration-periods.yml',
+                'M\t.github/workflows/provider-schedule.yml'},
+            'Unexpected provider service port source or predecessor')
+    validate_proof_step(root, source, PORTS_PATCH, PORTS_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, CONSENT_HEAD, CONSENT_PATCH, CONSENT_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, ASSIGNMENT_HEAD, ASSIGNMENT_PATCH, ASSIGNMENT_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, LIFECYCLE_HEAD, LIFECYCLE_PATCH, LIFECYCLE_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, STANDALONE_HEAD, STANDALONE_PATCH, STANDALONE_SEAL, {'M\t' + COMMERCE_TEST})
