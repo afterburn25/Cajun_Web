@@ -1,0 +1,113 @@
+{
+  "source": "9be5ebceb57a57ced97a0e978229d99f50a875e9",
+  "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53247264840",
+  "workflow": "Software product model native database acceptance",
+  "jobs": [
+    164896125048,
+    164896125380,
+    164896125389,
+    164896125469
+  ],
+  "artifacts": [
+    {
+      "id": 18445577387,
+      "digest": "sha256:96ba206cc49094170283bb943a7dcc44781ef15f9ffb1aa7dfa5a93e7b20163c",
+      "name": "software-product-model-8.2-mariadb-53247264840",
+      "review": {
+        "unbound": 34,
+        "transactions": 34,
+        "payments": 34,
+        "invalid": 6,
+        "unchanged": true,
+        "limited_denied": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "checks": 210,
+      "history": {
+        "licenses": 101,
+        "releases": 251,
+        "mismatches_denied": 4,
+        "unpublished_denied": true,
+        "oldest_zip": true,
+        "unchanged": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "pins": 28
+    },
+    {
+      "id": 18445302238,
+      "digest": "sha256:40dadbcd5aa8fbf493e41436044c0c9a7cf8bac7948468239bcdcf3661b5a214",
+      "name": "software-product-model-8.2-mysql-53247264840",
+      "review": {
+        "unbound": 34,
+        "transactions": 34,
+        "payments": 34,
+        "invalid": 6,
+        "unchanged": true,
+        "limited_denied": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "checks": 210,
+      "history": {
+        "licenses": 101,
+        "releases": 251,
+        "mismatches_denied": 4,
+        "unpublished_denied": true,
+        "oldest_zip": true,
+        "unchanged": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "pins": 28
+    },
+    {
+      "id": 18444454382,
+      "digest": "sha256:fc22bb5d11de8781423ac5b13d9bc386a6dce641dffd20a2caecc437303260df",
+      "name": "software-product-model-8.4-mariadb-53247264840",
+      "review": {
+        "unbound": 34,
+        "transactions": 34,
+        "payments": 34,
+        "invalid": 6,
+        "unchanged": true,
+        "limited_denied": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "checks": 210,
+      "history": {
+        "licenses": 101,
+        "releases": 251,
+        "mismatches_denied": 4,
+        "unpublished_denied": true,
+        "oldest_zip": true,
+        "unchanged": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "pins": 28
+    },
+    {
+      "id": 18444299905,
+      "digest": "sha256:1b522e803fa53a7118bec45b2d49ae2e2bf1d368c680f7f605ed5059d4b9959b",
+      "name": "software-product-model-8.4-mysql-53247264840",
+      "review": {
+        "unbound": 34,
+        "transactions": 34,
+        "payments": 34,
+        "invalid": 6,
+        "unchanged": true,
+        "limited_denied": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "checks": 210,
+      "history": {
+        "licenses": 101,
+        "releases": 251,
+        "mismatches_denied": 4,
+        "unpublished_denied": true,
+        "oldest_zip": true,
+        "unchanged": true,
+        "upload": "b810a15367bc980168cf6e5fb0cf97d1e37f0a7078130ecb6e5f2f1eda339b7c"
+      },
+      "pins": 28
+    }
+  ]
+}

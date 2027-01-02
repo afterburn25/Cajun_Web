@@ -1,0 +1,58 @@
+{
+  "source": "6bb1117775a0648d709de03ae42cdaef813d7cc1",
+  "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53283981262",
+  "workflow": "Customer account and notification current-source acceptance",
+  "jobs": [
+    165012928265,
+    165049434498,
+    165049434523,
+    165049434559,
+    165049434566,
+    165050378350
+  ],
+  "artifacts": [
+    {
+      "id": 18465630054,
+      "digest": "sha256:3fdbbc6535340ac3d4b0d547edf61ba02287c7377f4058f25db2ccb6f449a371",
+      "name": "combined-account-notification-8.4-mariadb-6bb1117775a0648d709de03ae42cdaef813d7cc1",
+      "reports": {
+        "account-security/browser-results.json": 54,
+        "account-security/native-results.json": 47,
+        "notification-center/native.json": 95
+      }
+    },
+    {
+      "id": 18465160944,
+      "digest": "sha256:63482ab5809081fc2cbfb38ad47c9cdf20a9db360a8c8d30083b0cee1362cd5e",
+      "name": "combined-account-notification-8.4-mysql-6bb1117775a0648d709de03ae42cdaef813d7cc1",
+      "reports": {
+        "account-security/browser-results.json": 54,
+        "account-security/native-results.json": 47,
+        "notification-center/native.json": 95
+      }
+    },
+    {
+      "id": 18465150874,
+      "digest": "sha256:17554a537d51890d435ad431c2c1815282f3513665b6009948fff2c05b1f7018",
+      "name": "combined-account-notification-8.2-mysql-6bb1117775a0648d709de03ae42cdaef813d7cc1",
+      "reports": {
+        "account-security/native-results.json": 47,
+        "notification-center/native.json": 95
+      }
+    },
+    {
+      "id": 18464272642,
+      "digest": "sha256:2bc2354a3f80b36a75bfc8244133034e6475e8e8e1ae59ea782b73635ec8479f",
+      "name": "account-notification-current-source-6bb1117775a0648d709de03ae42cdaef813d7cc1"
+    },
+    {
+      "id": 18464118565,
+      "digest": "sha256:580eaecdb420cb5614e26cc3793524cc2ab2f1213f8bb96283c29656e38a80e4",
+      "name": "combined-account-notification-8.2-mariadb-6bb1117775a0648d709de03ae42cdaef813d7cc1",
+      "reports": {
+        "account-security/native-results.json": 47,
+        "notification-center/native.json": 95
+      }
+    }
+  ]
+}

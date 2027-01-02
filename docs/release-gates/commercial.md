@@ -1,8 +1,24 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2027-01-02T03:45:42 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2027-01-02T16:34:23 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
 
 ## Current verified main
+
+[PR #475](https://github.com/afterburn25/Cajun_Web/pull/475) merged normally into [6bb11177](https://github.com/afterburn25/Cajun_Web/commit/6bb1117775a0648d709de03ae42cdaef813d7cc1) from 9be5ebce on 2224a2be. The tested merge f79bd24e and main share the same tree. Both independent reviewers and Devin Review cleared the final source with no unresolved threads. [46 PR workflows](pr-475-runs.json) passed, with 184 successful checks and four conditional skips. [54 main workflows](main-6bb11177-runs.json) passed.
+
+**Closed implementation checkpoint** — Studio requires one matching portal acceptance before preparing an invoice hold or binding a new sandbox account. A changed receipt removes stale confirmation and preserves existing invoices, reconciliation and customer rights. No automatic collection or entitlement change is authorized by the receipt.
+
+| Scope | Implemented | Tested | Integrated | Verified on main | Released | Externally accepted |
+|---|---|---|---|---|---|---|
+| #475 Portal acceptance before billing holds | Yes | [PR commerce](verified-commerce-9be5ebce.json) and [installed matrix](verified-matrix-9be5ebce.json) | 6bb11177 | [Commerce](verified-commerce-6bb11177.json), [installed matrix](verified-matrix-6bb11177.json) and [accounts](verified-account-6bb11177.json) | No | Synthetic only |
+
+[PR Application](verified-application-f79bd24e.json) and [main Application](verified-application-6bb11177.json) each verified 885 partition entries, 236 reports, 4,715 HTTP checks and 11 browser diagnostics. Each 716-file browser checkpoint matched its final archive. Windows refused the disposable merchant fixture because it could not enforce Unix mode 0600. Linux executed all 514 installed switch checks without relaxing private file requirements. [First PHP version attempt](https://github.com/afterburn25/Cajun_Web/actions/runs/53283982345/job/165012930700) failed to bind port 33306 before setup. [Only the failed job was retried](https://github.com/afterburn25/Cajun_Web/actions/runs/53283982345/job/165020662225) and passed. Give the PHP version workflow a runner-assigned database port.
+
+[Unsigned verification ZIPs](6bb11177-local.json) match the PR build except for the update manifest source commit. The private beta.2 draft remains at 7e4bfb64. Neither #475 nor the other later merges are in that draft.
+
+**Gate 1 remains open.** Engineering must bind verified payment evidence to the exact consented attempt and apply the target grant and renewal changes together with rollback and duplicate protection. Preserve perpetual ownership and paid-through access. The owner must approve prices, proration, credits and overlap rules, and authorize merchant staging before external acceptance. Hosting still requires authorized provider and installer environments.
+
+## Previous verified main 2224a2be
 
 [#474](https://github.com/afterburn25/Cajun_Web/pull/474) merged normally to [2224a2be](https://github.com/afterburn25/Cajun_Web/commit/2224a2be33a2f147853ceafb4846dff1c9accfd6). Two independent reviewers and Devin Review cleared the source. The [tested merge](verified-application-c1db601f.json) and resulting main share a tree. All [48 PR workflows](pr-474-runs.json) and [58 main workflows](main-2224a2be-runs.json) passed. [Application](verified-application-2224a2be.json) includes 4,715 HTTP checks and 11 browser diagnostics. [Account evidence](verified-account-2224a2be.json) and [ZIP comparison](2224a2be-local.json) verified.
 
@@ -66,7 +82,9 @@ HTTP comparison with #467 found one conditional entry absent among 4,715 passing
 | #469 copied cancellation | Yes | Installed on four SQL and PHP combinations | e838a51e | Yes | No | Synthetic only |
 | Beta.2 packages | Build and private draft workflow | Local test-key rehearsal and PR upgrades | Base in main | Verified on 7e4bfb64 and privately staged | No | No |
 | #399 and #403 licensing | Partial, including six generic offers and manual grants | Installed and loopback checks | Partial, 7e4bfb64 | Hosted internal checks passed | No full set | No |
-| Automatic plan changes and settlement | Quote, consent, held invoice and observation only | Isolated checkout and recovery | 7e4bfb64 | Hosted internal checks passed | No | No |
+| Product retirement, restore to draft and safe deletion | Yes | [Installed](verified-matrix-53118502472.json) | #473 | 7ea18abe | No | No |
+| Duplicate schedule prevention | Yes | [Application](verified-application-9d575222.json) | #472 | 9d575222 | No | No |
+| Automatic plan changes and settlement | Quote, verified portal consent, held invoice and observation | Isolated checkout and recovery | 6bb11177 | Partial | No | No |
 | #2 and #95–97 hosting and assignments | Partial | Controlled transports and browser | Partial | Open | No full set | No |
 | #217 offer recovery | Four phases | Native and HTTP passed | 7e4bfb64 | Hosted internal checks passed | No full set | No |
 | #470 sandbox diagnostic | Monthly and annual readbacks with cleanup | Offline | aa946689 | Passed | No | Awaiting authorized run |

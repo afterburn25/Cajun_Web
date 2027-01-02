@@ -1,0 +1,15 @@
+# Customer consent and billing holds
+
+[PR #475](https://github.com/afterburn25/Cajun_Web/pull/475) merged normally into [6bb11177](https://github.com/afterburn25/Cajun_Web/commit/6bb1117775a0648d709de03ae42cdaef813d7cc1) from 9be5ebce on 2224a2be. The tested merge f79bd24e and main share the same tree. Both independent reviewers and Devin Review cleared the final source with no unresolved threads. [46 PR workflows](../release-gates/pr-475-runs.json) passed, with 184 successful checks and four conditional skips. [54 main workflows](../release-gates/main-6bb11177-runs.json) passed.
+
+**Closed implementation checkpoint** — Studio requires one matching portal acceptance before preparing an invoice hold or binding a new sandbox account. A changed receipt removes stale confirmation and preserves existing invoices, reconciliation and customer rights. No automatic collection or entitlement change is authorized by the receipt.
+
+| Scope | Implemented | Tested | Integrated | Verified on main | Released | Externally accepted |
+|---|---|---|---|---|---|---|
+| #475 Portal acceptance before billing holds | Yes | [PR commerce](../release-gates/verified-commerce-9be5ebce.json) and [installed matrix](../release-gates/verified-matrix-9be5ebce.json) | 6bb11177 | [Commerce](../release-gates/verified-commerce-6bb11177.json), [installed matrix](../release-gates/verified-matrix-6bb11177.json) and [accounts](../release-gates/verified-account-6bb11177.json) | No | Synthetic only |
+
+[PR Application](../release-gates/verified-application-f79bd24e.json) and [main Application](../release-gates/verified-application-6bb11177.json) each verified 885 partition entries, 236 reports, 4,715 HTTP checks and 11 browser diagnostics. Each 716-file browser checkpoint matched its final archive. Windows refused the disposable merchant fixture because it could not enforce Unix mode 0600. Linux executed all 514 installed switch checks without relaxing private file requirements. [First PHP version attempt](https://github.com/afterburn25/Cajun_Web/actions/runs/53283982345/job/165012930700) failed to bind port 33306 before setup. [Only the failed job was retried](https://github.com/afterburn25/Cajun_Web/actions/runs/53283982345/job/165020662225) and passed. Give the PHP version workflow a runner-assigned database port.
+
+[Unsigned verification ZIPs](../release-gates/6bb11177-local.json) match the PR build except for the update manifest source commit. The private beta.2 draft remains at 7e4bfb64. Neither #475 nor the other later merges are in that draft.
+
+**Gate 1 remains open.** Engineering must bind verified payment evidence to the exact consented attempt and apply the target grant and renewal changes together with rollback and duplicate protection. Preserve perpetual ownership and paid-through access. The owner must approve prices, proration, credits and overlap rules, and authorize merchant staging before external acceptance. Hosting still requires authorized provider and installer environments.

@@ -1,0 +1,32 @@
+{
+  "source": "6bb1117775a0648d709de03ae42cdaef813d7cc1",
+  "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53283981829",
+  "workflow": "Software commerce fast native database checks",
+  "jobs": [
+    165012929723
+  ],
+  "artifacts": [
+    {
+      "id": 18460212745,
+      "digest": "sha256:58db9c8f6ed8c02e5cc00988ccc1573a22c97f9be57e67510c5b692e0d1d8bcc",
+      "name": "software-commerce-native-53283981829",
+      "reports": {
+        "software-commerce-native-cancel.log": "PASS 34 cancellation contracts, closed transport",
+        "software-commerce-native-cancel-no-ini.log": "PASS 34 cancellation contracts, closed transport",
+        "software-commerce-native-master-intent-contract-no-ini.log": "}",
+        "software-commerce-native-master-intent.log": "Software license master intent native: 8 checks passed",
+        "software-commerce-native-master-intent-contract.log": "}",
+        "software-commerce-native-wizard-contract-no-ini.log": "}",
+        "software-commerce-native.log": "Software commerce native: 718 checks passed",
+        "software-commerce-native-wizard-contract.log": "}",
+        "software-plan-switch-contract.log": "Software plan switch contract: PASS 45 checks",
+        "software-plan-switch-replay-minimal.log": "Software plan switch history replay: PASS 30 checks",
+        "software-plan-switch-replay.log": "Software plan switch history replay: PASS 30 checks",
+        "software-plan-switch-setup.log": "Installed software plan switch preparation: PASS 514 checks",
+        "software-plan-switch-storage.log": "Software plan switch storage: PASS 52 checks",
+        "software-plan-switch-transition-minimal.log": "Software plan switch transition extension: PASS 17 checks",
+        "software-plan-switch-transition.log": "Software plan switch transition extension: PASS 17 checks"
+      }
+    }
+  ]
+}
