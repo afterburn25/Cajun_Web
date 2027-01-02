@@ -1,8 +1,18 @@
 # Cajun Web Pro commercial release gates
 
-Evidence checked 2027-01-01T15:53:50 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
+Evidence checked 2027-01-02T03:45:42 UTC. [Main 7e4bfb64](https://github.com/afterburn25/Cajun_Web/commit/7e4bfb64591f9ca9fde780e26a855b93c306eee3) is the signed private 1.28.0-beta.2 source. Preserve the existing private beta.1 draft. No publication or deployment is authorized by this record.
 
 ## Current verified main
+
+[#474](https://github.com/afterburn25/Cajun_Web/pull/474) merged normally to [2224a2be](https://github.com/afterburn25/Cajun_Web/commit/2224a2be33a2f147853ceafb4846dff1c9accfd6). Two independent reviewers and Devin Review cleared the source. The [tested merge](verified-application-c1db601f.json) and resulting main share a tree. All [48 PR workflows](pr-474-runs.json) and [58 main workflows](main-2224a2be-runs.json) passed. [Application](verified-application-2224a2be.json) includes 4,715 HTTP checks and 11 browser diagnostics. [Account evidence](verified-account-2224a2be.json) and [ZIP comparison](2224a2be-local.json) verified.
+
+| Scope | Implemented | Tested | Integrated | Main verified | Released | External acceptance |
+|---|---|---|---|---|---|---|
+| Owner assignment history and current client context | Yes | [Synthetic](verified-provider-e5e7b853.json) | #474 | [Four PHP and SQL combinations](verified-provider-2224a2be.json) | No | Open |
+
+The installed [desktop](474-assignments-1360.png) and [phone](474-assignments-390.png) views show keyboard navigation and separate history controls. Assigned database ports replace the fixed forwarding and inventory ports. The 20i gate remains open pending provider acceptance. The next licensing priority is payment reconciliation and atomic entitlement cutover.
+
+## Earlier verified work
 
 [#473](https://github.com/afterburn25/Cajun_Web/pull/473) merged normally to [7ea18abe](https://github.com/afterburn25/Cajun_Web/commit/7ea18abe1878bd9dda26b04300f8c937b08b7e44) with parents 9d575222 and 44943d9b. Its tree matches the [tested merge](verified-application-820042b3.json). Two independent reviews cleared the final source. Devin Review passed with no unresolved threads. [All 47 PR workflows](pr-473-runs.json) passed with 185 successful checks and four conditional skips. [Account](verified-account-44943d9b.json) and [installed browser](verified-matrix-53083914249.json) evidence verified.
 Closed the owner retirement, private restoration and unused-draft deletion implementation and main verification checkpoint. [All 54 workflows](main-7ea18abe-runs.json) passed. [Forwarding](https://github.com/afterburn25/Cajun_Web/actions/runs/53118502398) required a fresh runner after host port 33306 was occupied. [Application](https://github.com/afterburn25/Cajun_Web/actions/runs/53118502170) verified [885 partition entries, 236 reports, 4,715 HTTP checks and 11 clean browser diagnostics](verified-application-7ea18abe.json). Verified [Account](verified-account-7ea18abe.json), [15 upgrade jobs](https://github.com/afterburn25/Cajun_Web/actions/runs/53118502449), [718 commerce and 484 switch checks](https://github.com/afterburn25/Cajun_Web/actions/runs/53118502260), [four installed jobs with 210 checks each](verified-matrix-53118502472.json) and [mobile owner interface](473-lifecycle.png). [Local unsigned ZIP comparison](7ea18abe-local.json) found only the expected UPDATE source_commit difference. Unreleased. No provider or merchant acceptance claimed. [Handoff](../agent-handoffs/2027-01-01-codex-product-lifecycle.md).

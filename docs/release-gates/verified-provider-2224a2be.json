@@ -1,0 +1,114 @@
+{
+  "source": "2224a2be33a2f147853ceafb4846dff1c9accfd6",
+  "scope": "Disposable synthetic database and installed Chromium, no live provider activity",
+  "runs": [
+    {
+      "workflow": "Native forwarding request checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53208085865",
+      "jobs": [
+        164770366430,
+        164770366758,
+        164770366803,
+        164770366911
+      ],
+      "artifacts": [
+        {
+          "id": 18430890203,
+          "digest": "sha256:c93178164c8a86ee65613514552fa383373dabf0fdef43141324151120391969",
+          "name": "provider-forwarding-8.2-mysql-8.4-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 2,
+          "reports": {
+            "provider-forwarding-native-results.json": 85,
+            "provider-forwarding-contract-results.json": 15
+          }
+        },
+        {
+          "id": 18430506843,
+          "digest": "sha256:d120e0e9fa9989c82040c0624f81bc72cf27153a30064db5fef4c386973ea9f6",
+          "name": "provider-forwarding-8.2-mariadb-10.11-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 2,
+          "reports": {
+            "provider-forwarding-native-results.json": 85,
+            "provider-forwarding-contract-results.json": 15
+          }
+        },
+        {
+          "id": 18430255615,
+          "digest": "sha256:db9bd8cdbaa8a98ff5c156a681dc224480119586bcfca247953346dcdd3d3017",
+          "name": "provider-forwarding-8.4-mysql-8.4-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 2,
+          "reports": {
+            "provider-forwarding-native-results.json": 85,
+            "provider-forwarding-contract-results.json": 15
+          }
+        },
+        {
+          "id": 18429862071,
+          "digest": "sha256:094ff65adce622810d85c548a44bc74f27a9d920371b1867ecb51e9f3d3a31b6",
+          "name": "provider-forwarding-8.4-mariadb-10.11-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 2,
+          "reports": {
+            "provider-forwarding-native-results.json": 85,
+            "provider-forwarding-contract-results.json": 15
+          }
+        }
+      ]
+    },
+    {
+      "workflow": "Provider inventory checks",
+      "run": "https://github.com/afterburn25/Cajun_Web/actions/runs/53208085451",
+      "jobs": [
+        164770376920,
+        164770377286,
+        164770377343,
+        164770377362
+      ],
+      "artifacts": [
+        {
+          "id": 18431156491,
+          "digest": "sha256:3b9f4564dea32036138b6d099afc34ca5fd405d56d6159152393cf22d7d291fb",
+          "name": "provider-inventory-8.2-mariadb-10.11-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 5,
+          "reports": {
+            "provider-inventory-assignment-results.json": 29,
+            "provider-inventory-native-results.json": 157,
+            "provider-inventory-upgrade-results.json": 80
+          }
+        },
+        {
+          "id": 18430478030,
+          "digest": "sha256:bed87f79ffa01243f6b8d93a110b694ca35e9367e82606652bd99845d73ca327",
+          "name": "provider-inventory-8.4-mariadb-10.11-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 5,
+          "reports": {
+            "provider-inventory-assignment-results.json": 29,
+            "provider-inventory-native-results.json": 157,
+            "provider-inventory-upgrade-results.json": 80
+          }
+        },
+        {
+          "id": 18429923918,
+          "digest": "sha256:c736f7097fa4a371169d6ef21533efc8b0a4d4d7461b1aa4f5fedf92f123c1f0",
+          "name": "provider-inventory-8.4-mysql-8.4-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 5,
+          "reports": {
+            "provider-inventory-assignment-results.json": 29,
+            "provider-inventory-native-results.json": 157,
+            "provider-inventory-upgrade-results.json": 80
+          }
+        },
+        {
+          "id": 18429712172,
+          "digest": "sha256:627f193f392b323492139d58d9269f147bb3abba1e1e42b181cd041039bd8c44",
+          "name": "provider-inventory-8.2-mysql-8.4-2224a2be33a2f147853ceafb4846dff1c9accfd6",
+          "files": 5,
+          "reports": {
+            "provider-inventory-assignment-results.json": 29,
+            "provider-inventory-native-results.json": 157,
+            "provider-inventory-upgrade-results.json": 80
+          }
+        }
+      ]
+    }
+  ]
+}
