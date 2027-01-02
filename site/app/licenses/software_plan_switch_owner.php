@@ -13,6 +13,24 @@ use CajunWebPro\Foundation\Software\PlanSwitchStore;
 use CajunWebPro\Foundation\Software\PlanSwitchReplay;
 
 /**
+ * A client-attributed journal transition alone can also come from an internal
+ * quote. Require the exact primary customer receipt created by portal consent.
+ * A matching receipt is never proof of payment or permission to change access.
+ */
+function software_plan_switch_portal_consent(PlanSwitch $switch,bool $lock):bool{
+    if($lock&&!db()->inTransaction())throw new LogicException('Consent verification requires the billing transaction.');
+    $decision=$switch->history()[1]??null;
+    if(!$decision||$decision['action']!=='accept'||$decision['actor']!=='client:'.$switch->clientId
+        ||$decision['evidence']!==$switch->quoteHash())return false;
+    $detail=$switch->id.' '.$switch->quoteHash();
+    $rows=all('SELECT user_id,action,detail FROM '.table('audit')
+        .' WHERE user_id=? AND action IN (?,?) AND detail=? AND CAST(detail AS BINARY)=CAST(? AS BINARY)'
+        .' LIMIT 2'.($lock?' FOR UPDATE':''),
+        [$switch->clientId,'license.software.plan_switch.portal_accept','license.software.plan_switch.portal_decline',$detail,$detail]);
+    return count($rows)===1&&$rows[0]['action']==='license.software.plan_switch.portal_accept';
+}
+
+/**
  * Persist a quote from actual license and catalog records, not submitted SKU,
  * price or customer attributes. Recurring sources must have retained single-unit
  * order, active subscription and verified payment history; a manual expiry is
@@ -245,6 +263,9 @@ function software_plan_switch_owner_payment_admit(string $id,int $clientId,int $
             ||$switch->consent()['client_id']!==$clientId||!hash_equals($switch->consent()['quote_hash'],$hash)){
             throw new RuntimeException($bindSandbox?'The held invoice is unavailable or has changed.':($bindInvoice?'The held billing intent is unavailable or has changed.':($holdBilling?'The claimed payment attempt is unavailable or has changed.':($claim?'The unclaimed payment reservation is unavailable or has changed.':'The accepted plan switch is unavailable or has changed.'))));
         }
+        if(($portalInvoice!==null||$portalAccount!==null)&&!software_plan_switch_portal_consent($switch,true)){
+            throw new AdminCorrectiveException('The customer acceptance receipt could not be verified. Preserve the quote for review.');
+        }
         $reviewHistoryHash=$checkpoints[$id]['history_hash'];
         if($claim){
             $reservation=$switch->paymentReservation();
@@ -397,6 +418,7 @@ function software_plan_switch_owner_payment_status(string $id,int $clientId,stri
         $reservation=$switch->paymentReservation();
         return ['switch_id'=>$id,'quote_hash'=>$hash,'revision'=>count($switch->history()),'state'=>$switch->state(),
             'reservation'=>$reservation,'claim'=>$switch->paymentDispatchClaim(),'billing_intent'=>$switch->paymentBillingIntent(),
+            'portal_consent'=>$invoice!==null&&software_plan_switch_portal_consent($switch,false),
             'quoted_rights'=>software_plan_switch_quoted_rights($switch),
             'held_invoice'=>$invoice,'sandbox_binding'=>$switch->paymentSandboxBinding(),'payment_evidence'=>$switch->paymentEvidence()];
     }));
