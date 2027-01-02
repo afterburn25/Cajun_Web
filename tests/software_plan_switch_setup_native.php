@@ -980,6 +980,28 @@ try{
         $portalReview['terms']==='Synthetic terms'&&$portalReview['source_license']===$portalLicense
         &&$portalReview['target_period_amount_cents']===2000&&$beforePortal===cwp_test_authority_snapshot());
     $retain=static fn():array=>$portalHold($portalReview['review_hash']);
+    $receiptDetail=$portal->id.' '.$portal->quoteHash();
+    $receiptAction='license.software.plan_switch.portal_accept';
+    $receiptId=(int)one('SELECT id FROM '.table('audit').' WHERE user_id=1 AND action=? AND detail=?',
+        [$receiptAction,$receiptDetail])['id'];
+    $changeReceipt=static fn(int $client,string $action,string $detail)=>query(
+        'UPDATE '.table('audit').' SET user_id=?,action=?,detail=? WHERE id=?',[$client,$action,$detail,$receiptId]);
+    $missingDecision='The customer acceptance receipt could not be verified. Preserve the quote for review.';
+    foreach([[2,$receiptAction,$receiptDetail,'Different customer'],[1,'license.software.plan_switch.accept',$receiptDetail,'Internal decision'],
+        [1,$receiptAction,strtoupper($receiptDetail),'Different reference bytes'],[1,$receiptAction,$receiptDetail.' ','Trailing space'],
+        [1,'license.software.plan_switch.portal_decline',$receiptDetail,'Declined receipt']] as [$who,$action,$detail,$reason]){
+        $changeReceipt($who,$action,$detail);
+        pss_refuse($reason.' prevents portal invoice review',$portalHold,$missingDecision);
+        pss_refuse($reason.' after review prevents a new hold',$retain,$missingDecision);
+    }
+    $changeReceipt(1,$receiptAction,$receiptDetail);
+    foreach(['portal_accept','portal_decline'] as $action){
+        license_audit(1,'software.plan_switch.'.$action,$receiptDetail);
+        $extra=(int)db()->lastInsertId();
+        pss_refuse('Ambiguous decision blocks the hold '.$action,$retain,$missingDecision);
+        query('DELETE FROM '.table('audit').' WHERE id=? AND detail=?',[$extra,$receiptDetail]);
+    }
+    pss_ok('A restored unique matching receipt returns the exact review',$portalHold()===$portalReview);
     pss_session(2);
     pss_refuse('Catalog administrator cannot place the reviewed hold',$retain,'Your account does not have access to this action.');
     pss_session(1);
@@ -1061,6 +1083,14 @@ try{
         &&!str_contains($formHtml,$sealed));
     $pinPortal=static fn(string $account):array=>software_plan_switch_portal_sandbox_bind(
         $portal->id,1,$portal->quoteHash(),$held['reservation']['attempt_id'],1,$account);
+    $changeReceipt(2,$receiptAction,$receiptDetail);
+    $unverified=software_plan_switch_owner_payment_status($portal->id,1,$portal->quoteHash(),$held['reservation']['attempt_id']);
+    pss_ok('Missing portal receipt preserves the exact held invoice for reconciliation',
+        $recovered['portal_consent']&&!$unverified['portal_consent']&&$unverified['held_invoice']===$held['held_invoice']
+        &&$unverified['payment_evidence']===null&&str_contains($renderReports(),'data-consent-review'));
+    pss_refuse('A missing receipt prevents binding another account to a portal hold',
+        fn()=>$pinPortal($projection['account_sha256']),$missingDecision);
+    $changeReceipt(1,$receiptAction,$receiptDetail);
     pss_refuse('Changed account fingerprint blocks portal sandbox binding',fn()=>$pinPortal(str_repeat('0',64)),
         'The sandbox merchant changed. Review the account again.');
     pss_session(2);

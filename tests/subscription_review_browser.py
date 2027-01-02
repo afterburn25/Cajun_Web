@@ -88,6 +88,13 @@ with tempfile.TemporaryDirectory(prefix='cwp-review-') as tmp:
                     else:
                         assert row.locator('a,button,input,form').count()==0
                         assert 'Do not pay again.' in row.inner_text()
+                    receipt=row.locator('[data-consent-review]')
+                    if owner:
+                        assert receipt.is_visible() and 'Keep the invoice on hold' in receipt.inner_text()
+                        assert 'Check customer acceptance' in row.locator('summary').first.inner_text()
+                        assert row.locator('[value=software_switch_flag_payment]').count()==1
+                    else:
+                        assert receipt.count()==0 and 'Check customer acceptance' not in row.inner_text()
                     schedule=row.locator('[data-switch-schedule]')
                     assert schedule.is_visible() and schedule.evaluate('(el) => el.scrollWidth <= el.clientWidth')
                     text=schedule.inner_text()

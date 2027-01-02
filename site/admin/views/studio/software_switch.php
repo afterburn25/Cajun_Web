@@ -138,8 +138,11 @@ admin_check('confirm','I reviewed this exact accepted quote and authorize a non-
         continue;
     } ?>
 <?php $needsReview=$schedule['start_reached']||$record['state']==='payment-review'||($reports['review']??false); ?>
-<details<?=$needsReview?' open':''?>><summary><?php if($needsReview): ?>Reconciliation required &middot; <?php endif; ?>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
+<details<?=$needsReview?' open':''?>><summary><?php if($needsReview): ?>Reconciliation required &middot; <?php endif; ?><?php if(!$record['portal_consent']): ?>Check customer acceptance &middot; <?php endif; ?>Customer #<?=$invoice['client_id']?> &middot; <?=esc($invoice['target_sku'])?> &middot; <?=$money($invoice['amount_cents'])?> on hold</summary>
 <p>Quote <?=esc($item['switch_id'])?>. No payment or license change is authorized by this record.</p>
+<?php if(!$record['portal_consent']): ?>
+<p class="notice error" data-consent-review>Customer acceptance could not be verified. Keep the invoice on hold. Compare the original decision and customer receipt before changing billing or access.</p>
+<?php endif; ?>
 <div data-switch-schedule>
 <p>License #<?=(int)$invoice['source_license_id']?> &middot; <?=esc($schedule['cadence'])?> plan</p>
 <p>Hold recorded <?=esc($schedule['created'])?><br>Proposed start <?=esc($schedule['proposed'])?></p>
@@ -181,6 +184,7 @@ studio_hidden('revision',$record['revision']);studio_hidden('invoice_hash',$invo
 <?php if(!$original): ?><p>Only the owner who reserved this attempt can check sandbox reports.</p>
 <?php elseif(!https_request()): ?><p>Sandbox reporting requires HTTPS. The invoice stays on hold.</p>
 <?php elseif(!$sandbox): ?><p>Configure and authenticate an Authorize.net sandbox account in Payments and select sandbox mode for software.</p>
+<?php elseif(!$pin&&!$record['portal_consent']): ?><p>Resolve the acceptance record before binding a sandbox account.</p>
 <?php elseif(!$pin&&$record['revision']===6&&$record['state']==='payment-pending'): ?>
 <h4>Restrict this attempt to sandbox reporting</h4>
 <p>Gateway revision <?=$sandbox['revision']?> &middot; Account fingerprint <code><?=esc(substr($sandbox['account_sha256'],0,16))?></code></p>
@@ -205,7 +209,8 @@ if($open): ?><h3>Unpaid quotes</h3>
 <?php if($row['state']==='accepted'&&(int)$row['revision']===2&&$invoiceReady):
     try{
         $candidate=(new \CajunWebPro\Foundation\Software\PlanSwitchStore(db(),config()['db']['prefix']))->load($row['switch_id'],(int)$row['client_id']);
-        $eligible=$candidate&&$candidate->policy['proration']==='none'&&$candidate->policy['effective_at']>gmdate('Y-m-d\TH:i:s\Z')
+        $consent=$candidate&&software_plan_switch_portal_consent($candidate,false);
+        $eligible=$consent&&$candidate->policy['proration']==='none'&&$candidate->policy['effective_at']>gmdate('Y-m-d\TH:i:s\Z')
             &&software_plan_switch_portal_offer($candidate,false);
     }catch(Throwable $failure){
         report_error($failure);
@@ -216,6 +221,7 @@ if($open): ?><h3>Unpaid quotes</h3>
 <form method="post"><?php admin_action('software_switch_invoice_review');studio_hidden('customer_id',$row['client_id']);
 studio_hidden('switch_id',$row['switch_id']);studio_hidden('quote_hash',$row['quote_hash']); ?>
 <button class="btn outline">Review held invoice for <?=esc($row['switch_id'])?></button></form>
+<?php elseif(!$consent): ?><p class="notice error">Customer acceptance for <?=esc($row['switch_id'])?> could not be verified. Preserve the quote for review.</p>
 <?php else: ?><p>Check accepted terms, expiry and adjustments before preparing an invoice. Adjusted payments remain unavailable.</p><?php endif;endif; ?>
 <form method="post"><?php admin_action('software_switch_withdraw');
 studio_hidden('customer_id',$row['client_id']);studio_hidden('switch_id',$row['switch_id']);
