@@ -662,6 +662,18 @@ def assignment_identity(head, history, suite, env, event):
     return reviewed_identity(head, history, suite, env, event, ASSIGNMENT_BASE, ASSIGNMENT_BRANCH, 474)
 
 
+ASSIGNMENT_HEAD = 'e5e7b8531b28df9dd986bc9a94279d6d36e05fa0'
+ASSIGNMENT_MERGE = 'c1db601f617be5c38e56ca4d9bf8a9ac840fc578'
+CONSENT_BASE = '2224a2be33a2f147853ceafb4846dff1c9accfd6'
+CONSENT_BRANCH = 'integration/switch-consent-2224a2be'
+CONSENT_PATCH = '98f25a75fce6359dbe42c4405c2989216b5a546b'
+CONSENT_SEAL = 'tests/switch_consent_seal.json'
+
+
+def consent_identity(head, history, suite, env, event):
+    return reviewed_identity(head, history, suite, env, event, CONSENT_BASE, CONSENT_BRANCH, 475)
+
+
 def contact_identity(head, history, suite, env, event):
     return reviewed_identity(head, history, suite, env, event, CONTACT_BASE, CONTACT_BRANCH, 469)
 
@@ -693,14 +705,15 @@ def reviewed_identity(head, history, suite, env, event, base, branch, expected_n
                 'Unexpected contact PR payload')
         # The webhook snapshot may precede GitHub's merge computation.
         # Authenticate the transition, never use that snapshot for checkout.
-        if base in (SANDBOX_BASE, CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE):
+        if base in (SANDBOX_BASE, CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE):
             require(event['action'] == 'opened' and env.get('GITHUB_REF_NAME') == f'{expected_number}/merge'
                     and env.get('GITHUB_REF_TYPE') == 'branch'
                     and ci not in (CONTACT_HEAD, CONTACT_MERGE)
-                    and (base not in (CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE) or ci not in (SANDBOX_HEAD, SANDBOX_MERGE))
-                    and (base not in (STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE) or ci not in (CANCEL_HEAD, CANCEL_MERGE))
-                    and (base not in (LIFECYCLE_BASE, ASSIGNMENT_BASE) or ci not in (STANDALONE_HEAD, STANDALONE_MERGE))
-                    and (base != ASSIGNMENT_BASE or ci not in (LIFECYCLE_HEAD, LIFECYCLE_MERGE))
+                    and (base not in (CANCEL_BASE, STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (SANDBOX_HEAD, SANDBOX_MERGE))
+                    and (base not in (STANDALONE_BASE, LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (CANCEL_HEAD, CANCEL_MERGE))
+                    and (base not in (LIFECYCLE_BASE, ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (STANDALONE_HEAD, STANDALONE_MERGE))
+                    and (base not in (ASSIGNMENT_BASE, CONSENT_BASE) or ci not in (LIFECYCLE_HEAD, LIFECYCLE_MERGE))
+                    and (base != CONSENT_BASE or ci not in (ASSIGNMENT_HEAD, ASSIGNMENT_MERGE))
                     and pr['merge_commit_sha'] in (None, ci), 'Unexpected sandbox opening event')
         else:
             require(event['action'] == 'synchronize' and event['before'] == CONTACT_OPEN
@@ -866,7 +879,7 @@ def commerce_checkout(root, suite):
     require(sha(root, COMMERCE_SOURCE + '^{tree}') == COMMERCE_TREE
             and sha(root, COMMERCE_BASE + '^{tree}') == COMMERCE_BASE_TREE,
             'Combined commerce source tree changed')
-    source = assignment_identity(head, parents(root, head), suite, os.environ,
+    source = consent_identity(head, parents(root, head), suite, os.environ,
                                strict_json(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes()))
     if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and head == source:
         # Account checks out the sealed source. Validate the runner's merge
@@ -875,7 +888,7 @@ def commerce_checkout(root, suite):
         kind = subprocess.check_output(['git', '--no-replace-objects', 'cat-file', '--batch-check'],
                                        input=(ci + '\n').encode(), cwd=root).decode().strip()
         if kind != ci + ' missing':
-            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [ASSIGNMENT_BASE, source]
+            require(kind.startswith(ci + ' commit ') and parents(root, ci) == [CONSENT_BASE, source]
                     and sha(root, ci + '^{tree}') == sha(root, source + '^{tree}'),
                     'Unexpected Account merge parents or tree')
     require(sha(root, source + '^{tree}') == sha(root, head + '^{tree}')
@@ -1010,7 +1023,22 @@ def commerce_checkout(root, suite):
                 'A\ttests/provider_inventory_assignment_browser.py',
                 'M\ttests/provider_inventory_upgrade_native.php'},
             'Unexpected hosting assignment source or predecessor')
-    validate_proof_step(root, source, ASSIGNMENT_PATCH, ASSIGNMENT_SEAL, {'M\t' + COMMERCE_TEST})
+    require(parents(root, CONSENT_BASE) == [ASSIGNMENT_BASE, ASSIGNMENT_HEAD]
+            and sha(root, CONSENT_BASE + '^{tree}') == sha(root, ASSIGNMENT_HEAD + '^{tree}')
+            == '5b65c24d3825d5603cb766963eb49866800d3f70'
+            and parents(root, '1cfba843121d832ea770f567faf066ffb941ea51') == [CONSENT_BASE]
+            and parents(root, CONSENT_PATCH) == ['1cfba843121d832ea770f567faf066ffb941ea51']
+            and sha(root, CONSENT_PATCH + '^{tree}') == 'ca22d4ff7d748a7359fe6a306e213bf3c3ca9d92'
+            and changes(root, CONSENT_BASE, CONSENT_PATCH) == {
+                'M\tdocs/SOFTWARE_PLAN_SWITCHING.md',
+                'M\tsite/admin/views/studio/software_switch.php',
+                'M\tsite/app/licenses/software_plan_switch_owner.php',
+                'M\tsite/install/inventory.generated.php',
+                'M\ttests/software_plan_switch_setup_native.php',
+                'M\ttests/subscription_review_browser.py'},
+            'Unexpected switch consent source or predecessor')
+    validate_proof_step(root, source, CONSENT_PATCH, CONSENT_SEAL, {'M\t' + COMMERCE_TEST})
+    validate_proof_step(root, ASSIGNMENT_HEAD, ASSIGNMENT_PATCH, ASSIGNMENT_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, LIFECYCLE_HEAD, LIFECYCLE_PATCH, LIFECYCLE_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, STANDALONE_HEAD, STANDALONE_PATCH, STANDALONE_SEAL, {'M\t' + COMMERCE_TEST})
     validate_proof_step(root, CANCEL_HEAD, CANCEL_PATCH, CANCEL_SEAL, {'M\t' + COMMERCE_TEST})
