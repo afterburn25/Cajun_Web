@@ -93,7 +93,20 @@ Quote <code><?=esc($entry['switch_id'])?></code><br>
 <?php endif; ?>
 <?php if($invoiceReady):
     $pending=software_switch_invoice_review($owner);
-    if($pending):$data=$pending['data']; ?>
+    if($pending){
+        $data=$pending['data'];
+        try{
+            $current=software_plan_switch_portal_invoice($data['switch_id'],$data['client_id'],$data['quote_hash']);
+            if($current!==$data)throw new AdminCorrectiveException('Review changed.');
+        }catch(PDOException $failure){
+            throw $failure;
+        }catch(RuntimeException|InvalidArgumentException $failure){
+            unset($_SESSION['software_switch_invoice_review']);
+            $pending=null;
+            echo '<p class="notice error" role="alert">Invoice review expired or changed. Check the original quote and customer decision again.</p>';
+        }
+    }
+    if($pending): ?>
 <h3>Review a held invoice</h3>
 <p>Customer #<?=$data['client_id']?> &middot; License #<?=$data['source_license']?> &middot; <?=esc($data['switch_id'])?></p>
 <p><?=esc($data['target_sku'])?> &middot; <?=$money($data['target_period_amount_cents'])?> (<?=esc($data['target_cadence'])?>)

@@ -987,6 +987,16 @@ try{
     $changeReceipt=static fn(int $client,string $action,string $detail)=>query(
         'UPDATE '.table('audit').' SET user_id=?,action=?,detail=? WHERE id=?',[$client,$action,$detail,$receiptId]);
     $missingDecision='The customer acceptance receipt could not be verified. Preserve the quote for review.';
+    $_SESSION['software_switch_invoice_review']=['token'=>str_repeat('b',64),'expires'=>time()+600,
+        'authority'=>hash('sha256',(string)staff_owner('')['auth_version']),'data'=>$portalReview];
+    $fresh=$renderReports();
+    pss_ok('Matching receipt retains the current invoice confirmation',str_contains($fresh,'value="software_switch_invoice_hold"')
+        &&str_contains($fresh,'Review held invoice for portal-invoice-001'));
+    $changeReceipt(2,$receiptAction,$receiptDetail);
+    $stale=$renderReports();
+    pss_ok('Receipt change removes the cached confirmation and review action on refresh',
+        !isset($_SESSION['software_switch_invoice_review'])&&str_contains($stale,'Invoice review expired or changed.')
+        &&!str_contains($stale,'value="software_switch_invoice_hold"')&&!str_contains($stale,'Review held invoice for portal-invoice-001'));
     foreach([[2,$receiptAction,$receiptDetail,'Different customer'],[1,'license.software.plan_switch.accept',$receiptDetail,'Internal decision'],
         [1,$receiptAction,strtoupper($receiptDetail),'Different reference bytes'],[1,$receiptAction,$receiptDetail.' ','Trailing space'],
         [1,'license.software.plan_switch.portal_decline',$receiptDetail,'Declined receipt']] as [$who,$action,$detail,$reason]){

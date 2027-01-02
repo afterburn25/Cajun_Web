@@ -142,7 +142,7 @@ function setup_expected_files(): array { return [
     'admin/views/studio/portfolio.php'=>'7cbc19a94a42bc1fa2729ba029043a946c42b8a863a3ad7e7f70c55d18cbe591',
     'admin/views/studio/prices.php'=>'79e0bc964b3e1cb206cc94d427752b44c6ab5b10290b1fa0fd42045025cb061b',
     'admin/views/studio/private_notes.php'=>'daa138961d1ec8abc196176c055752fa245f6767561016dbb59fb8e05cd5793f',
-    'admin/views/studio/software_switch.php'=>'f96d4575e5b8a34191e08b139f10ecd4d2355b4b296d59fdb6b41c5d4f84813d',
+    'admin/views/studio/software_switch.php'=>'6a7d629b88a8b71b57d8403f2478fa5fd0366df6a9a794f555ccb0c8cb6be49b',
     'admin/views/studio/subscription_lists.php'=>'ee1b83f5651ee20854f1ed2eadd5658f4a50bd66eb317cd203d674d94ee34cfd',
     'admin/views/studio/upgrade.php'=>'65fbb1df3a9ce221113632c5b66602ce9e8f5c042196858d3eef290c76762c60',
     'admin/views/testimonial.php'=>'56d2bc2ae5d430fdbec177c011710c8d7ce1d8d59aac6606adb193927a5750e5',
